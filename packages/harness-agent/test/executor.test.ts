@@ -94,10 +94,13 @@ test('输入校验：未知形态与空分析文本在执行前被拒绝', () =>
     () => executor.run({ presetId: 'agent-test', input: { mode: 'analyze', chapterText: '   ' } }, 'desktop'),
     (error: unknown) => error instanceof AgentError && error.code === 'invalid_arguments',
   )
-  // 历史别名 extract 与 analyze 同口径
+  // 1099 D-09：历史别名 extract 已删除，与表外值同口径拒绝
   assert.throws(
-    () => executor.run({ presetId: 'agent-test', input: { mode: 'extract' } }, 'desktop'),
-    (error: unknown) => error instanceof AgentError && error.code === 'invalid_arguments',
+    () => executor.run({ presetId: 'agent-test', input: { mode: 'extract' as never, chapterText: '资料' } }, 'desktop'),
+    (error: unknown) =>
+      error instanceof AgentError &&
+      error.code === 'invalid_arguments' &&
+      error.message === '该输入形态未被声明表认领: extract',
   )
 })
 
@@ -107,18 +110,16 @@ test('输入校验：未知形态与空分析文本在执行前被拒绝', () =>
  * 表内全部形态**；「某个智能体只吃创作指令」自此无处表达（声明表的 `requiresPayload` 只管要不要
  * 载荷，不管谁能进）。代价与行为变更原登记在 2026-12-08 的会话态纠偏变更说明，该批文档已清理出仓（`git log --oneline --stat -- docs/` 回溯）。
  */
-test('A1 回归（方案 ②）：描述符不再声明形态白名单，表内三值对任何预设都放行', () => {
+test('A1 回归（方案 ②）：描述符不再声明形态白名单，表内两值对任何预设都放行', () => {
   const { gateway } = makeGateway()
   const preset = makePreset()
   assert.equal('inputModes' in preset.descriptor, false)
   const executor = executorOf(gateway, preset)
   const create = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: '写一句卖点' } }, 'desktop')
   const analyze = executor.run({ presetId: 'agent-test', input: { mode: 'analyze', chapterText: '一段资料' } }, 'desktop')
-  const extract = executor.run({ presetId: 'agent-test', input: { mode: 'extract', chapterText: '一段资料' } }, 'desktop')
-  // 后两枚只会被同账号并发槽排到 queued（不是被白名单拒），三枚都必须进入运行
+  // 第二枚只会被同账号并发槽排到 queued（不是被白名单拒），两枚都必须进入运行
   assert.equal(isActive(create.status), true)
   assert.equal(isActive(analyze.status), true)
-  assert.equal(isActive(extract.status), true)
 })
 
 /**
@@ -128,20 +129,15 @@ test('A1 回归（方案 ②）：描述符不再声明形态白名单，表内�
 test('A1 回归（方案 ②）：表外形态报「该输入形态未被声明表认领」，与预设无关', () => {
   const { gateway, llmCalls } = makeGateway()
   const executor = executorOf(gateway)
-  assert.throws(
-    () => executor.run({ presetId: 'agent-test', input: { mode: 'turbo' as never } }, 'desktop'),
-    (error: unknown) =>
-      error instanceof AgentError &&
-      error.code === 'invalid_arguments' &&
-      error.message === '该输入形态未被声明表认领: turbo',
-  )
-  assert.throws(
-    () => executor.run({ presetId: 'agent-test', input: { mode: 'minimal' as never } }, 'desktop'),
-    (error: unknown) =>
-      error instanceof AgentError &&
-      error.code === 'invalid_arguments' &&
-      error.message === '该输入形态未被声明表认领: minimal',
-  )
+  for (const mode of ['turbo', 'minimal', 'extract', 'free']) {
+    assert.throws(
+      () => executor.run({ presetId: 'agent-test', input: { mode: mode as never } }, 'desktop'),
+      (error: unknown) =>
+        error instanceof AgentError &&
+        error.code === 'invalid_arguments' &&
+        error.message === `该输入形态未被声明表认领: ${mode}`,
+    )
+  }
   assert.equal(llmCalls(), 0)
 })
 

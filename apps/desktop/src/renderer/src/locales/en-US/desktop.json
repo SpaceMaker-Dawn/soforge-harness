@@ -629,7 +629,7 @@
       "aria": "Model Settings",
       "eyebrow": "WORKSPACE // MODEL",
       "title": "Model Settings",
-      "desc": "Add and manage OpenAI-compatible model connections; keys are encrypted by the system and stored only on this device, and an active connection takes effect immediately.",
+      "desc": "Add and manage OpenAI-compatible model connections; keys are encrypted by the system and stored only on this device, and the inline switch decides whether a model can be picked in the session.",
       "unset": "Not configured",
       "probe": "Test model",
       "checking": "Checking…",
@@ -637,13 +637,13 @@
       "offline": "Model unavailable",
       "unconfigured": "Model not configured (config.yaml → llm)",
       "probeFailed": "Model probe failed",
-      "effectiveTitle": "Effective model",
-      "effectiveMono": "EFFECTIVE MODEL",
+      "effectiveTitle": "Global default",
+      "effectiveMono": "GLOBAL DEFAULT",
       "effectiveUser": "User connection",
       "effectiveConfig": "Unified config",
-      "effectiveNone": "Inactive",
-      "effectiveHint": "The active connection overrides model settings in config.yaml and environment variables; without one, the unified config is used.",
-      "probeEffective": "Test current model",
+      "effectiveNone": "No global default",
+      "effectiveHint": "A model picked in the session area applies to that session only; sessions without a pick follow this chain: enabled default connection → config.yaml and environment variables → none. A switched-off model is unavailable everywhere.",
+      "probeEffective": "Test global default",
       "connectionsTitle": "Model connections",
       "connectionsMono": "MODEL CONNECTIONS",
       "connectionsDesc": "Supports OpenAI-compatible endpoints such as OpenAI, DeepSeek, Moonshot, Zhipu GLM, Qwen DashScope, MiniMax, SiliconFlow, OpenRouter, Ollama / vLLM.",
@@ -651,7 +651,7 @@
       "loadFailed": "Failed to load model connections",
       "retry": "Retry",
       "empty": "No model connections yet",
-      "emptyHint": "Add one to activate, test and edit it here; the active connection appears in the composer.",
+      "emptyHint": "Add one to switch, test and edit it here; models that are switched on appear in the session picker.",
       "emptyBridge": "Local model connections are unavailable in web preview; use the desktop app.",
       "persistedOff": "System secure storage is unavailable: connections last only for this run.",
       "add": "Add connection",
@@ -697,7 +697,13 @@
       "errorBaseUrl": "Enter a valid http(s) endpoint",
       "errorModel": "Enter a model ID (max 200 characters)",
       "maxReached": "Up to 20 model connections",
-      "probeOffline": "Unavailable"
+      "probeOffline": "Unavailable",
+      "kindTitle": "Access method",
+      "kindRemote": "Remote API",
+      "kindRemoteDesc": "OpenAI-compatible cloud endpoint; an API key is required.",
+      "kindLocal": "Local service",
+      "kindLocalDesc": "OpenAI-compatible services on this machine (Ollama, LM Studio, llama.cpp, vLLM); usually no API key.",
+      "enabledLabel": "Availability"
     },
     "shortcuts": {
       "aria": "Shortcuts",
@@ -976,9 +982,8 @@
       "analyze": "Paste material for the agent to analyze",
       "create": "Write an instruction; the agent creates from scratch"
     },
-    "minimal": {
+    "free": {
       "organize": "LLM organize",
-      "organizeTitle": "Organize the prompt with an LLM before the confirmation draft",
       "toolTitle": "Generation tool"
     },
     "input": {

@@ -7,8 +7,10 @@
  * 的放行点行号在三批里从 2789 → 2817 → 2845 漂移。纯靠人肉复算不可靠，故把「引用旁标注的符号
  * 确实在那一行区间内」变成可执行检查。
  *
- * 扫描面（2026-12-11 收口，由 targetDocs 定义）：现行需求台账 `docs/REQUIREMENTS.md`，加上 `docs/02-需求/` 下
- * **现存**需求目录的全部 Markdown（新需求按 `.agents/skills/new-requirement-five-piece` 交付后自动入闸）。
+ * 扫描面（2026-12-11 收口，2026-12-13 扩围，由 targetDocs 定义）：现行需求台账 `docs/REQUIREMENTS.md`，加上 `docs/02-需求/` 下
+ * **现存**需求目录的全部 Markdown（新需求按 `.agents/skills/new-requirement-five-piece` 交付后自动入闸），再加上
+ * `docs/news/` 下**现存**的全部 Markdown（对外运营与产品身份层；该目录自定「行锚一律路径 + 符号名、不写行号」的规矩，
+ * 入闸即由本脚本复算路径存在性与简写锚，不再只靠人工抽查——见 `docs/news/README.md` §4「闸门」行）。
  * 此前的 1089 / 1091 五件套、`docs/test-evidence` 的 1091 取证台账、日期 ≥ 2026-12-04 的 `docs/变更说明-*.md`
  * 与 `docs/test-report.md` 已随该批过程文档一并清理出仓（git 历史可回溯），不再入闸。
  * 仍不入闸的现存面：`docs/ARCHITECTURE.md`、`docs/CONTRACTS.md`、`docs/README.md` 与 `AGENTS.md`——
@@ -47,22 +49,36 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'css', 'md'])
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', 'coverage', 'build', 'release', '.vite', '.cache'])
 
-/** 扫描面（2026-12-11 收口）：现行需求台账 `docs/REQUIREMENTS.md` + `docs/02-需求/` 下现存需求目录的全部 Markdown */
+/** 扫描面（2026-12-11 收口，2026-12-13 扩围）：现行需求台账 `docs/REQUIREMENTS.md` + `docs/02-需求/` 下现存需求目录的全部 Markdown + `docs/news/` 目录内的全部 Markdown */
 const LIVE_ROOT_DOCS = ['REQUIREMENTS.md']
+/** 需求面（口径未变）：只取 `docs/02-需求/` 现存**子目录**内的 Markdown，目录本身平铺的 md 不算需求件 */
+const REQ_DIRS = ['02-需求']
+/** 平铺文档面（2026-12-13 扩围新增）：目录内直接摆放的 Markdown，不递归子目录 */
+const FLAT_DIRS = ['news']
+function reqDocs() {
+  return REQ_DIRS.flatMap((relDir) => {
+    const absDir = join(ROOT, 'docs', relDir)
+    if (!existsSync(absDir)) return []
+    return readdirSync(absDir)
+      .filter((name) => {
+        try {
+          return statSync(join(absDir, name)).isDirectory()
+        } catch {
+          return false
+        }
+      })
+      .flatMap((name) => readdirSync(join(absDir, name)).filter((n) => n.endsWith('.md')).map((n) => join(absDir, name, n)))
+  })
+}
+function flatDocs() {
+  return FLAT_DIRS.flatMap((relDir) => {
+    const absDir = join(ROOT, 'docs', relDir)
+    if (!existsSync(absDir)) return []
+    return readdirSync(absDir).filter((n) => n.endsWith('.md')).map((n) => join(absDir, n))
+  })
+}
 function targetDocs() {
-  const reqDir = join(ROOT, 'docs', '02-需求')
-  const inDirs = existsSync(reqDir)
-    ? readdirSync(reqDir)
-        .filter((name) => {
-          try {
-            return statSync(join(reqDir, name)).isDirectory()
-          } catch {
-            return false
-          }
-        })
-        .flatMap((name) => readdirSync(join(reqDir, name)).filter((n) => n.endsWith('.md')).map((n) => join(reqDir, name, n)))
-    : []
-  return [...LIVE_ROOT_DOCS.map((name) => join(ROOT, 'docs', name)), ...inDirs].filter((p) => existsSync(p))
+  return [...LIVE_ROOT_DOCS.map((name) => join(ROOT, 'docs', name)), ...reqDocs(), ...flatDocs()].filter((p) => existsSync(p))
 }
 
 /** 仓内文件索引：basename → 仓库相对路径列表（用于把 `WorkspaceView.tsx` 补成完整路径） */
@@ -768,7 +784,7 @@ if (problems.length || ratioFailed) {
 }
 
 console.log(
-  `文档引用检查通过：${docsScanned.length} 份文档（docs/REQUIREMENTS.md + docs/02-需求 现存目录），`
+  `文档引用检查通过：${docsScanned.length} 份文档（docs/REQUIREMENTS.md + docs/02-需求 现存目录 + docs/news），`
     + `共 ${total} 条 路径:行 / 符号:行 引用——强断言判「区间内可执行文本确现符号名」，`
     + `另校「书写路径在本仓确实存在」与「路径不得只写 basename」（死路径 ${deadFound} 条、简写锚 ${shortFound} 条，未逐条点名豁免即非 0 退出）`,
 )

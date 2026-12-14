@@ -10,6 +10,13 @@ import type {
 const MAX_INPUT_CHARS = 100_000
 const MAX_OUTPUT_TOKENS = 1_600
 const MAX_INTENT_FIELD_CHARS = 600
+/**
+ * 2026-12-13：总结只占确认卡一行段落，硬截 200 字符（不复用 `MAX_INTENT_FIELD_CHARS` 的 600）——
+ * 那枚上限要容纳「一个维度的一串描述」（七维合计可达 4200），而总结口径是一句话：
+ * 系统提示已要求「不超过 80 字」，200 是给不听话的小模型留的兜底宽度，
+ * 既容得下中英混排的长句，也挡住它把整段分析灌进这一字段、把确认卡撑成长文。
+ */
+const MAX_SUMMARY_CHARS = 200
 
 const INTENT_KEYS = [
   'subject',
@@ -28,9 +35,10 @@ const SYSTEM_PROMPT = [
   '2. 只补齐用户没有说、但为保证画面成立所必需的细节；不得改变用户明确设定，不得添加与要求冲突的元素。',
   '3. 正向提示词按「主体 → 外观 → 服饰/道具 → 场景 → 构图 → 光线 → 风格/画质」排序，使用简洁可执行短语，逗号分隔，单段输出，不加序号与解释。',
   '4. 反向提示词只写需要规避的画面缺陷与不想要的元素；不复述正向内容、不与正向冲突；必须保留用户已填写的全部负向要求。',
-  '5. 输出语言与用户输入一致：中文输入输出中文，英文输入输出英文。',
-  '6. 只输出一个 JSON 对象，不要 Markdown 代码块、不要注释、不要额外文字。格式：',
-  '{"intent":{"subject":"","appearance":"","scene":"","composition":"","lighting":"","style":"","quality":""},"positive":"","negative":""}',
+  '5. summary 用一句话说明本轮打算出什么、以及相对用户原文做了哪些关键补齐；不写执行步骤、不复述正向提示词、不超过 80 字。',
+  '6. 输出语言与用户输入一致：中文输入输出中文，英文输入输出英文。',
+  '7. 只输出一个 JSON 对象，不要 Markdown 代码块、不要注释、不要额外文字。格式：',
+  '{"intent":{"subject":"","appearance":"","scene":"","composition":"","lighting":"","style":"","quality":""},"positive":"","negative":"","summary":""}',
 ].join('\n')
 
 const MODE_HINTS: Partial<Record<string, string>> = {
@@ -85,6 +93,13 @@ export function projectPromptIntent(value: unknown): PromptIntent | undefined {
   return Object.keys(intent).length ? intent : undefined
 }
 
+/** 2026-12-13：总结走与提示词同一套清洗（折叠换行、剥包裹引号）再硬截长度；空值视为未返回 */
+function projectOrganizeSummary(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const text = cleanOrganizedPrompt(value).slice(0, MAX_SUMMARY_CHARS)
+  return text || undefined
+}
+
 /** 按顶层逗号/分号切分，保留括号内的采样权重与逗号 */
 export function splitPromptTerms(value: string): string[] {
   const terms: string[] = []
@@ -124,6 +139,8 @@ interface ParsedOrganizePayload {
   prompt: string
   negative: string
   intent?: PromptIntent
+  /** 2026-12-13：一句话总结；模型未返回或返回空串时不带该字段 */
+  summary?: string
 }
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
@@ -173,7 +190,8 @@ export function parseOrganizePayload(text: string): ParsedOrganizePayload {
       typeof parsed.negative === 'string' ? parsed.negative : '',
     )
     const intent = projectPromptIntent(parsed.intent) ?? projectPromptIntent(parsed.analysis)
-    return { prompt: positive, negative, ...(intent ? { intent } : {}) }
+    const summary = projectOrganizeSummary(parsed.summary)
+    return { prompt: positive, negative, ...(intent ? { intent } : {}), ...(summary ? { summary } : {}) }
   }
   if (raw.startsWith('{') || /^```(?:json)?/i.test(raw)) {
     throw new LlmError('invalid_response', '模型返回的提示词 JSON 无法解析')
@@ -230,6 +248,7 @@ export async function organizePrompt(
     prompt: payload.prompt,
     ...(mergedNegative ? { negative: mergedNegative } : {}),
     ...(payload.intent ? { intent: payload.intent } : {}),
+    ...(payload.summary ? { summary: payload.summary } : {}),
     model: result.model,
     ...(usage ? { usage } : {}),
   }

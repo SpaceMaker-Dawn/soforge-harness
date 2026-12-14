@@ -65,7 +65,7 @@ const bridge: DesktopBridge = {
   modelsList: () => ipcRenderer.invoke(IPC.modelsList),
   modelsSave: (input) => ipcRenderer.invoke(IPC.modelsSave, input),
   modelsDelete: (id) => ipcRenderer.invoke(IPC.modelsDelete, id),
-  modelsActivate: (id) => ipcRenderer.invoke(IPC.modelsActivate, id),
+  modelsActivate: (id, sessionId) => ipcRenderer.invoke(IPC.modelsActivate, id, sessionId),
   modelsProbe: (request) => ipcRenderer.invoke(IPC.modelsProbe, request),
 
   agentsList: () => ipcRenderer.invoke(IPC.agentsList),

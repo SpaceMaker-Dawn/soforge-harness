@@ -152,7 +152,7 @@ export function same(checker, file, label, actual, expected) {
 const RESPONSIBILITIES = ['main-visual', 'detail', 'scene', 'variant', 'proof']
 /**
  * 1095 A1（方案 ②，用户 2026-12-08 授权）：按预设的形态白名单整体退场——`descriptor.inputModes` 与
- * 8 份 `AGENT.md` frontmatter 的 `inputModes` 键都不再存在，形态的唯一事实源是声明表
+ * 退场时 8 份（1098 R-01 起该目录现读 12 份）`AGENT.md` frontmatter 的 `inputModes` 键都不存在，形态唯一事实源是声明表
  * `packages/harness-agent/src/run-modes.ts:37`（由协议元组 `AGENT_RUN_MODES` 派生）。
  */
 const INPUT_MODES = ['extract', 'create', 'analyze']

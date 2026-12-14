@@ -197,6 +197,39 @@ export function toolWhitelistOf(steps: readonly AgentPlanStep[]): string[] {
 }
 
 /**
+ * 1098 I-02：可调子智能体集自检——返回「首个问题串」，无问题返回 `undefined`。
+ *
+ * 形制照 `run-modes.ts` 的 `agentRunModeTableProblem`：纯函数、不抛错，供判据脚本与单测调用。
+ * 三类问题即 DESIGN §5.16 的编译期判据：集合内成员必须在册、不得含自身、不得命中本角色禁集。
+ * 「声明可调用性 ≠ 授权」（DESIGN §6 禁止项 4）：本函数只判集合形状合法，拒一次真实调起
+ * 属已落码的调度执行面（实施方案 I-06…I-10，宿主 `callTool` 的调度支）。
+ * 已知边界：宿主调度支按描述符**声明集**判越集，不复核 `identity.ts` 的族别禁集——
+ * `VISUAL_FAMILY_PRESET_IDS`／`CALLABLE_PRESET_BANS` 在本仓**没有运行期消费者**，
+ * 把某角色的声明集手工放宽到含视觉族成员即可绕过 P-1 硬禁（编译期 `check.mjs` 仍会红）。
+ */
+export function callablePresetProblem(input: {
+  /** 本条预设身份（自引用判定的基准） */
+  presetId: string
+  /** 本条声明的可调集；缺省或空集＝该角色无调起能力，直接判无问题 */
+  callablePresets?: readonly string[]
+  /** 在册预设 id 集（`AGENT_PRESET_MANIFEST` 的 `presetId`） */
+  knownPresetIds: readonly string[]
+  /** 本角色的族别禁集（`CALLABLE_PRESET_BANS` 的对应行，表外传空集） */
+  bannedPresetIds?: readonly string[]
+}): string | undefined {
+  const { presetId, callablePresets, knownPresetIds, bannedPresetIds = [] } = input
+  if (!callablePresets?.length) return undefined
+  const known = new Set(knownPresetIds)
+  const banned = new Set(bannedPresetIds)
+  for (const id of callablePresets) {
+    if (!known.has(id)) return `可调集含不在册的预设: ${id}`
+    if (id === presetId) return `可调集含自身: ${id}`
+    if (banned.has(id)) return `可调集含本角色禁调的预设: ${id}`
+  }
+  return undefined
+}
+
+/**
  * 预设装配（各骨架的唯一出口）：从单一计划派生描述符的展示面与能力面。
  *
  * `skillScope` / `skillBindings` / `toolWhitelist` / `plan` 全部由 `steps` 派生，
@@ -303,6 +336,12 @@ export interface AgentRunRecord {
   input: AgentRunInput
   /** 1097 L2-②：本次运行的策略覆盖（宿主 IPC 白名单收口后的值；缺省＝不注入） */
   policy?: AgentRunPolicy
+  /**
+   * 1098 I-08：本运行由哪一枚父运行点名调起（宿主内存链）。
+   * 用户裁定「父子关系不落库」：持久化入口只取 `snapshot`/`userId`/`input` 三位（见 `AgentGateway.persistRun`），
+   * 本字段因此永不进 `agent_runs` 行；它同时是子运行再调起时的深度判据来源。
+   */
+  dispatchedByRunId?: string
   controller: AbortController
 }
 
@@ -318,13 +357,18 @@ export interface AgentGateway {
    * LLM 文本补全（模型网关内部持有 LlmService，智能体执行面不可直达）。
    *
    * 1093 I-06：档位槽位声明退场后，执行面默认不传 `options`——模型按宿主既有生效链解析
-   * （激活连接优先 → config 兜底 → 未配置即失败），不静默换模型。`ModelSlot` 引用位保留在
+   * （全局默认那条启用连接优先 → config 兜底 → 未配置即失败；1076b 后「激活」动作已退场，
+   * 停用行也不再充当全局默认），不静默换模型。`ModelSlot` 引用位保留在
    * 协议层，供其它调用面按需显式指定；具体连接与密钥属宿主账号数据，执行面拿不到（红线 AGENTS.md §2/§3）。
+   *
+   * 1076b：主循环新增送 `sessionId`（来自运行载荷 `AgentRunInput.sessionId`，本文件不解析它）。
+   * 宿主据此把「本会话选的模型连接」解析成适配器；缺省或空串＝该调用面无会话归属，继续走全局默认链。
+   * 只传会话标识，不传端点与密钥（红线同上）。
    */
   completeText(
     messages: readonly { role: 'system' | 'user' | 'assistant'; content: string }[],
     signal: AbortSignal,
-    options?: { slot?: ModelSlot },
+    options?: { slot?: ModelSlot; sessionId?: string },
   ): Promise<string>
   /** 技能调用：走 HarnessRuntime 既有链；wait() 轮询至终态 */
   invokeSkill(
@@ -375,11 +419,16 @@ export interface AgentStepImage {
 }
 
 /** 1093 I-02b：`callTool` 的管道上下文；会话/运行归因沿用现有运行上下文，不新增 IPC 形状。
- * 1097 L2-② 只增两枚可选项：授权档位解析出的策略覆盖与其机器码来源，宿主原样并入 `invokeRuntime` 既有 options。 */
+ * 1097 L2-② 只增两枚可选项：授权档位解析出的策略覆盖与其机器码来源，宿主原样并入 `invokeRuntime` 既有 options。
+ * 1098 I-08 再只增两枚可选项：调用方的预设身份（宿主按它回读可调集，不信自报）与父运行 id（子运行深度判据）。 */
 export interface AgentToolCallToken {
   signal: AbortSignal
   sessionId?: string
   agentRunId?: string
   policyOverride?: AgentRunPolicy['policyOverride']
   policyReason?: string
+  /** 1098 I-08：发起本次调用的预设 id——`loop.ts` 由 `preset.descriptor.presetId` 无条件写入 */
+  callerPresetId?: string
+  /** 1098 I-08：本运行是被谁调起的子运行（缺省＝顶层运行）；只用于深度拒止，不落库 */
+  dispatchedByRunId?: string
 }

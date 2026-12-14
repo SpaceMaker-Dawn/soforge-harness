@@ -17,6 +17,11 @@ const PRESET_PLUGIN_IDS = [
   'agent-ecommerce',
   'agent-food',
   'agent-furniture',
+  // 1098 R-01：四枚新角色按清单尾序参与装配锁（既有 8 员位置不动）。
+  'agent-script',
+  'agent-storyboard',
+  'agent-artist',
+  'agent-retail-ops',
 ] as const
 
 /** 各预设的计划步数（1086 起家具智能体为七步：多一张成套系列图）。 */
@@ -29,7 +34,33 @@ const PLAN_LENGTH: Readonly<Record<string, number>> = {
   'agent-ecommerce': 6,
   'agent-food': 6,
   'agent-furniture': 7,
+  // 1098：编排型 = 拆解/确认/结论/归档 4 步；原画走五步骨架（含 t2i 与 edit 两枚技能步）。
+  // 与 packages/harness-agent/src/presets/index.ts 的清单尾序同形，逐字段一致性仍在包内门禁复算。
+  'agent-script': 4,
+  'agent-storyboard': 4,
+  'agent-artist': 5,
+  'agent-retail-ops': 4,
 }
+
+/**
+ * 1098 裁定：角色 1／2／4 是编排型（无技能步）⇒ 派生面 `skillScope`/`toolWhitelist` 为空集，
+ * 不能沿用八员的 `t2i`/`edit` 锁。空集合法性的正向证据在 §14.3 V-14。
+ */
+const ORCHESTRATION_PLUGIN_IDS = ['agent-script', 'agent-storyboard', 'agent-retail-ops']
+
+/**
+ * 「描述口径不是小说视觉句式」的 7 员：既有 3 员（1084/1085/1086）+ 1098 的 4 员。
+ * 用于第三份测试的「同构」校验取集，避免把新角色的交付句式误判成视觉族漂移。
+ */
+const NON_VISUAL_PLUGIN_IDS = [
+  'agent-ecommerce',
+  'agent-food',
+  'agent-furniture',
+  'agent-script',
+  'agent-storyboard',
+  'agent-artist',
+  'agent-retail-ops',
+]
 
 type ExecutorLike = {
   list(): {
@@ -39,6 +70,8 @@ type ExecutorLike = {
       description?: string
       skillScope?: readonly string[]
       plan?: readonly unknown[]
+      /** 1098 I-01：协议字段应原样穿过 `registry.descriptors()` 到达目录（无投影白名单吞位） */
+      callablePresets?: readonly string[]
     }>
   }
 }
@@ -63,7 +96,7 @@ function makeContext() {
 }
 
 describe('1078 智能体目录装配', () => {
-  it('agent-runtime + 8 个预设插件装配后 agents 目录返回 8 个描述符（角色 + 场景/怪物/武器/载具 + 电商 + 食品 + 家具）', () => {
+  it('agent-runtime + 12 个预设插件装配后 agents 目录返回 12 个描述符（八员 + 剧本/分镜/原画/网店运营）', () => {
     const { context, executor } = makeContext()
     const plugins = createAgentHostPlugins({
       db: { listAgentSettings: () => [] } as never,
@@ -83,6 +116,11 @@ describe('1078 智能体目录装配', () => {
       'agent-ecommerce',
       'agent-food',
       'agent-furniture',
+      // 1098 R-01／R-11：尾序追加（DESIGN §5.17 唯一裁定），前 8 项与改动前逐字相等。
+      'agent-script',
+      'agent-storyboard',
+      'agent-artist',
+      'agent-retail-ops',
     ])
     for (const agent of agents) {
       // 2026-12-02：计划插入人工确认门，视觉创作固定 6 步（提取/补全/确认/主体/细节/归档）
@@ -90,7 +128,12 @@ describe('1078 智能体目录装配', () => {
       // 1085：食品智能体同构（识别/确认/主图/特写/套餐/归档）
       // 1086：家具智能体 7 步（识别/确认/白底/场景/细节/成套/归档）
       expect(agent.plan).toHaveLength(PLAN_LENGTH[agent.presetId]!)
-      expect(agent.skillScope).toEqual(['t2i', 'edit'])
+      if (ORCHESTRATION_PLUGIN_IDS.includes(agent.presetId)) {
+        // 原断言（1095 口径，全员 `['t2i','edit']`）：编排型不声明技能步，派生作用域是空集。
+        expect(agent.skillScope, `${agent.presetId} 无技能步却有作用域`).toEqual([])
+      } else {
+        expect(agent.skillScope).toEqual(['t2i', 'edit'])
+      }
     }
   })
 
@@ -108,7 +151,8 @@ describe('1078 智能体目录装配', () => {
       plugins[id]!.component.apply(context as never)
       presetDisposers.push(effects[effects.length - 1]!)
     }
-    expect(executor().list().agents).toHaveLength(8)
+    // 12 = 既有 8 员 + 1098 R-01 的 4 员（= PRESET_PLUGIN_IDS 的长度；装配数只随清单增长）。
+    expect(executor().list().agents).toHaveLength(12)
 
     for (const dispose of presetDisposers) dispose()
     expect(executor().list().agents).toHaveLength(0)
@@ -128,14 +172,16 @@ describe('1078 智能体目录装配', () => {
     for (const id of PRESET_PLUGIN_IDS) plugins[id]!.component.apply(context as never)
 
     const [character, ...rest] = executor().list().agents
-    // 1084/1085/1086：电商、食品与家具智能体不是小说视觉智能体，描述口径单独断言，不参与「同构」校验
-    const visual = rest.filter(
-      (agent) =>
-        agent.presetId !== 'agent-ecommerce' &&
-        agent.presetId !== 'agent-food' &&
-        agent.presetId !== 'agent-furniture',
-    )
-    expect(rest.at(-1)!.presetId).toBe('agent-furniture')
+    // 1084/1085/1086：电商、食品与家具智能体不是小说视觉智能体，描述口径单独断言，不参与「同构」校验；
+    // 1098 R-01：剧本/分镜/网店运营是编排型、原画是单张交付，四员同理各自断言。
+    const visual = rest.filter((agent) => !NON_VISUAL_PLUGIN_IDS.includes(agent.presetId))
+    expect(rest.at(-1)!.presetId).toBe('agent-retail-ops')
+    expect(visual.map((agent) => agent.presetId)).toEqual([
+      'agent-scene',
+      'agent-monster',
+      'agent-weapon',
+      'agent-vehicle',
+    ])
     expect(character!.presetId).toBe('agent-character')
     // 旧名「IP 角色创作」不再出现在目录里（斜杠面板、运行弹窗、设置页同源展示该字段）。
     expect(character!.name).toBe('角色智能体')
@@ -149,8 +195,47 @@ describe('1078 智能体目录装配', () => {
     const food = rest.find((agent) => agent.presetId === 'agent-food')!
     expect(food.name).toBe('食品智能体')
     expect(food.description?.startsWith('为点餐系统生成餐品配图')).toBe(true)
-    const furniture = rest.at(-1)!
+    const furniture = rest.find((agent) => agent.presetId === 'agent-furniture')!
     expect(furniture.name).toBe('家具智能体')
     expect(furniture.description?.startsWith('为家具商品系统生成配图')).toBe(true)
+  })
+
+  it('1098 四员进目录后名称与「不产出图片」口径可见（角色 3 除外）', () => {
+    const { context, executor } = makeContext()
+    const plugins = createAgentHostPlugins({
+      db: { listAgentSettings: () => [] } as never,
+      license: { requireAccess: () => ({ userId: 'user-1' }) },
+      broadcastStep: vi.fn(),
+    })
+    plugins['agent-runtime']!.component.apply(context as never)
+    for (const id of PRESET_PLUGIN_IDS) plugins[id]!.component.apply(context as never)
+
+    const agents = executor().list().agents
+    const byId = (presetId: string) => agents.find((agent) => agent.presetId === presetId)!
+    // 工程名进 descriptor.name（用户裁定），六语词条零新键（§14.3 V-16）。
+    expect(byId('agent-script').name).toBe('剧本统筹智能体')
+    expect(byId('agent-storyboard').name).toBe('分镜统筹智能体')
+    expect(byId('agent-artist').name).toBe('原画智能体')
+    expect(byId('agent-retail-ops').name).toBe('网店运营智能体')
+    for (const presetId of ORCHESTRATION_PLUGIN_IDS) {
+      expect(byId(presetId).description?.endsWith('；不产出图片。'), presetId).toBe(true)
+      expect(byId(presetId).skillScope).toEqual([])
+    }
+    // 角色 3 是唯一带技能步的新角色：作用域与既有八员同形。
+    expect(byId('agent-artist').skillScope).toEqual(['t2i', 'edit'])
+    // 1098 I-01/I-02：可调集经装配面到达目录——四员有条目、既有八员整位缺席（fail closed 可读前提）。
+    const CALLABLE_COUNT: Readonly<Record<string, number>> = {
+      'agent-script': 7,
+      'agent-storyboard': 7,
+      'agent-artist': 7,
+      'agent-retail-ops': 3,
+    }
+    for (const [presetId, count] of Object.entries(CALLABLE_COUNT)) {
+      expect(byId(presetId).callablePresets?.length, presetId).toBe(count)
+    }
+    for (const presetId of PRESET_PLUGIN_IDS) {
+      if (presetId in CALLABLE_COUNT) continue
+      expect(byId(presetId).callablePresets, presetId).toBeUndefined()
+    }
   })
 })

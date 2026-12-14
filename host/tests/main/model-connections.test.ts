@@ -2,9 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { IPC } from '@soforge/harness-protocol'
 import type { WorkspaceKeyProtector } from '@host/main/workspace-snapshot'
 import { MODEL_CONNECTIONS_FILE, ModelConnectionStore } from '@host/main/model-connection-store'
 import { ModelConnectionService, createModelRouter } from '@host/main/model-connection-service'
+import { registerModelsIpc } from '@host/main/bindings/ipc/models-ipc'
+import type { IpcHandle, IpcServices } from '@host/main/bindings/ipc/transport'
 
 const SECRET = 'sk-test-1076-secret'
 const tempDirs: string[] = []
@@ -129,9 +132,295 @@ describe('ModelConnectionStore（加密持久化）', () => {
     expect(store.snapshot().activeId).toBeNull()
     expect(warn.mock.calls.flat().join(' ')).not.toContain(SECRET)
   })
+
+  it('接入方式 kind 写侧落盘、重启回读，且非法值被拒', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const saved = store.save(connection({ baseUrl: 'http://192.168.1.5:11434/v1', kind: 'local' }))
+
+    expect(saved.kind).toBe('local')
+    expect(store.snapshot().connections[0]?.kind).toBe('local')
+
+    const reloaded = new ModelConnectionStore(dir, protector())
+    expect(reloaded.find(saved.id)?.kind).toBe('local')
+    expect(reloaded.snapshot().connections[0]?.kind).toBe('local')
+
+    // 未命中任何预设的远程地址也能显式记 remote
+    const remote = store.save(connection({ name: '公网', model: 'gpt-4o-mini', kind: 'remote' }))
+    expect(remote.kind).toBe('remote')
+
+    expect(() => store.save(connection({ kind: 'lan' }))).toThrow(/接入方式/)
+    expect(() => store.save(connection({ kind: 1 }))).toThrow(/接入方式/)
+    // 拒绝非法值不得写坏已有清单
+    expect(store.snapshot().connections).toHaveLength(2)
+  })
+
+  it('编辑未送 kind 时保留原值（老客户端不该把本地方式抹掉）', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const saved = store.save(connection({ kind: 'local' }))
+    expect(store.find(saved.id)?.kind).toBe('local')
+
+    store.save({ id: saved.id, name: '改名', baseUrl: connection().baseUrl, model: connection().model })
+    expect(store.find(saved.id)?.kind).toBe('local')
+
+    store.save({ id: saved.id, name: '改名', baseUrl: connection().baseUrl, model: connection().model, kind: 'remote' })
+    expect(store.find(saved.id)?.kind).toBe('remote')
+  })
+
+  it('旧 models.bin（无 kind 行）原样读回：不抬版本、不补写文件、字段缺席而非 remote', () => {
+    const dir = tempDir()
+    const writer = new ModelConnectionStore(dir, protector())
+    const saved = writer.save(connection())
+    expect('kind' in saved).toBe(false)
+    const before = readFileSync(join(dir, MODEL_CONNECTIONS_FILE))
+    const payload = JSON.parse(protector().open(before.toString('utf8'))) as {
+      version: number
+      connections: Array<Record<string, unknown>>
+    }
+    expect(payload.version).toBe(1)
+    expect('kind' in payload.connections[0]).toBe(false)
+
+    // 只读打开一次：读侧不得写盘（迁移/补写都算越界）
+    const reader = new ModelConnectionStore(dir, protector())
+    expect(reader.snapshot().connections[0]?.id).toBe(saved.id)
+    expect(reader.snapshot().connections[0]?.kind).toBeUndefined()
+    expect('kind' in (reader.snapshot().connections[0] ?? {})).toBe(false)
+    expect(readFileSync(join(dir, MODEL_CONNECTIONS_FILE)).equals(before)).toBe(true)
+  })
+
+  it('kind 值在词表外（新版本写入）时整行仍可读，只把该位当未提供', () => {
+    const dir = tempDir()
+    const sealed = protector().seal(
+      JSON.stringify({
+        version: 1,
+        activeId: 'old-1',
+        connections: [
+          {
+            id: 'old-1',
+            name: '未来方式',
+            protocol: 'openai-compatible',
+            baseUrl: 'http://192.168.1.5:11434/v1',
+            model: 'qwen-local',
+            kind: 'lan',
+            apiKey: SECRET,
+            createdAt: 1,
+            updatedAt: 2,
+          },
+        ],
+      }),
+    )
+    writeFileSync(join(dir, MODEL_CONNECTIONS_FILE), sealed)
+
+    const store = new ModelConnectionStore(dir, protector())
+    expect(store.snapshot().connections).toHaveLength(1)
+    expect(store.snapshot().connections[0]?.model).toBe('qwen-local')
+    expect(store.snapshot().connections[0]?.hasKey).toBe(true)
+    expect('kind' in (store.snapshot().connections[0] ?? {})).toBe(false)
+    expect(store.snapshot().activeId).toBe('old-1')
+  })
+
+  it('enabled 写侧按存在性判据落盘：显式 false 写进去、重启回读，非布尔被拒', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const saved = store.save(connection())
+    expect(saved.enabled).toBeUndefined()
+
+    const off = store.save({ id: saved.id, name: 'DeepSeek', baseUrl: connection().baseUrl, model: connection().model, enabled: false })
+    expect(off.enabled).toBe(false)
+    expect(store.find(saved.id)?.enabled).toBe(false)
+
+    const reloaded = new ModelConnectionStore(dir, protector())
+    expect(reloaded.find(saved.id)?.enabled).toBe(false)
+    expect(reloaded.snapshot().connections[0]?.enabled).toBe(false)
+
+    // 翻回启用同样是显式载荷
+    store.save({ id: saved.id, name: 'DeepSeek', baseUrl: connection().baseUrl, model: connection().model, enabled: true })
+    expect(store.find(saved.id)?.enabled).toBe(true)
+
+    expect(() => store.save(connection({ enabled: 'no' }))).toThrow(/启用状态/)
+    expect(() => store.save(connection({ enabled: 0 }))).toThrow(/启用状态/)
+    expect(store.snapshot().connections).toHaveLength(1)
+  })
+
+  it('编辑未送 enabled 时保留原值（一次改名不该把停用抹成启用）', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const saved = store.save(connection({ enabled: false }))
+    expect(store.find(saved.id)?.enabled).toBe(false)
+
+    store.save({ id: saved.id, name: '改名', baseUrl: connection().baseUrl, model: connection().model })
+    expect(store.find(saved.id)?.enabled).toBe(false)
+
+    // `null` 与 `''` 与缺省同义，不得被当成停用值写坏
+    store.save({ id: saved.id, name: '改名', baseUrl: connection().baseUrl, model: connection().model, enabled: null })
+    expect(store.find(saved.id)?.enabled).toBe(false)
+  })
+
+  it('旧 models.bin（无 enabled、无会话选择格）原样读回：不抬版本、不补写、缺席即启用', () => {
+    const dir = tempDir()
+    const legacy = protector().seal(
+      JSON.stringify({
+        version: 1,
+        activeId: 'lg-1',
+        connections: [
+          {
+            id: 'lg-1',
+            name: '老连接一',
+            protocol: 'openai-compatible',
+            baseUrl: 'https://api.deepseek.com/v1',
+            model: 'deepseek-chat',
+            apiKey: SECRET,
+            createdAt: 1,
+            updatedAt: 2,
+          },
+          {
+            id: 'lg-2',
+            name: '老连接二',
+            protocol: 'openai-compatible',
+            baseUrl: 'http://127.0.0.1:11434/v1',
+            model: 'qwen-local',
+            apiKey: SECRET,
+            createdAt: 3,
+            updatedAt: 4,
+          },
+        ],
+      }),
+    )
+    writeFileSync(join(dir, MODEL_CONNECTIONS_FILE), legacy)
+    const before = readFileSync(join(dir, MODEL_CONNECTIONS_FILE))
+
+    const reader = new ModelConnectionStore(dir, protector())
+    expect(reader.snapshot().connections.map((item) => item.id)).toEqual(['lg-1', 'lg-2'])
+    // 读侧把缺席当启用，而不是补一个 `true` 落盘
+    expect('enabled' in (reader.snapshot().connections[0] ?? {})).toBe(false)
+    expect(reader.snapshot().sessionModels).toEqual({})
+    expect(readFileSync(join(dir, MODEL_CONNECTIONS_FILE)).equals(before)).toBe(true)
+
+    // 写一次：版本仍为 1；只给被改的那行落 enabled，另一行不被回填
+    reader.save({
+      id: 'lg-1',
+      name: '老连接一',
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+      enabled: false,
+    })
+    const payload = JSON.parse(
+      protector().open(readFileSync(join(dir, MODEL_CONNECTIONS_FILE)).toString('utf8')),
+    ) as { version: number; connections: Array<Record<string, unknown>> }
+    expect(payload.version).toBe(1)
+    expect(payload.connections[0]?.enabled).toBe(false)
+    expect('enabled' in (payload.connections[1] ?? {})).toBe(false)
+    expect('apiKey' in (payload.connections[1] ?? {})).toBe(true)
+  })
+
+  it('enabled 值是非布尔（新版本写法）时整行仍可读，只把该位当未提供', () => {
+    const dir = tempDir()
+    const sealed = protector().seal(
+      JSON.stringify({
+        version: 1,
+        activeId: 'old-2',
+        connections: [
+          {
+            id: 'old-2',
+            name: '未来开关写法',
+            protocol: 'openai-compatible',
+            baseUrl: 'https://api.deepseek.com/v1',
+            model: 'deepseek-chat',
+            enabled: 'no',
+            apiKey: SECRET,
+            createdAt: 1,
+            updatedAt: 2,
+          },
+        ],
+      }),
+    )
+    writeFileSync(join(dir, MODEL_CONNECTIONS_FILE), sealed)
+
+    const store = new ModelConnectionStore(dir, protector())
+    expect(store.snapshot().connections).toHaveLength(1)
+    expect(store.snapshot().connections[0]?.model).toBe('deepseek-chat')
+    expect('enabled' in (store.snapshot().connections[0] ?? {})).toBe(false)
+  })
+
+  it('会话选择落盘与回读；删行连带抹掉引用它的会话选择', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const kept = store.save(connection({ name: '留着' }))
+    const doomed = store.save(connection({ name: '要删', model: 'model-doomed' }))
+
+    store.setSessionModel('session-a', doomed.id)
+    store.setSessionModel('session-b', kept.id)
+    expect(store.sessionModelOf('session-a')).toBe(doomed.id)
+    expect(store.snapshot().sessionModels).toEqual({ 'session-a': doomed.id, 'session-b': kept.id })
+
+    const reloaded = new ModelConnectionStore(dir, protector())
+    expect(reloaded.sessionModelOf('session-a')).toBe(doomed.id)
+    expect(reloaded.sessionModelOf('session-missing')).toBeNull()
+
+    reloaded.remove(doomed.id)
+    expect(reloaded.sessionModelOf('session-a')).toBeNull()
+    expect(reloaded.sessionModelOf('session-b')).toBe(kept.id)
+
+    // 清除腿：显式 null 只删这一条记录，不动全局默认
+    reloaded.setSessionModel('session-b', null)
+    expect(reloaded.sessionModelOf('session-b')).toBeNull()
+    expect(reloaded.snapshot().activeId).toBe(kept.id)
+
+    expect(() => reloaded.setSessionModel('', kept.id)).toThrow(/会话标识/)
+    expect(() => reloaded.setSessionModel('session-c', 'no-such-connection')).toThrow(/模型连接不存在/)
+  })
+
+  it('会话选择条数护栏：写侧满 512 按插入序逐出最旧，读侧同判据截断', () => {
+    const dir = tempDir()
+    const seed = new ModelConnectionStore(dir, protector())
+    const conn = seed.save(connection({ name: '护栏靶' }))
+
+    // 先用一份「已有 512 格」的档案把水位顶满（读侧必须原样收下 512，不提前逐出）
+    const sessions = (count: number) =>
+      Object.fromEntries(Array.from({ length: count }, (_, i) => [`session-${String(i).padStart(3, '0')}`, conn.id]))
+    const writeArchive = (entries: Record<string, string>) => {
+      writeFileSync(
+        join(dir, MODEL_CONNECTIONS_FILE),
+        protector().seal(JSON.stringify({
+          version: 1,
+          activeId: conn.id,
+          connections: [{ ...connection(), id: conn.id }],
+          sessionModels: entries,
+        })),
+      )
+    }
+    writeArchive(sessions(512))
+
+    const store = new ModelConnectionStore(dir, protector())
+    expect(Object.keys(store.snapshot().sessionModels)).toHaveLength(512)
+    expect(store.sessionModelOf('session-000')).toBe(conn.id)
+    expect(store.sessionModelOf('session-511')).toBe(conn.id)
+
+    // 满水位写新会话：逐出插入序最旧那一格，总数仍是 512，落盘回读同形
+    store.setSessionModel('session-512', conn.id)
+    expect(Object.keys(store.snapshot().sessionModels)).toHaveLength(512)
+    expect(store.sessionModelOf('session-000')).toBeNull()
+    expect(store.sessionModelOf('session-001')).toBe(conn.id)
+    expect(store.sessionModelOf('session-512')).toBe(conn.id)
+    expect(Object.keys(new ModelConnectionStore(dir, protector()).snapshot().sessionModels)).toHaveLength(512)
+
+    // 改选既有会话不占新位、不逐出任何格
+    const before = Object.keys(store.snapshot().sessionModels).join(',')
+    store.setSessionModel('session-300', conn.id)
+    expect(Object.keys(store.snapshot().sessionModels).join(',')).toBe(before)
+
+    // 读侧同判据：超水位档案（600 格）只留前 512 格，不静默收下整表
+    writeArchive(sessions(600))
+    const capped = new ModelConnectionStore(dir, protector())
+    const keys = Object.keys(capped.snapshot().sessionModels)
+    expect(keys).toHaveLength(512)
+    expect(keys[keys.length - 1]).toBe('session-511')
+    expect(capped.sessionModelOf('session-599')).toBeNull()
+  })
 })
 
-describe('ModelConnectionService（激活即生效）', () => {
+describe('ModelConnectionService（全局默认解析）', () => {
   function serviceOf(dir = tempDir()) {
     const store = new ModelConnectionStore(dir, protector())
     const service = new ModelConnectionService({
@@ -145,7 +434,7 @@ describe('ModelConnectionService（激活即生效）', () => {
     return { service, store }
   }
 
-  it('无连接时回落到统一配置，激活连接优先，删除后回落', () => {
+  it('无连接时回落到统一配置，落库首条自动成为全局默认，删除后回落', () => {
     const { service } = serviceOf()
     expect(service.state().effective).toEqual({
       source: 'config',
@@ -165,6 +454,22 @@ describe('ModelConnectionService（激活即生效）', () => {
 
     service.remove(id)
     expect(service.state().effective.source).toBe('config')
+  })
+
+  it('投影透传 kind：保存返回与重开取数都带该位，取数口径不受影响', () => {
+    const dir = tempDir()
+    const { service, store } = serviceOf(dir)
+    const state = service.save(connection({ baseUrl: 'http://192.168.1.5:11434/v1', kind: 'local' }))
+    const id = state.connections[0]?.id ?? ''
+
+    expect(state.connections[0]?.kind).toBe('local')
+    expect(service.state().connections[0]?.kind).toBe('local')
+    // 生效解析与适配器只认 baseUrl/model/apiKey，kind 不参与
+    expect(service.resolved()?.connectionId).toBe(id)
+    expect(store.find(id)?.kind).toBe('local')
+
+    const reopened = new ModelConnectionService({ store: new ModelConnectionStore(dir, protector()), fallback: {} })
+    expect(reopened.state().connections[0]?.kind).toBe('local')
   })
 
   it('委托型路由器随激活切换，无需重建', () => {
@@ -228,5 +533,154 @@ describe('ModelConnectionService（激活即生效）', () => {
     const result = await service.probe({ id })
     expect(result.ok).toBe(false)
     expect(result.error?.code).toBe('unauthorized')
+  })
+
+  it('停用的行不再充当全局默认：state / resolved / adapter 三条链一起跳过', () => {
+    const { service } = serviceOf()
+    const state = service.save(connection({ model: 'user-model', name: '用户模型' }))
+    const id = state.connections[0]?.id ?? ''
+    expect(service.state().effective.connectionId).toBe(id)
+
+    service.save({ id, name: '用户模型', baseUrl: connection().baseUrl, model: 'user-model', enabled: false })
+
+    expect(service.state().effective).toEqual({
+      source: 'config',
+      model: 'fallback-model',
+      connectionId: null,
+      connectionName: null,
+    })
+    expect(service.resolved()?.connectionId).toBeNull()
+    expect(service.adapter().model).toBe('fallback-model')
+    // activeId 承载不动（读侧原样、不写回、不清空）
+    expect(service.state().activeId).toBe(id)
+    // 上限统计的是「添加过的连接」，停用行照样占位
+    expect(service.state().connections).toHaveLength(1)
+  })
+
+  it('会话选择只作用本会话：带记录的会话取那条，其余会话与无会话面照旧走全局默认', () => {
+    const { service } = serviceOf()
+    const first = service.save(connection({ model: 'model-a', name: '连接 A' }))
+    const idA = first.connections[0]?.id ?? ''
+    const idB = service.save(connection({ model: 'model-b', name: '连接 B' })).connections[1]?.id ?? ''
+
+    service.activate(idB, 'session-1')
+
+    expect(service.resolvedFor('session-1')?.connectionId).toBe(idB)
+    expect(service.adapterFor('session-1').model).toBe('model-b')
+    // 别的会话没记录 → 全局默认（首条自动置位的那条 = A）
+    expect(service.resolvedFor('session-2')?.connectionId).toBe(idA)
+    expect(service.resolvedFor(null)?.connectionId).toBe(idA)
+    expect(service.resolvedFor('')?.connectionId).toBe(idA)
+    // 全局链本身不因会话写入而漂移
+    expect(service.state().activeId).toBe(idA)
+    expect(service.state().sessionModels).toEqual({ 'session-1': idB })
+  })
+
+  it('会话选择的判据是 (会话, 连接) 这一对：停用或空指时按全局默认解析，不报错也不认错行', () => {
+    const { service } = serviceOf()
+    const state = service.save(connection({ model: 'model-a', name: '连接 A' }))
+    const idA = state.connections[0]?.id ?? ''
+    const idB = service.save(connection({ model: 'model-b', name: '连接 B' })).connections[1]?.id ?? ''
+    service.activate(idB, 'session-x')
+    expect(service.resolvedFor('session-x')?.connectionId).toBe(idB)
+
+    // 停用被会话引用的那一行：这一对不再成立 → 按全局默认（A）解析，运行不被红掉
+    service.save({ id: idB, name: '连接 B', baseUrl: connection().baseUrl, model: 'model-b', enabled: false })
+    expect(service.resolved()?.connectionId).toBe(idA)
+    expect(service.resolvedFor('session-x')?.connectionId).toBe(idA)
+    expect(service.adapterFor('session-x').model).toBe('model-a')
+
+    // 会话记录不会因回落被抹掉：重新启用后仍按原选择取数
+    service.save({ id: idB, name: '连接 B', baseUrl: connection().baseUrl, model: 'model-b', enabled: true })
+    expect(service.resolvedFor('session-x')?.connectionId).toBe(idB)
+
+    // 空指：裸连接标识不得被当成「没选」而复活成默认，也不得认错行——判据要求该行真实存在
+    const dangling = protector().seal(
+      JSON.stringify({
+        version: 1,
+        activeId: idA,
+        connections: service.state().connections.map((item) => ({ ...item, apiKey: SECRET })),
+        sessionModels: { 'session-y': 'gone', 'session-x': idB },
+      }),
+    )
+    const dir = tempDir()
+    writeFileSync(join(dir, MODEL_CONNECTIONS_FILE), dangling)
+    const revived = new ModelConnectionService({
+      store: new ModelConnectionStore(dir, protector()),
+      fallback: { baseUrl: 'https://fallback.example.com/v1', model: 'fallback-model' },
+    })
+    // 档案里根本没有 'gone' 这一行 → 全局默认（activeId=idA）
+    expect(revived.resolvedFor('session-y')?.connectionId).toBe(idA)
+    // 'session-x' 指向的 idB 是档案里真实存在且启用的一行 → 仍然认它（不等于默认）
+    expect(revived.resolvedFor('session-x')?.connectionId).toBe(idB)
+  })
+
+  it('同一通道两义：带 sessionId 只动会话表，不带才写全局默认', () => {
+    const { service } = serviceOf()
+    const state = service.save(connection({ model: 'model-a', name: '连接 A' }))
+    const idA = state.connections[0]?.id ?? ''
+    const idB = service.save(connection({ model: 'model-b', name: '连接 B' })).connections[1]?.id ?? ''
+
+    service.activate(idB)
+    expect(service.state().activeId).toBe(idB)
+    expect(service.state().sessionModels).toEqual({})
+
+    service.activate(idA, 'session-1')
+    expect(service.state().activeId).toBe(idB)
+    expect(service.state().sessionModels).toEqual({ 'session-1': idA })
+
+    service.activate(null, 'session-1')
+    expect(service.state().sessionModels).toEqual({})
+    expect(service.state().activeId).toBe(idB)
+  })
+
+  it('会话选择拒绝停用行与未知连接', () => {
+    const { service } = serviceOf()
+    const state = service.save(connection({ enabled: false }))
+    const id = state.connections[0]?.id ?? ''
+    expect(() => service.activate(id, 'session-1')).toThrow(/已停用/)
+    expect(() => service.activate('no-such-id', 'session-1')).toThrow(/模型连接不存在/)
+    expect(service.state().sessionModels).toEqual({})
+  })
+})
+
+describe('models:activate 的 IPC 投影（同通道两义的入参收口）', () => {
+  function mount() {
+    const store = new ModelConnectionStore(tempDir(), protector())
+    const service = new ModelConnectionService({
+      store,
+      fallback: { baseUrl: 'https://fallback.example.com/v1', apiKey: 'sk-fallback', model: 'fallback-model' },
+    })
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    registerModelsIpc(((channel, fn) => handlers.set(channel, fn)) as unknown as IpcHandle, {
+      models: () => service,
+    } as unknown as IpcServices)
+    return { service, activate: (event: unknown, ...args: unknown[]) => handlers.get(IPC.modelsActivate)?.(event, ...args) }
+  }
+
+  it('sessionId 非字符串即拒，不再被 String() 折成一条死记录', () => {
+    const { service, activate } = mount()
+    const id = service.save(connection()).connections[0]?.id ?? ''
+
+    // 三种「无会话」写法都落全局默认腿
+    activate(undefined, id)
+    expect(service.state().activeId).toBe(id)
+    activate(undefined, null, undefined)
+    expect(service.state().sessionModels).toEqual({})
+    activate(undefined, id, null)
+    activate(undefined, id, '')
+    expect(service.state().sessionModels).toEqual({})
+
+    // 字符串才写会话表
+    activate(undefined, id, 'session-1')
+    expect(service.state().sessionModels).toEqual({ 'session-1': id })
+    expect(service.state().activeId).toBe(id)
+
+    // 非字符串（含对象与数字）就地拒绝：`String({})` 会得 '[object Object]'、`String(123)` 得 '123'，
+    // 两者都是真值 → 曾经落出一条永不生效、界面却显示成已选的死记录
+    expect(() => activate(undefined, id, {})).toThrow(/会话标识/)
+    expect(() => activate(undefined, id, 123)).toThrow(/会话标识/)
+    expect(() => activate(undefined, id, ['session-2'])).toThrow(/会话标识/)
+    expect(service.state().sessionModels).toEqual({ 'session-1': id })
   })
 })

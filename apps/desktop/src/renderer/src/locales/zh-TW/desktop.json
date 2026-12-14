@@ -629,7 +629,7 @@
       "aria": "模型設定",
       "eyebrow": "WORKSPACE // MODEL",
       "title": "模型設定",
-      "desc": "手動新增並管理 OpenAI 相容的模型連線；金鑰經系統加密後只保存在本機，啟用的連線立即用於執行與探測。",
+      "desc": "手動新增並管理 OpenAI 相容的模型連線；金鑰經系統加密後只保存在本機，行內開關決定該模型能否在對話區被選擇。",
       "unset": "未設定",
       "probe": "測試模型",
       "checking": "檢測中…",
@@ -637,13 +637,13 @@
       "offline": "模型不可用",
       "unconfigured": "未設定模型（config.yaml → llm）",
       "probeFailed": "模型探測失敗",
-      "effectiveTitle": "目前生效",
-      "effectiveMono": "EFFECTIVE MODEL",
+      "effectiveTitle": "全域預設",
+      "effectiveMono": "GLOBAL DEFAULT",
       "effectiveUser": "使用者連線",
       "effectiveConfig": "統一設定",
-      "effectiveNone": "未啟用",
-      "effectiveHint": "啟用的連線優先於 config.yaml 與環境變數中的模型設定；未啟用時回落到統一設定。",
-      "probeEffective": "測試目前模型",
+      "effectiveNone": "無全域預設",
+      "effectiveHint": "對話區的模型選擇只作用目前對話；未選擇的對話依循這裡的預設鏈：已啟用的預設連線 → config.yaml 與環境變數 → 無。開關關閉的模型在任何位置都無法選擇。",
+      "probeEffective": "測試全域預設",
       "connectionsTitle": "模型連線",
       "connectionsMono": "MODEL CONNECTIONS",
       "connectionsDesc": "支援 OpenAI、DeepSeek、Moonshot、智譜 GLM、通義千問、MiniMax、SiliconFlow、OpenRouter、Ollama / vLLM 等 OpenAI 相容介面。",
@@ -651,7 +651,7 @@
       "loadFailed": "讀取模型連線失敗",
       "retry": "重試",
       "empty": "尚未新增模型連線",
-      "emptyHint": "新增後即可在此啟用、測試與編輯；啟用的連線會同步到輸入區。",
+      "emptyHint": "新增後即可在此開關、測試與編輯；處於開啟狀態的模型會出現在對話區的選擇中。",
       "emptyBridge": "網頁預覽不支援本機模型連線，請在桌面應用中使用。",
       "persistedOff": "系統安全儲存不可用：連線僅在本次執行內有效，結束後不會保留。",
       "add": "新增連線",
@@ -697,7 +697,13 @@
       "errorBaseUrl": "請輸入合法的 http(s) 介面位址",
       "errorModel": "請輸入模型 ID（最多 200 個字元）",
       "maxReached": "最多新增 20 個模型連線",
-      "probeOffline": "不可用"
+      "probeOffline": "不可用",
+      "kindTitle": "接入方式",
+      "kindRemote": "遠端 API",
+      "kindRemoteDesc": "OpenAI 相容的雲端介面，需要填寫 API Key。",
+      "kindLocal": "本機服務",
+      "kindLocalDesc": "在本機執行的 Ollama、LM Studio、llama.cpp、vLLM 等 OpenAI 相容服務，通常無需 API Key。",
+      "enabledLabel": "可選狀態"
     },
     "shortcuts": {
       "aria": "快速鍵",
@@ -976,9 +982,8 @@
       "analyze": "貼上資料，智慧代理分析後出圖",
       "create": "填寫創作指令，智慧代理從零生成"
     },
-    "minimal": {
+    "free": {
       "organize": "LLM 整理",
-      "organizeTitle": "極簡模式先用 LLM 整理提示詞，再進入確認草稿",
       "toolTitle": "出圖工具"
     },
     "input": {

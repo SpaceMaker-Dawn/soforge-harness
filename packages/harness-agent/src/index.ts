@@ -2,6 +2,12 @@ export { AgentRegistry } from './registry.ts'
 export type { ModelSlot } from '@soforge/harness-protocol'
 export { AgentExecutor, isActive, renderTemplate, resolvePath, type GateDecision } from './executor.ts'
 export {
+  parseFreeCreateSuggestion,
+  runFreeCreateChain,
+  type FreeCreateChainOptions,
+  type FreeCreateSuggestion,
+} from './free-create-chain.ts'
+export {
   MAX_LOOP_TURNS,
   capabilitySurfaceOf,
   parseAgentReply,
@@ -25,6 +31,16 @@ export {
   type ParsedPlanMarkdown,
   type PlanToolId,
 } from './tools/plan-tools.ts'
+export {
+  AGENT_DISPATCH_TOOL_ID,
+  DISPATCH_AGENT_TOOL,
+  DISPATCH_TOOL_IDS,
+  DISPATCH_TOOLS,
+  dispatchRunInputOf,
+  isDispatchToolId,
+  type DispatchAgentInput,
+  type DispatchToolId,
+} from './tools/dispatch-tools.ts'
 export {
   createVisualPreset,
   type FieldSpec,
@@ -62,7 +78,18 @@ export {
   type StyleProfile,
 } from './furniture-preset-kit.ts'
 export {
+  createOrchestrationPreset,
+  type OrchestrationPresetSpec,
+  type OrchestrationStepSpec,
+} from './orchestration-preset-kit.ts'
+export {
+  createArtistPreset,
+  type ArtistPresetSpec,
+} from './artist-preset-kit.ts'
+export { CALLABLE_PRESET_BANS, VISUAL_FAMILY_PRESET_IDS } from './identity.ts'
+export {
   AgentError,
+  callablePresetProblem,
   composePreset,
   planSummaries,
   skillBindingsOf,

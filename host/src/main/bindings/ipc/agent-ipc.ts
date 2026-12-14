@@ -3,19 +3,11 @@ import { AGENT_RUN_MODES, IPC } from '@soforge/harness-protocol'
 import { createAuthGuards, type IpcHandle, type IpcServices } from './transport'
 
 /**
- * 1089：`extract` 是只读历史别名，白名单不删旧值；未知值仍拒绝（1093 I-06：`'minimal'` 随档位轴退场）。
+ * 1099 D-09／D-18：协议形态轴两值化后不做别名归一，`extract` 不保留——历史值落 `VALID_MODES`
+ * 白名单拒绝（不迁移、不改写）；1093 I-06 起 `'minimal'` 同样在表外。
  * 1094 会话态可扩展轮（路线 (b)）：值集由协议元组 `AGENT_RUN_MODES` 派生，不再手抄第二份——协议增员即此处跟随。
  */
 const VALID_MODES = new Set<string>(AGENT_RUN_MODES)
-
-/**
- * 1089 别名归一化的两处收口之一（另一处是渲染层水合点）：历史调用方传来的 `extract` 在这里改写为
- * `analyze`，执行器与预设只见新值；不迁移、不改写已存快照——只在入参边界做一次内存态归一。
- */
-function normalizeRunInput(input: Partial<AgentRunInput>): AgentRunInput {
-  if (input.mode === 'extract') return { ...input, mode: 'analyze' } as AgentRunInput
-  return input as AgentRunInput
-}
 
 export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void {
   const { workspaceUser } = createAuthGuards(services)
@@ -41,7 +33,7 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
     const snapshot = services.agents().run(
       {
         presetId: candidate.presetId,
-        input: normalizeRunInput(input),
+        input: input as AgentRunInput,
       },
       'desktop',
       // 1097 L2-②：档位解析出的策略覆盖随启动载荷进执行器（收口见本文件末尾 `runPolicyOf`）

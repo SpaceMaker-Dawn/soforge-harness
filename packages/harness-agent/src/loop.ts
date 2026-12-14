@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { IMAGE_TOOLS, SKILL_LOAD_TOOL, ToolRegistry, type ToolDefinition } from '@soforge/harness-tool'
 import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, HarnessInvokeArguments } from '@soforge/harness-protocol'
 import { PLAN_EXIT_TOOL_ID, PLAN_TOOLS } from './tools/plan-tools.ts'
+import { DISPATCH_TOOLS } from './tools/dispatch-tools.ts'
 import {
   AgentError,
   PLACEHOLDER_PATTERN,
@@ -29,6 +30,11 @@ export interface AgentLoopOptions {
   policy?: AgentRunPolicy
   agentRunId: string
   signal: AbortSignal
+  /**
+   * 1098 I-08：本运行是**被点名调起的子运行**时携带父运行 id（执行器内存记录位，不落库）。
+   * 循环只把它并进 `callTool` 的 token，不解析语义——深度判定在宿主调度支（§4.2 第 5 行）。
+   */
+  dispatchedByRunId?: string
   /** 每个轮次/调用记录都经此出口投影（宿主映射为 agentStepEvent） */
   emitStep(step: AgentStepSnapshot): void
   persistStep(step: AgentStepSnapshot): Promise<void>
@@ -90,11 +96,17 @@ export function parseAgentReply(text: string): ParsedAgentReply {
  * 能力面：预设白名单 ∩ 工具注册表元数据，另加 I-03 的 `skill_load` 与 I-05 的两个规划工具。
  * 规划工具是会话面能力而非生成本领，始终可见；未在白名单里的图像工具即便在注册表中也不暴露；
  * 未知白名单 id 静默跳过（fail closed）。
+ *
+ * 1098 I-07：调度工具是三层拒止的**第一层**——只在该预设声明了非空可调集时并入（集合缺省或空数组都不并入，
+ * 于是「无调起能力」的角色连工具名都不会出现在提示词目录里）。越界调用由下面的循环预检按既有串
+ * `工具不在能力面内：dispatch_agent` 拒绝（第二层），宿主调度支再按回读的描述符复算集合／深度／可用性（第三层，
+ * 不信任模型与 token 自报）。
  */
 export function capabilitySurfaceOf(preset: AgentPreset): ToolDefinition[] {
   const registry = new ToolRegistry([...IMAGE_TOOLS, SKILL_LOAD_TOOL])
   const whitelist = preset.descriptor.toolWhitelist ?? []
   const tools = [SKILL_LOAD_TOOL, ...PLAN_TOOLS]
+  if (preset.descriptor.callablePresets?.length) tools.push(...DISPATCH_TOOLS)
   for (const id of whitelist) {
     const tool = registry.get(id)
     if (tool?.available && !tools.some((item) => item.id === tool.id)) tools.push(tool)
@@ -125,7 +137,8 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
 
     let text: string
     try {
-      text = await gateway.completeText(messages, signal)
+      // 1076b：只转交运行载荷里已有的会话标识（本文件不解析它），宿主据此按会话取数
+      text = await gateway.completeText(messages, signal, { sessionId: input.sessionId })
       throwIfAborted(signal)
     } catch (error) {
       settleStep(turnStep, signal.aborted ? 'cancelled' : 'failed', error, signal.aborted)
@@ -178,6 +191,11 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
             signal,
             ...(input.sessionId ? { sessionId: input.sessionId } : {}),
             agentRunId,
+            // 1098 I-08：调用方的预设身份随每次调用带出——宿主调度支按它回读描述符，
+            // 不接受 token 自报的可调集（本文件只写身份，集合判定全在宿主）。
+            callerPresetId: preset.descriptor.presetId,
+            // 子运行的 token 带父运行 id，宿主据此拒绝再调起（调度深度上限 1）。
+            ...(options.dispatchedByRunId ? { dispatchedByRunId: options.dispatchedByRunId } : {}),
             // 1097 L2-②：本轮策略逐调用生效（无 `begin()` 快照），Q-01 已签「只影响后续调用」
             ...(options.policy?.policyOverride ? { policyOverride: options.policy.policyOverride } : {}),
             ...(options.policy?.policyReason ? { policyReason: options.policy.policyReason } : {}),
@@ -460,7 +478,8 @@ function isReferenceRef(value: unknown): value is { runId: string; index: number
   )
 }
 
-async function materializeReference(
+/** 1101a：自由创作链的参考图步与本文件共用同一份取图/命名口径。 */
+export async function materializeReference(
   ref: { runId: string; index: number },
   gateway: AgentGateway,
 ): Promise<{ name: string; mimeType: string; dataBase64: string }> {

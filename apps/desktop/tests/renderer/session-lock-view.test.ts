@@ -96,15 +96,21 @@ describe('1093 I-06 渲染层：不再参与会话锁判定', () => {
     // 剥注释后再取函数体：本批在座位动作里留了「原先还 setComposerMode(...) 自赋一次」这类
     // 说明文字，整串扫源码会把取证注释算成调用（帧 18 硬伤③口径）。
     const view = codeOnly(source(VIEW))
-    for (const seat of ['selectAgent', 'pickSeat']) {
-      const body = functionBody(view, seat)
-      expect(body, `${seat} 又去写形态轴`).not.toMatch(
-        /\bsetComposerMode\(|\bswitchComposerMode\(|\brememberMode\(|\bapplyComposerMode\(/,
-      )
-      // 归属记账只透传形态来源；写死 manual 等于座位顺手改态
-      expect(body, `${seat} 把形态来源写死成 manual`).not.toMatch(/modeSource:\s*'manual'/)
-      expect(body).toContain('modeSource')
-    }
+    // 1099 D-18 / 1101a I-01 登记例外：手选座位换形态时只允许调 `switchComposerMode`（唯一写入口），
+    // 其余三个形态写入口仍禁；`pickSeat` 完全不放行。旧判据把 `selectAgent` 连 `switchComposerMode(` 一并禁掉，
+    // 与「换座位回目标描述符 forms[0]」冲突；新判据只放行这一枚受控入口并正向锁定其调用。
+    const select = functionBody(view, 'selectAgent')
+    expect(select).not.toMatch(/\bsetComposerMode\(|\brememberMode\(|\bapplyComposerMode\(/)
+    expect(select).toContain('switchComposerMode(')
+    // 归属记账只透传形态来源；写死 manual 等于座位顺手改态
+    expect(select, 'selectAgent 把形态来源写死成 manual').not.toMatch(/modeSource:\s*'manual'/)
+    expect(select).toContain('modeSource')
+    const pick = functionBody(view, 'pickSeat')
+    expect(pick, 'pickSeat 又去写形态轴').not.toMatch(
+      /\bsetComposerMode\(|\bswitchComposerMode\(|\brememberMode\(|\bapplyComposerMode\(/,
+    )
+    expect(pick, 'pickSeat 把形态来源写死成 manual').not.toMatch(/modeSource:\s*'manual'/)
+    expect(pick).toContain('modeSource')
     const switcher = functionBody(view, 'switchComposerMode')
     expect(switcher).toContain('applyComposerMode(')
     expect(switcher).toContain('setComposerMode(plan.mode)')

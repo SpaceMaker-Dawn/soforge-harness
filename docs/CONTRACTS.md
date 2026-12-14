@@ -56,16 +56,23 @@ Origin/Host 校验）暴露且仅暴露四个工具；`skillId` 语义保持，�
 1079/1090 只增可选字段，旧调用方无需变更。`sessionId?` 为 1093 I-02 新增的会话归属（只进桌面 IPC 面，
 不进 MCP 工具快照）；`toolId?` 是 1090 历史字段（极简档出图工具身份），1093 I-06 档位轴取消后
 执行面零消费，字段保留为历史书写面。
-1089 形态改名只增：`'analyze'` 为新的常态值，`'extract'` 降为只读历史别名（白名单不删、历史快照不迁移不改写），
-宿主 `agents:run` 入口把 `extract` 归一为 `analyze` 后再交给执行器。
-1093 I-06（2026-12-07）：档位轴与 `minimal` 模式已删除，界面不再有「极简」第三态，渲染层不发送 `minimal`；
-协议值域收敛为 `analyze`/`create`/`extract` 三值，`minimal` 未进入本协议类型。
-1094 会话态可扩展轮（路线 (b)，用户当次授权枚举增员）：值域的唯一事实源改为
-`packages/harness-protocol` 的 `export const AGENT_RUN_MODES = ['analyze', 'create', 'extract'] as const`
-（`AgentRunInputMode` 由该元组派生），宿主 `agents:run` 白名单 `VALID_MODES` 从元组构造、执行器按
-`packages/harness-agent` 的 `AGENT_RUN_MODE_SPECS` 声明表校验（`payloadField` / `requiresPayload`）。
-**值集本身不变**（三值、`extract` 仍是只读历史别名、归一收口两处：桌面 IPC 入口 `host/src/main/bindings/ipc/agent-ipc.ts` 的 `extract → analyze` 与渲染层注册表的 `composerCanonicalMode`——水合、记忆读写、默认链共用后一枚），故 MCP 四工具快照零差异；
-新增会话态＝五处写点各加一项（1094 C-17 假形态注入实测）：`AGENT_RUN_MODES` 元组 1 行、`AGENT_RUN_MODE_SPECS` 声明表 1 行、`packages/harness-domain/src/types/workspace.ts` 的 `mode` 联合 1 行、渲染层 `composerModes.ts` 注册表 1 个对象、六语 `agents.form.*` 与 `agents.formHint.*` 各 1 行（12 行）；三处 UI（`WorkspaceComposer.tsx` / `WorkspaceView.tsx` / `SettingsAgentsPanel.tsx`）与全部用例面注入期间零改动（按 md5 复算）。
+1093 I-06（2026-12-07）：档位轴退场，界面不再有「极简」第三态。形态轴按 1099 终版 D-09／D-18 两值化（1100a 落地）：
+协议值域的唯一事实源是 `packages/harness-protocol/src/index.ts` 的 `export const AGENT_RUN_MODES = ['analyze', 'create'] as const`
+（`AgentRunInputMode` 由该元组派生）；`extract` 已从协议元组、`AGENT_RUN_MODE_SPECS`、宿主 `normalizeRunInput` 归一腿、
+领域 `mode` 联合、渲染层 `COMPOSER_MODES` 与 `extract*` hints 中**删除**，不设只读别名、不做归一。宿主 `agents:run` 白名单
+`VALID_MODES` 从元组构造，执行器按 `packages/harness-agent` 的 `AGENT_RUN_MODE_SPECS` 声明表校验（`payloadField` / `requiresPayload`），
+表与元组的一致性由 `agentRunModeTableProblem` 复算。
+渲染层内部值 `minimal` 只改名为 `free`（1099 D-18）：`apps/desktop/src/renderer/src/workspace/composerModes.ts` 的
+`PROTOCOL_MODE_IDS = [...AGENT_RUN_MODES, 'free']`，`free` 行 `runsAgent: false`／`selectable: false`／`defaultable: false`／
+`requiresPayload: false`，**只是直调链标记**——不进协议、不发 `agents:run`、不可选不可默认，是 `COMPOSER_MODES` 中唯一不进
+`agents:run` 的行（不设 `emptyErrorKey`，空正向由 `runStartBlocker` 的 `emptyPrompt` 拦截）；每行 `wireMode` 命中协议两值。
+MCP 四工具快照零差异。
+
+**「新增会话态＝五处写点」已收口，不是新增形态的开放门**：1094 会话态可扩展轮登记的五处写点——`AGENT_RUN_MODES` 元组、
+`AGENT_RUN_MODE_SPECS` 声明表、`packages/harness-domain/src/types/workspace.ts` 的 `mode` 联合、渲染层 `composerModes.ts` 注册表、
+六语 `agents.form.*` 与 `agents.formHint.*`——现只承载协议两值 `['analyze', 'create']` 与渲染层内部 `free` 标记，**不用于新增会话形态／身份模式**。
+新增身份模式走 1099 D-19 的身份单源 `packages/harness-agent/src/identity.ts`（1102 落，12 条记录，含 `forms`／`sessionShape` 等字段，
+外加不可派生的 `agents/<short>/AGENT.md` 与夹具），协议形态轴不随身份模式扩张，各身份模式的 `forms` 只取协议两值。
 1093 I-04（2026-12-07）：`AgentRunStatus` 不增枚举，`interrupted` 由声明变为**可达**——启动装配时
 `WorkspaceDb.interruptActiveAgentRuns()` 把本库内在途（queued/running/awaiting-confirmation）运行统一标为
 `interrupted` 并保留 `outputs`；不提供跨重启续跑，旧库中的历史运行随整库重建失效、不批量改写。
@@ -101,11 +108,29 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
 `AgentPresetDescriptor` 的**字段集不受 MCP 快照保护**（2026-12-09 第 4 轮补写，避免把 `--check` 的绿当成描述符兼容闸）：
 `gates/mcp-tools.snapshot.json` 只快照 `skills.list` / `skills.invoke` / `runs.get` / `runs.cancel` 四工具的入参形状，
 `agents.*` 不对 MCP 暴露（见本节上文），所以描述符增删字段（例：`inputModes` 已随 1095 A1 方案 ② 从协议类型、
-4 份 kit 与 8 份 `AGENT.md` frontmatter 退场）不会让 `node scripts/contract-snapshot.mjs --check` 变红。
+4 份 kit 与其时 8 份 `AGENT.md` frontmatter 退场；1098 起该目录已有 12 份，退场事实不随增员重算）不会让 `node scripts/contract-snapshot.mjs --check` 变红。
 描述符字段的真实守卫是三处：`packages/harness-protocol/src/index.ts` 的类型面、
 `scripts/lib/ai-doc-checks.mjs:238` 与 `scripts/lib/ai-doc-checks.mjs:247` 的 `inputModes` 负探针（出现即按未知键失败），
-以及 `apps/desktop/tests/domain/agent-preset-manifest.test.ts:112` 的「descriptor 不再声明 `inputModes`」断言。
+以及 `apps/desktop/tests/domain/agent-preset-manifest.test.ts` 的「descriptor 不再声明 `inputModes`」断言（1098 实现批复算：原 `:112` 行锚已随增员漂移，改按测试名起首串「全部预设都没有 stepsByMode」定位）。
 
+
+## 会话状态（1099 终版；1100a 起）
+
+- **座位定档（`seatLocked`）**：座位（模式／智能体）由会话首条 `user` 消息定档，中途不可切走。判据是
+  `apps/desktop/src/renderer/src/components/WorkspaceView.tsx` 的 `seatLocked`：
+  `messages.some(item => item.kind === 'user') || (agentRunStarting !== null && agentRunStarting === activeSessionId)`
+  ——首条 `user` 消息已落，**或**当前会话处于在途 `agentRunStarting` 窗口，两条件同锁（1101′ 不得只保留前一项）。
+- **形态是记录属性**：`analyze`／`create` 形态挂身份／预设记录，`forms` 有序、首项默认；仅当记录 `forms.length > 1`
+  时可切并出现形态切换芯片——四身份模式当前均为单形态、不出芯片；不新增第二枚模式选择器（座位下拉即模式控件，1099 Q-5）。
+- **直通标识是轮级内存态**：由「引用」置位、一次性、发送即消费（细则见 1099 D-15／D-16）；只在本轮生效，
+  **不进会话锁判据**（不影响 `seatLocked`），**不落 prefs**（如 `apps/desktop/src/renderer/src/services/agent-context-prefs.ts`），
+  **不落 SQLite**。
+- **`free` 只是渲染层直调链标记**：不在 `AGENT_RUN_MODES`、不进协议、不发 `agents:run`；`COMPOSER_MODES` 的 `free` 行
+  `runsAgent: false`／`selectable: false`／`defaultable: false`／`requiresPayload: false`，是唯一不进 `agents:run` 的行。
+  座位表末位「直接生成（不归属智能体）」走该直调链：它只是工具位，不是第五个座位、不是模式，不叫自由模式；
+  **自由模式只指角色③（`agent-artist`）的会话形态**（1099 D-21）。
+- **不抬 `SCHEMA_VERSION`**：`host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION` 保持现读值（6）；旧记录遗留形态值查表未命中落默认，
+  不改写盘上值、不迁移（1099 D-09／D-18）。
 
 ## 能力工具与技能绑定（内部契约，2026-12-02；2026-12-03 纠偏；2026-12-07 1093 收敛）
 
@@ -132,9 +157,27 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
 - `AgentPresetDescriptor` 只增可选 `skillBindings`（`{ skillId, toolId, responsibilities }[]`）；
   `AgentPlanStepSummary` 只增可选 `responsibility`（`main-visual`/`detail`/`scene`/`variant`/`proof`）。
   预设步骤的 `responsibility` 是编译期常量字段，不进线上 DTO，经计划摘要投影给界面。`AgentPresetDescriptor.capabilities` 是展示/审计用字符串，**不构成授权**；授权一律来自注册表与运行期 `policy`（1093 I-02b；W-11）。
-- **行为变化（同一批）**：内置预设的 `toolWhitelist` 由 `[]` 改为 `['image.t2i','image.edit']`；
+- `AgentPresetDescriptor` 只增可选 `callablePresets`（`readonly string[]`，1098 R-04／`REQ-G-11`，挂协议面见 OPEN-06 裁定）：
+  它只表达「可以点名调起谁」，**同样不构成授权**——集合内容的合法判定在编译期（`packages/harness-agent/src/preset.ts`
+  的纯函数 `callablePresetProblem`，由 `packages/harness-agent/scripts/check.mjs` 判据 10 消费：在册、非自含、
+  不撞 `CALLABLE_PRESET_BANS`）；越集调起的运行期拒止属 `REQ-G-16`（实施方案 I-06…I-10），**已落码**为三层拒止：
+  `capabilitySurfaceOf` 只在集合非空时并入 `dispatch_agent`（`packages/harness-agent/src/tools/dispatch-tools.ts`）→
+  循环预检抛既有串「工具不在能力面内：dispatch_agent」→ 宿主调度支按 `AgentRegistry` **回读**的那份集合判集合／深度／
+  `available`（`host/src/main/harness-agent-host.ts`，串闭集见其实施方案 §4.2；调用方身份取 `AgentToolCallToken.callerPresetId`，
+  宿主不信 token 自报的集合）。缺省或空数组 ⇒ 该角色没有任何调起能力（fail closed）。
+  父子关系**不落库**：只在宿主内存记录位 `AgentRunRecord.dispatchedByRunId` 与一行 `agents.dispatch` 审计里；调度工具 `wait()` 返回的 `succeeded` 是**该调度步自身**的终态（＝调起已受理），不是子运行的终态，
+  审计行的 `runId` 是**子运行** id（`HarnessAuditEntry` 的字段闭集是 8 枚：`time`／`client`／`tool`／`skillId`／`runId`／`confirmation`／`status`／`errorCode`，没有父 id 位；补留痕属待拍板项）。
+  描述符字段集不受 MCP 快照保护（见本节上文「`AgentPresetDescriptor` 的**字段集不受 MCP 快照保护**」一段），
+  故该字段只增不让 `contract-snapshot --check` 变红。
+- `AgentPresetDescriptor` 只增可选投影字段 `forms`（有序、首项默认）、`sessionShape`（`'plan' | 'free-create'`）与
+  `routingKeywords`（`{ object: readonly string[]; context: readonly string[] }`，1102／1099 D-19 与 D-03 偏离）：
+  由 `packages/harness-agent/src/identity.ts` 的 `AGENT_IDENTITY_RECORDS` 直取装配、随 `agents:list` 到客户端
+  （桌面端不依赖 `@soforge/harness-agent`）；三者均可选，旧宿主或降级目录不带 `routingKeywords` 时投影为空，
+  渲染层不静默退化直调链或直接生成。
+- **行为变化（同一批）**：内置预设的 `toolWhitelist` 由 `[]` 改为 `['image.t2i','image.edit']`（**适用面更正（1098 实现批）**：该值属有技能步的预设；三员编排型 `agent-script`／`agent-storyboard`／`agent-retail-ops` 无技能步，派生面仍是 `[]`）；
   1093 I-04/I-06 起统一由 `toolWhitelistOf(steps)` 从建议调用序列派生，是运行期**能力面的唯一来源**：
-  `capabilitySurfaceOf` 按「白名单 ∩ 工具注册表」构造可调用面（另加恒定的 `skill_load` 与规划工具），
+  `capabilitySurfaceOf` 按「白名单 ∩ 工具注册表」构造可调用面（另加恒定的 `skill_load` 与规划工具，
+  以及 1098 I-07 起**仅当** `callablePresets` 非空时并入的 `dispatch_agent`），
   自主循环在调用边界拒绝面外工具（`invalid_arguments`），未知白名单 id 静默跳过（fail closed）。
   该字段不构成授权，实际放行由运行期 `policy → approval → guard → exec` 管道裁决。
 - 治理边界不变：确认、并发限额、审计、运行快照仍由技能与 runtime 负责；工具不向渲染层或 MCP 直接暴露通道，
@@ -194,6 +237,48 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
   `models:save` / `models:probe` 请求体，任何响应、事件与公共投影只含 `hasKey`；密钥经系统安全存储
   加密落盘 `userData/models.bin`，明文不落盘、不入日志/审计/任务快照。连接上限 20；
   `models:activate` 传 `null` 表示取消激活（回落统一配置）。
+  同批**只增可选字段** `kind`（`ModelConnectionKind = 'remote' | 'local'`，与渲染层 `ModelProviderKind`
+  同词表；`normalizeModelConnectionInput` 校验，词表外抛中文消息）：`ModelConnectionInput.kind` 随
+  `models:save` 落盘，`ModelConnectionPublic.kind` 回读，保存时未送该位则留原值。老 `models.bin`
+  没有这一位时公共投影字段缺席（不是 `remote`）——不抬 `STORE_VERSION`、不写迁移、不改用户档案，
+  读侧对词表外的历史值按「未提供」处理而非丢整行。派生口径仍在渲染层（`apps/desktop/src/shared/model-presets.ts`），
+  1076b 把它补成三级：已落库的 `kind` > 命中预设的方式（`providerKindOf(matchModelPreset(baseUrl))`）> **地址形状**
+  （`baseUrlKindOf(baseUrl)`：`LOOPBACK_HOSTS`（`localhost` / `127.0.0.1` / `::1` / `[::1]` / `0.0.0.0`）与
+  RFC1918 私有段（10/8、172.16/12、192.168/16）与 `*.local` 判 `local`，其余含地址解析失败判 `remote`——宁可多问一次 Key）。
+  `providerKindOf` 对「没命中任何预设」与「命中的预设本身是远程」给的是同一个 `remote`，故未命中时必须落到第三级，
+  否则局域网 Ollama 会显示成「远程 API」并弹 API Key 框；地址反推只填 `kind` 缺席的空位，**不覆盖已落库值**（那是用户改过的）。
+  表单侧同一判据（1076b 必修2）：抽屉草稿的 `kind` 有**未定态**（`null`＝用户没点过接入方式卡、档案里也没落过位），
+  未定态只驱动界面反馈（卡片高亮 / 下拉过滤 / Key 框显隐），**不回写草稿**；提交口按「命中预设 > 地址形状」现算再送，
+  故新建内网地址不点卡也落 `local`——老写法把 `emptyDraft().kind='remote'` 一路提交，等于替用户做了选择（POOL-2）。
+  点过卡即粘住，之后改地址不再翻。
+  `kind` 只驱动表单联动，不改变 `protocol`（两者都是 `openai-compatible`）与宿主侧取数/探测口径。
+- 1076b 可选池与每会话模型选择（复用上面 1076 的既有 channel，**不新增 IPC channel**）：
+  - `models:activate(id, sessionId?)` 一通道两义：不带（或空）`sessionId`＝写全局默认 `activeId`，`id: null`
+    取消激活并回落统一配置；带非空 `sessionId`＝只写会话表 `sessionModels[sessionId]`，不动 `activeId`，
+    `id: null` 清除该会话记录。DTO 见 `DesktopBridge.modelsActivate(id: string | null, sessionId?: string | null)`
+    （`packages/harness-protocol/src/desktop-ipc.ts`），preload 与 `services/desktop.ts` 原样透传第二个参数。
+    `sessionId` **只认字符串**：非字符串（对象/数字等）在 IPC 入口即抛「会话标识不合法」，不经 `String()` 归一——
+    `String({})` 得 `[object Object]`、`String(123)` 得 `'123'` 都是真值，会写进一条永不生效、界面却显示成已选的死记录。
+  - `ModelConnectionInput.enabled?` / `ModelConnectionPublic.enabled?`：可选池成员位，**缺席即启用**，只有显式
+    `false` 才是停用；`normalizeModelConnectionInput` 把 `null`/`''` 视作未提供、非布尔抛中文消息（「模型启用状态不合法」），
+    写侧按**存在性**（`!== undefined`）而非真值展开——真值判据会把显式 `false` 吞成「没送」。保存未送该位留原值
+    （改名不该把停用抹成启用）。停用行不进会话区可选池，也不再充当全局默认。
+  - `ModelState.sessionModels?: Record<string, string>`（`sessionId -> connectionId`）与连接同落 `userData/models.bin`：
+    无记录＝该会话未显式选择；`STORE_VERSION` 仍为 1，不写迁移、不回填，老档案读回空表；删连接行连带抹掉引用它的会话记录。
+    条数护栏（1076b 必修5）：写侧满 **512** 格按**插入序**逐出最早那一格（本仓没有会话删除的回写钩子，不清就随会话数线性长胖），
+    读侧 `parseStoredSessionModels` 同一判据截断；不引入 TTL / 最近使用——那要档案里没有的时间位与可复算口径。
+    被淘汰的会话不报错，按下面的 (会话, 连接) 判据静默回落。
+  - 取数判据是 **(会话, 连接) 这一对成立**（该会话有记录 + 记录指向的连接仍在档案 + 那一行启用）才按该连接解析，
+    否则**静默按全局默认链解析**——不报错、不硬猜换行。拒绝只发生在写入面（`ModelConnectionStore.setSessionModel`
+    对空会话标识 / 未知连接 / 停用行抛中文消息，界面显宿主原话并重读清单）。会话区展示位只在
+    `effective.source === 'none'` 时才说「未配置模型」（1076b 必修3）：空池但走统一配置兜底时首档与芯片都报实际在用的模型名，
+    说明沿用既有 `composer.model.active`，不新造文案。会话腿消费点：`harness-agent-host`
+    的 `completeText` 按运行载荷 `sessionId` 走 `models.adapterFor(sessionId)`，无会话归属的调用面仍用 `ctx.llm`
+    的全局委托路由；该消费点以 `agent-runtime` 在 cordis 声明 `inject: 'models'` 为装配前提——漏声明不是「拿到
+    `undefined` 自动走全局」，而是整枚插件 `plugin_failed: agent-runtime` 并连带 13 枚 `agent-*` PENDING（1098 增 4 员后复算：`HARNESS_BUNDLES.agents` 组 = agent-runtime + 12 份预设；单元级替身
+    ctx 看不见这条守卫）。装配锁：`host/tests/main/harness-plugin-cascade.test.ts` 断真内核 `state === ACTIVE`，
+    终态判据是仓根 `npm run smoke:desktop` 退出码 0；`packages/harness-agent` 只把运行载荷里已有的 `sessionId` 转交给 `AgentGateway.completeText`
+    的可选 `options`（不解析、不传端点与密钥）。`packages/harness-llm` 与 `LlmRequest` 未改，会话解析整体留在宿主。
 - 1077 桌面桥同步方法：`DesktopBridge.setUiScale(factor)` 由沙箱 preload 经
   `webFrame.setZoomFactor` 直接应用界面缩放（0.9 / 1 / 1.1），不新增 IPC channel；非法值保持当前缩放。
   渲染层偏好 `sf.desktop.prefs.uiFontSize` 只增枚举字段（默认 `medium` = 100%），根节点 `--ui-zoom`
@@ -203,7 +288,7 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
   `notifications:prefs`、`notifications:set-prefs`、`notifications:capabilities`、`notifications:show`、
   `notifications:open-settings`，通知偏好独立落盘 `userData/notification-prefs.json`。
 - 1080 会话内提示词整理投影：`DesktopBridge.llmPromptOrganize`（channel `llm:prompt-organize`），
-  DTO `PromptOrganizeInput {text,mode,negative?}` / `PromptOrganizeResult {prompt,negative?,intent?,model,usage?}`
+  DTO `PromptOrganizeInput {text,mode,negative?}` / `PromptOrganizeResult {prompt,negative?,intent?,summary?,model,usage?}`
   定义于 `packages/harness-protocol/src/desktop-ipc.ts`。宿主 `prompt-organize` 模块经内核 `llm` 服务执行
   （系统提示与输出清洗在宿主，渲染层不持密钥）；错误透传 `LlmError` 的 code
   （`not_configured`/`unauthorized`/`rate_limited`/`timeout`/`upstream_error`/`invalid_response`/`aborted`），
@@ -212,7 +297,17 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
   `negative` 与输入框已有反向要求合并后返回，确认时分别写入工作流正向/负向输入；
   模型输出优先按 JSON 解析，兼容仅返回一段正向文本的旧输出。
   1081 只增可选 `usage?: {promptTokens?,completionTokens?}`（供应商 token 用量投影，缺失时消费方估算；
-  不进 MCP、不落库）。
+  非数值枚按宿主 `projectUsage` 同款口径丢弃、不进用量记账（2026-12-14 项 2）；不进 MCP、不落库）。
+  2026-12-13 只增可选 `summary?: string`（宿主把模型返回的一句话总结清洗后截到 `MAX_SUMMARY_CHARS = 200`，
+  缺失或空串即省略该键，渲染层在确认卡反向块之后按 `draft.summary` 渲染「总结」区）。同批把无智能体直调的
+  LLM 整理默认值从「未落键＝关闭」改为「未落键＝开启」（`readPromptOrganizeEnabled`，显式写 `false` 走渲染层
+  本地的 `seedDraftByRule` 规则兑底——确定性组装正向/反向/总结、不调模型；逐字复刻只保留在重放链
+  `seedDraftFromSource`，它复刻的是上一轮**实际提交**的那份提示词，可能是整理后的结果）——偏好键布局与
+  通道形状不变，仍不进 MCP、不落库。
+  同批行为改判（**通道与 DTO 零变化**）：整理失败不再落 `is-failed` 死胡同卡，改自动降级为 ready 规则整理卡，
+  并保留「重试整理」与「直接生成（原始提示词）」两条出路（`ruleCause === 'off'` 的主动关闭态不给重试、只给
+  原文出路）；`aborted` 语义是「本轮已取消」，不落卡。`origin` / `ruleCause` 是渲染层内部的成因字段，
+  **不进本 IPC 契约面**（`PromptOrganizeResult` 形状未变）。
 - 1093 I-01 会话投影只读通道：`session:projection`（`DesktopBridge.sessionProjection(userId, sessionId)`）
   返回 `SessionProjection {plan,goal,todo,watermark}`——计划 / 目标 / 清单一次折叠给出，投影**不落库**
   （`session_events` 是唯一权威，无事件即三面 `known: false` 的未知态，界面走「本会话未记录」支）。
@@ -327,7 +422,7 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
 - **外部确认等待时长可配**：`externalConfirmDeadlineMs()`（`host/src/main/confirm-prefs.ts`）读 `confirm-prefs.json` 的 `externalConfirmWait` 键；`never` 刻意不在 `EXTERNAL_CONFIRM_DEADLINE_MS` 表内、对它返回 `null`，`withinNativeConfirmDeadline()`（同在 `confirm-native.ts`）对 `null` 不挂计时器 = 无上限永等（HEAD 旧行为）。落盘面是用户数据目录下一份小 JSON，不进 `WorkspaceDb`、不动 schema 版本。
 
 - **外部链的免应答是「进程级」作用域，不是会话级（已签口径，非缺陷）**：渲染层写进来的那枚镜像位是宿主进程内的**单值**——`host/src/main/external-confirm-policy.ts:21` 的 `let slot`，缺省形态由 `packages/harness-protocol/src/desktop-ipc.ts:803` 的 `DEFAULT_EXTERNAL_CONFIRM_POLICY`（`policyOverride: 'ask'` = 逐次确认）给定，写侧唯一入口是同文件的 `setExternalConfirmPolicy()`（`host/src/main/external-confirm-policy.ts:52`），读侧在 `host/src/main/harness-plugins.ts` 的装饰器里现取、不缓存。⇒ 任一会话把档位抬到 `full-access`，免应答覆盖**整个宿主进程的全部外部调用**（跨会话、跨 workspace）；反向同理，任一回收腿打回的是整进程。这与判定核按 `scope = run.sessionId ?? client:<run.client>` 记账的会话级放行集合（`packages/harness-runtime/src/tool-pipeline.ts:64`）是两套东西，别混着读。落盘面为零：`auto-approve` 取 `policy:null` 即不注入，进程重启回缺省 `ask`。
-- **回收面已落码（五条腿 + 六处镜像推送点：两条 prune 各自重镜像 + 七枚作用域指针写点重镜像，第 29 轮起、形制按第 34 轮 M-2 补齐、第 36 轮 R-1 补全），不再是规划态**：① 宿主切账号——`host/src/main/harness-plugins.ts:228` 在 `ctx.on('auth/account-changed')` 体内 `runtime.cancelOwner(previousUserId); setExternalConfirmPolicy(null)`；② 渲染层挂载同步——`apps/desktop/src/renderer/src/App.tsx:575` 的挂载 effect 内调 `resetAuthTierMemory()`；③ 主动登出——`apps/desktop/src/renderer/src/App.tsx:501` 的 `handleLogout()` 体内同一句；④ 令牌过期——`apps/desktop/src/renderer/src/App.tsx:516` 的 `handleAuthExpired()` 体内同一句（第 25 轮 R-3 补齐，与③逐字同形）；⑤ **同机换账号但不登出**——`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1100` 的 `storeSignature` effect 在重载会话之前调 `resetAuthTierMemory()`（第 29 轮 A1；触发源是 `host/src/main/bindings/ipc/auth-ipc.ts:20` 的 `notifyAccountChange`：`authSave` 只要 `previousUserId !== nextUserId` 就广播，不走登出链，而渲染层自身没有任何自发的整页重载，宿主侧唯一一处在归档导入收尾的 `host/src/main/bindings/ipc/data-ipc.ts:60` 的 `reload()`，且那枚重载之后接住档位内存的正是上面 ② 的挂载腿——`authSave` 换账号这条路径上没有重载，所以这条腿不是冗余）——这条腿此前是缺口：上一账号残留的运行期默认层会被 `apps/desktop/src/renderer/src/services/agents.ts:144` 的 `authTierRunPolicy` 随新账号载荷送出，并被下面的 prune 再镜像回宿主；⑥ 会话收敛重镜像——`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:141` 的 `pruneSessionTiers()` 用 `droppedMirror`（`:144`；〔2026-12-10 第 33 轮落盘批〕同一条循环的遍历集合已并入库面——该行现按「内存键 ∪ `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:263` 的 `storedSessionTierIds()`」扫，被删掉的会话顺手删掉 `session.<id>` 行，不留**本账号**的孤儿授权行；〔2026-12-10 第 34 轮 · M-1 改判〕盘上行的 `owner` 不只是载盘过滤条件——同文件 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:257` 的 `ownedRow()` 现在同时是**删除闸**：会话侧经 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:345` 的 `dropOwnedSessionTier()` 只删归属命中的行，工作区侧在 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:333` 的 `pruneWorkspaceTierDefaults()` 体内按 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:335` 的 `owned` 过滤只收本账号行，别账号的行留在盘上等自己的账号回来收（第 33 轮那句「不作为保留理由」据此作废）；同批 S-2 又在 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:143` 加了整轮跳过护栏——名单为空且上面那枚 `storedSessionTierIds()` 非空时 `pruneSessionTiers()` 直接 `return`，故「无桥 / 工作区同步失败传进空名单」不再抹光盘上会话行）判「被删掉的会话是否正是当前镜像那一档」，命中**且没有存活会话仍持同档**（`:145` 的 `pushExternalConfirmPolicy` 前置条件，第 29 轮 B1 收严：否则删掉同档两会话之一就把另一会话的档位冲掉）才按生效链默认层重推（`resolveEffectiveTier(null).tier`），调用点与 1088 的 `pruneAgentContext` 共用同一份 id 清单（`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1369`）。镜像源的判定基准是 `pushedTier`（`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:39`），**第 29 轮 A2 起它只在桥面推送成功的那条 `.then()` 分支里记账**（`:91`）——旧形「调用即记账」把意图当成宿主实况，一旦某次推 `ask` 落空，prune 就比不出镜像源、把永久免应答留在宿主里；协议面只开写侧通道（`host/src/main/bindings/ipc/app-ipc.ts:122` 的 `handle` 是渲染层唯一的生产写通道，没有配套的读侧入口）、无重试无读回，故失败方向按第 30 轮的双向口径：抬档落空＝多问一次（保守），**回收（推 `ask`）落空＝少问一次的 fail-open**——宿主留在 `allow` 而渲染层内存与界面已回默认档，只能靠下一次成功推送纠正。复位一律回到缺省 `ask`，且**复位这一步自身不写盘**（只清内存 + 读盘）；〔2026-12-10 第 33 轮落盘批〕这条链的形制是「**清内存 → 按当下归属载盘 → 按默认链推镜像**」——`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:149` 的 `resetAuthTierMemory()` 依次执行同段 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:150` 的 `sessionTiers.clear()`、`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:151` 的 `hydrateAuthTierMemory()`（只认 `owner` 等于当下 uid 的盘上行，uid 塌成空串即整体跳过载盘）、`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:152` 的推送 ⇒ 登出 / 令牌过期腿照旧回缺省 `ask`，挂载与同机换账号腿在带登录态时会把本账号的盘上行载回来，推的是生效链解析值而非固定缺省。档位现在落盘，但只走既有 prefs 通道（`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:234` 的 `NAMESPACE` = `soforge.authRunTier`，键形如 `session.<id>` / `ws.<id>`，各带一枚 `owner`）⇒ 仍不写 `WorkspaceDb`、不抬 schema 版本。取证分两层（〔2026-12-10 第 33 轮落盘批〕再加一层）：宿主腿 `host/tests/main/external-policy-account-reset.test.ts`、渲染层腿 `apps/desktop/tests/renderer/auth-tier-host-mirror-reset.test.ts`、落盘腿 `apps/desktop/tests/renderer/auth-tier-storage.test.ts`（现树 494 行 / 25 例，六个 describe 覆盖「写盘后复位仍读回同档 / 盘上坏值只让本层不生效且不回填 / 工作区互不影响 / 换账号复位与**不越界删**（④ 组两例按 M-1 改判）/ 装配线源码锁 / M-2 作用域触发面 + S-2 护栏 + S-1 界面前置判据（⑥ 组，第 34 轮新增）」）（其中渲染层腿用**两枚**计数锁钉复位面：`apps/desktop/tests/renderer/auth-tier-host-mirror-reset.test.ts:69` 的 `toHaveLength(3)` 只数 `App.tsx` 文件内三处，`apps/desktop/tests/renderer/auth-tier-host-mirror-reset.test.ts:189` 的 `toBe(4)` 才跨文件数渲染层四处——「四处」只含渲染层，不含宿主 `host/src/main/harness-plugins.ts:228` 那条，故与本条标题「五条腿」差一层口径；另含 A1 源码锁⑤、A2 与 B1 各一枚效力例 + 两枚反证）；真机面第 19 轮取到四条腿读数，第 26–28 轮的收口口径与未执行腿见已清理的测试台账当前态段与第 29 轮探针读数（`git log --oneline -- docs/test-report.md 'docs/test-evidence/1097-accept-r29/*'` 回溯）。〔2026-12-10 第 34 轮 · M-2〕镜像触发面由四处增至**六处调用**，逐枚是 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:104` 的芯片写、`:137` 的设置页写、`:145` 的会话 prune 重镜像、`:152` 的复位收尾推、`:341` 的工作区 prune 重镜像（本批新增）、`:367` 的 `syncAuthTierMirror()`（本批新增）；后者由 `apps/desktop/src/renderer/src/components/WorkspaceView.tsx:824` 的自动回落与 `apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2443` 的 `selectWorkspace()` 在两处作用域指针写入之后各调一次。此前工作区指针是第五个能改变生效链的输入却没挂重镜像——从配了 `full-access` 的工作区切到未配的工作区，界面已回「逐次确认」而宿主位仍停在上一工作区推上去的 `allow`（fail-open），本批补上这条触发腿；新增效力例与装配线源码锁见 `apps/desktop/tests/renderer/auth-tier-storage.test.ts` 的 ⑥ 组与 ⑤ 组。〔2026-12-10 第 36 轮 · R-1/N-4〕上面那句「在两处作用域指针写入之后各调一次」是第 34 轮的时点值，现态是**七枚**：`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:824` 的自动回落 effect 与 `apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2443` 的 `selectWorkspace()`（第 34 轮 M-2 两枚），加 `apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1452` 的 `loadSessions()`、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1565` 的 `refreshAfterSync()`、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2475` 的 `handleAddWorkspace()`、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2573` 的 `reloadWorkspaceRecords()`（归档与恢复两条腿共用）、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2639` 的 `selectSession()`（第 36 轮 R-1 五枚，随 `4692bf0` 入库）⇒ 触发面总账为 prefs 六枚推送点 + WV 七枚指针写点共 13 枚能改宿主位的入口。枚数由落盘件 ⑤ 组那枚表驱动锁钉住（`apps/desktop/tests/renderer/auth-tier-storage.test.ts:379` 的 `WRITES` 逐枚点名 + 同件 `:381` 的全文本计数恰 7 与反序反证），效力面另由新建件 `apps/desktop/tests/renderer/auth-tier-scope-mirror-r36.test.ts`（167 行 / 5 例）与源码顺序锁兜底；同批 N-1/N-4 把五份档位测试件的源码比对锁统一改走「代码面」（只剔 trimStart 后以 `//` 开头的整行），残余是块注释 / JSDoc ` * ` 行 / HTML `<!-- -->` 三形制仍不敏感，登记在已清理的测试台账文末那节（`git log --oneline -- docs/test-report.md` 回溯）。越界面另登 T-1（`core/application/workspace-service.ts:90` 起五枚 `this.persist()` 写同一指针、不挂镜像，但该服务四枚方法零生产调用点）与 T-2（`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1373` 的 `resetWorkspaceState` 体内 :1375 那枚 `setActiveWorkspaceId` 不写盘 + `:1452` 的 `if (activeId)` 守卫可并存「UI 无活动区、作用域仍指残留指针」），按用户裁定登记不动码。
+- **回收面已落码（五条腿 + 六处镜像推送点：两条 prune 各自重镜像 + 七枚作用域指针写点重镜像，第 29 轮起、形制按第 34 轮 M-2 补齐、第 36 轮 R-1 补全），不再是规划态**：① 宿主切账号——`host/src/main/harness-plugins.ts:228` 在 `ctx.on('auth/account-changed')` 体内 `runtime.cancelOwner(previousUserId); setExternalConfirmPolicy(null)`；② 渲染层挂载同步——`apps/desktop/src/renderer/src/App.tsx:575` 的挂载 effect 内调 `resetAuthTierMemory()`；③ 主动登出——`apps/desktop/src/renderer/src/App.tsx:501` 的 `handleLogout()` 体内同一句；④ 令牌过期——`apps/desktop/src/renderer/src/App.tsx:516` 的 `handleAuthExpired()` 体内同一句（第 25 轮 R-3 补齐，与③逐字同形）；⑤ **同机换账号但不登出**——`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1100` 的 `storeSignature` effect 在重载会话之前调 `resetAuthTierMemory()`（第 29 轮 A1；触发源是 `host/src/main/bindings/ipc/auth-ipc.ts:20` 的 `notifyAccountChange`：`authSave` 只要 `previousUserId !== nextUserId` 就广播，不走登出链，而渲染层自身没有任何自发的整页重载，宿主侧唯一一处在归档导入收尾的 `host/src/main/bindings/ipc/data-ipc.ts:60` 的 `reload()`，且那枚重载之后接住档位内存的正是上面 ② 的挂载腿——`authSave` 换账号这条路径上没有重载，所以这条腿不是冗余）——这条腿此前是缺口：上一账号残留的运行期默认层会被 `apps/desktop/src/renderer/src/services/agents.ts:144` 的 `authTierRunPolicy` 随新账号载荷送出，并被下面的 prune 再镜像回宿主；⑥ 会话收敛重镜像——`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:141` 的 `pruneSessionTiers()` 用 `droppedMirror`（`:144`；〔2026-12-10 第 33 轮落盘批〕同一条循环的遍历集合已并入库面——该行现按「内存键 ∪ `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:263` 的 `storedSessionTierIds()`」扫，被删掉的会话顺手删掉 `session.<id>` 行，不留**本账号**的孤儿授权行；〔2026-12-10 第 34 轮 · M-1 改判〕盘上行的 `owner` 不只是载盘过滤条件——同文件 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:257` 的 `ownedRow()` 现在同时是**删除闸**：会话侧经 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:345` 的 `dropOwnedSessionTier()` 只删归属命中的行，工作区侧在 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:333` 的 `pruneWorkspaceTierDefaults()` 体内按 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:335` 的 `owned` 过滤只收本账号行，别账号的行留在盘上等自己的账号回来收（第 33 轮那句「不作为保留理由」据此作废）；同批 S-2 又在 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:143` 加了整轮跳过护栏——名单为空且上面那枚 `storedSessionTierIds()` 非空时 `pruneSessionTiers()` 直接 `return`，故「无桥 / 工作区同步失败传进空名单」不再抹光盘上会话行）判「被删掉的会话是否正是当前镜像那一档」，命中**且没有存活会话仍持同档**（`:145` 的 `pushExternalConfirmPolicy` 前置条件，第 29 轮 B1 收严：否则删掉同档两会话之一就把另一会话的档位冲掉）才按生效链默认层重推（`resolveEffectiveTier(null).tier`），调用点与 1088 的 `pruneAgentContext` 共用同一份 id 清单（`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1369`）。镜像源的判定基准是 `pushedTier`（`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:39`），**第 29 轮 A2 起它只在桥面推送成功的那条 `.then()` 分支里记账**（`:91`）——旧形「调用即记账」把意图当成宿主实况，一旦某次推 `ask` 落空，prune 就比不出镜像源、把永久免应答留在宿主里；协议面只开写侧通道（`host/src/main/bindings/ipc/app-ipc.ts:122` 的 `handle` 是渲染层唯一的生产写通道，没有配套的读侧入口）、无重试无读回，故失败方向按第 30 轮的双向口径：抬档落空＝多问一次（保守），**回收（推 `ask`）落空＝少问一次的 fail-open**——宿主留在 `allow` 而渲染层内存与界面已回默认档，只能靠下一次成功推送纠正。复位一律回到缺省 `ask`，且**复位这一步自身不写盘**（只清内存 + 读盘）；〔2026-12-10 第 33 轮落盘批〕这条链的形制是「**清内存 → 按当下归属载盘 → 按默认链推镜像**」——`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:149` 的 `resetAuthTierMemory()` 依次执行同段 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:150` 的 `sessionTiers.clear()`、`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:151` 的 `hydrateAuthTierMemory()`（只认 `owner` 等于当下 uid 的盘上行，uid 塌成空串即整体跳过载盘）、`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:152` 的推送 ⇒ 登出 / 令牌过期腿照旧回缺省 `ask`，挂载与同机换账号腿在带登录态时会把本账号的盘上行载回来，推的是生效链解析值而非固定缺省。档位现在落盘，但只走既有 prefs 通道（`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:234` 的 `NAMESPACE` = `soforge.authRunTier`，键形如 `session.<id>` / `ws.<id>`，各带一枚 `owner`）⇒ 仍不写 `WorkspaceDb`、不抬 schema 版本。取证分两层（〔2026-12-10 第 33 轮落盘批〕再加一层）：宿主腿 `host/tests/main/external-policy-account-reset.test.ts`、渲染层腿 `apps/desktop/tests/renderer/auth-tier-host-mirror-reset.test.ts`、落盘腿 `apps/desktop/tests/renderer/auth-tier-storage.test.ts`（现树 494 行 / 25 例，六个 describe 覆盖「写盘后复位仍读回同档 / 盘上坏值只让本层不生效且不回填 / 工作区互不影响 / 换账号复位与**不越界删**（④ 组两例按 M-1 改判）/ 装配线源码锁 / M-2 作用域触发面 + S-2 护栏 + S-1 界面前置判据（⑥ 组，第 34 轮新增）」）（其中渲染层腿用**两枚**计数锁钉复位面：`apps/desktop/tests/renderer/auth-tier-host-mirror-reset.test.ts:69` 的 `toHaveLength(3)` 只数 `App.tsx` 文件内三处，`apps/desktop/tests/renderer/auth-tier-host-mirror-reset.test.ts:189` 的 `toBe(4)` 才跨文件数渲染层四处——「四处」只含渲染层，不含宿主 `host/src/main/harness-plugins.ts:228` 那条，故与本条标题「五条腿」差一层口径；另含 A1 源码锁⑤、A2 与 B1 各一枚效力例 + 两枚反证）；真机面第 19 轮取到四条腿读数，第 26–28 轮的收口口径与未执行腿见已清理的测试台账当前态段与第 29 轮探针读数（`git log --oneline -- docs/test-report.md 'docs/test-evidence/1097-accept-r29/*'` 回溯，只能回到清理提交 `787a28e` 的库内版本；未入库的工作树副本与归档点见 `docs/README.md` §2 末段）。〔2026-12-10 第 34 轮 · M-2〕镜像触发面由四处增至**六处调用**，逐枚是 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts:104` 的芯片写、`:137` 的设置页写、`:145` 的会话 prune 重镜像、`:152` 的复位收尾推、`:341` 的工作区 prune 重镜像（本批新增）、`:367` 的 `syncAuthTierMirror()`（本批新增）；后者由 `apps/desktop/src/renderer/src/components/WorkspaceView.tsx:824` 的自动回落与 `apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2443` 的 `selectWorkspace()` 在两处作用域指针写入之后各调一次。此前工作区指针是第五个能改变生效链的输入却没挂重镜像——从配了 `full-access` 的工作区切到未配的工作区，界面已回「逐次确认」而宿主位仍停在上一工作区推上去的 `allow`（fail-open），本批补上这条触发腿；新增效力例与装配线源码锁见 `apps/desktop/tests/renderer/auth-tier-storage.test.ts` 的 ⑥ 组与 ⑤ 组。〔2026-12-10 第 36 轮 · R-1/N-4〕上面那句「在两处作用域指针写入之后各调一次」是第 34 轮的时点值，现态是**七枚**：`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:824` 的自动回落 effect 与 `apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2443` 的 `selectWorkspace()`（第 34 轮 M-2 两枚），加 `apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1452` 的 `loadSessions()`、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1565` 的 `refreshAfterSync()`、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2475` 的 `handleAddWorkspace()`、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2573` 的 `reloadWorkspaceRecords()`（归档与恢复两条腿共用）、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:2639` 的 `selectSession()`（第 36 轮 R-1 五枚，随 `4692bf0` 入库）⇒ 触发面总账为 prefs 六枚推送点 + WV 七枚指针写点共 13 枚能改宿主位的入口。枚数由落盘件 ⑤ 组那枚表驱动锁钉住（`apps/desktop/tests/renderer/auth-tier-storage.test.ts:379` 的 `WRITES` 逐枚点名 + 同件 `:381` 的全文本计数恰 7 与反序反证），效力面另由新建件 `apps/desktop/tests/renderer/auth-tier-scope-mirror-r36.test.ts`（167 行 / 5 例）与源码顺序锁兜底；同批 N-1/N-4 把五份档位测试件的源码比对锁统一改走「代码面」（只剔 trimStart 后以 `//` 开头的整行），残余是块注释 / JSDoc ` * ` 行 / HTML `<!-- -->` 三形制仍不敏感，登记在已清理的测试台账文末那节（`git log --oneline -- docs/test-report.md` 回溯）。越界面另登 T-1（`core/application/workspace-service.ts:90` 起五枚 `this.persist()` 写同一指针、不挂镜像，但该服务四枚方法零生产调用点）与 T-2（`apps/desktop/src/renderer/src/components/WorkspaceView.tsx:1373` 的 `resetWorkspaceState` 体内 :1375 那枚 `setActiveWorkspaceId` 不写盘 + `:1452` 的 `if (activeId)` 守卫可并存「UI 无活动区、作用域仍指残留指针」），按用户裁定登记不动码。
 
 ### 残余（本批只登记，未改代码）
 

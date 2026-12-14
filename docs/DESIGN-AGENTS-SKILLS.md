@@ -12,12 +12,27 @@
 本仓的「谁负责什么」散落在注释、五件套与 AGENTS.md 的判据里，缺一份可被人和新代理同时读懂的职责表。
 本文补的就是这一层，具体回答四个问题：
 
-1. 一个智能体能做什么、不能做什么，八个内置智能体各自负责到哪一步；
+1. 一个智能体能做什么、不能做什么，十二个内置智能体各自负责到哪一步（2026-12-14 前为八个）；
 2. 一个技能负责哪一段，`t2i`/`edit`/`archive`/自定义技能与 `comfy.*` 工具的分界；
 3. 权限、确认、重试、取消、持久化、审计这些横切职责落在谁身上；
 4. 新增智能体/技能/工具时按什么规则决定落到哪一层。
 
 本文是**职责定义**，不是需求文档；不引入新能力，也不改变任何线上契约。
+
+**2026-12-14 起的一条例外（只指本节新增面，不改动上文那句效力）**：§5.11–§5.17 与 §12 的
+`G-09`／`G-10`、§13.4、§14.2／§14.3 的「四角色批」条款，写入时是**未落码的设计预案**，来源是
+`docs/news/01-产品定位与四角色职责.md` §4 的四张角色表与
+`docs/news/02-子智能体身份与调度矩阵.md` §2 的调度矩阵（两份都是**口径层对外稿**，编号写在本文时一律带文档名，
+如「`docs/news/01` §7 的 D-01」，避免与本文 §4 的工程角色编号混轴）。预案只描述形状、判定与改动面，
+不声明任何现状。
+
+> **该例外的后半句已作废（2026-12-14 本批落码后现态同步）**：原文接着写「§5.1 的总表仍只列**现状的 8 个**内置智能体，
+> `AGENT_PRESET_MANIFEST` 现值也仍是 8 条」——旧口径保留在此，但不再成立。现读
+> `grep -c "^    id: 'agent-" packages/harness-agent/src/identity.ts` = **12**（1102 起记录序即清单序，`presets/index.ts` 不再含字面条目），§5.1 总表已按 §13.1 第 7 条补四行。
+> §13.4 与 §14 自此读作**施工工单与验收计划的历史文本**（其中「现读 8／现读 30」一类是写入当时的读数，
+> 不随增员回改，复算命令原样给出）；本文对**现状**的陈述以 §3／§5／§12 的现态行为准。
+> 需求条目、状态与待拍板以 [REQUIREMENTS.md](REQUIREMENTS.md) §5.2 的 `REQ-G-10`…`REQ-G-16` 与 §8 的
+> `OPEN-05`…`OPEN-10` 为准。
 
 ## 2. 术语消歧：三个「skill」与两个「agent」
 
@@ -30,6 +45,12 @@
 | 产品技能（skill） | 单次生成能力：`t2i`/`edit`/`archive`/`custom-*` | `packages/harness-skill`（声明词表）+ `packages/harness-runtime/src/skills.ts`（目录/执行） | 契约影响，需快照 |
 | 仓库 AI 技能（`.agents/skills/*`） | 给 AI 代理的流程规范，如五件套工作流 | `.agents/skills/` | 需与当前 checkout 一致（见评审 R-10） |
 | 工具（tool） | 可被模型直接调用的能力单元：`image.*` 四个能力工具（`comfy.*` 是宿主侧原语） | `packages/harness-tool`（目录）+ `harness-runtime`（管道） | 不进 MCP，需评审 |
+| 产品语境的「四个资深角色」 | `docs/news/01-产品定位与四角色职责.md` §4 的对外身份（剧本统筹·分析 / 剧本统筹·创作 / 原画师 / 网店运营师），各落成**一枚内置预设** | `packages/harness-agent/src/presets/` 与同目录 `index.ts` 的 `AGENT_PRESET_MANIFEST`（形状见本文 §5.11–§5.17） | 旧口径「**未落码**；落码前先对齐…」已随本批作废——现读四枚 id 在清单尾部第 9–12 位，需求侧状态见 `docs/REQUIREMENTS.md` 的 `REQ-G-10`…`REQ-G-16` |
+
+「角色」一词在本文有**两轴**，不得互指：本文 §4 的「七个角色」＝**工程职责分工**（注册表 / 执行器 / 策略 /
+网关 / 预设 / 骨架 / 传输），上表末行的「四个资深角色」＝**产品对外身份 → 预设**。二者关系只有一句：
+后者是前者「预设」那一行的**具体实例扩充**。引用时必须带轴名（写「§4 的策略角色」或「`docs/news/01` 的角色 4」，
+不要裸写「角色 4」——本文 §4 没有编号为 4 的角色，裸写会被读成第 4 行）。
 
 **本文以下「智能体」只指产品智能体，「技能」只指产品技能**；仓库 AI 技能（`.agents/skills/`）是写给维护者代理的流程规范，不参与本文的职责划分。
 
@@ -42,7 +63,7 @@
 | 领域 | 生成请求 → ComfyUI 工作流映射、模板、比例、采样默认；能力工具 id 与内置技能声明词表 | 鉴权、IO、编排 | `packages/harness-workflow`（编译/模板/比例/采样默认）、`packages/harness-tool`（工具 id）、`packages/harness-skill`（技能声明）；`harness-domain` 保留工作区类型、提示词预设与会话锁等剩余词表 | 出图错、参数错 |
 | 工具 | 模型可直接调用的能力单元：能力标识、名称与描述、入参 schema、策略与可用性 | 工作流编译、确认裁决、限额、审计、编排 | `packages/harness-tool/src/tools.ts` 与 `tool-ids.ts`；执行在 `packages/harness-runtime/src/tool-pipeline.ts` | 能力缺失、绑定错位、`TOOL_UNKNOWN` |
 | 运行时 | 技能目录、调用计划、确认、限额、提交与轮询、产物、取消 | 智能体编排、UI | `packages/harness-runtime` | 运行卡住、取消不掉 |
-| 智能体 | 预设契约、注册表、执行器、四套骨架 | 生成实现、宿主系统能力 | `packages/harness-agent`（内置 8 份预设） | 步骤越界、队列阻塞 |
+| 智能体 | 预设契约、注册表、执行器、六套骨架工厂 | 生成实现、宿主系统能力 | `packages/harness-agent`（内置 12 份预设，2026-12-14 前为 8 份；四角色批的 4 枚见 §5.11–§5.14） | 步骤越界、队列阻塞 |
 | 宿主 | 系统能力实现、内核装配、IPC/MCP 投影、持久化 | 编排、提示词 | `host/src/main` | 启动失败、通道缺失 |
 | 客户端核心 | 领域、端口、应用服务、BFF、协议数据层 | 直接调模型/引擎/库 | `core/` | 多端语义漂移 |
 | 客户端形态 | 交互、词条、视觉、降级 | 业务规则 | `apps/desktop` | 无桥/未登录白屏 |
@@ -88,16 +109,28 @@ preset = 一组能力面与配置的声明）。
 | `agent-ecommerce` | 商品详情页配图 | `analyze`（商品资料）/ `create`（需求） | 6 步 | `t2i`×2 + `edit` | 主视觉 + 场景 + 卖点 | 1–3 | 1:1 / 3:4 / 1:1（运行期白名单） |
 | `agent-food` | 点餐系统配图 | `analyze`（菜单文本）/ `create`（需求） | 6 步 | `t2i`×2 + `edit` | 主视觉 + 细节 + 场景 | 1–3 | 1:1 / 1:1 / 16:9 |
 | `agent-furniture` | 家具商品配图 | `analyze`（家具资料）/ `create`（需求） | 7 步 | `t2i`×3 + `edit` | 主视觉 + 场景 + 细节 + 变体 | 2–4 | 1:1 / 4:3 / 1:1 / 1:1 |
+| `agent-script` | 剧本拆解与分集要点（编排型，不出图） | `analyze`（章节） | 4 步（拆解／确认／结论／归档） | 无（不声明技能步） | 只给画面与调度建议，交被点名的子智能体出图 | 0 | — |
+| `agent-storyboard` | 分镜与拍摄提示（编排型，不出图） | `create`（从零） | 4 步（拆解／确认／结论／归档） | 无（不声明技能步） | 同上 | 0 | — |
+| `agent-artist` | 单张成图（原画：改写提示词 → 出图 → 按需改一版） | `create`（需求） | 5 步（含两枚技能步） | `t2i` + `edit` | 一张成图 + 一段成图说明 | 1–2 | 3:4 |
+| `agent-retail-ops` | 商品类目归属与转化拆解（编排型，不出图） | `analyze`（商品资料） | 4 步（归类／确认／结论／归档） | 无（不声明技能步） | 出图归 `agent-food`／`agent-furniture`／`agent-ecommerce` | 0 | — |
 
-共同点（八个都一样，不再逐条重复）：
+> 末四行是 2026-12-14 四角色批补的（§13.1 第 7 条与 §13.4 表 F 第 7 行要求「落码同批增四行」）。四行的步数、
+> 派生面与形态都由代码现读锁定：编排型三员的 `skillScope` 是空集（`packages/harness-agent/src/orchestration-preset-kit.ts`
+> 不排技能步，`host/tests/main/harness-agent-catalog.test.ts` 的 `PLAN_LENGTH` 与同文件断言分别给 4／4／4 与 5），
+> 「输入书写面」取 `packages/harness-agent/src/run-modes.ts` 声明表下各预设首步实际消费的载荷位（与
+> `packages/harness-agent/src/tools/dispatch-tools.ts` 的 `dispatchRunInputOf` 现算同轴：12 员中 10 枚 `analyze`、
+> 2 枚 `create`＝`agent-storyboard` 与 `agent-artist`）。
 
-- 技能作用域固定为 `['t2i','edit']`，不含 `archive` 与 `custom-*`；
+共同点（前八员逐条相同，末四员除括注外相同）：
+
+- 技能作用域固定为 `['t2i','edit']`，不含 `archive` 与 `custom-*`；**括注**：`agent-script`／`agent-storyboard`／`agent-retail-ops` 三员不排技能步，派生作用域是空集（`agent-artist` 仍是 `['t2i','edit']`）；
 - 不含直接工具调用步骤；描述符 `toolWhitelist` 由 `toolWhitelistOf(steps)` 从建议调用序列派生
-  （八个都是 `image.t2i` + `image.edit`，构成本次运行的能力面），**不构成授权**，
+  （前八员与 `agent-artist` 都是 `image.t2i` + `image.edit`，编排型三员为空集，均构成本次运行的能力面），**不构成授权**，
   实际权限由运行期 `policy → approval → guard → exec` 管道裁决（1093 I-02/I-04/I-06）；
 - 输入**书写面**只有 `analyze` / `create` 两种，`analyze` 必须提供文本（电商/食品/家具是「资料」而不是「章节」）；
-  `extract` 仅为只读历史别名（宿主入口归一），`minimal` 已随档位轴退役（1093 I-06）；
-- 「建议调用序列」是 6/7 步的提示词建议，**不是固定执行步数**：运行期由自主循环按模型决策推进，
+  `extract` 已按 1099 D-09／D-18 从协议与注册表删除（不设别名、不做归一）；档位轴的极简档已退役（1093 I-06），
+  渲染层原内部值 `minimal` 按 1099 D-18 只改名为 `free` 直调链标记（不进协议、不发 `agents:run`，见 §5.14），不复活极简档；
+- 「建议调用序列」是 6/7 步的提示词建议（末四员为 4/5 步），**不是固定执行步数**：运行期由自主循环按模型决策推进，
   条件、可选、跳过与重试使实际调用次数可变（Z-05/Z-18；上限 `MAX_LOOP_TURNS = 24`）；
 - 运行产出统一为 `{ images, structured, input }`，`structured` 优先取某一步的 `info` 子对象；
 - 失败语义只有三档：必做步骤失败 → 运行 `failed`；可选步骤失败 → 运行 `partial`；条件不满足 → 步骤 `skipped`；
@@ -175,6 +208,248 @@ preset = 一组能力面与配置的声明）。
 `archive`（角色档案：主视觉 + 三视图 + 解构图）**不属于任何智能体**，它只在工作台直连链路可用。
 1079 已把角色档案从智能体作用域移除，保留为工作台的历史生成模式；两条边界不要混：
 智能体做「设定 + 主图 + 可选细节」，工作台 `archive` 做「三阶段角色档案」。
+
+### 5.11 四角色预设总则与命名（拟新增；2026-12-14 已落码为 12 枚，本节文本是落码前的设计预案）
+
+**效力**：本节起全部是**设计预案**——旧口径「落码前 `AGENT_PRESET_MANIFEST` 仍是 8 条，界面座位名单仍是 8 条 preset 行，
+§5.1 总表不变的判据就是这条」在 2026-12-14 本批落码后不再成立：同一条 `grep -c "^    id: 'agent-" packages/harness-agent/src/identity.ts`
+现读 **12**（1102 起清单由记录派生、`presets/index.ts` 不再含字面条目），§5.1 总表已按 §13.1 第 7 条补四行，界面名单随注册表驱动同为 12 条 preset 行（节名保留「拟新增／拟预设」
+是历史形制，不作为现状声明）。本节其余条款自此读作**已落码设计的原始预案**，与实况的偏差登记在 §1 例外段与本节各表的加注。
+
+**四条共同前提**（逐条给判定出处，不在本文重立规矩）：
+
+1. **一角色一枚预设**，不新建包：按 §13.1 第 1 条，预设落 `packages/harness-agent/src/presets/`，
+   同批写 `packages/harness-agent/agents/{short}/AGENT.md`——`packages/harness-agent/scripts/check.mjs`
+   第二部分把 `AGENT_PRESET_MANIFEST` 的 `pluginId` 去 `agent-` 前缀后与 `agents/` 目录**强制一一配对**
+   （缺目录报「清单条目缺少对应文档目录」，多目录报「目录不在 AGENT_PRESET_MANIFEST 中」）。
+2. **描述符派生面不手写**：`skillScope`／`toolWhitelist`／`skillBindings`／`plan` 由骨架工厂从 `steps`
+   派生（`packages/harness-agent/src/preset.ts` 的 `composePreset` 与 `toolWhitelistOf`／`suggestedCallsFromSteps`，
+   需求条目 `docs/REQUIREMENTS.md` 的 REQ-G-04），四份新预设同样只声明 `steps`。
+3. **无技能步是合法的**（这一条决定角色 1／2／4 的可行性，实测自判据本身）：
+   `packages/harness-agent/scripts/check.mjs` 的判据 1 只要求 `steps` 非空且键唯一；判据 3／4／5／6 是
+   **等式比对**，两侧同为空集即通过；判据 7 只遍历 `kind === 'skill'` 的步；判据 8 要求恰含 1 枚
+   `kind: 'gate'`。`AgentStepKind` 闭集为 `'skill' | 'gate' | 'persist' | 'llm'`
+   （`packages/harness-protocol/src/index.ts`），故「llm + gate + persist」的计划形制在闸门下成立。
+   **代价**：无技能步 ⇒ `toolWhitelist` 为空 ⇒ `capabilitySurfaceOf` 只回
+   `SKILL_LOAD_TOOL` 与 `PLAN_TOOLS` 三枚常驻工具（`packages/harness-agent/src/loop.ts`），
+   该角色运行期**拿不到任何出图工具**——这不是缺陷，正是「声明面」与「执行面」的分界（见本节末与 `G-09`）。
+4. **编排归智能体层**：§3 总表把「编排」同时列为领域、工具、运行时、宿主四行的**不负责**项，
+   §13.2 第 4 条又写「技能不做编排」。所以「角色调子智能体」这件事只能由 `harness-agent` 的循环发起、
+   宿主边界只做拒，**不得**为省事把调度下沉成 `harness-runtime` 的能力、也不得在渲染层编排。
+
+**命名与拟 presetId（含理由）**：
+
+| 对外身份（`docs/news/01` §4） | 拟 pluginId／presetId | `agents/{short}/` 短名 | 拟 `descriptor.name` | 命名理由 |
+| --- | --- | --- | --- | --- |
+| 资深爆火剧本统筹（分析） | `agent-script` | `script` | 剧本统筹智能体 | 短名取**职能名词**：现有 8 枚全是「`agent-` + 出图对象名词」（角色／场景／怪物／武器／载具／电商／食品／家具），新四枚交付的是决策与编排、不是单一产物，词形正交可避免与既有路由独占词撞名 |
+| 资深爆火剧本统筹（创作） | `agent-storyboard` | `storyboard` | 分镜统筹智能体 | **不把形态写进身份**：角色 1／2 共用对外身份、按协议形态分叉，若写成 `agent-*-analyze`／`-create` 等于在 presetId 里立第二份形态事实源，而 1095 A1 已把「按预设的形态白名单」（`descriptor.inputModes`）判为退场物（`packages/harness-agent/scripts/check.mjs` 判据 9 是负探针） |
+| 资深原画师 | `agent-artist` | `artist` | 原画智能体 | 沿用「X智能体」词形（与现状 8 枚同族）；本角色是四枚里唯一**有技能步**的，出图对象＝「一张能直接用的成图」 |
+| 资深爆火网店运营师 | `agent-retail-ops` | `retail-ops` | 网店运营智能体 | **不用 `commerce` 词根**：该词根已被 `packages/harness-agent/src/commerce-preset-kit.ts` 的 `createCommercePreset` 与 `agent-ecommerce` 占用；`docs/news/02` §1 已裁定两身份不重叠（运营师判转化、详情页负责人翻成画面规范），近似命名会让目录、路由键与 `AGENT.md` 语料互相污染 |
+
+拟 `descriptor.name` 四字面与现状 8 枚（`角色智能体`／`场景智能体`／`怪物智能体`／`武器智能体`／
+`载具智能体`／`电商智能体`／`食品智能体`／`家具智能体`）两两不同字，复算：
+`grep -rn "name: '" packages/harness-agent/src/presets/*.ts`（现读 8 行）。
+**但 `descriptor.name` 会直显在界面座位下拉**（`apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx`
+的 `seatSelectOptions` 取 `agent.name`），而对外身份是「资深爆火网店运营师」这类营销语——两者取哪一套属对外话术，
+登记为 `docs/REQUIREMENTS.md` §8 的 OPEN-08（需用户裁定）。
+
+**四枚共同的 descriptor 字段缺省**（逐字段口径，`packages/harness-protocol/src/index.ts` 的
+`AgentPresetDescriptor`）：`version` 取 `'1.0.0'`（六套骨架工厂现值同字，1098 前为四套）；`available: true`；
+`icon` **不赋值**（现状 12 枚恒未赋值，1098 前为 8 枚；`WorkspaceComposer.tsx` 的注释自陈 preset 行不显图标，注释已由本批同步为「12 条」）、
+`description` 写「这个智能体负责到哪一步」，不写营销承诺；`capabilities` 是展示与审计字符串
+（§6 禁止项 3 已定「不得用它做授权判断」；实测也无执行侧消费者：`grep -rn "capabilities" packages/harness-agent/src host/src/main apps/desktop/src/shared`
+现读 8 行命中＝六套骨架工厂的声明行 + 宿主 `notifications.ts` 的 `capabilities()` 方法（由 `host/src/main/bindings/ipc/app-ipc.ts` 调用，属**系统通知能力**另一轴），无任何按 `descriptor.capabilities` 分支的代码）——
+角色 3 取 `['skills.invoke', 'llm.complete']`（有技能步，与现状同字），
+角色 1／2／4 取 `['llm.complete']`（无技能步却声明 `skills.invoke` 会让展示面与能力面打架）；
+`inputHints` 按 §5.16 的形态各自给 `analyzeLabel`／`analyzePlaceholder`／`analyzeEmptyError` 或
+`createLabel`／`instructionPlaceholder`（中文常量随预设走，**不做六语词条**，依据是 `AgentInputHints`
+的注释自陈与 `packages/harness-agent/src/run-modes.ts` 的 `emptyPayloadError` 先例）。
+
+### 5.12 角色 1 · 剧本统筹（分析）拟预设（`agent-script`）
+
+- **目标**（转写 `docs/news/01` §4.1）：吃小说章节／已有剧本／竞品片段，产出**爆款剧本向拆解 + 设定基线**
+  与**候选清单**（角色／场景／怪物／武器／载具），候选清单是角色 2 的输入契约。
+- **`steps` 要点**（4 步，恰 1 门，满足 §13.1 第 4 条与判据 8）：`analyze`（llm，`expect: 'json'`，
+  条件 `when: 'input.chapterText'`）→ `confirm`（gate，门文案写「确认拆解结论与候选清单后再出图」）→
+  `report`（llm，产「判定分档：可用／需改／不可用 ＋ 改动代价」）→ `archive`（persist）。
+- **产品槽位**（写进 `AGENT.md` 的行为要求，不是执行器分支）：钩子与转折点定位、人物关系与登场序列、
+  可拍摄性风险点、世界观与美术基调结论、下一集悬念位；设定结论必须落到与现状
+  `packages/harness-agent/src/presets/character.ts` 的 `CHARACTER_FIELDS` 同字段的八字面，使角色 2 能直接接手。
+- **默认形态与载荷字段**：`analyze` → 载荷位 `chapterText`，`requiresPayload: true`，
+  空值文案沿用 `AGENT_RUN_MODE_SPECS` 现字面（复算：`grep -n "emptyPayloadError" packages/harness-agent/src/run-modes.ts`）。
+- **可调集**：见 §5.16 的转写表（默认 5 员有序、food／furniture 显式、ecommerce 硬禁）。
+- **与现状的差额**：本角色的「调度」在本批只到**声明 + 判据 + 界面可见**，执行面缺位（§5.16 末与 `G-09`）；
+  降级口径「模型／引擎未就绪 → 纯文字拆解报告」反而天然成立（本角色不需要出图工具）。
+
+### 5.13 角色 2 · 剧本统筹（创作）拟预设（`agent-storyboard`）
+
+- **目标**（转写 `docs/news/01` §4.2）：**设定集 + 分镜组图**；每镜一段可用提示词与一句「为什么这么拍」。
+- **`steps` 要点**（4 步）：`brief`（llm，指令信息不足时先补三要素：世界观时代／主角视觉锚／目标平台与画幅）→
+  `confirm`（gate）→ `board`（llm，按镜产出提示词数组）→ `archive`（persist）。
+- **首镜规则**＝调度顺序的操作化：**scene 先于 character**（`docs/news/01` §4.2 已按 `docs/news/02` §2 改定，
+  本文照转，不另立口径）。该规则在声明面落在提示词与 `AGENT.md`，落到调度序列要等执行面在场（见 `G-09`）。
+- **默认形态与载荷字段**：`create` → 载荷位 `instruction`。
+  **现状口径不一致已登记**：服务端 `AGENT_RUN_MODE_SPECS` 的 `create` 记 `requiresPayload: false`，
+  客户端 `apps/desktop/src/renderer/src/workspace/composerModes.ts` 的 `COMPOSER_MODES` 的 `create` 行记
+  `requiresPayload: true`（两处的字段名都在，复算：
+  `grep -n "requiresPayload" packages/harness-agent/src/run-modes.ts apps/desktop/src/renderer/src/workspace/composerModes.ts`）。
+  收紧与否是 `docs/news/01` §7 的 D-04（范围已扩到角色 2 与角色 3），本文只登记为待拍板、不代它定。
+- **可调集**：见 §5.16（默认 5 员，scene 优先 1；ecommerce 硬禁）。
+
+### 5.14 角色 3 · 原画师拟预设（`agent-artist`）
+
+- **目标**（转写 `docs/news/01` §4.3）：单张／一组**高质量成图** ＋ 一段专业说明；**不产出设定集**。
+- **角色③承载与 `free-create` 会话链**（1099 D-12／D-13）：角色③由 `agent-artist` 预设承载（对外身份名「资深原画师」、界面工程名「原画智能体」）；
+  其会话形态是 `free-create` 会话链——用户提需求（`create`／`instruction`）→ 恒定分析（正向／反向／总结）→ 确认门（建议卡）→ `t2i` →
+  可选 `edit` → `archive`，引用后走直调链（语义以 1099 D-13…D-17 为准）。下文 `steps` 要点是 1098 落码时的计划步描述，会话链重做归 1101′。
+- **不复活极简档／档位轴；`free` 只是直调链标记**（这是已定案，不是本文建议）：`minimal` 内部值按 1099 D-18 只改名为 `free`，
+  `apps/desktop/src/renderer/src/workspace/composerModes.ts` 的 `COMPOSER_MODES` 中 `free` 行 `selectable: false`／`defaultable: false`／
+  `runsAgent: false`，**只是渲染层直调链标记**（不进协议、不发 `agents:run`、不落库），不复活极简档，也不作为对外档位；
+  把它做成对外档位仍会撞 `apps/desktop/tests/domain/tier-axis-retired.test.ts` 的退役锁（依据 `docs/news/01` §4.3 的「输入形态」格）。
+  座位表末位「直接生成（不归属智能体）」走这条直调链，只是工具位，不是第五个座位、不是模式，也不叫自由模式；**自由模式只指角色③的会话形态**（1099 D-21）。
+- **`steps` 要点**（5 步，含技能步）：`refine`（llm，糙词先给一版专业改写并说明改了什么）→
+  `confirm`（gate）→ `generate`（skill `t2i`）→ `revise`（skill `edit`，`optional: true` ＋ `when: 'steps.refine.revisePrompt'`，
+  遵守 §13.1 第 4 条「可选与条件两处一致」）→ `archive`（persist）。
+  派生结果：`skillScope` = `['t2i','edit']`、`toolWhitelist` = `['image.t2i','image.edit']`，与 §5.1「共同点」同形。
+- **默认形态与载荷字段**：`create` → `instruction`（同角色 2 的 D-04 差额）。
+  **待拍板**：要不要开第三个文本位（一次挂多张参考图 + 一段要求）＝`docs/news/01` §7 的 D-03——
+  现状载荷文本位闭集为 `chapterText`／`instruction`（`packages/harness-agent/src/run-modes.ts` 的
+  `AgentRunPayloadField`，与 `composerModes.ts` 的 `ComposerPayloadField` 同集），扩字段属协议变更，
+  登记为 `docs/REQUIREMENTS.md` §8 的 OPEN-06 附属项，选项与代价见该条。
+- **可调集**：见 §5.16——**7 员、全部显式（○）、默认单路**；ecommerce 不进（`docs/news/01` §6.1 与 §7 的 D-01 定案）。
+- **术语硬约束**：对外说明触顶失败时写「没在有限回合内收敛」，不得露出内部术语——上限是
+  `packages/harness-agent/src/loop.ts` 的 `MAX_LOOP_TURNS`，**回合 ≠ 计划步骤**（`docs/news/02` §3 共同前提）。
+
+### 5.15 角色 4 · 网店运营师拟预设（`agent-retail-ops`）
+
+- **目标**（转写 `docs/news/01` §4.4）：**按换位主力定型的成图组 + 一段运营结论**。
+- **`steps` 要点**（4 步，无技能步）：`triage`（llm，先问**平台与类目**；类目同时决定由哪一员主力交付）→
+  `confirm`（gate）→ `spec`（llm，产「详情页图规范 + 文案留白位清单」）→ `archive`（persist）。
+  **诚实标注**：「成图组」本体由商业配图族三员交付，依赖调度执行面（`G-09`）；执行面缺位期间，
+  本角色只交付**类目换位判定 + 三件套无字底图的图规范 + 运营结论**，对外不得称已能出成套商品图。
+- **默认形态与载荷字段**：`analyze` → `chapterText`（商品资料文本；现状协议形态只有 `analyze`／`create`，
+  「资料」与「章节」共用同一文本位，口径同 §5.1「共同点」的第三条）。
+- **类目换位的现状依据**：`packages/harness-agent/src/presets/data/ecommerce/taxonomy.ts` 的
+  `ECOMMERCE_CATEGORIES` 与同目录 `platforms.ts` 的 `ECOMMERCE_PLATFORMS` 是**两张互不引用的独立表、运行期合成**，
+  故对外不得写成「N 类目 × M 平台」的笛卡尔积口径（复算命令见 `docs/news/01` §9）。
+- **可调集**：见 §5.16——商业配图族三员**同级、按类目自动换位**（`docs/news/02` §2 的 D-05 定案）；
+  视觉族五员**硬禁**（`docs/news/01` §6.2 的 P-1 定案），且必须是**判据**级硬禁，不是提示词措辞。
+- **明确不做**（转写 `docs/news/01` §4.4）：不写字、不排版详情页、不做白底像素级校验、不做视频与主图视频封面、
+  不做 SKU 变体批量；本次设定额外不做定价建议、投放出价、资质与广告法合规判定。
+  这些与现状 `agent-ecommerce` 的边界（§5.7）一致，本文不重复定义、也不改它。
+
+### 5.16 可调子智能体集：字段形状、判定归属与错误串（写入时未落码；2026-12-14 已落码，错误码未新增、拒因仍借 `invalid_arguments`）
+
+**字段名**：拟 `callablePresets`。取这个词而不取 `subAgents`／`allowedAgents`：仓内「agent」已两义
+（§2 术语表），`subagent` 词根在 `apps`／`packages`／`host`／`core` 的现文里**零命中**（复算见 §5.17 末），
+新开第三义成本高；`callable` 词根已被技能侧的 `agentCallable`
+（`packages/harness-skill/src/skill-specs.ts` 的 `BUILTIN_SKILL_SPECS`）占用且语义正好同族——
+「**声明可调用性 ≠ 授权**」这条口径（§6 禁止项 4）可直接复用，不必再解释一遍。
+
+**挂载位（推荐默认 + 反向代价，登记为 OPEN-06 需裁定）**：
+
+| 候选 | 支持证据 | 代价 |
+| --- | --- | --- |
+| **`AgentPresetDescriptor`（推荐）** | 客户端只看得到描述符（`packages/harness-protocol/src/index.ts` 的 `AgentListResult` 直出 `AgentPresetDescriptor[]`）；管理页与斜杠面板要**不跑起来就能显示「这个角色能调谁」**，只有 descriptor 面做得到；且 descriptor 的 `skillScope`／`toolWhitelist`／`plan` 本就是包内 `steps` 的投影，由骨架工厂一次写入，不构成「第二份事实源」 | 进协议面 ⇒ 按 `AGENTS.md` §1「字段只增不删」同步 `docs/CONTRACTS.md` 与 `apps/desktop/src/shared/ipc.ts` 的透传类型；声明点必须在 kit 工厂的 spec 入参，禁止在预设文件里手写第二份 |
+| 只挂 `AgentPreset`（包内） | 零协议变更；与 `packages/harness-agent/src/run-modes.ts` 的注释同调——「表放在包内而非协议：属执行语义，不是客户端可见契约」 | 界面要展示就得另开一条读侧通道或把字段塞进 `capabilities` 字符串（后者违反 §6 禁止项 3，直接排除） |
+
+**类型**：**协议侧 `readonly string[]`，包内按 `AgentPluginId` 校验**。依据既有折衷：
+`packages/harness-agent/src/presets/index.ts` 的 `AgentPresetManifestEntry.pluginId` 物理类型就是 `string`，
+「表键与 `descriptor.presetId` 同值」这条等式由 `npm run check:ai` 断言而非类型强制——协议层若枚举化，
+就得在 `packages/harness-protocol` 里再维护一份智能体名册，违反「单一事实源」与本仓的包边界方向。
+
+**判定归属（谁拒）**：三层各司其职，**判定真源是一份纯函数**（拟放 `packages/harness-agent/src/preset.ts`，
+与 `toolWhitelistOf` 同区），三处都调它：
+
+1. **编译期**（本批必做）：`packages/harness-agent/scripts/check.mjs` 新增判据——集合内每个 id 必须在
+   `AGENT_PRESET_MANIFEST` 内、不得含自身、角色 4 的集合不得出现视觉族五员任一枚、
+   角色 1／2 的集合不得含 `agent-ecommerce`。**这是 `docs/news/01` §6.2 的 P-1 硬禁唯一的强制点**（提示词写「不要调」不算禁）。
+2. **运行期调用边界**（执行面在场后）：调度入口落在智能体层的循环里，越集即拒，形制照抄现状最近的先例——
+   `host/src/main/harness-agent-host.ts` 的 `callTool` 对 `agentCallable` 的处理
+   （现状字面：抛 `AgentError`，码 `invalid_arguments`，消息是模板串「技能不可被智能体调用：${skillId}」）。
+   复用 `packages/harness-protocol/src/index.ts` 的 `HarnessErrorCode` 闭集里的 `invalid_arguments`，
+   **不开新错误码**（开新码要同批改契约与快照）。
+3. **起跑前策略**（不做）：`AgentPolicy.assertCanRun` 拿不到「本次要调谁」——它的签名只有
+   `(userId, preset)`（`packages/harness-agent/src/preset.ts`），现状实现只做许可与账号启停两件事
+   （`host/src/main/harness-agent-host.ts` 的 `assertCanRun`）。把可调校塞进去等于给整跑加隐式前置条件，
+   拒因也无处落文案。本节把这一层**明确排除**在执行器策略位之外（不是「以后再加」，是判定形状不匹配）。
+
+**错误串形制**（照 `emptyPayloadError` 的三条特征：预设／包内中文常量、随声明同处、缺省有兜底）：
+
+- 越集调用：`「{角色名}不可调度该智能体：{presetId}」`——与被仿先例同形（技能串是
+  `技能不可被智能体调用：{skillId}`），点名的两枚都是可 `grep` 的标识符，便于用户回报后被复算。
+- 空集却请求调度（执行面在场后的降级面）：`「本角色不提供子智能体调度，请改用工作台直调」`。
+- 六语词条：**默认零新增**。依据是三条同调先例——`AgentInputHints` 的注释自陈「预设自带的中文常量，
+  因此这里不做六语词条」、`AGENT_RUN_MODE_SPECS` 的 `emptyPayloadError` 是包内中文字面、
+  宿主 `callTool` 的拒因是硬编码中文。只有当界面要**内联展示**「可调度：X／Y／Z」这类**标签**时，
+  才需要在 `apps/desktop/src/renderer/src/locales/{六语}/desktop.json` 的 `settings.agents` 段加键
+  （现段内已有 `defaultMode*` 一族），那是 UI 批的事，与字段本身解耦。
+
+**调度集转写**（逐格抄 `docs/news/02` §2 的矩阵，不增不减不改优先级；●＝默认，○＝显式点名，—＝硬禁）：
+
+| 拟 presetId | 默认集（有序） | 显式点名集 | 不得出现在集合内 | 依据 |
+| --- | --- | --- | --- | --- |
+| `agent-script` | `agent-character` → `agent-scene` → `agent-monster` → `agent-weapon` → `agent-vehicle` | `agent-food`、`agent-furniture`（且只作参考资源） | `agent-ecommerce` | `docs/news/01` §4.1 与 `docs/news/02` §2 角色 1 列 |
+| `agent-storyboard` | `agent-scene` → `agent-character` → `agent-monster` → `agent-weapon` → `agent-vehicle` | `agent-food`、`agent-furniture`（且只作参考资源） | `agent-ecommerce` | `docs/news/01` §4.2（2026-12-13 按 §2 改定 scene 优先 1）与 `docs/news/02` §2 角色 2 列 |
+| `agent-artist` | —（默认不批量调度，能力面覆盖 7 员、全部处于「可按需点名」） | `agent-character`、`agent-scene`、`agent-monster`、`agent-weapon`、`agent-vehicle`、`agent-food`、`agent-furniture` | `agent-ecommerce` | `docs/news/02` §2 第三条形变边界；`docs/news/01` §6.1 与 §7 的 D-01（ecommerce 不进角色 3，2026-12-12 收严定案） |
+| `agent-retail-ops` | `agent-food`／`agent-furniture`／`agent-ecommerce` **三员同级**，由商品类目自动换位（食品→food，家具→furniture，其余→ecommerce）；**换位不是优先级** | —（三员都不要求用户点名，类目识别失败时先问「归属三选一」，不得默认回落 ecommerce） | `agent-character`、`agent-scene`、`agent-monster`、`agent-weapon`、`agent-vehicle`（硬禁，不因用户措辞放开） | `docs/news/02` §2 角色 4 列五格全标「—（硬禁）」；`docs/news/01` §6.2 的 P-1 与 D-05 定案 |
+
+**转写中刻意保留的两处"不可译"**（不静默抹平）：
+
+1. 矩阵里的「● 优先 n」是**建议调度顺序**，而字段是集合——集合无次序。取舍：`callablePresets` 存**成员集**，
+   顺序另放建议位（沿用 `suggestedCalls` 的定位：只进提示词、不构成控制流），两件事不混在一个字段里，
+   否则违反 §5.1「共同点」里「建议调用序列不是固定执行步数」那条。
+2. 角色 3 在矩阵里对 7 员全是 ○（无默认集），字段值却是 7 个成员——「可调用」与「默认调用」是两轴。
+   故字段名必须读作「**可**调用」（callable），不能读作「默认调度（default）」，
+   界面展示时要分开两栏，别把 7 员渲染成「会自动调用 7 次」。
+
+**本设计的射程与现状事实**：现状**没有让一个智能体调起另一个智能体的执行面**——`capabilitySurfaceOf` 暴露的工具集只有
+`SKILL_LOAD_TOOL` 与 `PLAN_TOOLS`（`enter_plan`／`exit_plan_mode`，见
+`packages/harness-agent/src/tools/plan-tools.ts`）加白名单内的 `image.*`，`BUILTIN_SKILL_SPECS` 只有
+`t2i`／`edit`／`archive` 三枚且 `archive` 的 `agentCallable` 为 `false`；`AgentRegistry.list()`
+（`packages/harness-agent/src/registry.ts`）只做「聚合预设来源 + 按 `presetId` 去重」，
+既不递归、也不向循环暴露「调起另一枚预设」的入口。这条现状作为缺口登记在 §12 的 `G-09`。
+⇒ **本设计的射程**：本文 §5.11–§5.17 与 `docs/REQUIREMENTS.md` 的 `REQ-G-10`…`REQ-G-15`、§13.4 的改动面清单、
+§14 的验收条款，合起来是「可调子智能体集」这一面的完整设计——**字段 + 编译期判据 + 判定归属 + 测试 + 界面顺序**
+是一个不可拆的交付单元（拆开即把「策略校验」做成纯声明，与用户已拍定的第 2 条不符）。
+调度**执行面**（调度工具、循环接线、子运行的会话锁与终态因果）按 `AGENTS.md` §6 第 5 条与 §1「契约」
+两条红线另立需求面，与本文的字段设计是两件事，本文把两件事的边界写明而不是混成一格。
+
+### 5.17 界面 12 条目顺序与编排面复算
+
+**唯一裁定（推荐）**：四枚新预设**追加在清单尾部**（`agent-script`、`agent-storyboard`、`agent-artist`、
+`agent-retail-ops` 依次排在 `agent-furniture` 之后），现有 8 员**仍逐条直显**、不折叠、不分组（旧口径「现有 8 员」＝写入时基线；本批落码后同一条直显规则覆盖 12 员，现读记录第 9–12 条即这四枚、顺序与本句一致（复算：`grep -n "^    id: 'agent-" packages/harness-agent/src/identity.ts` 的末四行）。
+非预设的两项位置不变：「自动」在首、末位工具位「直接生成（不归属智能体）」在尾（该工具位走 `free` 直调链，不是第五个座位、不是模式，也不叫自由模式；1099 D-21）。
+
+依据（三条都是现读事实，不是偏好）：
+
+1. **顺序即清单顺序**：`packages/harness-agent/src/identity.ts` 的 `AGENT_IDENTITY_RECORDS` 记录序派生清单（`packages/harness-agent/src/presets/index.ts` 头注释写明「顺序即界面顺序」），
+   界面侧 `enabledAgentEntries`（`apps/desktop/src/shared/agents.ts`）只过滤不排序，
+   `apps/desktop/tests/renderer/agent-palette.test.ts` 用「保持目录顺序」这条断言把它钉住；
+   `WorkspaceComposer.tsx` 的 `seatSelectOptions` 是 `UiSelect` 下拉、把名单全量展开成 options，
+   故 12 条不存在"放不下"的物理约束，也不需要新增溢出菜单。
+2. **改动面最小**：尾部追加时，`apps/desktop/tests/domain/agent-preset-manifest.test.ts` 与
+   `host/tests/main/harness-agent-catalog.test.ts` 的**有序 `toEqual` 数组**只需在末尾添四项、前 8 项不动；
+   置顶会把 8 项的既有断言全数改写（且 `check-agent-keywords.mjs` 的 C-09a 键集比对要重排）。
+3. **不与「自动」分派抢位**：座位默认是 `AGENT_SEAT_AUTO`（按 `agentRouting.ts` 的词表分派），
+   编排角色在声明阶段还没有调度执行面（`G-09`），置顶会给用户「已能自动编排」的错觉——这是对外承诺面，不是审美面。
+
+**这一条仍标「需用户裁定」**：`docs/news/01`／`02` 把四角色作为对外主打，排序属**产品门面 + 对外话术**耦合项。
+裁定的影响面写清（便于反悔时代价可见）：改排序只动 manifest 数组序 + 两处有序断言 + 词表键序注释，
+不动插件 id、不动协议、不动数据库；若改判「四角色置顶」，则上表依据 2 的断言改写量从 4 项变 8 项。
+
+**编排面零命中的复算命令**（本文与 `docs/REQUIREMENTS.md` 引用「无编排面」这条判断时的唯一口径，
+现读为 0 命中）：
+
+```bash
+grep -rniE 'subagent|sub_agent|callablePreset|allowedPreset|orchestrat' apps packages host core --include=*.ts --include=*.tsx --include=*.mjs --include=*.json --include=*.md
+# 期望：0 命中。注意别把词根扩到 callable —— 那会命中既有的 agentCallable（技能侧），本命令刻意不含它
+```
+
+> 本命令只在**落码前**取 0 命中作基线。REQ-G-11 落地后它会命中本设计新增的 `callablePresets` 字面——
+> 那是字段声明，不是编排执行面；届时的判据改为「命中的只有 `callablePresets` 与其判据调用点，
+> 且无任何调度工具／子运行入口」（口径见 §12 `G-09` 的能力面清单复算）。
+
 
 ## 6. 智能体的通用职责与禁止项
 
@@ -276,6 +551,7 @@ preset = 一组能力面与配置的声明）。
 | 比例白名单 | — | — | ● 校验 `ratio` 合法 | ● `ratioFrom` 解析 | ● 声明选项 | — |
 | 技能 → 工具绑定 | — | — | ● 按 `toolId` 分派 | ○ 触发调用 | ● `skillBindings` | — |
 | 工具白名单 | — | — | — | ● 能力面构造与调用边界过滤 | ● 声明 | — |
+| 子智能体可调集（**2026-12-14 已落码**） | — | — | — | ○ 执行面在场后已在调用边界拒（宿主 `callTool` 的调度支，见 `G-09`） | ● 声明 `callablePresets` | ○ 设置页展示 |
 
 读法：一行里出现两个 ● 就是「双职责」，必须写清楚谁是最终裁决者。当前有两处需要明确：
 **确认**（运行时发起 vs 预设门文案 vs 客户端按钮，见 G-07）与**错误码**（协议定义 vs 三层映射，见评审 R-02）。
@@ -331,14 +607,15 @@ preset = 一组能力面与配置的声明）。
 | G-06 | 技能定义仍分散两处：描述符（`skills.ts`，字段已显式构造）与模板/默认值（`harness-workflow`） | 新增技能仍需改两处；工具绑定已单源（1087 I-04 处置，映射只在 `harness-skill` 的 `skillToolId`），剩余缺口是参数模板与默认值两处 | R-08 | 收敛为 `SkillDefinition` 单源（ADR-004） |
 | G-07 | 确认职责叠加：计划门 + 原生逐次确认 | 用户可能被弹两次；或安全策略不清晰 | R-13 | 明确「计划门是否等同逐次确认」，二选一 |
 | G-08 | `.agents/skills` 与 checkout 不一致 | 误导在本仓工作的 AI 代理 | R-10 | 标注适用仓库或移出 |
+| G-09 | ~~**现状事实（非本设计引入）**：无「智能体调起智能体」的执行面——能力面只有 `skill_load` + 两枚规划工具 + 白名单内 `image.*`，`AgentRegistry.list()` 不递归，无调度工具与子运行因果~~ **旧口径如上；2026-12-14 本批落码后不再成立**：新增 `packages/harness-agent/src/tools/dispatch-tools.ts` 的 `AGENT_DISPATCH_TOOL_ID`，`packages/harness-agent/src/loop.ts` 的 `capabilitySurfaceOf` 按 `callablePresets` 非空并入该工具，`host/src/main/harness-agent-host.ts` 的 `callTool` 调度支按集合／深度／可用性在调用边界拒，子运行复用 `packages/harness-agent/src/executor.ts` 的 `AgentExecutor.run` | 四角色的「可调度」已从前一格的**声明 + 编译期判据 + 界面可见**推进到**运行期可拒、可起子运行**；**残余仍是缺口**：父运行的 `signal` 未透传给子运行（取消不级联）、子运行终态不回传父运行、父运行内没有自动分派，对外仍只能说「角色 1 可以分派」，不能说「自动分派 5 员」 | 本文 §5.16 与 §5.11 第 3 条；执行面步骤见 [实施方案](02-需求/1098-四角色预设与调度执行面/1098-四角色预设与调度执行面-实施方案.md) 的 I-06…I-10 | 错误码沿用 `invalid_arguments`、未开新码（本行原建议的两条红线已由该批满足）；残余三面按 §13.1 另批处置，`capability_denied` 仍无发射点（见 `G-10`） |
+| G-10 | ~~描述符无「可调子智能体」位~~ **已落码（2026-12-14）**：字段挂在 `packages/harness-protocol/src/index.ts` 的 `AgentPresetDescriptor`（只增不删）。`HarnessErrorCode` 闭集里最接近的 `capability_denied` **仍无调度发射点**（实测仅 `packages/harness-protocol/src/index.ts` 的类型联合与名单数组字面），越集拒因仍借 `invalid_arguments`（与 `agentCallable` 的现状同形） | **界面这一半仍未接线**：`grep -rn callablePresets apps/desktop/src` 现读 0 命中——设置页与座位下拉都不消费该字段，「不运行某角色时说明它能调谁」尚无实现 | 本文 §5.16 | 消费面（展示 + 取消级联 + 子终态回传）另批做，需求侧记在 [REQUIREMENTS.md](REQUIREMENTS.md) 的 `REQ-G-16` 与 §7 `GAP-10`；同步面已更正：`apps/desktop/src/shared/ipc.ts` 是协议整表 re-export，协议加字段无须改该文件（登记见 [需求清单](02-需求/1098-四角色预设与调度执行面/1098-四角色预设与调度执行面-需求清单.md) §7 第 1 条） |
 
 ## 13. 变更纪律
 
 ### 13.1 新增智能体（checklist）
 
-1. 在 `packages/harness-agent/src/presets/` 登记预设（单包，不新建包），只导出预设常量。
-2. `presetId = agent-{name}`；加入 `HARNESS_PLUGIN_IDS`、`HARNESS_BUNDLES` 的 `agents` 组、
-   `packages/harness-agent/src/presets/index.ts` 的 `AGENT_PRESET_MANIFEST` 三处（缺一处会静默不生效）。
+1. 在 `packages/harness-agent/src/identity.ts` 的 `AGENT_IDENTITY_RECORDS` 登记身份记录（单包，不新建包；骨架只能是既有工厂之一），`packages/harness-agent/src/presets/<short>.ts` 只留语料出处与薄转发。
+2. `presetId = agent-{name}`；记录顺序派生 `packages/harness-agent/src/presets/index.ts` 的 `AGENT_PRESET_MANIFEST`，并加入 `HARNESS_PLUGIN_IDS`、`HARNESS_BUNDLES` 的 `agents` 组（缺一处会静默不生效）。
 3. 优先复用现有骨架；确需新骨架时，骨架放 `harness-agent` 并导出，内容词表留在本包。
 4. 每个技能步骤声明 `responsibility`；描述符的 `skillScope` 由步骤派生，`skillBindings` 与 `toolWhitelist` 由骨架自动生成（不要手写第二份）。
 5. 同批写 `packages/harness-agent/agents/{short}/AGENT.md`（frontmatter 与正文，规范见 [AI-CONSTRAINTS.md](AI-CONSTRAINTS.md)），
@@ -372,7 +649,109 @@ preset = 一组能力面与配置的声明）。
 2. 默认不进 MCP；1093 D-09 第九轮定案：新能力只走桌面 IPC，不新增 MCP 工具面。
 3. 先定义「是否需要逐次确认与审计」，再写实现；权限由 `policy` 三值与审批面决定，不依赖调用方自觉。
 
+### 13.4 四角色扩充的改动面清单（施工工单；2026-12-14 加注：本节已落码，文本按开工前形态照录，落码后的现态读数见 §14.3 与 §14.4）
+
+按「先让闸门转红、再让它转绿」的顺序排列——同批必须一起改，缺任一处都会静默不生效或让判据撒谎。
+
+**A. 新增面（四份预设的自有落点）**
+
+| 落点 | 要做什么 |
+| --- | --- |
+| `packages/harness-agent/src/presets/` | 四枚预设常量。角色 3 复用 `preset-kit.ts` 的 `createVisualPreset` 还是新骨架，由 §13.1 第 3 条判（现四套骨架：`createVisualPreset`／`createCommercePreset`／`createMenuPreset`／`createFurniturePreset`，都不是「编排型」，**优先新写一份编排型骨架而不是硬套视觉骨架**） |
+| `packages/harness-agent/src/presets/index.ts` 的 `AGENT_PRESET_MANIFEST` | 8 → 12 条，**尾部追加**、顺序即界面顺序（§5.17）；同批改文件头注释里的「8 条」与「Q-11=A 的 8 条」表述 |
+| `packages/harness-agent/agents/{script,storyboard,artist,retail-ops}/AGENT.md` | 四份约束文档（形制见 `docs/AI-CONSTRAINTS.md`）；目录名取预设短名（`agent-script` → `script`）。现读 `ls packages/harness-agent/agents` = 8 个目录；缺目录即被 `packages/harness-agent/scripts/check.mjs` 第二部分的「清单 ↔ 目录」配对判红 |
+| `packages/harness-core/src/assembly.ts` 的 `HARNESS_PLUGIN_IDS` | 30 → 34 枚（现读 30，其中 `agent-` 前缀 9 枚 = `agent-runtime` + 8 份预设）。复算（勿用 `grep -c "^  '"`：实测该形制在整文件命中 33，含数组外行）：`node -e "const s=require('fs').readFileSync('packages/harness-core/src/assembly.ts','utf8');const m=s.match(/export const HARNESS_PLUGIN_IDS = \[([\s\S]*?)\] as const/);console.log([...m[1].matchAll(/'([^']+)'/g)].length)"` |
+| `host/src/main/harness-bundles.ts` 的 `HARNESS_BUNDLES` | `agents` 组补四枚 id（现读该组 9 枚 = `agent-runtime` + 8 份预设，改后 13）。复算：`node -e "const s=require('fs').readFileSync('host/src/main/harness-bundles.ts','utf8');const m=s.match(/id: 'agents',[\s\S]*?\]/);console.log([...m[0].matchAll(/'agent-[a-z-]+'/g)].length)"`。**这一处漏了不报错、只在运行期表现为「目录里少四个」**——§13.1 第 2 条把「三处缺一处会静默不生效」写死了 |
+| `apps/desktop/src/renderer/src/workspace/agentRouting.ts` 的 `AGENT_ROUTING_KEYWORDS` | 补四个键的 `object`／`context` 词表。C-09b 要求每词属**单一** preset 独占集，故新角色词与既有 8 员词**不得重叠**（重叠须降二级并登记进 `AGENT_ROUTING_SHARED_WEAK_WORDS`）；C-09c 要求每 preset ≥3 条可溯源独占词——**可溯源**指能在 `agents/{short}/AGENT.md` + `presets/{short}.ts` + `presets/data/{short}/**` 里 `grep` 到，补不出来的词应当删（见脚本注释）。键数复算：`grep -c "^  'agent-" apps/desktop/src/renderer/src/workspace/agentRouting.ts`（现读 8，改后 12） |
+
+**B. 字段与判据（可调集）**
+
+| 落点 | 要做什么 |
+| --- | --- |
+| `packages/harness-protocol/src/index.ts` 的 `AgentPresetDescriptor` | 只增 `callablePresets?: readonly string[]`（挂载位待 OPEN-06 裁定；若裁定挂 `AgentPreset` 则本行不做） |
+| `packages/harness-agent/src/preset.ts` | 新增一份纯函数作判定真源（如 `callablePresetProblem`），形状照 `run-modes.ts` 的 `agentRunModeTableProblem()`——**返回问题串而不是抛错**，供判据脚本与单测双向调用 |
+| `packages/harness-agent/scripts/check.mjs` | 新增判据（集合成员在册、无自引用、角色 1／2 无 `agent-ecommerce`、角色 4 无视觉族五员）；同时更新文件头注释里的「8 份 `AGENT.md`」 |
+| `apps/desktop/src/shared/ipc.ts` 与 `docs/CONTRACTS.md` | 描述符字段只增的同步面（`AgentListResult` 直出描述符，客户端类型要跟上） |
+| `scripts/check-ai-constraints.mjs` | 汇总行里的「8 份 `AGENT.md`」是**写死的中文串**（不是断言，改错了不会转红），须同步改成 12 或改成自报数（推荐后者：`AGENT_PRESET_MANIFEST.length`） |
+
+**C. 「8」的锁：现读清单与逐处处置**
+
+| 位置 | 现状形制 | 处置 |
+| --- | --- | --- |
+| `apps/desktop/tests/domain/agent-preset-manifest.test.ts` | `toHaveLength(8)` 两处 + 有序 8 项 `toEqual` 数组 + `new Set(...).size).toBe(8)` | 改 12、数组尾部追加四枚；这是 §5.17「尾部追加」的主要受益面（前 8 项不动） |
+| `apps/desktop/tests/renderer/agentRouting.test.ts` | `toHaveLength(8)` 一处 + 键集与 manifest 相等断言 + `expect(tableWords.length).toBe(158)` 的表内词位锁 | 计数与词位数现读后改；18 句夹具的 `want` 需复核：新四员若与现有夹具语句抢词，会改变误派判定 |
+| `host/tests/main/harness-agent-catalog.test.ts` | 自带一份 8 项 `PRESET_PLUGIN_IDS`、有序 `toEqual`、`toHaveLength(8)`、`PLAN_LENGTH` 逐预设步数表 | 四处同批改；`PLAN_LENGTH` 要按 §5.12–§5.15 的步数（4／4／5／4） |
+| `packages/harness-agent/src/presets/index.ts` | 注释「8 条」两处（prose，不转红） | 同批改文案 |
+| `apps/desktop/src/renderer/src/workspace/agentRouting.ts` | 注释「8 条 `pluginId`」（prose） | 同批改文案 |
+| `apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` | 注释「8 条 preset 的 `descriptor.icon` 恒未赋值」（prose，且是 icon 缺省的**唯一**依据） | 同批改文案 |
+| `scripts/check-ai-constraints.mjs` | 输出串与头注各一处「8 份 `AGENT.md`」（prose，复算见本节末） | 见 B 表末行 |
+| `packages/harness-agent/scripts/check.mjs` 与 `scripts/lib/ai-doc-checks.mjs` | 前者的头注两处「8 份 `agents/<short>/AGENT.md`」与「连同 8 份…」；后者一处注释「8 份 `AGENT.md` frontmatter」 | prose；两处断言都用 `AGENT_PRESET_MANIFEST.length` 自报，**不会转红** |
+| `host/tests/main/harness-agent-presets.test.ts` | 头注「8 份 preset 在 `packages/harness-agent/src/presets/<id>.ts`」 | prose。**本文件不是增员锁**：它用自带 5 项 `PRESETS` 夹具（`toBe(5)`／`registry.list().length` 等），加 4 条预设不动它 |
+| 测试文件内的**测试名**（prose 锁） | `agent-preset-manifest.test.ts` 的「清单恰 8 条，表键与 `descriptor.presetId` 同值同序（Q-11=A）」与注释「8 条内置预设的技能面…」；`agentRouting.test.ts` 的「manifest 恰为 8 条（复算：…）」「c+ 入库规模按签字稿定稿：一级 144 + 二级 14 = 158 条表内词位」「1094 C-12：八个 preset 各有正例与反例」「反例：任一 preset 的正例句都不会误命中其它 7 个 preset」；`harness-agent-catalog.test.ts` 的「agent-runtime + 8 个预设插件装配后 agents 目录返回 8 个描述符…」 | 改名的同时改数：「其它 7 个」在增员后是 11；这些串**不参与判定**，留着旧数只是撒谎 |
+| `agentRouting.test.ts` 的 `POSITIVE` 夹具（**真锁**） | 8 项 `Record<presetId, 正例句>`，被 `expect(Object.keys(POSITIVE)).toEqual([...AGENT_ROUTING_PRESET_IDS])` 钉住；同批还有 18 句 `FIXTURES` 与 `toBe(158)`／`toBe(14)` 两枚词位锁 | 必须补四句正例，且每句要**走一级独占词唯一命中**（同文件断言 `result.tier).toBe(1)`）——这与 `check-agent-keywords.mjs` 的 C-09c「每 preset ≥3 条可溯源独占词」是同一批工作量，不能只补清单不补词 |
+| `host/src/main/harness-agent-host.ts` | 注释「不属这 8 条」 | 改文案 |
+| `AGENTS.md`／`docs/ARCHITECTURE.md`／`docs/README.md`／本文件 | `AGENTS.md` 首段：「以 25 个插件实现…（编译期清单 30 个 id，其余 5 个已声明未实现；生产 desktop profile 24 个，dev profile 25 个含 dev-hmr）」→ 四枚新插件都已实现，故 **25→29、30→34、24→28、25→29，「其余 5 个」不变**。`AGENTS.md` 门禁段明文「改 `AGENTS.md` 必须同步其中的数量口径…改前先复算」，本批受该条约束。`docs/ARCHITECTURE.md` 现读命中：「30 个」×1、「25 个」×2、「24 个」×1、「8 份」×1、「八个」×2，另有逐枚列 `agent-*` 插件与 `src/presets/{...}.ts` 文件名的两处清单。`docs/README.md` 现读命中：「8 份」×1、「八个内置智能体」×1。本文件 §3 表格行「内置 8 份预设」与本节措辞 | **`check-doc-refs` 与 `check-five-piece` 都不校这些数**（实测 `grep -c "AGENT_PRESET\|preset\|agent-" scripts/check-doc-refs.mjs` = 0）：闸门不转红，只能靠本条清单拦住。复算：`grep -rc "30 个 id" AGENTS.md`（1）、`grep -c "agent-" docs/ARCHITECTURE.md`（9）、`ls packages/harness-agent/src/presets/*.ts \| wc -l`（9 = 8 份预设 + `index.ts`）。改写按枚点名，不批量替换数字 |
+
+> **点名更正**：本轮收到的落点清单把「锁住 8」说成六处、并把 `scripts/check-doc-refs.mjs` 列入其中。实测该脚本
+> `grep -c "AGENT_PRESET\|preset\|agent-" scripts/check-doc-refs.mjs` **为 0**——它只校文档引用与路径，不认识预设清单；
+> 真正的数值锁在三个测试文件（上表前三行，共 8 枚断言点），其余六行是**不会转红的 prose 计数**。
+> 上表按现读实况列，不沿用「六处」这个数。
+
+> **同数不同轴——批量替换数字会改错的八处（实测现读，均与预设条数无关，不动）**：
+> `packages/harness-domain/RESOLUTION.md` 的「8 个内置比例」与 `scripts/lib/ai-doc-checks.mjs` 里
+> `if (ratios.length !== 8)` 的比例覆盖锁；`apps/desktop/tests/renderer/locale-mode-terms.test.ts` 的
+> 「那 8 枚是真简繁异形」；`host/tests/main/harness-runtime.test.ts` 与 `host/src/main/harness-plugins.ts` 的
+> 「既有 8 枚 confirm 计数例」；`packages/harness-agent/agents/character/AGENT.md` 与
+> `packages/harness-agent/agents/ecommerce/AGENT.md` 的「八个字段」；`scripts/check-doc-refs.mjs` 头注的历史「那 8 条」；
+> `scripts/check-ai-constraints.mjs` 头注的「08 个垂直智能体包」。
+> 复算（本命令、本仓现读，不含 `docs/`，口径＝整行命中数）：
+> `grep -rnE "8[[:space:]]*(份|条|个|键|行|枚)|八个" apps packages host core ui scripts AGENTS.md | wc -l` → **41**。
+> 上面两段点名其中与预设清单无关的 8 处，其余为需逐处处置的增员面；命中的扩展名口径比本命令宽的要少，
+> 换 `grep` 与换 `node` 遍历会得不同数（本仓实测 41 与 37），故**判据只认写明的这一条**。
+
+> **改写 prose 时别碰这一处**：`scripts/check-ai-constraints.mjs` 头注里的「1092 I-07：08 个垂直智能体包并入
+> `harness-agent` 后」指**并入前**的历史包数，与本清单条数无关，不随 8→12 变动。
+> 同文件的「8 份」实测 2 处：头注一处、`console.log` 汇总串一处。后者是**写死的中文串**、不是断言，
+> 改错了不会转红；两处都要改，推荐把汇总串改成 `AGENT_PRESET_MANIFEST.length` 自报数，此后不再随增员改写。
+
+**D. 测试：新增 / 改写 / 反向证据**
+
+1. 新增：`packages/harness-agent/test/`（现读四份：`executor.test.ts`／`loop.test.ts`／`plan-tools.test.ts`／
+   `run-modes.test.ts`）下补四枚预设的描述符断言（§13.1 第 6 条列的字段集）+ 可调集判定纯函数的
+   正反对（在册成员过、自引用与越族成员红）。
+2. 改写：上表 C 前三行的计数与数组。
+3. **反向证据（P-1 硬禁必做项，缺此项即视为未验）**：往 `agent-retail-ops` 的 `callablePresets`
+   **注入一枚 `agent-character`**，跑 `node packages/harness-agent/scripts/check.mjs`，要求 **非 0 退出**且失败行点名
+   `agent-retail-ops`；再把注入撤掉跑一次要求 0 退出。两臂都要留命令与退出码。
+   恒真注入（断言本身不看集合内容）等于无操作注入，不作证据。
+4. 接线锁：`grep -c "callablePresets" packages/harness-agent/scripts/check.mjs` ≥1 且判据真读字段——
+   只加字段不加判据，绿 run 不证明任何东西。
+
+**E. 契约快照：不需要重写（实测射程）**
+
+`node scripts/contract-snapshot.mjs --check` 的两段射程是 MCP `tools/list` 四工具定义与 `skills.list` 的
+描述符字段集（`HARNESS_SKILL_DESCRIPTOR_FIELDS`，`packages/harness-protocol/src/index.ts`），
+**不含** agent 描述符；`agents.*` 默认不注册 MCP。⇒ 本扩充不产生快照基线变更，
+**也不得**为「顺手」跑 `--write`：`AGENTS.md` §3 的命令表注明「不带 `--check` 会覆写基线」，
+而覆写基线是**不可逆面**，按 `AGENTS.md` §6 第 1 条（破坏性或不可逆操作）须先取得授权。收口仍跑 `--check` 一次并记退出码。
+
+
+
+**F. 与 §13.1 checklist 的差额（落码批必须补，本批刻意不做）**
+
+| §13.1 条 | 本批状态 | 落码批要做什么 |
+| --- | --- | --- |
+| 第 3 条「优先复用现有骨架」 | **刻意偏离**：四套骨架（`createVisualPreset`／`createCommercePreset`／`createMenuPreset`／`createFurniturePreset`）都把技能步进计划，而角色 1／2／4 无技能步；硬套会造出「声明了技能却调不到」的假面 | 新写一份编排型骨架（同包导出，按第 3 条后半句），角色 3 复用 `createVisualPreset` 的判断也在此批一并定 |
+| 第 7 条「本文件 §5 增加一行与一个小节」 | 只写了小节（§5.12–§5.15），**§5.1 总表未增四行**——增员未落码时总表要保持「现状实况」 | 落码同批在 §5.1 增四行，并把本文 §1 的 2026-12-14 例外段撤下（该段的效力到落码为止）。**执行实况加注（2026-12-14 文档同步棒）**：§5.1 总表已补四行，§1 例外段按本仓维护约定**就地加注作废、未抹除原文**，与本列推荐形制不同 |
+| 第 7 条「`docs/README.md` 的需求台账同步」 | 未同步 | 落码同批改 `docs/README.md` 的「八个内置智能体」与 §4 计数（现读「八个」×1、「8 份」×1） |
+| 第 7 条「冒烟插件计数更新」 | 未同步 | `node scripts/smoke-desktop.mjs` 的插件计数断言随 `HARNESS_PLUGIN_IDS` 30→34 更新（见 V-17） |
+| 第 8 条「不在执行器里加 `presetId` 分支」 | 本设计的判定真源是纯函数 + 编译期判据，不在执行器分派 | 落码时若把越集拒做进 `loop.ts` 的分支，即违反第 8 条——拒点应在调用边界（§5.16 判定归属第 2 条） |
+
+
+
 ## 14. 验收口径
+
+### 14.1 本文职责面（既有）
 
 本文的变更不产生运行时行为，验收以文档一致性为主：
 
@@ -385,5 +764,82 @@ npx vitest run host/tests/main/harness-agent-tool-binding.test.ts   # 工具/技
 npm run check:ai                              # AGENT.md / SKILL.md 与代码一致
 ```
 
-人工核对：本文件 §5 的 8 个智能体与 `AGENT_PRESET_MANIFEST` 一一对应；§8 的技能表与
+人工核对：本文件 §5 的内置预设与 `AGENT_PRESET_MANIFEST` 一一对应（条数以清单现读为准，本文不另记数）；§8 的技能表与
 `BUILTIN_SKILLS`、`SkillDefinition`（待建）一致；§9 的 ● 归属与代码调用点一致。
+
+### 14.2 本批（只写文档）的验收
+
+1. `git diff --cached --name-only` 输出为空（全仓口径，本批不 stage 任何东西）。
+2. **本批只写这两份文档**：判据是 `git status --porcelain -- docs/REQUIREMENTS.md docs/DESIGN-AGENTS-SKILLS.md`
+   得两行 ` M`，且本批对任何 `.ts`／`.tsx`／`.mjs`／`package.json` 零写入。**不得用全仓 `git status` 作本条判据**：
+   本仓是多棒共享工作树，收笔时全仓另有数十项他棒改动（含 `AGENTS.md`、`docs/CONTRACTS.md`、`docs/README.md`、
+   `scripts/check-doc-refs.mjs` 与若干 `.ts`），把它们算进本批即归因错误——归属以 mtime 与逐路径 status 为准。
+3. `npm run check:docs` EXIT 0（= `check-five-piece` + `check-doc-refs` + `check-package-boundaries`
+   + `check-agent-keywords` + `check-news-copy` 五段串跑，实测于根 `package.json` 的 `check:docs`）。
+4. `node scripts/check-doc-refs.mjs` EXIT 0。
+5. `grep -nE '\.(ts|tsx|mjs|json|md):[0-9]+' docs/REQUIREMENTS.md docs/DESIGN-AGENTS-SKILLS.md` 无命中。
+6. `grep -nE "[0-9]+(\.[0-9]+)?\s*(元|万元|块|円)|[￥¥]\s*[0-9]" docs/REQUIREMENTS.md docs/DESIGN-AGENTS-SKILLS.md`
+   无命中。**判据是部分的**：同一命令对 `docs/news/*.md` 也 0 命中（实测 news 不带「数字+币种」词形），
+   故此条只防今后拄入，不证明 news 面无价格。
+7. `grep -c "未落码" docs/DESIGN-AGENTS-SKILLS.md` ≥ 1，且 §1 例外段与 §14.2/§14.3 的节号在该段内被点名。
+8. `grep -c "^  {" packages/harness-agent/src/presets/index.ts` = 8（本批未动清单）。
+   **第 8 条自此失效（2026-12-14 落码批后复跑＝12；1102 后该命令读数 0，条数改以 `grep -c "^    id: 'agent-" packages/harness-agent/src/identity.ts` = 12 复算）**；第 7 条仍成立（本文保留「未落码」字样属历史口径的点名，
+   不是现状声明）。第 1／2 条的「零代码」只约束那个文档批本身，落码批另计。
+
+### 14.3 四角色落码批的验收条款（每条一个可执行判据）
+
+基线读数（本文写入时实测，**旧口径照录**）：manifest 8、`HARNESS_PLUGIN_IDS` 30、`HARNESS_BUNDLES.agents` 9、
+`agents/` 目录 8、`AGENT_ROUTING_KEYWORDS` 键 8；`agent-preset-manifest.test.ts` 10 例 /
+`agentRouting.test.ts` 49 例 / `agent-palette.test.ts` 3 例 / `harness-agent-catalog.test.ts` 3 例
+＝ 4 文件 65 例全绿（`npx vitest run` 于 `apps/desktop`）。
+
+**落码后现态（2026-12-14 复跑，上一段是写入当时的基线、不回改；1102 后来源同步）**：五枚计数全部前进——
+manifest **12**、`HARNESS_PLUGIN_IDS` **34**、`HARNESS_BUNDLES.agents` **13**、`agents/` 目录 **12**、
+描述符分派投影键 **12**（1102 起渲染层无本地词表，投影随描述符来自 `identity.ts` 记录）。逐条复算：
+`grep -c "^    id: 'agent-" packages/harness-agent/src/identity.ts`、
+上表 V-02 的 `node -e` 式、V-03 的 `node -e` 式、`ls packages/harness-agent/agents | wc -l`、
+`node scripts/check-agent-keywords.mjs` 的 C-09e（投影 == 记录，逐词逐序）。
+同批分派词表随增员前进：`node scripts/check-agent-keywords.mjs` 现读 **EXIT 0**、汇总行给
+**词条槽 182（一级 168 + 二级 14，弱词登记 14 条）**，身份记录 12 == manifest 派生 12、投影 12 == 记录 12，严格可溯源独占 117 条，
+18 句夹具正确命中 12（一级 10／二级 2）、误派 0、误回落 0，另有「刀」一条待观察（词挂在 `agent-weapon`、
+语料只在 `agent-food`）。算式：旧槽 158 + 四枚新员各 6 条一级词 = 182（`158 + 4 × 6`）。
+**`TIER1_SLOT_FLOOR` 在 1102 按现词表抬高为 168**（现读一级槽 168 == 下限 168，余量 0；算式见 `scripts/check-agent-keywords.mjs` 的 `TIER1_SLOT_FLOOR` 注释）。
+本文 §13.4 表 C 里「`toBe(158)`／`toBe(14)`」「一级 144 + 二级 14 = 158」等锁位串是**工单文本对改动前形态的描述**，
+按原样保留；测试文件里的对应断言已随本批前进，复算以本节脚本汇总行为准，不以 §13.4 的行文为准。
+
+| 编号 | 判据 | 期望 |
+| --- | --- | --- |
+| V-01 | `grep -c "^    id: 'agent-" packages/harness-agent/src/identity.ts`（1102 起；`presets/index.ts` 由记录派生、无字面条目） | 12 |
+| V-02 | `node -e "const s=require('fs').readFileSync('packages/harness-core/src/assembly.ts','utf8');const m=s.match(/export const HARNESS_PLUGIN_IDS = \[([\s\S]*?)\] as const/);console.log([...m[1].matchAll(/'([^']+)'/g)].length)"` | 34 |
+| V-03 | `node -e "const s=require('fs').readFileSync('host/src/main/harness-bundles.ts','utf8');const m=s.match(/id: 'agents',[\s\S]*?\]/);console.log([...m[0].matchAll(/'agent-[a-z-]+'/g)].length)"` | 13 |
+| V-04 | `ls packages/harness-agent/agents \| wc -l` | 12 |
+| V-05 | `node scripts/check-agent-keywords.mjs` 的 C-09e（描述符投影键 == 身份记录；1102 起渲染层无本地词表） | 12 |
+| V-06 | `node packages/harness-agent/scripts/check.mjs` | EXIT 0（含清单 ↔ 目录配对与新判据） |
+| V-07 | `node scripts/check-agent-keywords.mjs` | EXIT 0（C-09a 身份记录==清单派生、C-09e 投影==身份记录、C-09b 独占归属、C-09c 每 preset ≥3 可溯源独占词与一级槽下限、C-09d 18 句夹具零误派） |
+| V-08 | 在 `apps/desktop` 跑 `npm run test` | EXIT 0，汇总 `Test Files`／`Tests` 两行留存 |
+| V-09 | 在 `apps/desktop` 跑 `npx vitest run ../../host/tests/main/harness-agent-catalog.test.ts` | `Test Files 1 passed`；从仓根直跑得「1 failed / no tests」＝配置假阴，不作证据 |
+| V-10 | 有序数组锁：`agent-preset-manifest.test.ts` 的 `toEqual` 前 8 项与改动前逐字相等，末 4 项为四枚新 `pluginId` | 断言过 |
+| V-11 | **P-1 反向证据（必做）**：注前取基线 V-06=0；把 `'agent-character'` 注入 `agent-retail-ops` 的 `callablePresets`；跑 `node packages/harness-agent/scripts/check.mjs` | 非 0，且输出行含 `agent-retail-ops` 与 `agent-character`；撤注入后回 0 且 `git status --porcelain -- packages/harness-agent/src/presets/` 为空 |
+| V-12 | **角色 1／2 排除 ecommerce 的反向证据**：把 `'agent-ecommerce'` 注入 `agent-script` 的 `callablePresets`，跑 V-06 同命令 | 非 0；撤注入后回 0 |
+| V-13 | 集合成员在册的反向证据：注入一枚不存在的 id（如 `'agent-nope'`），跑 V-06 同命令 | 非 0（证判据真读集合内容，排除恒真注入＝无操作注入） |
+| V-14 | 无技能步合法性正向：角色 1／2 的 `steps` 不含 `skill` 步，跑 V-06；并断言 `capabilitySurfaceOf` 结果的工具 id 集不含 `image.*` 任一（新测试） | V-06 EXIT 0，断言过（§5.11 第 2 条） |
+| V-15 | 描述符字段只增：`node scripts/contract-snapshot.mjs --check` | EXIT 0；本批不得出现 `--write` 的调用记录 |
+| V-16 | 六语零新键（默认裁定）：`git status --porcelain -- apps/desktop/src/renderer/src/locales` | 输出为空；若 OPEN-08 裁定改 `descriptor.name` 对外文案，则本条改为 `de-DE`/`en-US`/`ja-JP`/`ko-KR`/`zh-CN`/`zh-TW` 六目录同批出现且键集相等 |
+| V-17 | 运行期终态：`npm run smoke:desktop` | EXIT 0（`inject` 缺项在测试面静默、只在此处暴露） |
+| V-18 | prose 计数扫面：`grep -rnE "8 个内置预设\|8 份\|8 条\|8 键\|八个\|30 个 id\|25 个插件实现" AGENTS.md docs/README.md docs/ARCHITECTURE.md docs/REQUIREMENTS.md docs/DESIGN-AGENTS-SKILLS.md packages/harness-agent/src/presets/index.ts apps/desktop/src/renderer/src/workspace/agentRouting.ts apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx host/src/main/harness-agent-host.ts scripts/check-ai-constraints.mjs` | 指本清单的命中为 0 或已按现读改写。**口径**：该命令数整行命中、含本条款自身写下的字面，本文落码前实测 41 行（活探针，非 0 基线）。**判据部分机检**：这些是注释与文案，改错不转红，须逐个命中点名 |
+| V-19 | 描述符新字段是可选：`npm run typecheck` | EXIT 0。`apps/desktop/tests/renderer/agent-palette.test.ts` 用自造 fixture 构造 `AgentPresetDescriptor` 字面量（现读 3 例全绿，不读 manifest）——若把 `callablePresets` 声明成必填，红点出现在 typecheck 而非该测试的 run（vitest 剥类型不报错） |
+
+### 14.4 落码后复跑核对（2026-12-14，文档同步棒）
+
+上表是**验收计划**，本节记哪些行已由本棒当场复跑、哪些没有——判据不因文档同步而视为自动通过。
+
+| 行 | 本棒复跑读数 |
+| --- | --- |
+| V-01／V-02／V-03／V-04／V-05 | 12／34／13／12／12，全等期望值 ✓（1102 后 V-01 改由 identity 记录复算、V-05 改由 C-09e 投影键复算，读数仍 12） |
+| V-06 | `node packages/harness-agent/scripts/check.mjs` EXIT 0，汇总行自报「12 条；可调集声明 4 条／成员 24 枚（在册、非自含、不撞族别禁集）」，逐员行给 `agent-script(steps:4,skills:0,…,callable:7)`／`agent-storyboard(…,callable:7)`／`agent-artist(steps:5,skills:2,…,callable:7)`／`agent-retail-ops(…,callable:3)` ✓ |
+| V-07 | `node scripts/check-agent-keywords.mjs` EXIT 0，槽数现态见 §14.3 基线段 ✓ |
+| V-15 | `node scripts/contract-snapshot.mjs --check` EXIT 0（4 个工具，`tools` sha256 前缀 `4bff648958c6`）✓；仓内无本棒发起的 `--write` |
+| V-16 | **原形制在本共享工作树不可执行**：`git status --porcelain -- apps/desktop/src/renderer/src/locales` 现读 12 行 ` M`（六语 × `desktop.json`+`workspace.json`），但脏面属他批（新增行抽样可见模型连接「全局默认」与提示词整理文案，无一条含四枚新角色名）⇒ 替代口径：`git diff -- apps/desktop/src/renderer/src/locales \| grep -E "^\+" \| grep -E "剧本统筹\|分镜统筹\|原画智能体\|网店运营\|agent-script\|agent-storyboard\|agent-artist\|agent-retail-ops"` 现读 0 命中，且 HEAD 的 `zh-CN/workspace.json` 已有「分镜提示词」（`grep -c` = 1）⇒ 判「1098 未新增六语键」成立，**不判 V-16 通过**（porcelain 非空这一事实要留给单一工作树复跑） |
+| V-18 | prose 扫面**命中数不作基线**（该命令数整行命中、含本条自身写下的字面，行数随本文增删变动）；本棒把命中逐处归类，结果如下——**本仓已同步**：`packages/harness-agent/src/presets/index.ts` 头注（「Q-11=A 的 8 条 + 1098 R-01 的 4 条 = 12 条」）、`apps/desktop/src/renderer/src/workspace/agentRouting.ts` 注释（「与 `AGENT_PRESET_MANIFEST` 的 12 条 `pluginId` 相等」）、`apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` 注释（「12 条 preset 的 `descriptor.icon` 恒未赋值」）、`host/src/main/harness-agent-host.ts` 注释（「不属这 12 条」）、`scripts/check-ai-constraints.mjs`（已改自报数，注释点名「原字面是『8 份』」）、`docs/README.md`（「十二个内置智能体」）、`docs/ARCHITECTURE.md`（「十二个内置智能体」「29 个实现 / 34 个编译期 id」「桌面 profile 28 个」）。**仍属撒谎的现行陈述**：`AGENTS.md` 首段的「25 个插件实现…编译期清单 30 个 id…生产 desktop profile 24 个，dev profile 25 个」——现读 29/34/28/29，该文件在本棒禁改面，已开 `docs/REQUIREMENTS.md` 的 OPEN-10 登记（改它需用户授权）。**其余命中是历史读数或工单文本**（本文 §13.4 表 C 与表 F、`docs/REQUIREMENTS.md` 的 2026-12-11 台账行、本节 V-18 自身字面），按规矩保留 |
+| V-19 | `npm run typecheck`（仓根，全工作区）EXIT **0**，日志末段是 `@soforge/react-ui` 的 `tsc --noEmit` ⇒ `callablePresets` 是可选成员、`agent-palette.test.ts` 的自造 fixture 未被破坏这一判据成立 ✓ |
+| V-08／V-09／V-10／V-11…V-14／V-17 | **本棒未复跑**（文档同步棒零代码写入，跑测试与冒烟属实现／验收棒的列）。V-11…V-14 的三臂反向证据需注入源码，只能由持有该路径的棒执行；V-17 `npm run smoke:desktop` 是 `AGENTS.md` 记的该域终态判据，本棒只登记其未复跑状态 |

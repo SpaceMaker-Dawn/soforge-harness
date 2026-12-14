@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 /**
  * 1095 集群三 · 把 1094 批 C-17 的**人证换成可重跑夹具**。
@@ -33,13 +33,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
  * 宿主 IPC 白名单与 `agents:run` 落库仍要实机点，本文件不替代。
  */
 
-const { PROBE, PROBE_NO_TERM, PROBE_ALIAS, WORKSPACE_ID } = vi.hoisted(() => ({
+const { PROBE, PROBE_NO_TERM, PROBE_HIDDEN, WORKSPACE_ID } = vi.hoisted(() => ({
   /** 探针 A：进用户面且复用既有词条（模拟「写点齐备」） */
   PROBE: 'storyboard',
   /** 探针 B：进用户面但**不补词条**（模拟漏写点 5 的症状面） */
   PROBE_NO_TERM: 'nocopy',
-  /** 探针 C：`selectable: false` 的别名行（负向对照：不该出现在任何用户面） */
-  PROBE_ALIAS: 'storyboard-old',
+  /** 探针 C：`selectable: false` 的隐藏行（负向对照：不该出现在任何用户面） */
+  PROBE_HIDDEN: 'storyboard-old',
   WORKSPACE_ID: 'ws-inject-1',
 }))
 
@@ -48,7 +48,7 @@ vi.mock('@desktop/shared/ipc', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return {
     ...actual,
-    AGENT_RUN_MODES: [...(actual.AGENT_RUN_MODES as string[]), PROBE, PROBE_NO_TERM, PROBE_ALIAS],
+    AGENT_RUN_MODES: [...(actual.AGENT_RUN_MODES as string[]), PROBE, PROBE_NO_TERM, PROBE_HIDDEN],
   }
 })
 
@@ -92,7 +92,7 @@ vi.mock('@/services/agents', async (importOriginal) => {
 import { WorkspaceComposer } from '@/components/WorkspaceComposer'
 import type { ComposerEnvironment } from '@/components/WorkspaceComposer'
 import { SettingsAgentsPanel } from '@/components/settings/SettingsAgentsPanel'
-import { agentCatalogStore } from '@/services/agents'
+import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
 import {
   COMPOSER_MODE_TABLE,
@@ -203,7 +203,6 @@ function probeRow(
     runsAgent: true,
     selectable: opts.selectable,
     defaultable: opts.selectable,
-    ...(opts.selectable ? {} : { normalizesTo: PROBE as ComposerModeDescriptor['id'] }),
   } as ComposerModeDescriptor
 }
 
@@ -219,8 +218,8 @@ const PROBE_ROWS: ComposerModeDescriptor[] = [
     labelKey: `agents.form.${PROBE_NO_TERM}`,
     hintKey: `agents.formHint.${PROBE_NO_TERM}`,
   }),
-  // 探针 C 是别名行：留表但不显，用来证「selectable 才是用户面的唯一过滤器」
-  probeRow(PROBE_ALIAS, 5, {
+  // 探针 C 是隐藏行：留表但不显，用来证「selectable 才是用户面的唯一过滤器」
+  probeRow(PROBE_HIDDEN, 5, {
     selectable: false,
     labelKey: 'agents.form.create',
     hintKey: 'agents.formHint.create',
@@ -230,9 +229,25 @@ const PROBE_ROWS: ComposerModeDescriptor[] = [
 const table = COMPOSER_MODE_TABLE as ComposerModeDescriptor[]
 const baseline = { selectable: 0, defaultable: 0, chainable: 0, rows: 0, imports: 0 }
 
+/**
+ * 1102：本文件直接挂载 composer，没有 `WorkspaceView` 的目录取数 effect；
+ * 显式把水合状态置为 `ready`（等价于无桥环境目录到货），否则发送门禁与座位展示都会停在首帧。
+ */
+beforeEach(() => {
+  agentCatalogStatusStore.set('ready')
+})
+
 function withCatalog() {
   agentCatalogStore.set([
-    { presetId: 'agent-character', name: '角色设计', version: '1', capabilities: ['image'], available: true },
+    {
+      presetId: 'agent-character',
+      name: '角色设计',
+      version: '1',
+      capabilities: ['image'],
+      available: true,
+      // 1101a I-01：「+」菜单模式组在座位已落位时只列 forms 内的项；注入探针后按表现算覆盖全部可选项
+      forms: selectableComposerModes().map((row) => row.id),
+    },
   ] as never)
 }
 
@@ -271,10 +286,11 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
 
   afterEach(() => {
     agentCatalogStore.set([])
+    agentCatalogStatusStore.set('idle')
     toastStore.set({ visible: false, message: '' })
   })
 
-  test('自检转绿；可选集/可默认集/链值域按表自动多两枚，别名行不入用户面', () => {
+  test('自检转绿；可选集/可默认集/链值域按表自动多两枚，隐藏行不入用户面', () => {
     expect(composerModeTableProblem()).toBeUndefined()
     const selectable = selectableComposerModes()
     expect(selectable).toHaveLength(baseline.selectable + 2)
@@ -286,8 +302,8 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
     expect(defaultableComposerModes()).toHaveLength(baseline.defaultable + 2)
     expect(table).toHaveLength(baseline.rows + 3)
     expect(chainableComposerModeIds()).toHaveLength(baseline.chainable + 2)
-    expect(selectable.some((row) => row.id === PROBE_ALIAS)).toBe(false)
-    expect(composerSubmitWireMode(PROBE_ALIAS)).toBe(PROBE)
+    expect(selectable.some((row) => row.id === PROBE_HIDDEN)).toBe(false)
+    expect(composerSubmitWireMode(PROBE_HIDDEN)).toBe(PROBE_HIDDEN)
   })
 
   test('提交面/载荷面/切换面按表复算即通，视图与组件不必补分支', () => {
@@ -303,9 +319,9 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
     expect(switched.undo?.switchedTo).toBe(PROBE)
     expect(switched.undo?.mode).toBe('create')
     expect(switched.chapterLoaded).toBe(false)
-    // 别名行读出归一目标（表里 `normalizesTo` 一列，无第二份 if 链）
-    expect(composerRunPayload(PROBE_ALIAS, 'x')).toEqual({ instruction: 'x' })
-    expect(composerWireMode(PROBE_ALIAS)).toBe(PROBE)
+    // 隐藏行仍是表里可解析的一行（查表返回自身，无别名归一列）
+    expect(composerRunPayload(PROBE_HIDDEN, 'x')).toEqual({ instruction: 'x' })
+    expect(composerWireMode(PROBE_HIDDEN)).toBe(PROBE_HIDDEN)
   })
 
   test('「+」菜单自动多两项、位置按 order；漏补词条那行当场露裸键名；导入项一枚不多', async () => {
@@ -326,7 +342,7 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
     const importTerms = expected.flatMap((row) => (row.importAction ? [termOf(row.importAction.labelKey)] : []))
     const importHits = items.filter((item) => importTerms.includes(item.querySelector('b')?.textContent ?? ''))
     expect(importHits).toHaveLength(baseline.imports)
-    expect(rows.some((row) => row.getAttribute('data-composer-mode') === PROBE_ALIAS)).toBe(false)
+    expect(rows.some((row) => row.getAttribute('data-composer-mode') === PROBE_HIDDEN)).toBe(false)
   })
 
   test('点探针那一行：只上抛表里的 id，输入框文本不动（C-20 ② 对新形态同样成立）', async () => {
@@ -342,12 +358,15 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  test('座位徽章与输入框占位随表长（D-04 的两枚面都不点名形态）', () => {
+  test('1101a I-01：徽章已撤，探针形态自动长出形态芯片且占位读表（不点名形态）', () => {
     withCatalog()
     const { container } = render(<WorkspaceComposer {...composerProps({ agentMode: PROBE })} />)
-    const badge = container.querySelector('[data-testid="composer-mode-badge"]') as HTMLElement
-    expect(badge.textContent).toBe(termOf(PROBE_ROWS[0].labelKey))
-    expect(badge.getAttribute('title')).toBe(termOf(PROBE_ROWS[0].hintKey))
+    // 旧判据读 `composer-mode-badge` 的文案与 title；1101a 起徽章删除，多形态座位由 forms 驱动出芯片。
+    expect(container.querySelector('[data-testid="composer-mode-badge"]')).toBeNull()
+    const chips = Array.from(container.querySelectorAll<HTMLElement>('[data-testid="composer-form-chip"]'))
+    expect(chips.map((chip) => chip.dataset.form)).toEqual(selectableComposerModes().map((row) => row.id))
+    const probeChip = chips.find((chip) => chip.dataset.form === PROBE)
+    expect(probeChip?.textContent).toBe(termOf(PROBE_ROWS[0].labelKey))
     const textarea = container.querySelector('textarea') as HTMLTextAreaElement
     // 探针的 placeholderKey 没进六语 → 占位落裸键名，证明「占位读表的 placeholderKey，不是按形态分支」
     expect(textarea.placeholder).toBe(`agents.input.${PROBE}Placeholder`)
@@ -372,7 +391,7 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
   test('三处 UI 与用例面在注入期间零改动；组件不读门面里的加载期快照', () => {
     for (const face of UI_FACES) {
       const code = readFileSync(face, 'utf8')
-      for (const probe of [PROBE, PROBE_NO_TERM, PROBE_ALIAS]) {
+      for (const probe of [PROBE, PROBE_NO_TERM, PROBE_HIDDEN]) {
         expect(code, `${face.split('/').pop()} 里出现了探针 ${probe}`).not.toContain(probe)
       }
     }
@@ -387,7 +406,7 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
       join(ROOT, 'apps/desktop/tests/renderer/composer-mode-menu-dom.test.tsx'),
       'utf8',
     )
-    for (const probe of [PROBE, PROBE_NO_TERM, PROBE_ALIAS]) {
+    for (const probe of [PROBE, PROBE_NO_TERM, PROBE_HIDDEN]) {
       expect(menuTest, `用例面写死了探针 ${probe}`).not.toContain(probe)
     }
   })

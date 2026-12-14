@@ -455,6 +455,8 @@ export interface PromptOrganizeResult {
   negative?: string
   /** 2026-12-02：模型对用户意图的结构化理解，供会话内确认时展示 */
   intent?: PromptIntent
+  /** 2026-12-13：本轮整理的一句话总结（做了什么关键补齐）；模型未返回即省略——字段只增不改 */
+  summary?: string
   /** 实际使用的模型名 */
   model: string
   /** 1081：供应商返回的 token 用量；缺失表示未返回，由消费方估算 */
@@ -513,7 +515,8 @@ export interface DesktopBridge {
   modelsList(): Promise<IpcResult<ModelState>>
   modelsSave(input: ModelConnectionInput): Promise<IpcResult<ModelState>>
   modelsDelete(id: string): Promise<IpcResult<ModelState>>
-  modelsActivate(id: string | null): Promise<IpcResult<ModelState>>
+  /** 1076b：带 `sessionId` 写该会话的选择（`null` 清除）；不带即写全局默认（面板已无入口，通道保留） */
+  modelsActivate(id: string | null, sessionId?: string | null): Promise<IpcResult<ModelState>>
   modelsProbe(request: ModelProbeRequest): Promise<IpcResult<LlmProbeResult>>
 
   /** 1070：智能体管理与会话内运行 */

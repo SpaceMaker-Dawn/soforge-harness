@@ -21,7 +21,7 @@ import {
  * 内置视觉创作智能体预设结构测试（不依赖宿主）。
  *
  * 1078 定式（2026-12-02 起五个智能体一致）：统一五步、统一 { info, mainPrompt, detailPrompt, negativePrompt } 输出约定；
- * 1092 I-06 起预设不再是独立包：8 份 preset 在 `packages/harness-agent/src/presets/<id>.ts`，
+ * 1092 I-06 起预设不再是独立包：一份 preset 一个 `packages/harness-agent/src/presets/<id>.ts`（1098 起现读 12 份，本测试只取五员视觉骨架），
  * 本测试从公开子路径 `@soforge/harness-agent/presets` 取预设校验。
  * 断言口径对齐 1078 实施方案 §4.4 与 D-08/D-09（该五件套已清理出仓，`git log --oneline -- 'docs/02-需求/1078-*'` 回溯）。
  */
@@ -169,7 +169,7 @@ describe('内置视觉智能体预设结构', () => {
         { skillId: 't2i', toolId: 'image.t2i', responsibilities: ['main-visual'] },
         { skillId: 'edit', toolId: 'image.edit', responsibilities: ['detail'] },
       ])
-      // 1095 A1（方案 ②，用户 2026-12-08 授权）：8 条内置预设的形态白名单随协议字段一并退场，唯一事实源是 src/run-modes.ts 声明表
+      // 1095 A1（方案 ②，用户 2026-12-08 授权）：其时 8 条内置预设的形态白名单随协议字段一并退场，唯一事实源是 src/run-modes.ts 声明表
       expect('inputModes' in descriptor).toBe(false)
       expect(descriptor.plan?.length).toBe(6)
     }

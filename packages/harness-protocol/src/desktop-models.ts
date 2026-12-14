@@ -9,6 +9,17 @@ export type ModelProtocol = 'openai-compatible'
 
 export const DEFAULT_MODEL_PROTOCOL: ModelProtocol = 'openai-compatible'
 
+/**
+ * 接入方式（1076 只增可选字段）：与渲染层 `ModelProviderKind` 同词表。
+ * 它只记录用户选的卡片，不改变落库协议（两者都是 `openai-compatible`），
+ * 也不参与宿主侧的取数与探测；因此老数据没有这一位时按「未提供」处理。
+ */
+export type ModelConnectionKind = 'remote' | 'local'
+
+export function isModelConnectionKind(value: unknown): value is ModelConnectionKind {
+  return value === 'remote' || value === 'local'
+}
+
 export const MODEL_CONNECTION_LIMITS = {
   maxConnections: 20,
   name: 60,
@@ -23,6 +34,13 @@ export interface ModelConnectionInput {
   protocol?: ModelProtocol
   baseUrl: string
   model: string
+  /** 接入方式；未提供即不带该位（不会覆写已存值以外的语义） */
+  kind?: ModelConnectionKind
+  /**
+   * 可选池开关（1076b）：`false` 把该连接移出会话区可选池。
+   * 未提供即不带该位，落库侧保留原值；**缺席就是启用**，不是停用。
+   */
+  enabled?: boolean
   /** 仅保存/探测请求携带；不进入任何响应 */
   apiKey?: string
   /** 编辑时显式清除已存密钥 */
@@ -35,6 +53,10 @@ export interface ModelConnectionPublic {
   protocol: ModelProtocol
   baseUrl: string
   model: string
+  /** 老连接没有这一位时字段缺席（不是 `remote`）：派生口径在渲染层预设表 */
+  kind?: ModelConnectionKind
+  /** 可选池成员（1076b）：字段缺席就是启用，只有显式 `false` 才表示停用 */
+  enabled?: boolean
   hasKey: boolean
   createdAt: number
   updatedAt: number
@@ -52,6 +74,13 @@ export interface ModelEffective {
 export interface ModelState {
   connections: ModelConnectionPublic[]
   activeId: string | null
+  /**
+   * 每会话模型选择（1076b）：`sessionId -> connectionId`。
+   * 无记录＝该会话没有显式选择（不是「选第一条」），运行时按全局默认链解析；
+   * 停用与删除不回填、不迁移。取数判据是 (会话, 连接) 这一对成立（连接存在且启用），
+   * 不成立时静默按全局默认解析——写入面才拒绝挑停用行。
+   */
+  sessionModels?: Record<string, string>
   /** 本次运行是否能持久化（系统安全存储可用且最近一次写入成功） */
   persisted: boolean
   effective: ModelEffective
@@ -95,6 +124,19 @@ export function normalizeModelConnectionInput(value: unknown): ModelConnectionIn
     throw new Error('不支持的模型协议')
   }
 
+  // `null` 与缺省同义（老客户端可能显式送空值），其余非词表值按非法拒绝
+  const kind = record.kind === null || record.kind === '' ? undefined : record.kind
+  if (kind !== undefined && !isModelConnectionKind(kind)) {
+    throw new Error('接入方式不合法')
+  }
+
+  // `null` 与 `''` 与缺省同义（老客户端可能显式送空值）；只有布尔值才是有效载荷。
+  // 停用是 `false`，因此这里必须用 `!== undefined` 判存在——truthy 判断会把显式停用吞成「未提供」。
+  const enabled = record.enabled === null || record.enabled === '' ? undefined : record.enabled
+  if (enabled !== undefined && typeof enabled !== 'boolean') {
+    throw new Error('模型启用状态不合法')
+  }
+
   const id = trimText(record.id)
   if (id.length > 100) throw new Error('模型连接标识不合法')
 
@@ -118,6 +160,8 @@ export function normalizeModelConnectionInput(value: unknown): ModelConnectionIn
     protocol: DEFAULT_MODEL_PROTOCOL,
     baseUrl,
     model,
+    ...(kind !== undefined ? { kind } : {}),
+    ...(enabled !== undefined ? { enabled } : {}),
     ...(apiKey ? { apiKey } : {}),
     ...(clearKey ? { clearKey: true } : {}),
   }

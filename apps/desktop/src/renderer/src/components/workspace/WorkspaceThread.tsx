@@ -36,7 +36,7 @@ export interface WorkspaceThreadProps {
   onDraftConfirm: (draft: PendingPromptDraft) => void
   onDraftCancel: (draft: PendingPromptDraft) => void
   onDraftRetry: (draft: PendingPromptDraft) => void
-  onDraftDirect: (draft: PendingPromptDraft) => void
+  onDraftQuote: (draft: PendingPromptDraft) => void
   onDraftCopy: (draft: PendingPromptDraft) => void
   onDraftCopyNegative: (draft: PendingPromptDraft) => void
 }
@@ -65,7 +65,7 @@ export function WorkspaceThread({
   onDraftConfirm,
   onDraftCancel,
   onDraftRetry,
-  onDraftDirect,
+  onDraftQuote,
   onDraftCopy,
   onDraftCopyNegative,
 }: WorkspaceThreadProps) {
@@ -125,7 +125,7 @@ export function WorkspaceThread({
           onConfirm={onDraftConfirm}
           onCancel={onDraftCancel}
           onRetry={onDraftRetry}
-          onDirect={onDraftDirect}
+          onQuote={onDraftQuote}
           onCopy={onDraftCopy}
           onCopyNegative={onDraftCopyNegative}
         />

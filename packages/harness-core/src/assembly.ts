@@ -34,6 +34,11 @@ export const HARNESS_PLUGIN_IDS = [
   'agent-food',
   // 1086：家具智能体预设插件（形态 × 空间 × 风格 × 材质 × 发布渠道）
   'agent-furniture',
+  // 1098 R-01：四枚新角色预设插件（剧本／分镜／原画／网店运营），与 `AGENT_PRESET_MANIFEST` 尾序同集
+  'agent-script',
+  'agent-storyboard',
+  'agent-artist',
+  'agent-retail-ops',
   'transport-mcp',
   'transport-ipc',
   'policy-approval',

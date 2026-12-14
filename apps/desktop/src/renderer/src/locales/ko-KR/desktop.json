@@ -629,7 +629,7 @@
       "aria": "모델 설정",
       "eyebrow": "WORKSPACE // MODEL",
       "title": "모델 설정",
-      "desc": "OpenAI 호환 모델 연결을 직접 추가하고 관리합니다. 키는 시스템 암호화 저장소에만 보관되며, 활성화한 연결은 즉시 적용됩니다.",
+      "desc": "OpenAI 호환 모델 연결을 직접 추가하고 관리합니다. 키는 시스템 암호화 저장소에만 보관되며, 행의 스위치가 이 모델을 세션 선택 영역에 노출할지 결정합니다.",
       "unset": "미설정",
       "probe": "모델 테스트",
       "checking": "확인 중…",
@@ -637,13 +637,13 @@
       "offline": "모델 사용 불가",
       "unconfigured": "모델 미설정(config.yaml → llm)",
       "probeFailed": "모델 프로브 실패",
-      "effectiveTitle": "현재 모델",
-      "effectiveMono": "EFFECTIVE MODEL",
+      "effectiveTitle": "전역 기본값",
+      "effectiveMono": "GLOBAL DEFAULT",
       "effectiveUser": "사용자 연결",
       "effectiveConfig": "통합 설정",
-      "effectiveNone": "비활성",
-      "effectiveHint": "활성 연결은 config.yaml 및 환경 변수의 모델 설정보다 우선합니다. 활성 연결이 없으면 통합 설정을 사용합니다.",
-      "probeEffective": "현재 모델 테스트",
+      "effectiveNone": "전역 기본값 없음",
+      "effectiveHint": "세션 영역의 모델 선택은 해당 세션에만 적용됩니다. 선택하지 않은 세션은 이곳의 기본 체인을 따릅니다: 사용으로 설정된 기본 연결 → config.yaml 및 환경 변수 → 없음. 스위치를 끈 모델은 어디서도 선택할 수 없습니다.",
+      "probeEffective": "전역 기본값 테스트",
       "connectionsTitle": "모델 연결",
       "connectionsMono": "MODEL CONNECTIONS",
       "connectionsDesc": "OpenAI, DeepSeek, Moonshot, 智谱 GLM, 通义千问, MiniMax, SiliconFlow, OpenRouter, Ollama / vLLM 등 OpenAI 호환 API를 지원합니다.",
@@ -651,7 +651,7 @@
       "loadFailed": "모델 연결을 불러오지 못했습니다",
       "retry": "다시 시도",
       "empty": "아직 모델 연결이 없습니다",
-      "emptyHint": "추가하면 여기서 활성화, 테스트, 편집할 수 있으며 활성 연결이 입력창에 표시됩니다.",
+      "emptyHint": "추가하면 여기서 스위치, 테스트, 편집을 할 수 있습니다. 켠 모델은 세션 선택 목록에 표시됩니다.",
       "emptyBridge": "웹 미리보기에서는 로컬 모델 연결을 사용할 수 없습니다. 데스크톱 앱을 사용하세요.",
       "persistedOff": "시스템 보안 저장소를 사용할 수 없어 변경 사항이 이번 실행에만 유지됩니다.",
       "add": "연결 추가",
@@ -697,7 +697,13 @@
       "errorBaseUrl": "올바른 http(s) 주소를 입력하세요",
       "errorModel": "모델 ID를 입력하세요(최대 200자)",
       "maxReached": "모델 연결은 최대 20개입니다",
-      "probeOffline": "사용 불가"
+      "probeOffline": "사용 불가",
+      "kindTitle": "연결 방식",
+      "kindRemote": "원격 API",
+      "kindRemoteDesc": "OpenAI 호환 클라우드 엔드포인트, API 키를 입력해야 합니다.",
+      "kindLocal": "로컬 서비스",
+      "kindLocalDesc": "이 컴퓨터에서 실행하는 Ollama, LM Studio, llama.cpp, vLLM 등 OpenAI 호환 서비스. 보통 API 키가 필요 없습니다.",
+      "enabledLabel": "선택 가능 상태"
     },
     "shortcuts": {
       "aria": "단축키",
@@ -976,9 +982,8 @@
       "analyze": "자료를 붙여넣으면 에이전트가 분석",
       "create": "창작 지시를 쓰면 에이전트가 생성"
     },
-    "minimal": {
+    "free": {
       "organize": "LLM 정리",
-      "organizeTitle": "미니멀 모드에서 확인 전 LLM이 프롬프트를 정리",
       "toolTitle": "생성 도구"
     },
     "input": {

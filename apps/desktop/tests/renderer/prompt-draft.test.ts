@@ -13,7 +13,7 @@ import {
  */
 function unconfirmedChain(req: GenerationRequest): ComposerDispatchPlan {
   return resolveComposerDispatch({
-    mode: 'minimal',
+    mode: 'free',
     agentId: null,
     skillId: req.mode,
     confirmed: false,
@@ -45,6 +45,10 @@ describe('1080 确认文字指令解析', () => {
       '开始生图',
       '确认生成',
       '生成',
+      '开始',
+      '開始',
+      '执行',
+      '執行',
       '可以',
       '確認',
       '繼續',
@@ -65,6 +69,16 @@ describe('1080 确认文字指令解析', () => {
     }
   })
 
+  test('2026-12-13：新增的「开始 / 执行」只在整句时命中，带宾语的创作长句仍按普通输入提交', () => {
+    // 整句匹配（trim + 去尾标点）语义没动：这三条正是"若改成包含匹配就会立刻误判"的句子。
+    for (const text of ['开始生成一张竖构图的古风角色', '执行三段档案工作流', '开始吧，先出三视图', '执行一次参考图编辑']) {
+      expect(parsePromptDraftCommand(text)).toBeNull()
+    }
+    for (const text of ['开始！', '執行。', ' 执行 ', '開始，']) {
+      expect(parsePromptDraftCommand(text)).toBe('confirm')
+    }
+  })
+
   test('取消类词整句命中', () => {
     for (const text of ['取消', '放弃', '放棄', 'cancel', 'Discard', '취소', 'abbrechen', '取消！', ' 放弃 。']) {
       expect(parsePromptDraftCommand(text)).toBe('cancel')
@@ -72,7 +86,9 @@ describe('1080 确认文字指令解析', () => {
   })
 
   test('非整句或无草稿语义的文本不命中', () => {
-    for (const text of ['确认一下构图', '继续优化光影', '取消参考图', 'hello', '', '开始', '生成一个场景']) {
+    // 2026-12-13：'开始' 从本例移入上一例——用户口径把单独的「开始 / 执行」也算确认字样。
+    // 整句匹配语义不变，所以带宾语的创作长句（下面两条与上一例的长句）仍不命中。
+    for (const text of ['确认一下构图', '继续优化光影', '取消参考图', 'hello', '', '开始生成一张竖构图的古风角色', '生成一个场景']) {
       expect(parsePromptDraftCommand(text)).toBeNull()
     }
   })
@@ -118,7 +134,7 @@ describe('1080 草稿状态机', () => {
     expect(store.get('s1')?.negative).toBe('畸形手')
   })
 
-  test('整理失败进入 failed 并保留错误码，可直接生成', () => {
+  test('整理失败进入 failed 并保留错误码与原文', () => {
     const store = new PromptDraftStore()
     const draft = store.begin('s1', request(), unconfirmedChain(request()))
     expect(
@@ -157,6 +173,53 @@ describe('1080 草稿状态机', () => {
     expect(store.succeed('s1', retry.seq, { prompt: '新', model: 'm' })).toBe(true)
   })
 
+  test('2026-12-13：总结随整理结果落卡；模型没给就是空串，不残留上一轮', () => {
+    const store = new PromptDraftStore()
+    const draft = store.begin('s1', request(), unconfirmedChain(request()))
+    expect(draft.summary).toBe('')
+    store.succeed('s1', draft.seq, {
+      prompt: 'p',
+      summary: '  补齐了头身比与背景口径  ',
+      model: 'm',
+    })
+    expect(store.get('s1')?.summary).toBe('补齐了头身比与背景口径')
+    const next = store.begin('s1', request(), unconfirmedChain(request()))
+    expect(next.summary).toBe('')
+    store.succeed('s1', next.seq, { prompt: 'p2', model: 'm' })
+    expect(store.get('s1')?.summary).toBe('')
+  })
+
+  test('2026-12-13：origin / ruleCause 只说本轮做了什么——重放不认领整理，规则卡必带成因', () => {
+    const store = new PromptDraftStore()
+    // ① 不传 origin（重放链 `seedDraftFromSource` 的入参形状）：成因字段整组留空，
+    //    卡片据此既不显「规则整理」标识、也不给「重试整理」——重放认领整理就是谎报本轮走过模型
+    const replay = store.begin('s1', request(), unconfirmedChain(request()))
+    store.succeed('s1', replay.seq, { prompt: '原样', negative: '水印', model: '' })
+    expect(store.get('s1')?.origin).toBeUndefined()
+    expect(store.get('s1')?.ruleCause).toBeUndefined()
+    // ② 规则整理且未给成因＝用户显式关闭 ⇒ 落 'off'（ready 态据此**不给**重试入口）
+    const off = store.begin('s1', request(), unconfirmedChain(request()))
+    store.succeed('s1', off.seq, { prompt: 'p', model: '', origin: 'rule' })
+    expect(store.get('s1')?.ruleCause).toBe('off')
+    // ③ 自动降级：成因码原样留在 ready 卡上（重试入口与「未配置模型」指引都读它）
+    const downgraded = store.begin('s1', request(), unconfirmedChain(request()))
+    store.succeed('s1', downgraded.seq, {
+      prompt: 'p',
+      model: '',
+      origin: 'rule',
+      ruleCause: 'not_configured',
+    })
+    expect(store.get('s1')?.ruleCause).toBe('not_configured')
+    // ④ 走过模型时不得残留成因：`origin: 'llm'` 一律把 ruleCause 清空，
+    //    否则「重试整理」会挂在一枚本轮真用了模型的卡上
+    const llm = store.begin('s1', request(), unconfirmedChain(request()))
+    store.succeed('s1', llm.seq, { prompt: 'p', model: 'm', origin: 'rule', ruleCause: 'timeout' })
+    const succeeded = store.begin('s1', request(), unconfirmedChain(request()))
+    store.succeed('s1', succeeded.seq, { prompt: 'p2', model: 'm', origin: 'llm' })
+    expect(store.get('s1')?.origin).toBe('llm')
+    expect(store.get('s1')?.ruleCause, 'llm 轮次残留规则成因').toBeUndefined()
+  })
+
   test('取消移除草稿，不产生任何生成请求', () => {
     const store = new PromptDraftStore()
     store.begin('s1', request(), unconfirmedChain(request()))
@@ -177,7 +240,7 @@ describe('1080 草稿状态机', () => {
     expect(fresh.seq).toBe(1)
   })
 
-  test('确认把整理后的正向/反向写入请求，直接生成保留用户原文与负向', () => {
+  test('确认把整理后的正向/反向写入请求，来源支保留用户原文与负向', () => {
     const store = new PromptDraftStore()
     const draft = store.begin('s1', { ...request('原始创作要求'), negative: '畸形手' }, unconfirmedChain({ ...request('原始创作要求'), negative: '畸形手' }))
     store.succeed('s1', draft.seq, {

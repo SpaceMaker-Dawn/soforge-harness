@@ -1,11 +1,13 @@
 /**
  * 1094 会话输入区交互重构：智能体自动分派与座位视图模型（渲染层，纯函数）。
  *
- * 落点是设计预览 Q-04 的方案 (a)——**渲染层常量表**：
- * - 不动 `packages/harness-protocol` 的 `AgentPresetDescriptor`，不新增协议字段；
+ * 1102（1099 D-19）起词面不再由渲染层持有：`identity.ts` 的记录是唯一声明点，
+ * 每个描述符经 `agents:list` 带 `routingKeywords` 投影到客户端。本文件只保留
+ * **权重与匹配规则**：
  * - 不走 LLM 分类、不开新的宿主 IPC 通道（分派只是同步字符串包含匹配）；
- * - 词表与 preset 分离，靠 `scripts/check-agent-keywords.mjs`（挂在 `npm run check:docs`
- *   第四段）复算 C-09a–d 防漂移，`agentRouting.test.ts` 只钉规则与 18 句夹具。
+ * - 投影未到（目录首帧为空或加载中）时没有词表，自动分派不可用，不得退化成直调；
+ * - 词面与 preset 的一致性靠 `scripts/check-agent-keywords.mjs`（挂在 `npm run check:docs`
+ *   第四段）复算 C-09a–e 防漂移，`agentRouting.test.ts` 只钉规则与 18 句夹具。
  *
  * 四条匹配规则（帧 10 口径 c+，全部可单测）：
  * - **R-a** 每个 preset 两类词：`object`（对象 / 产出物，权重 2）与
@@ -14,7 +16,7 @@
  *   避免「女性角色」既计「女性角色」又计「角色」；
  * - **R-c** 取总分最高者：唯一胜者落位；**零分 → 未命中**；**最高分并列 → 待定**（帧 7）；
  * - **分层判据（c+ 替换 base 的 R-c 单遍扫描）**：**一级只用独占词打分**（
- *   `AGENT_ROUTING_KEYWORDS` 内、且不在 `AGENT_ROUTING_SHARED_WEAK_WORDS` 里的词）；
+ *   描述符投影内、且不在 `AGENT_ROUTING_SHARED_WEAK_WORDS` 里的词）；
  *   **一级零命中时二级才让共享弱词参与**（仍走 R-a/R-b）；两级皆零才算未命中（帧 6）。
  *   结果以 `tier: 1 | 2` 暴露，**二级命中必须在文案上区别于一级**（帧 5 / C-16）——
  *   c+ 下一级与二级的分值同为 1–2 分，分值不再表示置信度。
@@ -41,91 +43,27 @@ export interface AgentRoutingKeywords {
 }
 
 /**
- * 关键词表（帧 10 定稿口径 c+）。键集必须与 `AGENT_PRESET_MANIFEST` 的 8 条 `pluginId` 相等
- * （C-09a），每词必属**单一 preset 的独占集**或显式登记进下面的 `AGENT_ROUTING_SHARED_WEAK_WORDS`
- * （C-09b），每 preset ≥3 条可溯源独占词（C-09c）——三条均由
- * `node scripts/check-agent-keywords.mjs` 复算（语料 = `packages/harness-agent/agents/<id>/AGENT.md`
- * + `src/presets/<id>.ts` + `src/presets/data/<id>/**`）。
- *
- * 每块的注释分两档：**可溯源**给出处路径，**口语别名**是仓内查无出处、按行业通语保留的词
- * （帧 10 已登记这类词是漂移源头，新增 preset 时优先补可溯源词而不是别名）。
+ * 1102：描述符投影的键集形状——`presetId → { object, context }`。
+ * 记录是唯一词面声明点（出处注释同记录）；本类型只规定渲染层消费形状。
  */
-export const AGENT_ROUTING_KEYWORDS: Readonly<Record<string, AgentRoutingKeywords>> = {
-  'agent-character': {
-    // 可溯源（character 独占）：立绘 / 肖像 / 身份 / 发型 / 纹样 / 角色设定 / 人物设定 / 五官 / 服饰纹样
-    //   出处：packages/harness-agent/src/presets/character.ts、agents/character/AGENT.md
-    //   （纹样原挂 weapon，帧 10 实测只在 character 语料出现 → 迁到这里）
-    // 口语别名：定妆图 / 头像 / 反派 / 女性角色 / 男性角色 / NPC / 人设 / 性格 / 服装 / 年龄
-    // 二级（弱线索）：角色 / 主角
-    object: ['角色', '主角', '定妆图', '立绘', '肖像', '头像', '反派', '女性角色', '男性角色', 'NPC', '角色设定', '人物设定'],
-    context: ['人设', '性格', '服装', '身份', '年龄', '发型', '五官', '服饰纹样', '纹样'],
-  },
-  'agent-scene': {
-    // 可溯源（scene 独占，全靠 c+ 补齐的 4 条）：陈设 / 标志性元素 / 世界观设定 / 组图
-    //   出处：packages/harness-agent/agents/scene/AGENT.md、src/presets/scene.ts
-    //   （世界观设定是复合词，替掉被删的属性类共享词 世界观）
-    // 口语别名：废墟 / 内景 / 外景 / 背景图 / 概念图 / 地图 / 末世 / 末日 / 赛博 / 古风 / 光照 / 天气
-    // 二级（弱线索）：场景
-    object: ['场景', '废墟', '内景', '外景', '背景图', '概念图', '地图', '世界观设定', '组图'],
-    context: ['末世', '末日', '赛博', '古风', '光照', '天气', '陈设', '标志性元素'],
-  },
-  'agent-monster': {
-    // 可溯源（monster 独占）：亡灵 / 妖兽 / 辨识特征 / 习性 / 物种 / 体表 / 体型比例
-    //   出处：packages/harness-agent/agents/monster/AGENT.md、src/presets/monster.ts
-    //   （体型实测 character+monster 共享 → 按帧 10 改记独占复合词 体型比例）
-    // 口语别名：异兽 / 巨兽 / 虫族 / Boss / 敌兵 / 狂暴 / 毒性 / 獠牙
-    // 二级（弱线索）：怪物
-    object: ['怪物', '异兽', '妖兽', '巨兽', '虫族', '亡灵', 'Boss', '敌兵'],
-    context: ['狂暴', '毒性', '獠牙', '辨识特征', '习性', '物种', '体表', '体型比例'],
-  },
-  'agent-weapon': {
-    // 可溯源（weapon 独占）：弓 / 枪械 / 道具设定 / 机括 / 刃面 / 握柄 / 铭文
-    //   出处：packages/harness-agent/agents/weapon/AGENT.md、src/presets/weapon.ts
-    // 口语别名：刀 / 长枪 / 法杖 / 冷兵器 / 品阶 / 附魔（刀在 food 语料里以「刀削面」类词出现，不算 weapon 出处）
-    // 二级（弱线索）：武器 / 剑
-    object: ['武器', '剑', '刀', '长枪', '法杖', '弓', '枪械', '冷兵器', '道具设定'],
-    context: ['品阶', '附魔', '机括', '刃面', '握柄', '铭文'],
-  },
-  'agent-vehicle': {
-    // 可溯源（vehicle 独占）：飞船 / 涂装 / 引擎 / 驾驶舱 / 挂载 / 武装 / 机甲 / 装甲 / 工业设计
-    //   出处：packages/harness-agent/agents/vehicle/AGENT.md、src/presets/vehicle.ts
-    //   （涂装 / 引擎此前登记为「查不到」是只扫 AGENT.md 所致，帧 10 复核为 vehicle 独占）
-    // 口语别名：跑车 / 越野车 / 飞行器 / 坦克 / 摩托 / 舰船 / 轮毂 / 驱动
-    // 二级（弱线索）：载具
-    object: ['载具', '跑车', '越野车', '飞行器', '飞船', '坦克', '摩托', '舰船', '机甲', '装甲', '驾驶舱'],
-    context: ['涂装', '引擎', '轮毂', '驱动', '挂载', '武装', '工业设计'],
-  },
-  'agent-ecommerce': {
-    // 可溯源（ecommerce 独占）：详情页 / SKU / 天猫 / 淘宝 / 拼多多 / 卖点图 / 投放 / 平台档案 / 竖屏 / 连衣裙 / 智能手表 / 空气炸锅
-    //   出处：packages/harness-agent/agents/ecommerce/AGENT.md、src/presets/ecommerce.ts、
-    //   src/presets/data/ecommerce/taxonomy.ts、src/presets/data/ecommerce/platforms.ts
-    //   （详情页独占是 M3 由并列转命中的依据；类目 因三库同现按帧 10 不入库）
-    // 口语别名：白底图 / 上新图 / 活动图 / 直通车 / 转化
-    // 二级（弱线索）：主图（object）/ 京东 / 亚马逊（context）
-    object: ['主图', '详情页', '白底图', 'SKU', '上新图', '活动图', '直通车', '卖点图', '平台档案', '连衣裙', '智能手表', '空气炸锅'],
-    context: ['天猫', '淘宝', '京东', '拼多多', '亚马逊', '转化', '投放', '竖屏'],
-  },
-  'agent-food': {
-    // 可溯源（food 独占，词库最厚）：菜单 / 餐品 / 点餐 / 饮品 / 甜点 / 风味 / 食材 / 火候 / 摆盘 / 菜系
-    //   + 套餐 / 器皿 / 菜名 / 断面 / 份量 / 质感特写 / 小碟 / 汤碗 / 竹笼蒸屉 / 小程序点餐 / 团购海报
-    //   出处：packages/harness-agent/agents/food/AGENT.md、src/presets/food.ts、
-    //   src/presets/data/food/{attributes,channels,flavors,forms}.ts
-    // 口语别名：外卖图
-    // 二级（弱线索）：菜品
-    object: ['菜品', '餐品', '菜单', '点餐', '饮品', '甜点', '外卖图', '套餐', '菜名', '断面', '质感特写', '小程序点餐', '团购海报'],
-    context: ['风味', '食材', '火候', '摆盘', '菜系', '器皿', '份量', '小碟', '汤碗', '竹笼蒸屉'],
-  },
-  'agent-furniture': {
-    // 可溯源（furniture 独占）：桌椅 / 柜 / 软装 / 户型 / 北欧 / 原木
-    //   + 床垫 / 衣柜 / 抽屉 / 拉手 / 布艺 / 胡桃 / 藤编 / 封边 / 岩板 / 软包 / 硬装 / 纱帘 / 高低床 / 吧凳 / 适老 / 社媒种草图 / 主卧 / 奶油风
-    //   出处：packages/harness-agent/agents/furniture/AGENT.md、src/presets/furniture.ts、
-    //   src/presets/data/furniture/{attributes,channels,forms,materials,rooms,styles}.ts
-    //   （床垫独占 7 处、ecommerce 0，是 M2 由误派场景转二级命中家具的一级备选路）
-    // 口语别名：单品图
-    // 二级（弱线索）：家具 / 沙发 / 床
-    object: ['家具', '沙发', '床', '桌椅', '柜', '软装', '单品图', '床垫', '衣柜', '抽屉', '高低床', '吧凳', '岩板', '社媒种草图'],
-    context: ['户型', '北欧', '原木', '拉手', '布艺', '胡桃', '藤编', '封边', '软包', '硬装', '纱帘', '适老', '主卧', '奶油风'],
-  },
+export interface AgentRoutingProjection {
+  readonly [presetId: string]: AgentRoutingKeywords
+}
+
+/** 从 `agents:list` 描述符取投影；未带词面的条目不入表（旧宿主/降级目录视为无词表）。 */
+export function agentRoutingProjectionOf(
+  catalog: readonly { presetId: string; routingKeywords?: AgentRoutingKeywords }[],
+): AgentRoutingProjection {
+  const projection: Record<string, AgentRoutingKeywords> = {}
+  for (const descriptor of catalog) {
+    if (descriptor.routingKeywords) projection[descriptor.presetId] = descriptor.routingKeywords
+  }
+  return projection
+}
+
+/** 键集的派生入口（座位与判据 C-09 复用）；顺序＝描述符投影的插入序。 */
+export function agentRoutingPresetIds(projection: AgentRoutingProjection): readonly string[] {
+  return Object.keys(projection)
 }
 
 /**
@@ -134,21 +72,21 @@ export const AGENT_ROUTING_KEYWORDS: Readonly<Record<string, AgentRoutingKeyword
  * 只在一级零命中时按各自的 object/context 权重（R-a）再扫一遍；两处都没登记的跨职责词由
  * `scripts/check-agent-keywords.mjs` 判红（C-09b）。
  *
- * 括号内为实测命中的 preset 语料数，`grep` 复算口径见脚本头。
+ * 括号内为实测命中的 preset 语料数（1098 R-01 增员后按 12 份语料复算），`grep` 复算口径见脚本头。
  */
 export const AGENT_ROUTING_SHARED_WEAK_WORDS: readonly string[] = [
-  '角色', // 8 份：每个智能体的数据模型都有「角色」字段，结构上不可能做 character 的判别词
-  '主角', // 2 份
-  '场景', // 5 份
+  '角色', // 12 份（全员）：每个智能体的数据模型都有「角色」字段，结构上不可能做 character 的判别词
+  '主角', // 3 份
+  '场景', // 6 份
   '怪物', // 2 份
   '武器', // 3 份
   '剑', // 2 份
   '载具', // 2 份
-  '主图', // 8 份：全 8 个 AGENT.md 都提及，base 里却独占给了 ecommerce
+  '主图', // 9 份：除三员编排型外每份 AGENT.md 都提及，base 里却独占给了 ecommerce
   '京东', // 2 份：与 food 渠道词相撞
   '亚马逊', // 2 份：同上
   '菜品', // 2 份：与 furniture 语料相撞
-  '家具', // 2 份：出现在 ecommerce 的尺度参照散文里
+  '家具', // 3 份：ecommerce 的尺度参照散文 + retail-ops 的类目换位词表
   '沙发', // 2 份：ecommerce 类目表并列品类
   '床', // 2 份：ecommerce 以类目词「床品」出现
 ]
@@ -164,10 +102,6 @@ export const AGENT_ROUTING_FORBIDDEN_WORDS: readonly string[] = [
   '材质',
 ]
 
-
-/** 词表的 preset 键集（声明序），供座位与判据 C-09 复用 */
-export const AGENT_ROUTING_PRESET_IDS: readonly string[] = Object.keys(AGENT_ROUTING_KEYWORDS)
-
 interface RoutingWordGroup {
   word: string
   weight: number
@@ -175,16 +109,26 @@ interface RoutingWordGroup {
   presetIds: readonly string[]
 }
 
+interface CompiledRouting {
+  presetIds: readonly string[]
+  groups: Readonly<Record<AgentRoutingTier, readonly RoutingWordGroup[]>>
+}
+
 /**
- * R-b 需要的「最长词优先」序：按表内声明序展开后以词长降序稳定排序，并按 c+ 拆成两遍——
+ * R-b 需要的「最长词优先」序：按投影插入序展开后以词长降序稳定排序，并按 c+ 拆成两遍——
  * 登记在 `AGENT_ROUTING_SHARED_WEAK_WORDS` 里的词只进二级集，其余进一级集。
- * 表是编译期常量，所以这份展开只做一次。
+ * 目录在会话内不变，按投影对象缓存这份展开（描述符换新 → 新对象 → 重编一次）。
  */
-const ROUTING_WORD_GROUPS: Readonly<Record<AgentRoutingTier, readonly RoutingWordGroup[]>> = (() => {
+const COMPILED_ROUTING = new WeakMap<AgentRoutingProjection, CompiledRouting>()
+
+function compileRouting(projection: AgentRoutingProjection): CompiledRouting {
+  const cached = COMPILED_ROUTING.get(projection)
+  if (cached) return cached
+  const presetIds = agentRoutingPresetIds(projection)
   const weak = new Set(AGENT_ROUTING_SHARED_WEAK_WORDS.map((word) => word.toLowerCase()))
   const tiers: Record<AgentRoutingTier, RoutingWordGroup[]> = { 1: [], 2: [] }
-  for (const presetId of AGENT_ROUTING_PRESET_IDS) {
-    const entry = AGENT_ROUTING_KEYWORDS[presetId]!
+  for (const presetId of presetIds) {
+    const entry = projection[presetId]!
     for (const kind of ['object', 'context'] as const) {
       const weight = AGENT_ROUTING_WEIGHTS[kind]
       for (const raw of entry[kind]) {
@@ -202,8 +146,10 @@ const ROUTING_WORD_GROUPS: Readonly<Record<AgentRoutingTier, readonly RoutingWor
     }
   }
   for (const tier of [1, 2] as const) tiers[tier].sort((a, b) => b.word.length - a.word.length)
-  return tiers
-})()
+  const compiled = { presetIds, groups: tiers }
+  COMPILED_ROUTING.set(projection, compiled)
+  return compiled
+}
 
 export interface AgentRoutingHit {
   presetId: string
@@ -263,9 +209,13 @@ function scanTier(base: string, groups: readonly RoutingWordGroup[]): PassScores
 }
 
 /** R-c：同分不猜，唯一胜者才给 `presetId` */
-function decide(tier: AgentRoutingTier, { scores, hits }: PassScores): AgentRoutingResult {
+function decide(
+  tier: AgentRoutingTier,
+  { scores, hits }: PassScores,
+  presetIds: readonly string[],
+): AgentRoutingResult {
   const max = Math.max(...scores.values())
-  const candidates = AGENT_ROUTING_PRESET_IDS.filter((presetId) => scores.get(presetId) === max)
+  const candidates = presetIds.filter((presetId) => scores.get(presetId) === max)
   const base = { score: max, candidates, hits, tier }
   if (candidates.length > 1) return { ...base, state: 'ambiguous', presetId: null, words: [] }
   const winner = candidates[0]!
@@ -278,25 +228,30 @@ function decide(tier: AgentRoutingTier, { scores, hits }: PassScores): AgentRout
 }
 
 /**
- * 关键词分派：输入文本 → 该用哪个智能体（或判不出）。
- * 纯同步、无副作用；空文本按未命中处理（座位此时显「自动（按需求）」而非「纯生成」）。
+ * 关键词分派：输入文本 + 描述符投影 → 该用哪个智能体（或判不出）。
+ * 纯同步、无副作用；空文本或空投影按未命中处理（目录未就绪不得猜）。
  *
  * c+ 的两遍口径：**一级有命中就不看二级**（「定妆图和主图一起出」→ 定妆图独占词直接落角色，
  * 主图不再把它拖成并列）；一级零命中才让弱词参与（「给这个商品出一张主图」→ 二级命中电商），
  * 两级皆零才算未命中（帧 6）。
  */
-export function resolveAgentRouting(text: string): AgentRoutingResult {
+export function resolveAgentRouting(
+  text: string,
+  projection: AgentRoutingProjection,
+): AgentRoutingResult {
   const base = String(text ?? '').trim().toLowerCase()
   if (!base) return EMPTY_ROUTING
-  const tier1 = scanTier(base, ROUTING_WORD_GROUPS[1])
-  if (tier1.scores.size) return decide(1, tier1)
-  const tier2 = scanTier(base, ROUTING_WORD_GROUPS[2])
-  if (tier2.scores.size) return decide(2, tier2)
+  const compiled = compileRouting(projection)
+  if (!compiled.presetIds.length) return EMPTY_ROUTING
+  const tier1 = scanTier(base, compiled.groups[1])
+  if (tier1.scores.size) return decide(1, tier1, compiled.presetIds)
+  const tier2 = scanTier(base, compiled.groups[2])
+  if (tier2.scores.size) return decide(2, tier2, compiled.presetIds)
   return EMPTY_ROUTING
 }
 
 
-/** 座位下拉的两个非 preset 取值（与 `AGENT_ROUTING_PRESET_IDS` 不会相撞） */
+/** 座位下拉的两个非 preset 取值（与投影键集不会相撞） */
 export const AGENT_SEAT_AUTO = '__seat_auto__'
 export const AGENT_SEAT_GENERATE = '__seat_generate__'
 
@@ -329,6 +284,8 @@ export interface AgentSeatView {
   locked: boolean
   /** 本轮是否走 `agents:run`；false = 走 `onSubmit(GenerationRequest)` */
   runsAgent: boolean
+  /** 目录/词表是否就绪；false 时自动分派不可用，发送必须被门禁拦住（1102 水合硬要求） */
+  catalogReady: boolean
   /** hero 行右端工具位是否渲染：未命中 / 待定 / 手动纯生成 / 锁定态的纯归属会话（帧 3/6） */
   showToolSlot: boolean
 }
@@ -340,6 +297,10 @@ export interface AgentSeatInput {
   /** 输入框当前文本，用于自动预测 */
   text: string
   locked: boolean
+  /** 描述符投影（空对象 = 词表未到）；词面唯一来源是 `agents:list` */
+  projection: AgentRoutingProjection
+  /** catalog 是否已到货；false 时不做自动判定 */
+  catalogReady: boolean
 }
 
 /**
@@ -360,7 +321,9 @@ export function resolveAgentSeat(input: AgentSeatInput): AgentSeatView {
       badge: 'manual',
       source: input.source,
       locked: input.locked,
-      runsAgent: Boolean(presetId),
+      // 手选座位只在目录到货后可用（控件由 composer 禁用）；到货前不得发起运行。
+      runsAgent: input.catalogReady && Boolean(presetId),
+      catalogReady: input.catalogReady,
       showToolSlot: !presetId,
     }
   }
@@ -378,12 +341,30 @@ export function resolveAgentSeat(input: AgentSeatInput): AgentSeatView {
       source: input.source,
       locked: true,
       runsAgent: Boolean(presetId),
+      catalogReady: input.catalogReady,
       // 评审口径（1094 本批）：工具位承载的是本轮工具输入（t2i/edit），不写回 `activeAgentId`/档位，
       // 故 1090 AC-40 的「不存在可点控件」不约束它——锁定态的纯归属会话仍可换工具位。
       showToolSlot: !presetId,
     }
   }
-  const routing = resolveAgentRouting(input.text)
+  if (!input.catalogReady) {
+    // 1102 水合：目录未到不作判定、不给徽章/工具位；composer 同时禁用发送。
+    return {
+      state: 'auto',
+      value: AGENT_SEAT_AUTO,
+      presetId: null,
+      candidates: [],
+      words: [],
+      tier: 0,
+      badge: null,
+      source: input.source,
+      locked: false,
+      runsAgent: false,
+      catalogReady: false,
+      showToolSlot: false,
+    }
+  }
+  const routing = resolveAgentRouting(input.text, input.projection)
   if (routing.state === 'hit') {
     return {
       state: 'hit',
@@ -397,6 +378,7 @@ export function resolveAgentSeat(input: AgentSeatInput): AgentSeatView {
       source: input.source,
       locked: false,
       runsAgent: true,
+      catalogReady: true,
       showToolSlot: false,
     }
   }
@@ -413,6 +395,7 @@ export function resolveAgentSeat(input: AgentSeatInput): AgentSeatView {
       source: input.source,
       locked: false,
       runsAgent: false,
+      catalogReady: true,
       showToolSlot: true,
     }
   }
@@ -429,6 +412,7 @@ export function resolveAgentSeat(input: AgentSeatInput): AgentSeatView {
       source: input.source,
       locked: false,
       runsAgent: false,
+      catalogReady: true,
       showToolSlot: false,
     }
   }
@@ -443,6 +427,7 @@ export function resolveAgentSeat(input: AgentSeatInput): AgentSeatView {
     source: input.source,
     locked: false,
     runsAgent: false,
+    catalogReady: true,
     showToolSlot: true,
   }
 }

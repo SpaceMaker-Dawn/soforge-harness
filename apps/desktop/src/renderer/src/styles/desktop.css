@@ -5052,46 +5052,19 @@ body:has(.ui-modal-overlay) .ui-select__menu {
   z-index: 90;
 }
 
-/* ---------- 1094：hero 行（智能体座位 + 未命中态工具位），渲染在 composer 盒之前 ---------- */
+/* ---------- 1094：hero 行（智能体座位 + 未命中态工具位），置于 composer 盒上方居中 ---------- */
 .composer-hero {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   margin-bottom: 6px;
-}
-
-.composer-hero-workspace {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 34%;
-  padding: 3px 8px;
-  border: 1px solid rgba(var(--line-3-rgb), 0.28);
-  border-radius: var(--radius-sm, 8px);
-  color: var(--muted);
-  font-family: var(--font-body);
-  font-size: 11.5px;
-}
-
-.composer-hero-workspace .icon {
-  flex: none;
-  width: 12px;
-  height: 12px;
-}
-
-.composer-hero-workspace span {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .composer-hero-end {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
 }
 
 /* 座位（可选态）：复用 UiSelect 的 combobox 契约，壳只负责宽度与收放 */
@@ -5152,6 +5125,113 @@ body:has(.ui-modal-overlay) .ui-select__menu {
 .composer-seat-badge.is-mode {
   border-style: dotted;
   color: var(--fg);
+}
+
+/* ---------- 1101a：hero 行形态芯片 / 目录水合可见态 / 直通标识 ---------- */
+.composer-form-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  flex: none;
+  border: 1px solid rgba(var(--line-3-rgb), 0.4);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  white-space: nowrap;
+  transition: color 0.16s, border-color 0.16s, background 0.16s;
+}
+
+.composer-form-chip:hover {
+  border-color: rgba(var(--cyan-rgb), 0.4);
+  color: var(--cyan);
+}
+
+.composer-form-chip[aria-pressed='true'] {
+  border-color: rgba(var(--cyan-rgb), 0.55);
+  background: rgba(var(--cyan-rgb), 0.1);
+  color: var(--cyan);
+}
+
+.composer-form-readonly {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px dotted rgba(var(--line-3-rgb), 0.4);
+  border-radius: 999px;
+  color: var(--fg);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.composer-catalog-skeleton,
+.composer-catalog-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.composer-catalog-skeleton {
+  border: 1px dashed rgba(var(--line-3-rgb), 0.4);
+  color: var(--muted-2);
+  animation: composer-catalog-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes composer-catalog-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.composer-catalog-error {
+  border: 1px solid rgba(239, 107, 94, 0.35);
+  color: var(--muted);
+}
+
+.composer-catalog-retry {
+  padding: 0 6px;
+  border: 1px solid rgba(var(--cyan-rgb), 0.4);
+  border-radius: 999px;
+  background: rgba(var(--cyan-rgb), 0.06);
+  color: var(--cyan);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.composer-catalog-retry:hover {
+  background: rgba(var(--cyan-rgb), 0.14);
+}
+
+.composer-passthrough-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-bottom: 4px;
+  padding: 1px 7px;
+  border: 1px solid rgba(var(--cyan-rgb), 0.45);
+  border-radius: 999px;
+  background: rgba(var(--cyan-rgb), 0.08);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.composer-passthrough-hint {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted-2);
+  font-size: 10px;
 }
 
 /* 1094：「+」的落位壳——按钮与隐藏 file input 成组，弹层另挂在 .composer-bar 下（见 .composer-add-menu） */
@@ -5286,7 +5366,7 @@ body:has(.ui-modal-overlay) .ui-select__menu {
   background: none;
   color: var(--muted);
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 11px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -5297,7 +5377,12 @@ body:has(.ui-modal-overlay) .ui-select__menu {
 }
 
 .composer-plan-toggle b {
-  font-weight: 600;
+  font-weight: 500;
+}
+
+/* `.sf-site button { font: inherit }`（0,1,1）压过单类选择器（0,1,0）；带工具位前缀压回，与右侧模型选择器同为 11px */
+.ws-page .composer-tools .composer-plan-toggle {
+  font-size: 11px;
 }
 
 .composer-plan-toggle:hover:not(:disabled) {
@@ -5646,9 +5731,14 @@ body:has(.ui-modal-overlay) .ui-select__menu {
   background: none;
   color: var(--muted);
   font-family: var(--font-body);
-  font-size: 11.5px;
+  font-size: 11px;
   cursor: pointer;
   transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+/* `.sf-site button { font: inherit }`（0,1,1）压过单类选择器（0,1,0）；带工具位前缀压回，档名与右侧模型选择器同为 11px */
+.ws-page .composer-tools .auth-tier-chip {
+  font-size: 11px;
 }
 
 .auth-tier-chip .icon {
@@ -5658,7 +5748,7 @@ body:has(.ui-modal-overlay) .ui-select__menu {
 }
 
 .auth-tier-chip-label {
-  font-weight: 700;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -5811,3 +5901,139 @@ body:has(.ui-modal-overlay) .ui-select__menu {
   min-width: 0;
 }
 
+/* ---------- 模型设置（本轮）：标题行右侧动作 + 抽屉表单 ----------
+   只加 `.settings-page-head.is-split` 变体，基类保持普通块，其余七个设置面板不受影响。 */
+.settings-page-head.is-split {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.settings-page-head.is-split .settings-head-copy {
+  min-width: 0;
+}
+
+.settings-head-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+/* `.settings-page-head p`（0,1,1）会把裸 `.settings-head-hint`（0,1,0）的字号/颜色压回 11.5px，
+   故带父级限定抬到 (0,2,0)——同 `.sf-site .btn` 的既有做法，不用 `!important`。 */
+.settings-page-head .settings-head-hint {
+  margin: 0;
+  color: var(--muted-2);
+  font-size: 9.5px;
+  line-height: 1.5;
+  text-align: right;
+}
+
+/* 抽屉里的表单：字段仍用 .settings-field 形制，这里只补分组与接入方式卡 */
+.model-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.model-form .model-form-protocol {
+  margin: 0 0 10px;
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: 0.16em;
+}
+
+.model-form .model-kind-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* 抽屉带 `className="sf-site"`，portal 后仍在 `.sf-site button{background:none;border:0}`
+   （website.css，特异性 0,1,1）子树内：单类写法会被裸化（真机 12 格读到 borderTopWidth 0px、
+   未激活卡透明底）。全部抬到 `.model-kind-grid .model-kind-card*`（0,2,0 起）压过它。 */
+.model-form .model-kind-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.model-form .model-kind-card b {
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.model-form .model-kind-card small {
+  color: var(--muted-2);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+
+.model-form .model-kind-card:hover {
+  border-color: rgba(var(--cyan-rgb), 0.4);
+}
+
+/* 与 :hover 同特异性、写在后面：激活态不被 hover 盖掉 */
+.model-form .model-kind-card.is-active {
+  border-color: rgba(var(--cyan-rgb), 0.62);
+  background: rgba(var(--cyan-rgb), 0.07);
+  box-shadow: inset 2px 0 0 var(--cyan);
+}
+
+/* 动作落在 `ui-drawer__footer` 内：贴边、右对齐，不再需要卡片里的上边距 */
+.model-form-footer {
+  width: 100%;
+  margin-top: 0;
+  justify-content: flex-end;
+}
+
+/* 抽屉内的 `UiSelect` 下拉同样 Portal 到 body（`.ui-popover` 取 --ui-z-dropdown=60），
+   低于 `UiDrawer` 遮罩的 useOverlay 层（80+seed≥81）→ 选项层被压在遮罩下点不到。
+   与 1078 的 `.ui-modal-overlay` 豁免同形制，只在抽屉在场时抬高，不改 react-ui 全局 token。 */
+body:has(.ui-drawer-overlay) .ui-select__menu {
+  z-index: 90;
+}
+
+/* 1076b 模型行内四件套：可选开关 + 测试/编辑/删除三枚语义图标。
+   抬到 `.settings-row .model-row-actions .icon-btn`（0,3,0）是为了盖过
+   `.sf-site .icon-btn`（0,2,0）的 36px 默认档——设置行高 52px，图标要跟开关齐平。 */
+.settings-row .settings-field-actions.is-model-row {
+  margin-top: 0;
+  gap: 8px;
+}
+
+.settings-row .model-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.settings-row .model-row-actions .icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.settings-row .model-row-actions .icon-btn .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.settings-row .model-row-actions .icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.settings-row .model-enabled-switch {
+  flex: none;
+}

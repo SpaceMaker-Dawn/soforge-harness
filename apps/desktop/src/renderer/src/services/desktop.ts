@@ -309,8 +309,8 @@ export function deleteModelConnection(id: string): Promise<ModelState> {
   return callBridge((bridge) => bridge.modelsDelete(id))
 }
 
-export function activateModelConnection(id: string | null): Promise<ModelState> {
-  return callBridge((bridge) => bridge.modelsActivate(id))
+export function activateModelConnection(id: string | null, sessionId?: string | null): Promise<ModelState> {
+  return callBridge((bridge) => bridge.modelsActivate(id, sessionId))
 }
 
 export function probeModelConnection(request: ModelProbeRequest): Promise<LlmProbeResult> {

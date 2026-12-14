@@ -35,6 +35,9 @@ function mountHost(llmModel: string | undefined): HostHarness {
     llm: { complete, ...(llmModel === undefined ? {} : { model: llmModel }) },
     auth: { currentUserId: () => 'user-1' },
     audit: { write: vi.fn() },
+    // 本文件不证会话腿：`llmForRun` 只在 options.sessionId 非空时取它，而这里的运行入参没有会话标识。
+    // 显式给位（undefined）是为了让下面的声明名守卫真的覆盖到 `models` 这一项。
+    models: undefined,
     provide(_name: string, value: HostHarness['executor']) {
       executor = value
     },
@@ -48,6 +51,19 @@ function mountHost(llmModel: string | undefined): HostHarness {
     license: { requireAccess: () => {} },
     broadcastStep: vi.fn(),
   })
+  /**
+   * 不等价声明（POOL-1 的成因就在这里）：替身 ctx 是一个普通对象，cordis 的「未声明 inject 即不注入」
+   * 守卫不参与，所以本文件全绿 **不证** 装配可用。两条补强：
+   * 1) 插件声明的每个注入名必须在替身上下文里有对应键（漏给位即红，防「加了注入却没人发现」）；
+   * 2) 显式锁 `agent-runtime` 声明了 `models`（会话腿的装配前提）。
+   * 真内核证据在 `host/tests/main/harness-plugin-cascade.test.ts`（`agent-runtime` 纳入 CASCADE_IDS，
+   * 断言 state==ACTIVE 且 `context.models` 就是网关 provide 的那一枚）与仓根 `npm run smoke:desktop`。
+   */
+  const declared = (plugins['agent-runtime']!.component.inject ?? []) as string[]
+  expect(declared, 'agent-runtime 必须声明注入 models（会话腿装配前提）').toContain('models')
+  for (const name of declared) {
+    expect(Object.keys(context), `替身上下文缺注入名 ${name}，请显式给位（值可为 undefined）`).toContain(name)
+  }
   plugins['agent-runtime']!.component.apply(context as never)
   plugins['agent-character']!.component.apply(context as never)
   return { executor: executor!, complete }

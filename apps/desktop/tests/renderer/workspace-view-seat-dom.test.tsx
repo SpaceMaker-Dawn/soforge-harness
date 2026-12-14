@@ -12,7 +12,7 @@ import { composerInstructionMode, selectableComposerModes } from '@/workspace/co
  *
  * 为什么必须挂到这一层：D-01 是「欢迎态 `agentRunStarting === activeSessionId` 两侧同为 `null`
  * → 恒真 → 首帧即锁座」，它跨 `WorkspaceView`（判锁）与 `WorkspaceComposer`（按锁渲染）两个组件，
- * 只在 composer 一层挂载永远看不到 `seatLocked` 的真实取值；而源码串断言（`minimal-mode-gate` 旧写法）
+ * 只在 composer 一层挂载永远看不到 `seatLocked` 的真实取值；而源码串断言（`free-mode-gate` 旧写法）
  * 恰恰把那条错误表达式原样锁死过一轮。
  *
  * 桥替身：`desktopBridge() → null` 是本仓既有的降级口径（组件内 15 处 `hasDesktopBridge()` 守卫），
@@ -81,26 +81,29 @@ test('D-01/D-04：欢迎态敲入命中词后，自动分派投影行出现（�
 })
 
 /**
- * D-04 的端到端半边：真入口点一次「+ → 会话态」，hero 徽章与占位都要改口。
+ * D-04 的端到端半边：真入口点一次「+ → 会话态」，输入框占位要改口。
  * 组件层用例只能证明「给定 agentMode 时长这样」，证明不了视图把落值接上了——
  * 而 D-04 的原始症状正是「点完菜单除了 aria-current 什么都不变」。
+ * 1101a I-01 起 `composer-mode-badge` 已撤；欢迎态目录为空（无 forms），可观察代理取占位改口。
  */
-test('D-04：欢迎态点「+ → 会话态」切档，hero 徽章与输入框占位随之改口', async () => {
+test('D-04：欢迎态点「+ → 会话态」切档，输入框占位随之改口且无残留徽章', async () => {
   mountView()
-  const badge = (await screen.findByTestId('composer-mode-badge')) as HTMLElement
-  const box = screen.getByRole('textbox') as HTMLTextAreaElement
-  const beforeBadge = badge.textContent
+  const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement
+  expect(screen.queryByTestId('composer-mode-badge')).toBeNull()
   const beforePlaceholder = box.placeholder
   await userEvent.click(document.querySelector('.composer-add') as HTMLElement)
   const menu = await screen.findByRole('menu')
-  // 挑一枚文案与当前徽章不同的行（不点名形态 id：注入第三态时本条照样成立）
+  const currentLabel =
+    menu.querySelector<HTMLElement>('[data-composer-mode][aria-current="true"] b')?.textContent ?? ''
+  // 挑一枚文案与当前项不同的行（不点名形态 id：注入第三态时本条照样成立）
   const target = Array.from(menu.querySelectorAll<HTMLElement>('[data-composer-mode]')).find(
-    (row) => (row.querySelector('b')?.textContent ?? '') !== beforeBadge,
+    (row) => (row.querySelector('b')?.textContent ?? '') !== currentLabel,
   ) as HTMLElement
   expect(target).toBeTruthy()
   await userEvent.click(target)
-  await waitFor(() => expect(screen.getByTestId('composer-mode-badge').textContent).not.toBe(beforeBadge))
-  expect(screen.getByRole('textbox').placeholder).not.toBe(beforePlaceholder)
+  await waitFor(() => expect(screen.getByRole('textbox').placeholder).not.toBe(beforePlaceholder))
+  expect(screen.queryByTestId('composer-mode-badge')).toBeNull()
+  expect(document.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
 })
 
 /**
@@ -111,7 +114,7 @@ test('D-04：欢迎态点「+ → 会话态」切档，hero 徽章与输入框�
  * 本用例走真入口（挂载 `WorkspaceView` + 真「+」菜单）钉住三条：
  * ① 进资料位不销毁正文；② 回切不销毁正文；③ 撤销对称回到切前形态（回切入口重新在场）且正文在场。
  * 形态的可观察代理取「撤销条播报的档位名」与「回切入口是否在场」：本夹具无桥、目录为空，
- * `composer-mode-badge` 与占位符都不随形态变（占位符被智能体提示词覆盖），不能当代理。
+ * 徽章已删除且占位符不是稳定代理，不拿它们当判据。
  */
 test('N1：资料位回切保留正文，撤销对称回到切前形态与正文（原缺陷是清空）', async () => {
   mountView()

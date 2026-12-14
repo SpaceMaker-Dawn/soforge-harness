@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { WorkspaceComposer } from '@/components/WorkspaceComposer'
 import type { ComposerEnvironment } from '@/components/WorkspaceComposer'
-import { agentCatalogStore } from '@/services/agents'
+import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
 import { selectableComposerModes } from '@/workspace/composerMode'
 
@@ -83,14 +83,27 @@ async function openModeRows(container: HTMLElement) {
 }
 
 describe('1094 C-17/C-18/C-20：会话态切换面由注册表驱动（挂载态）', () => {
+  // 1102：直接挂载 composer 时没有 WorkspaceView 的目录取数 effect，显式模拟「目录已到货」
+  beforeEach(() => {
+    agentCatalogStatusStore.set('ready')
+  })
+
   afterEach(() => {
     agentCatalogStore.set([])
+    agentCatalogStatusStore.set('idle')
     toastStore.set({ visible: false, message: '' })
   })
 
   test('「+」里的会话态行数＝注册表可选项数，顺序按 order，当前项带 aria-current', async () => {
     agentCatalogStore.set([
-      { presetId: 'agent-character', name: '角色设计', version: '1', capabilities: ['image'], available: true },
+      {
+        presetId: 'agent-character',
+        name: '角色设计',
+        version: '1',
+        capabilities: ['image'],
+        available: true,
+        forms: ['analyze', 'create'],
+      },
     ] as never)
     const { container } = render(<WorkspaceComposer {...composerProps()} />)
     const rows = await openModeRows(container)
@@ -134,7 +147,14 @@ describe('1094 C-17/C-18/C-20：会话态切换面由注册表驱动（挂载态
 
   test('C-18：菜单与撤销条的用户可见文本里不出现形态枚举字面量', async () => {
     agentCatalogStore.set([
-      { presetId: 'agent-character', name: '角色设计', version: '1', capabilities: ['image'], available: true },
+      {
+        presetId: 'agent-character',
+        name: '角色设计',
+        version: '1',
+        capabilities: ['image'],
+        available: true,
+        forms: ['analyze', 'create'],
+      },
     ] as never)
     const { container } = render(
       <WorkspaceComposer {...composerProps({ modeUndo: { mode: 'create', switchedTo: 'analyze', chapterLoaded: true } })} />,
@@ -152,7 +172,14 @@ describe('1094 C-17/C-18/C-20：会话态切换面由注册表驱动（挂载态
 
   test('C-20 ②：点非当前会话态只上抛一次切换意图，输入框文本不被清空', async () => {
     agentCatalogStore.set([
-      { presetId: 'agent-character', name: '角色设计', version: '1', capabilities: ['image'], available: true },
+      {
+        presetId: 'agent-character',
+        name: '角色设计',
+        version: '1',
+        capabilities: ['image'],
+        available: true,
+        forms: ['analyze', 'create'],
+      },
     ] as never)
     const onModeSwitch = vi.fn()
     const onChange = vi.fn()
@@ -194,7 +221,14 @@ describe('1094 C-17/C-18/C-20：会话态切换面由注册表驱动（挂载态
 
   test('D-03 / AC-40：锁定态下「指定智能体」不是死钮——锁定即控件不存在', async () => {
     agentCatalogStore.set([
-      { presetId: 'agent-character', name: '角色设计', version: '1', capabilities: ['image'], available: true },
+      {
+        presetId: 'agent-character',
+        name: '角色设计',
+        version: '1',
+        capabilities: ['image'],
+        available: true,
+        forms: ['analyze', 'create'],
+      },
     ] as never)
     const { container, rerender } = render(<WorkspaceComposer {...composerProps({ seatLocked: true })} />)
     await userEvent.click(container.querySelector('.composer-add') as HTMLElement)
@@ -208,24 +242,36 @@ describe('1094 C-17/C-18/C-20：会话态切换面由注册表驱动（挂载态
     expect(openMenu).toContain('指定智能体')
   })
 
-  test('D-04：切档在 hero 行与输入框上都可见，且徽章是信息位不是控件', () => {
+  test('1101a I-01：多形态座位切档在 hero 行以形态芯片可见，芯片是可点控件', () => {
     agentCatalogStore.set([
-      { presetId: 'agent-character', name: '角色设计', version: '1', capabilities: ['image'], available: true },
+      {
+        presetId: 'agent-character',
+        name: '角色设计',
+        version: '1',
+        capabilities: ['image'],
+        available: true,
+        forms: ['analyze', 'create'],
+      },
     ] as never)
     const { container, rerender } = render(<WorkspaceComposer {...composerProps({ agentMode: 'create' })} />)
-    const badgeOf = () => container.querySelector('[data-testid="composer-mode-badge"]')
-    expect(badgeOf()?.textContent).toBe('创作模式')
+    const chipsOf = () =>
+      Array.from(container.querySelectorAll<HTMLElement>('[data-testid="composer-form-chip"]'))
+    const chipOf = (form: string) => chipsOf().find((chip) => chip.dataset.form === form)
+    // 旧判据断言 `composer-mode-badge` 文案随档改口（信息位）；1101a 起徽章已撤，多形态座位改出芯片。
+    expect(container.querySelector('[data-testid="composer-mode-badge"]')).toBeNull()
+    expect(chipsOf().map((chip) => chip.textContent)).toEqual(['分析模式', '创作模式'])
+    expect(chipOf('create')?.getAttribute('aria-pressed')).toBe('true')
+    expect(chipOf('analyze')?.getAttribute('aria-pressed')).toBe('false')
     expect((container.querySelector('textarea') as HTMLTextAreaElement).placeholder).toBe(
       '创作指令（如：赛博朋克世界，义体少女剑士）',
     )
-    // 视图落值后重渲：两枚面都随注册表行改口，不需要组件加形态分支
+    // 视图落值后重渲：占位与芯片选中态都随注册表行改口，不需要组件加形态分支
     rerender(<WorkspaceComposer {...composerProps({ agentMode: 'analyze' })} />)
-    expect(badgeOf()?.textContent).toBe('分析模式')
+    expect(chipOf('analyze')?.getAttribute('aria-pressed')).toBe('true')
+    expect(chipOf('create')?.getAttribute('aria-pressed')).toBe('false')
     expect((container.querySelector('textarea') as HTMLTextAreaElement).placeholder).toBe(
       '粘贴或上传小说章节文本…',
     )
-    // 徽章只读：不带 role、不是下拉（C-05 的控件计数与 C-06 的写回判据都不受影响）
-    expect(badgeOf()?.getAttribute('role')).toBeNull()
     expect(container.querySelectorAll('.composer-mode-select')).toHaveLength(0)
   })
 
@@ -233,14 +279,16 @@ describe('1094 C-17/C-18/C-20：会话态切换面由注册表驱动（挂载态
    * D-04 的**病文本体**：座位未判定（新会话空框）时 `activeAgent` 为空，占位此前一律落
    * `skills.<mode>.placeholder`，于是切档在输入框上零反馈。上面那条用例带着 `activeAgentId`
    * 挂载，取的是「归属已定」那条腿——复现不了病态，所以两条都要在。
+   * 1101a 起无座位就没有 `forms`，hero 行不出形态芯片/徽章，可观察代理只剩占位。
    */
-  test('D-04：净态（新会话空框、座位未判定）切档同样改写占位与徽章', () => {
+  test('D-04：净态（新会话空框、座位未判定）切档同样改写占位，且不出形态芯片/徽章', () => {
     const { container, rerender } = render(
       <WorkspaceComposer
         {...composerProps({ value: '', activeAgentId: null, seatSource: 'auto', agentMode: 'create' })}
       />,
     )
-    expect(container.querySelector('[data-testid="composer-mode-badge"]')?.textContent).toBe('创作模式')
+    expect(container.querySelector('[data-testid="composer-mode-badge"]')).toBeNull()
+    expect(container.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
     expect((container.querySelector('textarea') as HTMLTextAreaElement).placeholder).toBe(
       '创作指令（如：赛博朋克世界，义体少女剑士）',
     )
@@ -249,7 +297,8 @@ describe('1094 C-17/C-18/C-20：会话态切换面由注册表驱动（挂载态
         {...composerProps({ value: '', activeAgentId: null, seatSource: 'auto', agentMode: 'analyze' })}
       />,
     )
-    expect(container.querySelector('[data-testid="composer-mode-badge"]')?.textContent).toBe('分析模式')
+    expect(container.querySelector('[data-testid="composer-mode-badge"]')).toBeNull()
+    expect(container.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
     expect((container.querySelector('textarea') as HTMLTextAreaElement).placeholder).toBe(
       '粘贴或上传小说章节文本…',
     )
@@ -269,7 +318,7 @@ describe('1094 C-17/C-18/C-20：会话态切换面由注册表驱动（挂载态
     }
     expect(code).toContain('selectableComposerModes()')
     expect(code).toContain('row.importAction')
-    // 数据轴读法仍在（撤销条与 hero 徽章都取注册表行的词条键），但不再有常驻形态控件；
+    // 数据轴读法仍在（撤销条与 hero 形态芯片/只读都取注册表行的词条键），但不再有常驻形态控件；
     // 1095 D-05：撤销条改名后 `composerModeName` 在本文件计数归零（C-08 原判据复位）。
     expect(code).toContain('composerModeOf(modeUndo.switchedTo)')
     expect(code).not.toContain('composerModeName')

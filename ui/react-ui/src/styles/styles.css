@@ -1821,8 +1821,12 @@ html[data-theme-style='daylight'] .ui-tab[aria-selected='true'] {
   background-color: var(--ui-color-overlay);
 }
 
-/* 收起态（含退场动画期间）不接受点击，避免重复触发关闭 */
-.ui-drawer-overlay[data-state='closed'] {
+/* 收起态（含退场动画期间）只让面板自身退出交互，遮罩继续吃掉点击：
+   旧写法在 `.ui-drawer-overlay` 上挂 `pointer-events: none`，整棵子树提前放行点击，
+   而面板要到 transitionDuration + EXIT_SETTLE_MS 之后才卸载 —— 这段窗口里背层按钮会被点穿。
+   改落在面板上，「放行点击」就随卸载一起完成，无需与动画时长绑定的定时器。
+   重复关闭由 `UiDrawer` 遮罩 onClick 里的 `open` 收口，不再靠 hit-test 屏蔽。 */
+.ui-drawer-overlay[data-state='closed'] > .ui-drawer {
   pointer-events: none;
 }
 

@@ -17,8 +17,27 @@ export interface PendingPromptDraft {
   negative: string
   /** 2026-12-02：意图分析，仅用于确认前展示 */
   intent?: PromptIntent
+  /**
+   * 2026-12-13：整理结果的一句话总结。恒为串（无总结＝空串），卡片按 `trim()` 决定是否渲染；
+   * 重放路径不经整理因此是空串，规则整理路径由 `ruleOrganize` 组一句真话（明写未走模型）。
+   */
+  summary: string
+  /**
+   * 2026-12-13（用户口径「关闭也要给模拟回答」）：卡片内容的成因——`'llm'` 本轮模型整理、
+   * `'rule'` 本轮确定性规则整理（未调模型）、**缺省** 本轮未整理（重放链逐字复刻上一轮**实际提交**的那份
+   * 提示词，可能是整理后的结果）。
+   * 渲染层内部字段，不进 IPC 契约面；卡片据 `'rule'` 显「规则整理（未走模型）」标识。
+   */
+  origin?: 'llm' | 'rule'
+  /**
+   * 仅 `origin === 'rule'` 有意义：`'off'` 用户显式关闭整理；其余取值是整理失败的错误码
+   * （如 `not_configured`）——非 `'off'` 即自动降级，ready 态据此保留「重试整理」入口。
+   */
+  ruleCause?: string
   model?: string
   error?: { code: string; message: string }
+  /** 1101a I-04：自由创作链的关联运行号（非空才写）；草稿由分析步建议卡回填 */
+  agentRunId?: string
   /** 提交时的参数快照；确认生成时不再读取输入框 */
   request: GenerationRequest
   /**
@@ -64,7 +83,7 @@ export type PromptDraftCommand = 'confirm' | 'cancel'
 /**
  * 链的形态取值域：由注册表回答（`selectable` 项 + 不进智能体的内部直调标记），
  * 不再在本文件手抄第二份值集——1094 会话态可扩展轮的判据是「加一行注册表，这里自动多一项」。
- * 历史别名（`extract`）不在值域里：链快照落的是归一后的形态，见 `composerCanonicalMode`。
+ * 值域由注册表派生：已退役的历史形态不在值域里，链快照只落表内可放行的形态。
  */
 const CHAIN_MODES: readonly ComposerInputForm[] = chainableComposerModeIds()
 
@@ -77,6 +96,12 @@ const CONFIRM_WORDS: readonly string[] = [
   '繼續',
   '继续生成',
   '繼續生成',
+  // 2026-12-13 用户口径：单独的「开始 / 执行」也是确认字样。仍守整句匹配——
+  // 「开始生成一张竖构图的古风角色」这类创作长句不在此表内，不会被误判成指令。
+  '开始',
+  '開始',
+  '执行',
+  '執行',
   '开始执行',
   '開始執行',
   '开始生成',
@@ -127,6 +152,103 @@ export function draftGenerationRequest(
   }
 }
 
+/**
+ * 1101a I-04：反向提示词合并（建议卡回填草稿用）。
+ * 建议值空 → 保留基础值；否则两侧按 `[，,、;；]+` 拆分、去空白、小写去重
+ * （先 base 后 suggested、保留首次出现的原文形），以 `，` 连接。
+ */
+export function mergeDraftNegative(base: string, suggested: string): string {
+  if (!suggested.trim()) return base.trim()
+  const tokens: string[] = []
+  const seen = new Set<string>()
+  for (const source of [base, suggested]) {
+    for (const part of source.split(/[，,、;；]+/)) {
+      const value = part.trim()
+      if (!value) continue
+      const key = value.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      tokens.push(value)
+    }
+  }
+  return tokens.join('，')
+}
+
+export interface QuotedPromptSegments {
+  positive: string
+  negative: string
+  duplicateLabel: boolean
+}
+
+const QUOTE_POSITIVE_LABELS: readonly string[] = ['正向提示词', '正向', 'positive']
+const QUOTE_NEGATIVE_LABELS: readonly string[] = ['反向提示词', '反向', '负向', 'negative']
+const QUOTE_SEPARATOR = /^[\s：:【】[\]]/
+const QUOTE_LEADING_TOKEN = /^\s*([^\s：:【】[\]]+)/
+
+/** 行首标签：标签后只能是行尾或分隔符/空白（「正向思维」这类正文不算标签）。 */
+function quoteLabelOf(line: string): { kind: 'positive' | 'negative'; rest: string } | null {
+  const match = QUOTE_LEADING_TOKEN.exec(line)
+  if (!match) return null
+  const token = match[1]!.toLowerCase()
+  let kind: 'positive' | 'negative' | null = null
+  if (QUOTE_POSITIVE_LABELS.includes(token)) kind = 'positive'
+  else if (QUOTE_NEGATIVE_LABELS.includes(token)) kind = 'negative'
+  if (!kind) return null
+  let rest = line.slice(match[0].length)
+  if (rest.length > 0 && !QUOTE_SEPARATOR.test(rest)) return null
+  let openedCloser: '】' | ']' | null = null
+  while (rest.length > 0 && QUOTE_SEPARATOR.test(rest)) {
+    const ch = rest[0]!
+    if (ch === '【') openedCloser = '】'
+    else if (ch === '[') openedCloser = ']'
+    rest = rest.slice(1)
+  }
+  if (openedCloser && rest.endsWith(openedCloser)) rest = rest.slice(0, -1)
+  return { kind, rest }
+}
+
+function cleanQuotedSegment(raw: string): string {
+  return raw.replace(/\r?\n/g, ' ').trim()
+}
+
+/**
+ * 1101a I-05 / D-14：拆引用文本。
+ * 逐行按行首标签（正向／正向提示词／positive、反向／负向／反向提示词／negative）切段，
+ * 先拆后清（清洗对每段各自做，不把全文 `\s+` 折叠）；首次出现的标签开启该段，
+ * 后续同类标签行视为重复（`duplicateLabel = true`，只取第一次出现的段）。
+ * 没有任何标签时整段按正向原文返回、反向为空串。
+ */
+export function splitQuotedPrompt(text: string): QuotedPromptSegments {
+  const lines = text.split(/\r?\n/)
+  if (!lines.some((line) => quoteLabelOf(line))) {
+    return { positive: cleanQuotedSegment(text), negative: '', duplicateLabel: false }
+  }
+  const buffers: Record<'positive' | 'negative', string[]> = { positive: [], negative: [] }
+  const seen = { positive: false, negative: false }
+  let current: 'positive' | 'negative' | null = null
+  let duplicateLabel = false
+  for (const line of lines) {
+    const label = quoteLabelOf(line)
+    if (label) {
+      if (seen[label.kind]) {
+        duplicateLabel = true
+        current = null
+        continue
+      }
+      seen[label.kind] = true
+      current = label.kind
+      buffers[label.kind].push(label.rest)
+      continue
+    }
+    if (current) buffers[current].push(line)
+  }
+  return {
+    positive: cleanQuotedSegment(buffers.positive.join('\n')),
+    negative: cleanQuotedSegment(buffers.negative.join('\n')),
+    duplicateLabel,
+  }
+}
+
 export class PromptDraftStore {
   private drafts = new Map<string, PendingPromptDraft>()
   private seqs = new Map<string, number>()
@@ -146,6 +268,7 @@ export class PromptDraftStore {
     sessionId: string,
     request: GenerationRequest,
     chain: ComposerDispatchPlan,
+    agentRunId?: string,
   ): PendingPromptDraft {
     // 先校链再动状态：坏链必须「无副作用地」被拒（不占序号、不顶掉当前卡）
     const checked = assertDraftChain(chain)
@@ -158,8 +281,10 @@ export class PromptDraftStore {
       source: request.prompt,
       prompt: '',
       negative: request.negative,
+      summary: '',
       request,
       chain: checked,
+      ...(agentRunId && agentRunId.trim() ? { agentRunId } : {}),
     }
     this.drafts.set(sessionId, draft)
     return draft
@@ -170,11 +295,38 @@ export class PromptDraftStore {
     return this.drafts.get(sessionId)
   }
 
+  /** 1101a I-04：按关联运行号找草稿（建议卡回填与终态收敛用） */
+  findByAgentRunId(agentRunId: string): PendingPromptDraft | undefined {
+    for (const draft of this.drafts.values()) {
+      if (draft.agentRunId === agentRunId) return draft
+    }
+    return undefined
+  }
+
+  /**
+   * 1101a 返工：把草稿从关联运行脱钩（关联运行已终态，卡面保留但运行号失效）。
+   * 只清 `agentRunId`，不动状态与序号；命中并清除返回 true。
+   */
+  detachAgentRun(sessionId: string, seq: number): boolean {
+    const draft = this.drafts.get(sessionId)
+    if (!draft || draft.seq !== seq || !draft.agentRunId) return false
+    delete draft.agentRunId
+    return true
+  }
+
   /** 只接受当前序号且仍在整理中的结果；过期响应返回 false，不改动新草稿。 */
   succeed(
     sessionId: string,
     seq: number,
-    result: { prompt: string; negative?: string; intent?: PromptIntent; model: string },
+    result: {
+      prompt: string
+      negative?: string
+      intent?: PromptIntent
+      summary?: string
+      model: string
+      origin?: 'llm' | 'rule'
+      ruleCause?: string
+    },
   ): boolean {
     const draft = this.currentOrganizing(sessionId, seq)
     if (!draft) return false
@@ -182,8 +334,14 @@ export class PromptDraftStore {
     draft.prompt = result.prompt
     draft.negative = result.negative?.trim() || draft.request.negative
     draft.intent = result.intent
+    draft.summary = result.summary?.trim() ?? ''
     draft.model = result.model
+    draft.origin = result.origin
+    draft.ruleCause = result.origin === 'rule' ? (result.ruleCause ?? 'off') : undefined
     draft.error = undefined
+    // 1101a 返工：规则降级卡不归宿主确认门管（confirmGate 会报「没有等待中的确认步骤」），
+    // 成型即脱钩运行号，让「开始生成」走直调链；模型建议卡仍保留运行号交给确认门放行。
+    if (result.origin === 'rule') delete draft.agentRunId
     return true
   }
 

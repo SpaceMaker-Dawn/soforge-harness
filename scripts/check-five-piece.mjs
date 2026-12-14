@@ -108,8 +108,8 @@ function checkDocument(file, dirName, expectedNum, expectedName) {
   for (const row of HEADER_ROWS) {
     if (!new RegExp(`^\\|\\s*${row}\\s*\\|\\s*\\S`, 'm').test(text)) fail(where, `文档头缺少 | ${row} | 行`)
   }
-  const numRow = text.match(/^\|\s*需求号\s*\|\s*(\d{4})/m)
-  if (!numRow) fail(where, '文档头 | 需求号 | 行没有 4 位需求号')
+  const numRow = text.match(/^\|\s*需求号\s*\|\s*(\d{4}[a-z]?)/m)
+  if (!numRow) fail(where, '文档头 | 需求号 | 行没有 4 位需求号（可带一位小写后缀）')
   else if (numRow[1] !== parsed.num) fail(where, `文档头 | 需求号 | 为 ${numRow[1]}，与文件名 ${parsed.num} 不一致`)
 
   const sections = [...text.matchAll(/^##\s+(\d+)\./gm)].map((match) => Number(match[1]))
@@ -189,7 +189,7 @@ function checkIndexLinks() {
       if (!existsSync(resolve(DOCS_DIR, decodeURIComponent(match[1])))) fail(`docs/${file}`, `断链 -> ${match[1]}`)
     }
     const counts = new Map()
-    for (const match of text.matchAll(/02-需求\/(1\d{3})-[^\s)|]*\/([^\s)|]*-)?(需求清单|方案评估|实施方案|方案验收|前端对接文档)/g)) {
+    for (const match of text.matchAll(/02-需求\/(1\d{3}[a-z]?)-[^\s)|]*\/([^\s)|]*-)?(需求清单|方案评估|实施方案|方案验收|前端对接文档)/g)) {
       counts.set(`${match[1]}/${match[3]}`, (counts.get(`${match[1]}/${match[3]}`) ?? 0) + 1)
     }
     for (const [key, count] of counts) {

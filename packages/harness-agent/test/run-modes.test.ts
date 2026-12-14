@@ -19,6 +19,14 @@ test('声明表自检零问题（自检符号已被消费，不再是死代码�
   assert.equal(agentRunModeTableProblem(), undefined)
 })
 
+test('协议元组恰两值 analyze/create，声明表同集（1099 D-09／D-18）', () => {
+  assert.deepEqual([...AGENT_RUN_MODES], ['analyze', 'create'])
+  assert.deepEqual(
+    AGENT_RUN_MODE_SPECS.map((spec) => spec.mode).sort(),
+    ['analyze', 'create'],
+  )
+})
+
 test('表行数与协议元组同集：既不少行也不多行', () => {
   const listed = AGENT_RUN_MODE_SPECS.map((spec) => spec.mode).sort()
   assert.deepEqual(listed, [...AGENT_RUN_MODES].sort())
@@ -32,15 +40,17 @@ test('每枚形态的载荷字段唯一且可读；要载荷的形态必带空�
     assert.ok(['chapterText', 'instruction'].includes(spec!.payloadField), `${mode} 的载荷字段不在文本位里`)
     if (spec!.requiresPayload) assert.ok(spec!.emptyPayloadError, `${mode} 要载荷却没有空值文案`)
   }
-  // 表外值不认领（宿主已归一，包 API 直调也拿不到伪声明）
+  // 表外值不认领（1099 D-09 起宿主不做别名归一，包 API 直调也拿不到伪声明）
+  assert.equal(agentRunModeSpecOf('extract'), null)
   assert.equal(agentRunModeSpecOf('minimal'), null)
   assert.equal(agentRunModeSpecOf(undefined), null)
   assert.equal(agentRunModeSpecOf('ANALYZE'), null)
 })
 
-test('协议元组不含渲染层内部标记：minimal 不得发往 agents:run', () => {
-  // 帧 15 ② 记过的那条禁制的载体：`minimal` 只存在于渲染层运行上下文，
+test('协议元组不含渲染层内部标记：free/minimal 不得发往 agents:run', () => {
+  // 帧 15 ② 记过的那条禁制的载体：`free` 只存在于渲染层运行上下文，
   // 元组里出现它 = 服务端开始接受一条永远不会归属智能体的运行形态。
+  assert.equal((AGENT_RUN_MODES as readonly string[]).includes('free'), false)
   assert.equal((AGENT_RUN_MODES as readonly string[]).includes('minimal'), false)
   for (const spec of AGENT_RUN_MODE_SPECS) {
     assert.ok((AGENT_RUN_MODES as readonly string[]).includes(spec.mode), `${spec.mode} 不在协议元组里`)

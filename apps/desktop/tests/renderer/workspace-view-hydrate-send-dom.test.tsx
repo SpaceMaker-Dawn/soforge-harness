@@ -1,12 +1,18 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { projectSession } from '@soforge/harness-domain'
 import { authStore } from '@/services/auth'
+import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
 import { fallbackModelState } from '@/services/models'
-import { writeAgentContext, writeWorkspaceDefaultMode } from '@/services/agent-context-prefs'
+import { writeAgentContext, writePromptOrganizeEnabled, writeWorkspaceDefaultMode } from '@/services/agent-context-prefs'
 import { hydratedComposerMode, selectableComposerModes } from '@/workspace/composerMode'
+// 2026-12-14 项 2：用量替身只加计数读不到「写进 map 的读数」，NaN 污染必须看 `sessionContextUsage`
+import { clearAllUsage, sessionContextUsage } from '@/workspace/contextUsage'
 import { WorkspaceView } from '@/components/WorkspaceView'
 import type { WorkspaceSessionStore } from '@/workspace/data/sessionStore'
 import type { WorkspaceSessionDoc } from '@desktop/shared/workspace'
@@ -40,7 +46,48 @@ const stub = vi.hoisted(() => ({
   recordIsDefault: true,
   /** 1096 第 5 轮轻②：让本机存储的删除真的失败，验「失败不得被静默吞掉」 */
   removeThrows: false,
+  /** 2026-12-13 评审 S2：按用例覆写整理回包；缺省走下面 `ORGANIZED_PAYLOAD` 那枚合协议形状的成型结果 */
+  organize: null as null | (() => unknown),
+  /** 2026-12-13 D 节：本轮真的打了几次宿主整理面（规则整理与取消都必须是不打的那一支） */
+  organizeCalls: 0,
+  /**
+   * 2026-12-14 必修 5：水合期喂进来的会话文档（重放链唯一的 DOM 入口是「已落库的生成卡片 → 重新生成」，
+   * 而 `regenerate` 只认 `requestsRef`——那张登记表由 `hydrateMessages` 在读取 `doc.request` 时填充）。
+   * 缺省空数组：其余用例的水合面与本改动前逐字同形。
+   */
+  docs: [] as unknown[],
 }))
+
+/**
+ * 2026-12-13 D.5（用量记账只认真模型）：`recordAiUsage` 是模块级状态，用例里既要读「规则轮次没记」，
+ * 也要读「模型轮次记了一次」。替身按透传包裹真实现（只加计数，不改行为、不改返回值），
+ * 于是判据落在「调用点」而不是「存储读数」——降级路径少调一次才看得见。
+ */
+const usageProbe = vi.hoisted(() => ({ calls: [] as string[], usage: [] as unknown[] }))
+vi.mock('@/workspace/contextUsage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/workspace/contextUsage')>()
+  return {
+    ...actual,
+    recordAiUsage: (...args: Parameters<typeof actual.recordAiUsage>) => {
+      usageProbe.calls.push(args[0])
+      // 2026-12-14 项 2：第三枚是 `usage`——「非数值枚不进记账」只能在这条入参上看，读数面看污染
+      usageProbe.usage.push(args[2])
+      return actual.recordAiUsage(...args)
+    },
+  }
+})
+
+/**
+ * 宿主整理成功回包的夹具值。断言直接引用它，钉的才是「载荷字段 → 确认卡」这条接线，
+ * 而不是把同一段字面量抄进两处自证（2026-12-13 评审 B1：`summary` 此前没有任何测试经过
+ * `organizeIntoDraft` 的组装，删掉那一行套件仍全绿）。
+ */
+const ORGANIZED_PAYLOAD = {
+  prompt: '整理后的正向提示词',
+  negative: '低质量',
+  summary: '本轮按 10 头身与纯色背景补齐，保留汉服设定',
+  model: 'fake-organizer',
+}
 
 /** 桥里没点名的那些方法：订阅类键同步回一枚退订函数，其余按 IpcResult 信封回空数据 */
 const bridgeCache = new Map<string, unknown>()
@@ -56,6 +103,17 @@ const bridgeNamed = new Proxy<Record<string, unknown>>(
     // 空投影走 domain 真工厂（`plan.known === false`），替身不复制一遍投影形状
     sessionProjection: async () => ({ ok: true, data: projectSession([]) }),
     sessionPlanSet: async () => ({ ok: true, data: projectSession([]) }),
+    /**
+     * 2026-12-13：LLM 整理改默认开启后，直调链提交真的会打 `llmPromptOrganize`。
+     * 上面那条通用兜底回的是 `data: []`，`organizeIntoDraft` 会把它当整理成功、
+     * 连带把 `model: undefined` 送进 `recordAiUsage`（其内 `model.trim()` 抛未处理拒绝）。
+     * 本文件的判据在气泡数与确认卡数，不在整理面，故按协议形状给一枚成型结果；
+     * 同文件的两条 2026-12-13 用例经 `stub.organize` 覆写它（装配锁 + 畸形载荷）。
+     */
+    llmPromptOrganize: async () => {
+      stub.organizeCalls += 1
+      return stub.organize?.() ?? { ok: true, data: ORGANIZED_PAYLOAD }
+    },
   },
   {
     get(target, key: string) {
@@ -92,11 +150,61 @@ function makeRecord() {
   }
 }
 
+/**
+ * 2026-12-14 必修 5：一枚**已落库**的会话文档，带一条 done 的生成消息与其 `request` 快照——
+ * 这是让「重新生成」在挂载态可达的最短真路径：`regenerate` 只认 `requestsRef`，而那张登记表
+ * 由 `hydrateMessages` 读 `doc.request` 时填充（`WorkspaceView.tsx` 水合段）。
+ * 形状按 `WorkspaceGenerationMessageDoc` / `WorkspaceRequestDoc` 给全必填位，`as unknown[]` 只为
+ * 绕开测试不参与 `tsconfig.web.json` 类型检查这一点，不做断言替代。
+ */
+function makeReplayDoc(prompt: string) {
+  const now = Date.now()
+  const ratio = { ratio: '3:4', aspect: '3 / 4', css: '3 / 4', res: '832x1216' }
+  const request = { mode: 't2i', prompt, count: 1, ratio, negative: '水印', seed: '', steps: '28', cfg: '7' }
+  return {
+    schemaVersion: 1,
+    id: 'sess-replay',
+    userId: USER_ID,
+    workspaceId: WS_ID,
+    skill: 't2i',
+    title: '重放会话',
+    cover: null,
+    imageCount: 0,
+    messages: [
+      { kind: 'user', id: 'msg-user-1', text: '庭院逆光', time: '20:00' },
+      {
+        kind: 'generation',
+        id: 'msg-gen-1',
+        batch: 'batch-1',
+        mode: 't2i',
+        prompt,
+        status: 'done',
+        time: '20:01',
+        duration: '12s',
+        count: 1,
+        ratio: '3:4',
+        ratioCss: '3 / 4',
+        resolution: '832x1216',
+        seed: '自动',
+        steps: 28,
+        cfg: '7',
+        images: [],
+        request,
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+    revision: 1,
+    deletedAt: null,
+    sync: { state: 'local', lastSyncedAt: null, remoteRevision: null },
+  }
+}
+
 /** 视图里 `loadSessions` 用 `storeRef.current` 自比收敛陈旧响应：夹具必须复用同一枚 store 引用 */
 const STORE: WorkspaceSessionStore = {
   persistent: false,
   userId: USER_ID,
-  list: async () => [] as WorkspaceSessionDoc[],
+  list: async () => stub.docs as WorkspaceSessionDoc[],
   listAll: async () => [] as WorkspaceSessionDoc[],
   put: async () => {},
   remove: async () => {
@@ -170,8 +278,21 @@ async function signIn() {
   authStore.set({ session: { user: { id: USER_ID, role: 'user' }, token: 't-1' } as never })
 }
 
+beforeEach(() => {
+  // 1102 修正轮：目录 store 是模块级状态；用例在挂载前复位为 idle，使每次新挂载都走真实水合
+  agentCatalogStore.set([])
+  agentCatalogStatusStore.set('idle')
+})
+
 afterEach(() => {
   window.localStorage.clear()
+  /**
+   * `PrefsService` 是**内存态单例**（构造时从 localStorage 水合一次，此后写侧同步改内存），
+   * 所以清 localStorage 复位不了它。D.1 关闭整理若不显式打开，后续用例的
+   * `readPromptOrganizeEnabled()` 仍是 false（实测：D.1 之后 D.2/D.3/D.5 的宿主整理调用数变 0，
+   * 降级与取消两条路根本不会被走到）。读侧口径是 `!== false`，写 `true` 与"未落键"同解。
+   */
+  writePromptOrganizeEnabled(true)
   authStore.set({ session: null })
   toastStore.set({ visible: false, message: '' })
   stub.agents = []
@@ -179,6 +300,11 @@ afterEach(() => {
   stub.envName = null
   stub.recordIsDefault = true
   stub.removeThrows = false
+  stub.organize = null
+  stub.organizeCalls = 0
+  stub.docs = []
+  usageProbe.calls = []
+  usageProbe.usage = []
   bridgeCache.clear()
 })
 
@@ -219,6 +345,10 @@ async function mountReadyToRun() {
       available: true,
       skillScope: [],
       toolWhitelist: [],
+      // 1101a I-01：多形态座位在未锁定时出形态芯片、锁定后出只读形态标签
+      forms: ['analyze', 'create'],
+      // 1102：词面随描述符投影（原本地词表已删）；夹具句只需这几枚即可落 character
+      routingKeywords: { object: ['角色', '定妆图'], context: ['五官'] },
     },
   ]
   let runCalls = 0
@@ -236,7 +366,8 @@ async function mountReadyToRun() {
 
 /**
  * 1096 第 5 轮 V4-01：直调链就绪夹具——目录留空 ⇒ 座位判不出「走智能体」⇒ Enter 落 `handleSubmit` →
- * `beginPromptDraft`（`WorkspaceView.tsx:3328` 那一层）。第 4 轮验收量到的「同 tick 双气泡 + 双双落盘」
+ * `beginPromptDraft`（`WorkspaceView.tsx` 里 `void beginPromptDraft(request, organizePrompt, chain)` 那一层）。
+ * 第 4 轮验收量到的「同 tick 双气泡 + 双双落盘」
  * 正是这一支，`mountReadyToRun` 走的是智能体支、碰不到它。
  */
 async function mountReadyToDraft(text = '把这段文案排成一张竖版海报，人物靠左') {
@@ -294,7 +425,8 @@ test('D-06 合并态（锁定 + 未分派）：直调链落气泡后座位转只
  * `resolveAgentRouting` 的预测里、不写回 `activeAgentId`）。此前设计预览与台账那句「会话中锁定且已命中
  * = 0」只在 `composer-plan-toggle.test.tsx` 的组件级夹具（手选 props）里证过，挂载态没跑过一次——
  * 本用例把它在真 `WorkspaceView` 上补成实测读数（手选支走 `resolveAgentSeat` 的 manual 分支，
- * 「auto + presetId + locked」那一支的 `showToolSlot` 由 `apps/desktop/tests/renderer/agentRouting.test.ts:476` 钉住）。
+ * 「auto + presetId + locked」那一支的 `showToolSlot` 由 `tests/renderer/agentRouting.test.ts` 的
+ * `锁定态不再读输入框` 用例钉住）。
  */
 test('D-06 合并态（锁定 + 命中）：手选归属后开跑，hero 行零可写回下拉、零按钮', async () => {
   await mountReadyToRun()
@@ -361,9 +493,11 @@ test('N3-05：草稿在场时导入章节——覆盖前菜单已明告、覆盖
 })
 
 /**
- * 1096 第 5 轮 V4-01（P2）：门闸盖的是「气泡 append 本身」（`WorkspaceView.tsx:3187-3188` 的裸 ref），
+ * 1096 第 5 轮 V4-01（P2）：门闸盖的是「气泡 append 本身」（`WorkspaceView.tsx` 的 `beginPromptDraft`
+ * 里 `draftSubmitRef.current = session.id` 那枚裸 ref），
  * 不是只盖 run 启动。改前同 tick 连打两次 Enter：`canStartDraftGeneration` 只看 live run，而 live run
- * 要等 :3200 的 `queueSave` 之后才存在，`:3191` 的 `await createReferences` 又排在 :3194 的 push 之前
+ * 要等同一支里的 `void queueSave(session.id)` 之后才存在，该支的 `await createReferences(referenceFiles)`
+ * 又排在 `thread.push({ kind: 'user', … })` 之前
  * 就先让出 ⇒ 第二次提交整条走完，第二条气泡既进 DOM 也落盘（验收实测 msg-user=2 三次全中）。
  * 判据取两处不同源：气泡数（thread push）与确认卡数（`draftsRef` 按会话占槽）。
  */
@@ -398,56 +532,69 @@ test('V4-01 反证：30ms 键距的第二次提交照常放行', async () => {
 
 /**
  * 1096 第 5 轮 V4-02（P2）：在途窗口的座位投影必须带上本轮归属。改前 `agentRunStarting` 已锁座而
- * `activeAgentId` 要等运行成功才落 ⇒ 挂载态读到「锁定 + 空归属」：模式徽章整块消失、出图工具位顶上来
+ * `activeAgentId` 要等运行成功才落 ⇒ 挂载态读到「锁定 + 空归属」：形态位整块消失、出图工具位顶上来
  * 冒充档位（实测 2/2 复现，约 1 分钟后随投影自愈）。夹具的 `agents:run` 慢 60ms，窗口真实存在。
+ * 1101a I-01：`composer-mode-badge` 已撤，多形态座位的形态位改为未锁定芯片 / 锁定只读标签。
  */
-test('V4-02 在途窗口：座位读「锁定 + 命中」、模式徽章在场、工具位不冒充档位', async () => {
+test('V4-02 在途窗口：座位读「锁定 + 命中」、形态只读在场、工具位不冒充档位', async () => {
   const { box } = await mountReadyToRun()
-  expect(document.querySelector('[data-testid="composer-mode-badge"]'), '改前基线：提交前徽章就该在场').toBeTruthy()
+  expect(
+    document.querySelectorAll('[data-testid="composer-form-chip"]').length,
+    '改前基线：提交前多形态芯片就该在场',
+  ).toBeGreaterThan(0)
   pressEnter(box)
   await waitFor(() => expect(document.querySelector('[data-testid="agent-seat-locked"]')).toBeTruthy())
   expect(document.querySelector('.composer-seat-label')?.textContent).toBe('角色设计')
   expect(document.querySelectorAll('.composer-tool-slot')).toHaveLength(0)
-  expect(document.querySelector('[data-testid="composer-mode-badge"]')).toBeTruthy()
+  expect(document.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
+  expect(document.querySelector('[data-testid="composer-form-readonly"]')?.textContent).toMatch(/模式$/)
   // 运行回来（投影从乐观值换成快照值）不该换形态：同一批断言再读一次，钉住「在途 ⇒ 完成」无跳变
   await waitFor(() => expect(document.querySelectorAll('.agent-card')).toHaveLength(1))
   expect(document.querySelector('.composer-seat-label')?.textContent).toBe('角色设计')
   expect(document.querySelectorAll('.composer-tool-slot')).toHaveLength(0)
-  expect(document.querySelector('[data-testid="composer-mode-badge"]')).toBeTruthy()
+  expect(document.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
+  expect(document.querySelector('[data-testid="composer-form-readonly"]')?.textContent).toMatch(/模式$/)
 })
 
 /**
  * V4-02 的失败半边：乐观投影只在真跑起来时才算数。`agents:run` 抛错 ⇒ 退回提交前的归属与来源，
  * 座位回到可写回下拉，不给会话留一枚没跑起来的假归属（1095 B1「记账移到运行成功之后」同一口径）。
  */
-test('V4-02 运行失败：投影退回提交前的座位，徽章与工具位回到未提交形态', async () => {
+test('V4-02 运行失败：投影退回提交前的座位，形态位与工具位回到未提交形态', async () => {
   const { box } = await mountReadyToRun()
-  const badgeBefore = Boolean(document.querySelector('[data-testid="composer-mode-badge"]'))
+  const formsBefore = document.querySelectorAll(
+    '[data-testid="composer-form-chip"], [data-testid="composer-form-readonly"]',
+  ).length
   const slotsBefore = document.querySelectorAll('.composer-tool-slot').length
   stub.agentsRun = async () => ({ ok: false, error: { code: 'execution_failed', message: '宿主拒绝启动' } })
   pressEnter(box)
   await waitFor(() => expect(toastStore.get().message).toContain('宿主拒绝启动'))
   expect(document.querySelectorAll('[data-testid="agent-seat-locked"]')).toHaveLength(0)
   expect(document.querySelectorAll('[data-testid="agent-seat"]')).toHaveLength(1)
-  expect(Boolean(document.querySelector('[data-testid="composer-mode-badge"]'))).toBe(badgeBefore)
+  expect(
+    document.querySelectorAll(
+      '[data-testid="composer-form-chip"], [data-testid="composer-form-readonly"]',
+    ).length,
+  ).toBe(formsBefore)
   expect(document.querySelectorAll('.composer-tool-slot')).toHaveLength(slotsBefore)
   expect(userBubbles()).toBe(0)
 })
 
 /**
- * 1096 第 5 轮 V4-03（P3）：hero 工作区芯片显**记录名**，不再把 36 位账号 UUID 目录名当可见名。
+ * 1096 第 5 轮 V4-03（P3）：工作区名显**记录名**，不再把 36 位账号 UUID 目录名当可见名。
  * 夹具同时注入「宿主回的目录名 = UUID 形」与「记录名正常」，且把记录设成非默认（默认那枚早被排除，
  * 测不到优先级）——改前优先级是目录名在前，本判据即红。
+ * hero 行的工作区芯片已按界面调整去重删除，工作区名只在底部 `.composer-context` 出现一次。
  */
-test('V4-03 hero 芯片：目录名是 36 位 UUID 时显工作区记录名', async () => {
+test('V4-03 工作区名标记：目录名是 36 位 UUID 时显工作区记录名', async () => {
   const UUID_DIR = '9f2c1e7a-4b6d-4c8e-9a11-7d3e5f6a8b0c'
   await signIn()
   stub.envName = UUID_DIR
   stub.recordIsDefault = false
   mountView()
   await screen.findByTestId('agent-seat')
-  await waitFor(() => expect(document.querySelector('.composer-hero-workspace')?.textContent).toContain('工作区一'))
-  expect(document.querySelector('.composer-hero')?.textContent).not.toContain(UUID_DIR)
+  await waitFor(() => expect(document.querySelector('.composer-context')?.textContent).toContain('工作区一'))
+  expect(document.querySelector('.composer-wrap')?.textContent).not.toContain(UUID_DIR)
 })
 
 /**
@@ -466,6 +613,7 @@ test('轻②：排队中的智能体运行占住会话——删除入口即给�
       available: true,
       skillScope: [],
       toolWhitelist: [],
+      routingKeywords: { object: ['角色', '定妆图'], context: ['五官'] },
     },
   ]
   stub.agentsRun = async () => ({
@@ -519,3 +667,495 @@ test('轻②：本机写盘失败——播报真因、不谎报已删除、确�
   expect(document.querySelector('.ws-delete-copy'), '没删成就不该把确认框收掉').toBeTruthy()
   expect(document.querySelectorAll('.session-more')).toHaveLength(1)
 })
+
+/**
+ * 2026-12-13 评审 B1（阻塞项）：`summary` 从宿主回包进确认卡**只有一处生产接线**——
+ * `organizeIntoDraft` 里那行 `...(result.data.summary ? { summary: result.data.summary } : {})`。
+ * `draft-summary-card-dom.test.tsx` 是 `store.succeed` 直接喂进卡片的，绕过这处组装，摘掉那行也全绿。
+ * 本用例从真入口点回车，走完整 `WorkspaceView` 路径把三块内容都钉回同一枚回包，是这条接线的装配锁。
+ */
+test('B1 装配锁：宿主回包里的 summary 经 organizeIntoDraft 组装，落到确认卡的总结块', async () => {
+  const box = await mountReadyToDraft()
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  // 三块文本都取宿主载荷（不是把字面量抄两处自证）：正向 / 反向 / 总结同源于同一枚回包
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toBe(ORGANIZED_PAYLOAD.prompt)
+  expect(card.querySelector('[data-draft-negative]')?.textContent).toBe(ORGANIZED_PAYLOAD.negative)
+  const summary = card.querySelector('[data-draft-summary]')
+  expect(summary, '总结块缺失：WorkspaceView 的 summary 透传接线被摘掉').toBeTruthy()
+  expect(summary?.textContent).toBe(ORGANIZED_PAYLOAD.summary)
+  // 用户口径的顺序：正向 → 反向 → 总结，且总结复用既有 draft-body 视觉
+  const labels = [...card.querySelectorAll('.draft-body')].map((body) => body.querySelector('.draft-label')?.textContent)
+  expect(labels).toEqual(['正向提示词', '反向提示词', '总结'])
+})
+
+/**
+ * 2026-12-13 评审 S2 + 本轮 D.2 改判（原/新对比见回报 ③）：
+ * 原用例断「落 `.msg-draft.is-failed`、失败态两条出路照常可达」；本轮用户口径把「任何整理失败」
+ * 都改成自动降级成规则卡，于是**失败态**不再是畸形载荷的落点。判据跟着换成「不落 is-failed、
+ * 不永停 is-organizing、卡片成型且成因写进总结」——原用例真正要防的症状（永停「整理中」）一字未退。
+ */
+test('S2 畸形整理载荷：ok:true 但缺 model ⇒ 降级成规则卡，不永停「整理中」', async () => {
+  const SOURCE = '把这段文案排成一张竖版海报，人物靠左'
+  const box = await mountReadyToDraft(SOURCE)
+  stub.organize = () => ({ ok: true, data: { prompt: ORGANIZED_PAYLOAD.prompt, negative: ORGANIZED_PAYLOAD.negative } })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(document.querySelector('.msg-draft.is-organizing'), '还停在整理中 = 卡死路径').toBeNull()
+  expect(document.querySelector('.msg-draft.is-failed'), '畸形载荷不该再落死胡同失败卡').toBeNull()
+  // 载荷缺 model ⇒ 整枚回包不可信：正向取的是原文规则组合，不是回包里的 prompt
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toContain(SOURCE)
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).not.toBe(ORGANIZED_PAYLOAD.prompt)
+  expect(card.querySelector('[data-draft-rule]')?.textContent).toBe('规则整理（未走模型）')
+  expect(card.querySelector('[data-draft-summary]')?.textContent).toContain('模型整理未成功')
+  expect(usageProbe.calls, '未走模型的轮次不得计 AI 用量').toHaveLength(0)
+  const actions = [...card.querySelectorAll('.result-actions button')].map((button) => button.textContent)
+  expect(actions).toContain('重试整理')
+  // 1101a I-04/I-05：旧判据断言 ready 卡带「直接生成（原始提示词）」（onDirect）；该出路已撤除，
+  // 改为紧邻「开始生成」的「引用」入口（回填输入框并布防直通）。
+  expect(actions).not.toContain('直接生成（原始提示词）')
+  expect(actions).toContain('引用')
+  expect(actions).toContain('开始生成')
+})
+
+/**
+ * 2026-12-13 D.1（用户口径「即便关闭 LLM 也要给模拟回答」）：提交面关闭整理不再「原文直发」，
+ * 改落一张规则整理确认卡。判据走真入口点（输入框 + Enter）与真 `WorkspaceView`——
+ * `draft-summary-card-dom.test.tsx` 那种 `store.succeed` 直喂绕过了 `beginPromptDraft` 的分支选择，
+ * 把 `else seedDraftByRule(draft)` 改回 `seedDraftFromSource` 它也照绿（上一棒已抵过这个绕过）。
+ */
+test('D.1 关闭整理：零模型调用落规则卡——正向含原文、反向含缺陷词、总结明写未走模型', async () => {
+  const SOURCE = '我需要生成一个性感身材的古风女性角色'
+  writePromptOrganizeEnabled(false)
+  const box = await mountReadyToDraft(SOURCE)
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  // 不打宿主整理面（不是「打了但内容像规则」），也不计用量
+  expect(stub.organizeCalls).toBe(0)
+  expect(usageProbe.calls).toHaveLength(0)
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toContain(SOURCE)
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toContain('高质量')
+  expect(card.querySelector('[data-draft-negative]')?.textContent).toContain('多余肢体')
+  expect(card.querySelector('[data-draft-summary]')?.textContent).toBe(
+    '未走模型：正向按原文追加通用画质与结构词，反向追加通用缺陷词',
+  )
+  // 标识占模型行的位：规则卡没有模型可报，不得再显「模型 X」
+  expect(card.querySelector('[data-draft-rule]')?.textContent).toBe('规则整理（未走模型）')
+  expect(card.querySelector('.draft-model[title]'), '规则卡显出了模型行 = origin 没落到 rule').toBeNull()
+  // 规不得假装理解：意图七字段留空即整块隐藏
+  expect(card.querySelector('.draft-intent')).toBeNull()
+  const actions = [...card.querySelectorAll('.result-actions button')].map((button) => button.textContent)
+  expect(actions).toContain('开始生成')
+  expect(actions).toContain('复制正向')
+  expect(actions, '用户主动关闭整理不该给「重试整理」入口').not.toContain('重试整理')
+  // 1101a I-05 改判（新旧对照）：旧断言要求关闭态规则卡保留「直接生成（原始提示词）」出路；
+  // 该出路随 `onDirect` 撤除，改由「引用」回填输入框并布防直通（可手改后再发送）。
+  expect(actions, '关闭态规则卡仍留「按原文直通」的引用入口').toContain('引用')
+  expect(actions, '「直接生成（原始提示词）」已撤除').not.toContain('直接生成（原始提示词）')
+})
+
+/**
+ * 2026-12-13 D.2：整理失败自动降级。取 `not_configured` 这一枚验「降级把出路留在原地」——
+ * 既给成型卡（可确认、可复制），又保住「去哪里配置」的指引与「再试一次」的入口。
+ */
+test('D.2 not_configured：不落死胡同失败卡，降级成 ready 规则卡且重试入口在场', async () => {
+  const SOURCE = '庭院逆光下的银发少女，汉服'
+  const box = await mountReadyToDraft(SOURCE)
+  stub.organize = () => ({ ok: false, error: { code: 'not_configured', message: '尚未配置文本模型' } })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(document.querySelector('.msg-draft.is-failed'), '失败卡 = 把用户关在死胡同').toBeNull()
+  expect(document.querySelector('.gen-error'), '降级卡不再是一枚错误块').toBeNull()
+  expect(stub.organizeCalls).toBe(1)
+  expect(usageProbe.calls, '模型没跑成就不该计用量').toHaveLength(0)
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toContain(SOURCE)
+  expect(card.querySelector('[data-draft-summary]')?.textContent).toContain('模型整理未成功（尚未配置文本模型）')
+  expect(card.querySelector('[data-draft-rule]')?.textContent).toBe('规则整理（未走模型）')
+  expect(card.querySelector('.draft-note')?.textContent).toContain('请在「模型」设置中完成配置后重试整理')
+  const actions = [...card.querySelectorAll('.result-actions button')].map((button) => button.textContent)
+  expect(actions).toContain('重试整理')
+  // 1101a I-05 改判（新旧对照）：旧断言要求降级卡保留「直接生成（原始提示词）」；该出路已随
+  // `onDirect` 撤除，改由「引用」入口承接（引用回填输入框并布防直通）。
+  expect(actions, '「直接生成（原始提示词）」已撤除').not.toContain('直接生成（原始提示词）')
+  expect(actions).toContain('引用')
+  expect(actions).toContain('开始生成')
+})
+
+/** 2026-12-13 D.3：`aborted` 的语义是「这轮被取消」——不落卡，也不造一张规则卡冒充本轮内容 */
+test('D.3 aborted：不落确认卡，走既有取消路径', async () => {
+  const box = await mountReadyToDraft('把这张图的水印去掉，保留人物')
+  stub.organize = () => ({ ok: false, error: { code: 'aborted', message: '渲染进程已销毁' } })
+  pressEnter(box)
+  await waitFor(() => expect(userBubbles()).toBe(1))
+  await nextTick()
+  expect(draftCards(), '取消的一轮不该留下卡片').toBe(0)
+  expect(document.querySelector('.msg-draft.is-ready')).toBeNull()
+  expect(document.querySelector('.msg-draft.is-failed')).toBeNull()
+})
+
+/**
+ * 2026-12-13 D.5 的反向半边：真走过模型的轮次照旧记一次用量、且**不**显规则标识。
+ * 降级改动若把记账整段挪走（或把 `origin: 'llm'` 漏掉），本用例即红。
+ */
+test('D.5 模型整理成功：记一次用量、无规则标识、总结取回包', async () => {
+  const box = await mountReadyToDraft()
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(stub.organizeCalls).toBe(1)
+  expect(usageProbe.calls).toHaveLength(1)
+  expect(card.querySelector('[data-draft-rule]')).toBeNull()
+  // 2026-12-14 项 1：真走过模型的一轮不得沾警示档（生效集合＝`downgraded`，与徽章同判据）
+  expect(card.classList.contains('is-degraded'), '成功轮上了 is-degraded = 集合越界').toBe(false)
+  expect(card.querySelector('.draft-model[title]')?.textContent).toContain(ORGANIZED_PAYLOAD.model)
+  expect(card.querySelector('[data-draft-summary]')?.textContent).toBe(ORGANIZED_PAYLOAD.summary)
+  const actions = [...card.querySelectorAll('.result-actions button')].map((button) => button.textContent)
+  expect(actions, '本轮模型整理成功，没有「重试」的因').not.toContain('重试整理')
+  // 1101a I-05 改判：`直接生成（原始提示词）` 已随 `onDirect` 撤除；ready 卡通用入口为 开始生成/引用。
+  expect(actions, '「直接生成（原始提示词）」已撤除').not.toContain('直接生成（原始提示词）')
+  expect(actions).toContain('引用')
+})
+
+/**
+ * 2026-12-14 必修 2：`organizeIntoDraft` 的形制校验此前只校 `prompt` / `model` 两枚必填串，而
+ * `negative` / `summary` / `intent` 会被下游 `?.trim()`——truthy 非串在 try 之外抛 TypeError，
+ * `beginPromptDraft` 里又是 `void organizeIntoDraft(draft)`，没人接这个 rejection。
+ * 撤掉校验后的**实测**症状：抛点落在 `succeed()` 体内，`status` / `prompt` 已写、`origin` 未落，
+ * 于是渲染出一张没有成因标识也没有用量记账的半成品 ready 卡（时序稍偏则停在「整理中」）——
+ * 三条判据（无 is-organizing + 规则标识在场 + `is-degraded` 钩子位在场）合起来才把这几种失真都钉住。
+ * 本组现钉 `summary` / `negative` / `prompt` 三支：`intent` 支自 2026-12-14 项 2 起不再拒整包，
+ * 改走逐键投影（判定按短路顺序排布，`negative` 命中即返回，所以每支都要单独喂合法前半）。
+ */
+async function expectDowngradedNotStuck(data: Record<string, unknown>) {
+  const box = await mountReadyToDraft('雪地里围红围巾的少年，逆光')
+  stub.organize = () => ({ ok: true, data })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(document.querySelector('.msg-draft.is-organizing'), '还停在整理中 = 卡死路径').toBeNull()
+  expect(card.querySelector('[data-draft-rule]')?.textContent).toBe('规则整理（未走模型）')
+  // 2026-12-14 项 1：警示档与徽章同批在场（`.is-failed` 已无生产入路，头部是这一轮唯一的视觉成因）；
+  // `is-ready` 必须仍在装配里——钩子位是**加**出来的，不是把 status 档换掉。
+  expect(card.classList.contains('is-degraded'), '降级卡没上 is-degraded 钩子位').toBe(true)
+  expect(card.classList.contains('is-ready'), '钩子位替换掉了 status 档 = 下游样式与用例全断').toBe(true)
+  // 整枚回包按不可信处置：正向取规则组合（原文 + 通用词），不是回包里那枚
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).not.toBe(ORGANIZED_PAYLOAD.prompt)
+  expect(usageProbe.calls, '被判畸形的回包不得计 AI 用量').toHaveLength(0)
+  return card
+}
+
+test('S2b 回包 summary 非串：走降级卡，不永停「整理中」', async () => {
+  const card = await expectDowngradedNotStuck({ ...ORGANIZED_PAYLOAD, summary: 123 })
+  // 必修 6：`invalid_response` 的原因句有独立词条，不再复用 `failedDefault` 自我复述
+  expect(card.querySelector('[data-draft-summary]')?.textContent).toContain(
+    '模型整理未成功（模型返回的整理结果格式不正确）',
+  )
+})
+
+test('S2c 回包 negative 非串：走降级卡，不永停「整理中」', async () => {
+  await expectDowngradedNotStuck({ ...ORGANIZED_PAYLOAD, negative: 456 })
+})
+
+// S2d（原断言：`intent` 字段值非串 ⇒ 整枚回包按 `invalid_response` 走降级卡）在 2026-12-14 项 2 改判为
+// 「剥字段不拒包」，用例搬到文末「项 2 intent 单枚非串…」——原断言原文、改因与新断言都在那条的 docblock 里。
+
+/**
+ * 2026-12-14 任务 1：`prompt` 的空白串同样是畸形回包。正向块（`WorkspacePromptDraftCard` 的
+ * `[data-draft-prompt]`）对 `draft.prompt` 没有 `trim()` 守卫，放行会得到一张**空正向 ready 卡**：
+ * 「开始生成」被 `runStartBlocker` 的 `!request.prompt.trim()` 拦住且卡不消失，空正向卡无法直接出图 ⇒ 只剩取消。
+ * 撤掉 `!data.prompt.trim()` 后本用例即红
+ * （实测红形：`expected undefined to be '规则整理（未走模型）'`——回包被放行成 `origin:'llm'` 的 ready 卡，
+ * 规则标识缺席，正向块渲染出来的就是那三个空格）。
+ */
+test('S2e 回包 prompt 全空白：走降级卡给规则正向，不留空正向卡', async () => {
+  const card = await expectDowngradedNotStuck({ ...ORGANIZED_PAYLOAD, prompt: '   ' })
+  const rendered = card.querySelector('[data-draft-prompt]')?.textContent ?? ''
+  expect(rendered.trim(), '空白正向落卡 = 开始生成被拦死，只剩取消').not.toBe('')
+})
+
+/**
+ * 2026-12-14 任务 1 的反向半边：`model` 的空串**照旧放行**，不能并进 `prompt` 的判空——
+ * `recordAiUsage` 按 `model.trim() || 现值 || null` 吞（`contextUsage.ts:86`），且规则路径本身
+ * 就交 `model: ''`。空 model 只让那枚模型徽标缺席（`draft.model` falsy 分支），不成型失真。
+ * 把两枚合成一条 `|| !data.model.trim()` 会让本用例红在 `[data-draft-rule]` 与用量两处。
+ */
+test('S2f 回包 model 空串：仍按成功成卡，不被判成降级', async () => {
+  const box = await mountReadyToDraft('海边黄昏下的少年，侧光')
+  stub.organize = () => ({ ok: true, data: { ...ORGANIZED_PAYLOAD, model: '' } })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(document.querySelector('.msg-draft.is-organizing'), '还停在整理中 = 卡死路径').toBeNull()
+  expect(card.querySelector('[data-draft-rule]'), '空 model 不该把成功回包判成规则兑底').toBeNull()
+  expect(card.querySelector('.draft-model[title]'), '没有模型可报时徽标缺席，不是新造视觉').toBeNull()
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toBe(ORGANIZED_PAYLOAD.prompt)
+  expect(card.querySelector('[data-draft-summary]')?.textContent).toBe(ORGANIZED_PAYLOAD.summary)
+  expect(usageProbe.calls, '空 model 也是走过模型的一轮，用量照记').toHaveLength(1)
+})
+
+/**
+ * 2026-12-14 必修 5：重放链「逐字复刻上一轮实际提交的那份提示词」此前只有 `functionBody` 源码文本锁
+ * （`composer-dispatch` 与 `free-mode-gate` 里那两条 `beginReplayDraft` 正向锁；行号会随注释漂移，故只点名不写数），改文本即绕过。本用例从真入口点走到卡：
+ * 水合一枚已落库的生成消息（`doc.request` 填 `requestsRef`）⇒ 点「重新生成」⇒ 重放卡。
+ * 夹具的正向串里 `高质量` 恰好出现一次——重放若被接到 `seedDraftByRule` 上，通用词会再追加一枚变成两次；
+ * 总结块 / 规则标识 / 模型行三处缺席同向钉住「重放既不认领本轮整理、也不认领本轮规则兑底」。
+ */
+test('重放卡 DOM 锁：复刻上一轮提交内容，通用词不重复追加、无总结块、无规则标识、不计用量', async () => {
+  const SUBMITTED = '庭院逆光下的银发少女，高质量，汉服'
+  stub.docs = [makeReplayDoc(SUBMITTED)]
+  stub.organize = () => ({ ok: true, data: ORGANIZED_PAYLOAD })
+  await signIn()
+  mountView()
+  const sessionRow = await waitFor(() => {
+    const row = document.querySelector('.ws-session')
+    expect(row, '水合没把带生成消息的会话列出来').toBeTruthy()
+    return row as HTMLElement
+  })
+  await userEvent.click(sessionRow)
+  const regen = await screen.findByLabelText('按相同参数再生成')
+  await userEvent.click(regen)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  const prompt = card.querySelector('[data-draft-prompt]')?.textContent ?? ''
+  expect(prompt).toBe(SUBMITTED)
+  expect(prompt.split(/[，,]/).filter((term) => term.trim() === '高质量')).toHaveLength(1)
+  expect(card.querySelector('[data-draft-summary]'), '重放卡不该有总结块').toBeNull()
+  expect(card.querySelector('[data-draft-rule]'), '重放卡认领了规则整理 = 接到了兑底支路').toBeNull()
+  expect(card.querySelector('.draft-model[title]'), '重放卡没有模型可报').toBeNull()
+  expect(stub.organizeCalls, '重放不得打宿主整理面').toBe(0)
+  expect(usageProbe.calls, '重放落卡本身不计 AI 用量').toHaveLength(0)
+})
+
+/**
+ * 2026-12-14 项 2（**原/新对比**，本组六条用例的共同改因）：
+ * 原用例 = `test('S2d 回包 intent 字段值非串：走降级卡，不永停「整理中」', …)`，体只有一行
+ *   `await expectDowngradedNotStuck({ ...ORGANIZED_PAYLOAD, intent: { subject: 789 } })`
+ * 改因 = `intent` 的异形只影响**展示块**：宿主 `host/src/main/prompt-organize.ts` 的 `projectIntentValue`
+ *   明写接受字符串数组并同序 join、`projectPromptIntent` 逐键投影后不合即缺省，渲染层此前却把整枚回包
+ *   判成 `invalid_response` 降级——用户已经拿到的正向 / 反向 / 总结被一起换成规则组合，既比宿主严，
+ *   也把「这一枚显示不出来」当成了「整轮整理失败」。现改为**剥字段不拒包**。
+ * 锁位口径（2026-12-14 必修 S3 更正，旧文案写的是「四条用例各钉一支投影分支」，不实）：本组六条钉的都是
+ *   **终态**（卡上有没有分析块、剩几行、用量记成什么），只有两支有独立分支红证——把数组 join 落空只红
+ *   「字符串数组」那条、把 `projectOrganizeUsage` 改成永不缺省只红「整枚缺省走估算」那条。另两枚守卫
+ *   （`Array.isArray(value)` 与 `Object.keys(intent).length ? intent : undefined`）与逐键丢弃**同解**：
+ *   可观测面只有确认卡，而卡片自带 `intentEntries.length` 守卫（`WorkspacePromptDraftCard.tsx:56-59`），
+ *   `undefined` 与 `{}` 不可区分，实测删掉守卫仍全绿。守卫按宿主 `host/src/main/prompt-organize.ts:85-93`
+ *   的逐字形制**保留**（对齐比锁位值钱），但它不由本组用例背书。
+ */
+test('项 2 intent 单枚非串：丢那一枚键、其余照常上卡，回包按成功处理', async () => {
+  const box = await mountReadyToDraft('雪地里围红围巾的少年，逆光')
+  stub.organize = () => ({
+    ok: true,
+    data: { ...ORGANIZED_PAYLOAD, intent: { subject: 789, style: '胶片颗粒' } },
+  })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(card.querySelector('[data-draft-rule]'), '单枚 intent 异形不该把整轮回包降级').toBeNull()
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toBe(ORGANIZED_PAYLOAD.prompt)
+  expect(card.querySelector('[data-draft-summary]')?.textContent).toBe(ORGANIZED_PAYLOAD.summary)
+  const rows = [...card.querySelectorAll('.draft-intent-row')]
+  expect(rows, '不合形制的那枚键没被丢掉').toHaveLength(1)
+  expect(rows[0].querySelector('dd')?.textContent).toBe('胶片颗粒')
+  expect(usageProbe.calls, '成功轮次仍计一次用量').toHaveLength(1)
+})
+
+test('项 2 intent 是字符串数组：按宿主口径同序 join 成一枚串后上卡', async () => {
+  const box = await mountReadyToDraft('雪地里围红围巾的少年，逆光')
+  stub.organize = () => ({
+    ok: true,
+    data: { ...ORGANIZED_PAYLOAD, intent: { subject: ['银发少女', '红围巾'], style: ['胶片颗粒', 42] } },
+  })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  const values = [...card.querySelectorAll('.draft-intent-row dd')].map((dd) => dd.textContent)
+  expect(values, '数组没被同序 join').toContain('银发少女，红围巾')
+  expect(values, '数组里的非串元素没被滤掉').toContain('胶片颗粒')
+  expect(card.querySelector('[data-draft-rule]'), '数组 intent 是宿主合法形制，不该降级').toBeNull()
+})
+
+test('项 2 intent 每一枚都不合：分析块整体缺席，正向/反向/总结照常上卡', async () => {
+  const box = await mountReadyToDraft('雪地里围红围巾的少年，逆光')
+  stub.organize = () => ({
+    ok: true,
+    data: { ...ORGANIZED_PAYLOAD, intent: { subject: 789, style: {}, composition: [] } },
+  })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(card.querySelector('.draft-intent'), '全部不合形制仍渲染了分析块').toBeNull()
+  expect(card.querySelector('[data-draft-rule]'), '展示面缺位不等于整理失败').toBeNull()
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toBe(ORGANIZED_PAYLOAD.prompt)
+})
+
+test('项 2 intent 整个不是对象（数组形制）：同宿主剥掉，回包仍按成功', async () => {
+  const box = await mountReadyToDraft('雪地里围红围巾的少年，逆光')
+  stub.organize = () => ({ ok: true, data: { ...ORGANIZED_PAYLOAD, intent: ['银发少女'] } })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(card.querySelector('.draft-intent'), '非对象 intent 没被剥掉').toBeNull()
+  expect(card.querySelector('[data-draft-rule]'), '非对象 intent 曾触发整包拒收（本轮改判）').toBeNull()
+  expect(card.querySelector('[data-draft-prompt]')?.textContent).toBe(ORGANIZED_PAYLOAD.prompt)
+})
+
+test('项 2 usage 含非数值键：坏键不进记账、好键照常，读数不被 NaN 污染', async () => {
+  clearAllUsage()
+  const box = await mountReadyToDraft('雪地里围红围巾的少年，逆光')
+  stub.organize = () => ({
+    ok: true,
+    data: { ...ORGANIZED_PAYLOAD, usage: { promptTokens: 'abc', completionTokens: 12 } },
+  })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(card.querySelector('[data-draft-rule]'), '坏 usage 枚不该把回包判成降级').toBeNull()
+  expect(usageProbe.usage[0], '非数值枚没被剥掉').toEqual({ completionTokens: 12 })
+  const read = sessionContextUsage(usageProbe.calls[0], null)
+  expect(read.usedTokens, '供应商数值枚被坏键带成 NaN 或非零估算 = 剥字段没生效').toBe(12)
+  expect(Number.isFinite(read.usedTokens), 'NaN 一旦写进 sessionUsage 就永久污染该会话').toBe(true)
+})
+
+test('项 2 usage 每一枚都非数值：整枚缺省走消费方估算（协议里等价于未返回）', async () => {
+  clearAllUsage()
+  const box = await mountReadyToDraft('雪地里围红围巾的少年，逆光')
+  stub.organize = () => ({
+    ok: true,
+    data: { ...ORGANIZED_PAYLOAD, usage: { promptTokens: 'abc', completionTokens: null } },
+  })
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(card.querySelector('[data-draft-rule]'), '坏 usage 不该把回包判成降级').toBeNull()
+  expect(usageProbe.usage[0], '整枚不合形制仍被送进记账').toBeUndefined()
+  expect(usageProbe.calls, '走过模型的一轮仍要记一次用量').toHaveLength(1)
+  const read = sessionContextUsage(usageProbe.calls[0], null)
+  expect(Number.isFinite(read.usedTokens), 'NaN 污染').toBe(true)
+  expect(read.usedTokens, '缺 usage 时消费方必须估算，不是记零').toBeGreaterThan(0)
+  expect(read.estimated).toBe(true)
+})
+
+/**
+ * 2026-12-14 项 1 的反向半边：`ruleCause === 'off'` 是**用户主动关闭**，不是故障，不得上警示色。
+ * 把生效集合从 `downgraded` 换成 `ruleSeeded`（即含 `off`）本用例即红；正向半边由 `expectDowngradedNotStuck`
+ * 那两条类名断言（S2b / S2c / S2e / D.2 共用）与 D.5 的成功态断言钉住。
+ */
+test('项 1 反向：用户主动关闭整理（off）的规则卡不上 is-degraded 警示档', async () => {
+  writePromptOrganizeEnabled(false)
+  const box = await mountReadyToDraft('庭院逆光下的银发少女，汉服')
+  pressEnter(box)
+  await waitFor(() => expect(document.querySelector('.msg-draft.is-ready')).toBeTruthy())
+  const card = document.querySelector('.msg-draft') as Element
+  expect(card.classList.contains('is-ready'), '关闭态仍走规则兑底，status 档该是 ready').toBe(true)
+  expect(card.querySelector('[data-draft-rule]')?.textContent).toBe('规则整理（未走模型）')
+  expect(card.classList.contains('is-degraded'), '用户自己关的整理被染成故障色').toBe(false)
+})
+
+/**
+ * 2026-12-14 项 1 的**产物层**判据（尾巴 1 改判 + 本轮 M1/M2/S2 补锁）。jsdom 不保证加载外部样式表，
+ * 类名在位不等于规则真的落盘，所以读 `npm run build -w @soforge/desktop` 的 `out/renderer/assets/*.css`。
+ * 旧判据是「产物 mtime 新于 `workspace.css` 才读」——那等于把锁交给构建顺序：日常门禁不跑 build，任何人
+ * 碰一次样式源（包括把规则名改错）这条就静默 skip 成绿。现在改成**源 ↔ 产物配对**，三态分开：
+ * ① `样式源锁`（完全不读产物，任何态都在场）：源里必须有 `.is-degraded` 的两条头部规则，且
+ *    · 每条规则体都取 `var(--ws-warning)`、不含十六进制实色（S2：改硬编码且不重建时旧锁全绿），
+ *    · `.forge-id span` 那枚带**不依赖色相**的形状通道（M2：默认回落皮肤 ironcore 把 `--cyan` 定成
+ *      `#f0a030`、`--color-status-warning` 覆写成 `#f39c12`，实测 Δh 1.8°，只有色相就等于没做），
+ *    · `--ws-warning` 转引 `--color-status-warning`（不得新造实色），
+ *    · `READY_ID_RULE` 的偏移必须小于 `DEGRADED_ID_RULE`（M1：源码注释自陈「换序即被 cyan 盖掉」这条
+ *      不变量此前无人校，评审只改源不改产物 ⇒ rc=0 假绿已复现；产物面的次序在 ③ 里校）；
+ * ② `未构建读数`（只在 `out/` 里根本没有 `.css` 时在场）：把「规则断没跑」写进用例名，并按必修 S1 在体
+ *    首行 `console.info` 一行——默认 dot 报告不打用例名（两种 reporter 的实测见回报），日志尾才是它
+ *    稳定的可见面；
+ * ③ `构建 CSS 配对`（产物在场就跑，不再看 mtime）：从源抽出的每条规则必须在产物文本里逐字命中（空白
+ *    归一），另验 `--ws-warning` 解到 `theme.css` 的 `:root` 默认档 `#f59e0b`（运行时由
+ *    `runtime/services/theme.ts` 按当前主题行内覆写）、装配位 `.is-ready` 与本轮明令不删的 `.is-failed`
+ *    仍在场、且产物里 `DEGRADED_ID_RULE` 排在 `READY_ID_RULE` 之后（同特异性，换序就被 cyan 盖掉）。
+ * 套件里不跑构建（不把 build 塞成单测前置）。路径按 `fileURLToPath(import.meta.url)` 现算：写成
+ * `new URL('../../out/…', import.meta.url)` 会被 Vite 静态改写成 dev-server 的 http URL，Windows 上
+ * `fileURLToPath` 当场抛 `ERR_INVALID_URL_SCHEME`。
+ */
+const HERE = dirname(fileURLToPath(import.meta.url))
+const DESKTOP = resolve(HERE, '../..')
+const BUILD_ASSETS = join(DESKTOP, 'out/renderer/assets')
+const WORKSPACE_CSS = join(DESKTOP, 'src/renderer/src/styles/workspace.css')
+/** 两枚同特异性的 label 规则：产物与源码都必须保持 ready 在前、degraded 在后（后者靠换序胜出） */
+const READY_ID_RULE = '.ws-page .msg-draft.is-ready .forge-id span'
+const DEGRADED_ID_RULE = '.ws-page .msg-draft.is-degraded .forge-id span'
+/** 构建器保留换行与缩进，仍先按空白归一再配对：重排缩进不该红，改选择器 / 改色值 / 产物落后必须红 */
+const squash = (text: string) => text.replace(/\s+/g, ' ')
+const workspaceCss = readFileSync(WORKSPACE_CSS, 'utf8')
+const degradedRules = (workspaceCss.match(/\.ws-page \.msg-draft\.is-degraded \.(?:forge-avatar|forge-id span)\s*\{[^}]*\}/g) ?? []).map(squash)
+const warningDecls = (workspaceCss.match(/--ws-warning:[^;]+/g) ?? []).map(squash)
+/** 只有「产物整件缺失」（从没跑过 build）才返回 null；在场就一律读，不再拿 mtime 当免检理由 */
+const builtCss = (() => {
+  let names: string[]
+  try {
+    names = readdirSync(BUILD_ASSETS).filter((name) => name.endsWith('.css'))
+  } catch {
+    return null
+  }
+  if (!names.length) return null
+  return squash(names.map((name) => readFileSync(join(BUILD_ASSETS, name), 'utf8')).join('\n'))
+})()
+
+test('项 1 样式源锁：workspace.css 声明 is-degraded 两条头部规则与 --ws-warning 转引（不依赖构建）', () => {
+  expect(degradedRules.length, '源里 .msg-draft.is-degraded 的 .forge-avatar / .forge-id span 少于两枚 = 被改名或误删').toBeGreaterThanOrEqual(2)
+  expect(degradedRules.some((rule) => rule.includes('.forge-avatar')), '源里少了 .forge-avatar 那枚规则').toBe(true)
+  expect(degradedRules.some((rule) => rule.includes('.forge-id span')), '源里少了 .forge-id span 那枚规则').toBe(true)
+  // 必修 S2：只校选择器时「把令牌换成硬编码实色、不重建」旧锁全绿 ⇒ 规则体本身要咬
+  expect(degradedRules.every((rule) => rule.includes('var(--ws-warning)')), 'is-degraded 规则体没取 --ws-warning 令牌').toBe(true)
+  expect(degradedRules.every((rule) => !/#[0-9a-fA-F]{3,8}\b/.test(rule)), 'is-degraded 规则体里出现十六进制实色 = 违反「不新增实色常数」').toBe(true)
+  // 必修 M2：默认回落皮肤（ironcore）把 --cyan 定成 #f0a030、警示档覆写成 #f39c12（实测 Δh 1.8°），
+  // 只靠色相在那一皮下不可分 ⇒ 必须存在不依赖色相的形状通道，摘掉本条即红。
+  // 评审 S-1：旧形制 /text-decoration|dashed/ 连 `text-decoration: none` 也算命中（注入 none 后旧锁绿、
+  // 形状通道已被清空＝无操作锁），故只认**真形状声明**：下划 / 删除线形制的 text-decoration（含 longhand
+  // 的 text-decoration-line），或 dashed 形制的 outline。`text-decoration-style` 单独在场不认（无描线）；
+  // 换成 underline solid 仍是真形状⇒不红，改成 none / 删行 / 换成 border 都红。
+  expect(
+    degradedRules.some(
+      (rule) =>
+        rule.includes('.forge-id span') &&
+        /text-decoration(?:-line)?:\s*(?:underline|line-through)\b|outline:[^;]*\bdashed\b/.test(rule),
+    ),
+    '降级 label 只剩色相差异 = 在 ironcore（themeStyles[0] 默认回落）下与真成功卡同形，警示失效',
+  ).toBe(true)
+  expect(warningDecls.length, '源里 --ws-warning 的转引声明不在').toBeGreaterThanOrEqual(1)
+  expect(warningDecls.some((decl) => /var\(--color-status-warning\)/.test(decl)), '--ws-warning 没转引 theme.css 的令牌（新造实色）').toBe(true)
+  // 必修 M1：源码注释自陈的「换序即被 cyan 盖掉」不变量此前无人校——只改源不重建时产物面查不出
+  const srcReady = workspaceCss.indexOf(READY_ID_RULE)
+  expect(srcReady, '源里找不到 ready 那枚 label 规则 = 下面的次序断会假过').toBeGreaterThanOrEqual(0)
+  expect(srcReady, '源里 is-degraded 排在 is-ready 之前 = 同特异性被 cyan 盖掉，警示档失效').toBeLessThan(
+    workspaceCss.indexOf(DEGRADED_ID_RULE),
+  )
+})
+
+test.skipIf(builtCss !== null)(
+  '项 1 未构建读数：out/renderer/assets 里没有 CSS 产物 ⇒ 规则配对断未执行（跑过一次 build 才会咬）',
+  () => {
+    console.info('[项 1 产物锁] out/renderer/assets 里没有 CSS 产物 ⇒ 「构建 CSS 配对」那条已跳过，本轮样式规则落盘未被校验')
+    expect(builtCss, '产物已在场却仍走「未构建」这条 = 缺件判据本身失真').toBeNull()
+  },
+)
+
+test.skipIf(builtCss === null)(
+  '项 1 构建 CSS 配对：源声明的规则逐条落盘、--ws-warning 解到警示档、is-degraded 排在 is-ready 之后',
+  () => {
+    const css = builtCss as string
+    for (const rule of degradedRules) {
+      expect(css, `workspace.css 声明的规则没在构建 CSS 里（多半是改过样式源没重建，或规则被改名/误删）：${rule.slice(0, 58)}`).toContain(rule)
+    }
+    for (const decl of warningDecls) expect(css, '--ws-warning 的转引没落进构建 CSS').toContain(decl)
+    expect(css, 'theme.css 的 :root 默认警示档没进产物 = 令牌链断了').toMatch(/:root\s*\{[^}]*--color-status-warning:\s*#f59e0b/)
+    expect(css, '装配位 is-ready 被顶掉 = `is-${draft.status}` 形制变了').toContain(READY_ID_RULE)
+    expect(css, '本轮明令不删 .is-failed 样式').toContain('.ws-page .msg-draft.is-failed .forge-avatar')
+    expect(
+      css.lastIndexOf(READY_ID_RULE),
+      'is-degraded 排在 is-ready 之前 = 同特异性被 cyan 盖掉，警示档失效',
+    ).toBeLessThan(css.indexOf(DEGRADED_ID_RULE))
+  },
+)

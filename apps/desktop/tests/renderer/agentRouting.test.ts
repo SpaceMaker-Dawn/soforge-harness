@@ -4,14 +4,15 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import {
   AGENT_ROUTING_FORBIDDEN_WORDS,
-  AGENT_ROUTING_KEYWORDS,
-  AGENT_ROUTING_PRESET_IDS,
   AGENT_ROUTING_SHARED_WEAK_WORDS,
   AGENT_ROUTING_WEIGHTS,
   AGENT_SEAT_AUTO,
   AGENT_SEAT_GENERATE,
-  resolveAgentRouting,
-  resolveAgentSeat,
+  agentRoutingProjectionOf,
+  resolveAgentRouting as resolveRouting,
+  resolveAgentSeat as resolveSeatView,
+  type AgentRoutingProjection,
+  type AgentSeatInput,
 } from '@/workspace/agentRouting'
 
 /**
@@ -21,18 +22,52 @@ import {
  * **词表结构**（键集对齐 manifest、共享词登记、属性类黑名单）与
  * **帧 10 的 18 句夹具表**（逐句 `state` / 胜者 / `tier` + 汇总「误派 = 0、误回落 = 0」）。
  * 词表内容按 2026-12-08 签字口径 **c+** 定稿：删 7 条属性类共享词、14 条降二级、60 条品类补齐独占词入库。
+ * 1098 R-01 增员只**追加**四枚新角色的独占词（各 6 条，一级槽 144→168、表内词位 158→182），
+ * 既有 8 员的词、二级登记与 18 句夹具读数一律未动——夹具总数 18 由 `check-agent-keywords.mjs` 钉死。
  *
  * 防漂移的**权威闸面**是 `node scripts/check-agent-keywords.mjs`（`npm run check:docs` 第四段）：
- * 它复算 C-09a 键集、C-09b 每词登记、C-09c 每 preset ≥3 条可溯源独占词、C-09d 本夹具表。
- * 本文件里的语料扫描与它同口径（帧 12 的「二选一」裁决：**计数下限留在测试、逐词取证只在脚本**），
- * 换表时两处都要跟着改，但规则用例应当原样通过。分数与候选均为落码后实测值。
+ * 它复算 C-09a 投影与清单/记录一致、C-09b 每词登记、C-09c 每 preset ≥3 条可溯源独占词、
+ * C-09d 本夹具表、C-09e 投影快照 == `identity.ts` 记录。本文件里的语料扫描与它同口径
+ * （帧 12 的「二选一」裁决：**计数下限留在测试、逐词取证只在脚本**），
+ * 换表时改记录与投影快照，规则用例应当原样通过。分数与候选均为落码后实测值。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const PRESETS = 'packages/harness-agent/src/presets/index.ts'
+const IDENTITY = 'packages/harness-agent/src/identity.ts'
+const MANIFEST = 'packages/harness-agent/src/presets/index.ts'
 const AGENT_PKG = 'packages/harness-agent'
+const ROUTING_FIXTURE = join(AGENT_PKG, 'test/fixtures/agent-routing.json')
 
-/** 合并职责面语料（帧 10 口径）：`agents/<id>/AGENT.md` + `src/presets/<id>.ts` + `src/presets/data/<id>/**` */
+/**
+ * 1102：词面随描述符投影到客户端，测试消费的是投影快照（`agent-routing.json`）。
+ * 该快照由 `scripts/check-agent-keywords.mjs` 的 C-09e 与 `identity.ts` 记录逐词对账，
+ * 记录仍是唯一声明点；本文件不再持有任何词表字面量。
+ */
+interface RoutingFixtureFile {
+  projection: AgentRoutingProjection
+  positive: Record<string, string>
+  fixtures: Array<{
+    id: string
+    text: string
+    want: string | 'miss' | 'tie' | null
+    expect: { state: 'hit' | 'miss' | 'ambiguous'; presetId: string | null; tier: 1 | 2 | 0; score: number }
+  }>
+}
+const FIXTURE_FILE = JSON.parse(readFileSync(join(ROOT, ROUTING_FIXTURE), 'utf8')) as RoutingFixtureFile
+const PROJECTION = FIXTURE_FILE.projection
+const AGENT_ROUTING_PRESET_IDS = Object.keys(PROJECTION)
+const AGENT_ROUTING_KEYWORDS = PROJECTION
+
+/** 规则用例只关心词面 + 两级规则；目录就绪由专门用例覆盖。 */
+const resolveAgentRouting = (text: string) => resolveRouting(text, PROJECTION)
+const resolveAgentSeat = (input: Omit<AgentSeatInput, 'projection' | 'catalogReady'>) =>
+  resolveSeatView({ ...input, projection: PROJECTION, catalogReady: true })
+
+/**
+ * 合并职责面语料（帧 10 口径）：`agents/<id>/AGENT.md` + `src/presets/<id>.ts` + `src/presets/data/<id>/**`
+ * + 身份记录 spec 引用的字段常量（1102 起字段词表迁到 `identity.ts`，薄转发文件只剩导出；
+ * 与 `check-agent-keywords.mjs` 的 `recordCorpus` 同口径，否则「剑」这类跨职责词会假性丢源）。
+ */
 function walk(dir: string, out: string[]): string[] {
   if (!existsSync(dir)) return out
   for (const name of readdirSync(dir)) {
@@ -43,6 +78,25 @@ function walk(dir: string, out: string[]): string[] {
   return out
 }
 
+const IDENTITY_SOURCE = readFileSync(join(ROOT, IDENTITY), 'utf8')
+
+/** 记录 spec 内 `fields`／`infoFields` 指向的本地字段常量声明（导入自 data 的常量已随 data 目录入语料）。 */
+function referencedFieldSource(presetId: string): string {
+  const start = IDENTITY_SOURCE.indexOf(`id: '${presetId}',`)
+  if (start < 0) return ''
+  const next = IDENTITY_SOURCE.indexOf("\n    id: '", start + 1)
+  const block = IDENTITY_SOURCE.slice(start, next > start ? next : undefined)
+  const names = [...block.matchAll(/\b(?:fields|infoFields):\s*([A-Z][A-Z0-9_]*)/g)].map((m) => m[1])
+  return names
+    .map((name) => {
+      const declStart = IDENTITY_SOURCE.indexOf(`const ${name}:`)
+      if (declStart < 0) return ''
+      const declEnd = IDENTITY_SOURCE.indexOf('\n]', declStart)
+      return declEnd > declStart ? IDENTITY_SOURCE.slice(declStart, declEnd + 2) : ''
+    })
+    .join('\n')
+}
+
 const CORPORA = new Map<string, string>(
   AGENT_ROUTING_PRESET_IDS.map((presetId) => {
     const short = presetId.replace(/^agent-/, '')
@@ -51,7 +105,8 @@ const CORPORA = new Map<string, string>(
       const abs = join(ROOT, one)
       if (existsSync(abs)) files.push(abs)
     }
-    return [presetId, files.map((f) => readFileSync(f, 'utf8')).join('\n')]
+    const text = files.map((f) => readFileSync(f, 'utf8')).join('\n')
+    return [presetId, `${text}\n${referencedFieldSource(presetId)}`]
   }),
 )
 
@@ -61,20 +116,35 @@ function corpusOwners(word: string): string[] {
   return AGENT_ROUTING_PRESET_IDS.filter((presetId) => CORPORA.get(presetId)!.toLowerCase().includes(needle))
 }
 
-describe('1094 C-09a：词表结构与 preset manifest 对齐', () => {
-  const manifestIds = [
-    ...new Set(
-      [...readFileSync(join(ROOT, PRESETS), 'utf8').matchAll(/pluginId:\s*'(agent-[a-z-]+)'/g)].map((m) => m[1]),
-    ),
-  ]
+describe('1102 C-09a/C-09e：投影快照与身份记录/清单对齐', () => {
+  const identitySource = readFileSync(join(ROOT, IDENTITY), 'utf8')
+  const recordsStart = identitySource.indexOf('export const AGENT_IDENTITY_RECORDS = [')
+  const recordsEnd = identitySource.indexOf('] as const satisfies readonly AgentIdentityRecord[]', recordsStart)
+  const recordsSource = recordsStart >= 0 && recordsEnd > recordsStart ? identitySource.slice(recordsStart, recordsEnd) : ''
+  const manifestIds = [...recordsSource.matchAll(/^\s{4}id: '(agent-[a-z-]+)',$/gm)].map((m) => m[1])
 
-  test('键集与 AGENT_PRESET_MANIFEST 的 pluginId 完全相等（不多不少不改名）', () => {
-    expect(Object.keys(AGENT_ROUTING_KEYWORDS).sort()).toEqual([...manifestIds].sort())
-    expect([...AGENT_ROUTING_PRESET_IDS].sort()).toEqual([...manifestIds].sort())
+  test('快照键集与 AGENT_IDENTITY_RECORDS 的记录 id 完全相等（不多不少不改名）', () => {
+    expect(Object.keys(PROJECTION)).toEqual(manifestIds)
   })
 
-  test('manifest 恰为 8 条（复算：grep -c "pluginId: \'agent-" packages/harness-agent/src/presets/index.ts）', () => {
-    expect(manifestIds).toHaveLength(8)
+  test('清单由 AGENT_IDENTITY_RECORDS 派生，不再手抄 pluginId 字面量', () => {
+    // 1102：投影与清单同源；这里复算清单接口未退回字面量。
+    const manifestSource = readFileSync(join(ROOT, MANIFEST), 'utf8')
+    expect(manifestSource).toMatch(/AGENT_IDENTITY_RECORDS\.map\(/)
+    expect(manifestSource).not.toMatch(/pluginId:\s*'agent-[a-z-]+'/)
+  })
+
+  test('记录恰为 12 条（8 枚既有 + script/storyboard/artist/retail-ops）', () => {
+    expect(manifestIds).toHaveLength(12)
+    expect(manifestIds.slice(-4)).toEqual(['agent-script', 'agent-storyboard', 'agent-artist', 'agent-retail-ops'])
+  })
+
+  test('投影构造器只收描述符自带的词面，未带词面的条目不入表', () => {
+    const built = agentRoutingProjectionOf([
+      { presetId: 'agent-one', routingKeywords: { object: ['甲'], context: ['乙'] } },
+      { presetId: 'agent-two' },
+    ])
+    expect(built).toEqual({ 'agent-one': { object: ['甲'], context: ['乙'] } })
   })
 
   test('每个 preset 两类词齐备、无空表、无重复词、长度≥1 且已小写化可用', () => {
@@ -138,7 +208,7 @@ describe('1095 C-09b/C-09c：c+ 的词表登记与溯源下限', () => {
       expect(counts[presetId], `${presetId} 的可溯源独占词只有 ${counts[presetId]} 条（<3）`).toBeGreaterThanOrEqual(3)
     }
     // 复算：node scripts/check-agent-keywords.mjs 会打印逐档读数
-    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(8 * 3)
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(12 * 3)
   })
 
   test('c+ 黑名单：7 条属性类共享词在表内出现数 = 0（按整词等值，不按子串）', () => {
@@ -149,8 +219,12 @@ describe('1095 C-09b/C-09c：c+ 的词表登记与溯源下限', () => {
     }
   })
 
-  test('c+ 入库规模按签字稿定稿：一级 144 + 二级 14 = 158 条表内词位', () => {
-    expect(tableWords.length).toBe(158)
+  test('入库规模：一级 168 + 二级 14 = 182 条表内词位', () => {
+    // 推导（1098 R-01 增员后重算，取代 1095 c+ 签字稿的「一级 144 + 二级 14 = 158」）：
+    //   表内词位 = Σ(每 preset 的 object + context 条数)。既有 8 员未改一词＝158；
+    //   四枚新角色各 6 条（3 object + 3 context），且都不是 14 条弱词之一 ⇒ 全部计入一级：
+    //   158 + 4 × 6 = 182，其中一级 144 + 24 = 168（≥ 闸门下限 144）、二级仍 14。
+    expect(tableWords.length).toBe(182)
     expect(tableWords.filter((item) => AGENT_ROUTING_SHARED_WEAK_WORDS.includes(item.word)).length).toBe(14)
   })
 })
@@ -299,31 +373,7 @@ describe('1095 C-16：两级匹配（一级独占词优先，二级弱词只在�
  * `want` 是签字稿的期望归属；`expect` 是 c+ 的实测读数（落码后实测，非计划值）。
  * S9 与 M4 两句本身即跨域双意图，落「待定 → 请选」属设计内产物（不计误派、不计误回落）。
  */
-const FIXTURES: Array<{
-  id: string
-  text: string
-  want: string | 'miss' | 'tie'
-  expect: { state: 'hit' | 'miss' | 'ambiguous'; presetId: string | null; tier: 1 | 2 | 0; score: number }
-}> = [
-  { id: 'S1', text: '给这位女性角色出一张定妆图', want: 'agent-character', expect: { state: 'hit', presetId: 'agent-character', tier: 1, score: 4 } },
-  { id: 'S2', text: '画一个末世里的废墟集市场景', want: 'agent-scene', expect: { state: 'hit', presetId: 'agent-scene', tier: 1, score: 3 } },
-  { id: 'S3', text: '设计一只潜伏在沼泽的巨兽怪物', want: 'agent-monster', expect: { state: 'hit', presetId: 'agent-monster', tier: 1, score: 2 } },
-  { id: 'S4', text: '设计一把会发蓝光的法杖', want: 'agent-weapon', expect: { state: 'hit', presetId: 'agent-weapon', tier: 1, score: 2 } },
-  { id: 'S5', text: '画一辆在沙漠里抛锚的越野车', want: 'agent-vehicle', expect: { state: 'hit', presetId: 'agent-vehicle', tier: 1, score: 2 } },
-  { id: 'S6', text: '给这件连衣裙出一张天猫主图', want: 'agent-ecommerce', expect: { state: 'hit', presetId: 'agent-ecommerce', tier: 1, score: 3 } },
-  { id: 'S7', text: '给这家店的招牌菜品出一张点餐图', want: 'agent-food', expect: { state: 'hit', presetId: 'agent-food', tier: 1, score: 2 } },
-  { id: 'S8', text: '给这张沙发出一张原木风单品图', want: 'agent-furniture', expect: { state: 'hit', presetId: 'agent-furniture', tier: 1, score: 3 } },
-  { id: 'S9', text: '给这个角色出一张主图', want: 'agent-character', expect: { state: 'ambiguous', presetId: null, tier: 2, score: 2 } },
-  { id: 'S10', text: '帮我把这张图换成纯色背景', want: 'miss', expect: { state: 'miss', presetId: null, tier: 0, score: 0 } },
-  { id: 'S11', text: '帮我把这张图的分辨率提高一点', want: 'miss', expect: { state: 'miss', presetId: null, tier: 0, score: 0 } },
-  { id: 'S12', text: '这张沙发的场景怎么搭', want: 'tie', expect: { state: 'ambiguous', presetId: null, tier: 2, score: 2 } },
-  { id: 'S13', text: '画一张怪物出现的场景', want: 'tie', expect: { state: 'ambiguous', presetId: null, tier: 2, score: 2 } },
-  { id: 'S14', text: '给这个商品出一张主图', want: 'agent-ecommerce', expect: { state: 'hit', presetId: 'agent-ecommerce', tier: 2, score: 2 } },
-  { id: 'M1', text: '给这个菜单加环境氛围', want: 'agent-food', expect: { state: 'hit', presetId: 'agent-food', tier: 1, score: 2 } },
-  { id: 'M2', text: '给这张床加环境氛围', want: 'agent-furniture', expect: { state: 'hit', presetId: 'agent-furniture', tier: 2, score: 2 } },
-  { id: 'M3', text: '给这个角色做一张详情页', want: 'agent-ecommerce', expect: { state: 'hit', presetId: 'agent-ecommerce', tier: 1, score: 2 } },
-  { id: 'M4', text: '给这个场景加一件家具', want: 'agent-scene', expect: { state: 'ambiguous', presetId: null, tier: 2, score: 2 } },
-]
+const FIXTURES = FIXTURE_FILE.fixtures
 
 describe('1095 C-16②：帧 10 的 18 句夹具逐句对账', () => {
   test.each(FIXTURES)('$id「$text」', ({ text, expect: want }) => {
@@ -374,17 +424,8 @@ describe('1095 C-16②：帧 10 的 18 句夹具逐句对账', () => {
   })
 })
 
-describe('1094 C-12：八个 preset 各有正例与反例', () => {
-  const POSITIVE: Record<string, string> = {
-    'agent-character': '画一个女性角色的立绘',
-    'agent-scene': '生成一张废墟场景的概念图',
-    'agent-monster': '一只狂暴的巨兽怪物',
-    'agent-weapon': '一把附魔的长枪武器',
-    'agent-vehicle': '一辆涂装的越野车',
-    'agent-ecommerce': '京东的直通车活动图',
-    'agent-food': '一道摆盘的菜品外卖图',
-    'agent-furniture': '北欧户型的沙发单品图',
-  }
+describe('1094 C-12：十二个 preset 各有正例与反例', () => {
+  const POSITIVE = FIXTURE_FILE.positive
 
   test('正例：每个 preset 至少一句能唯一命中，且走一级独占词', () => {
     expect(Object.keys(POSITIVE)).toEqual([...AGENT_ROUTING_PRESET_IDS])
@@ -397,7 +438,7 @@ describe('1094 C-12：八个 preset 各有正例与反例', () => {
     }
   })
 
-  test('反例：任一 preset 的正例句都不会误命中其它 7 个 preset', () => {
+  test('反例：任一 preset 的正例句都不会误命中其它 11 个 preset', () => {
     for (const [owner, text] of Object.entries(POSITIVE)) {
       const result = resolveAgentRouting(text)
       for (const other of AGENT_ROUTING_PRESET_IDS) {
@@ -501,5 +542,49 @@ describe('1094 帧 6/7：座位视图模型折出六态，提交链路由 runsAg
       expect(seat.presetId, `presetId=${String(presetId)} 不应被认领`).toBeNull()
       expect(seat.state).toBe('manualGenerate')
     }
+  })
+})
+
+describe('1102 水合门禁：首帧空投影不猜、不退化直调，手选等目录到货', () => {
+  test('空投影：任何文本都 miss（没有词表就没有自动分派）', () => {
+    expect(resolveRouting('给这位女性角色出一张定妆图', {})).toMatchObject({ state: 'miss', presetId: null, tier: 0 })
+    expect(agentRoutingProjectionOf([])).toEqual({})
+  })
+
+  test('catalog 未就绪：座位停在未判定，不显未命中徽章/工具位，也不走 agents:run', () => {
+    const seat = resolveSeatView({
+      source: 'auto',
+      presetId: null,
+      text: '给这位女性角色出一张定妆图',
+      locked: false,
+      projection: {},
+      catalogReady: false,
+    })
+    expect(seat).toMatchObject({
+      state: 'auto',
+      presetId: null,
+      badge: null,
+      runsAgent: false,
+      showToolSlot: false,
+      catalogReady: false,
+    })
+  })
+
+  test('手选座位在目录到货前不可发起运行；到货后恢复', () => {
+    const input = { source: 'manual' as const, presetId: 'agent-food', text: '', locked: false, projection: PROJECTION }
+    expect(resolveSeatView({ ...input, catalogReady: false })).toMatchObject({ state: 'manualPreset', runsAgent: false })
+    expect(resolveSeatView({ ...input, catalogReady: true })).toMatchObject({ state: 'manualPreset', runsAgent: true })
+  })
+
+  test('就绪后同一句恢复自动命中，证明门禁只卡水合而非规则', () => {
+    const seat = resolveSeatView({
+      source: 'auto',
+      presetId: null,
+      text: '给这位女性角色出一张定妆图',
+      locked: false,
+      projection: PROJECTION,
+      catalogReady: true,
+    })
+    expect(seat).toMatchObject({ state: 'hit', presetId: 'agent-character', runsAgent: true })
   })
 })

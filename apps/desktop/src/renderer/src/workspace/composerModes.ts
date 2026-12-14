@@ -5,7 +5,7 @@ import { AGENT_RUN_MODES, type AgentInputHints, type AgentRunInputMode } from '@
  *
  * 立项理由（帧 15 ⑤ 的锁死面清单）：加一个会话态原本要同时动「枚举数组 + 图标表 + 两个拼串函数 +
  * 三处 mode 分支链 + 提交载荷三元」，且没有任何东西保证它们一致。本表把「按形态分支」的每一条
- * 语义收成一个数据字段（`payloadField` / `requiresPayload` / `labelKey` / `normalizesTo` …），
+ * 语义收成一个数据字段（`payloadField` / `requiresPayload` / `labelKey` / `runsAgent` …），
  * **新增形态 = 本表加一行**（协议元组与包内声明表各加一行是路线 (b) 的既定代价，见帧 20 ①）。
  *
  * 分层：本文件是纯常量 + 纯函数，**不读偏好**（默认值链在 `agent-context-prefs.ts`，
@@ -18,8 +18,8 @@ import { AGENT_RUN_MODES, type AgentInputHints, type AgentRunInputMode } from '@
 /** 发往 `agents:run` 的合法形态：直接取协议成员，**协议元组增员即此处自动跟随**（零本地字面量） */
 export type AgentFormMode = AgentRunInputMode
 
-/** 渲染层内部标记：1093 I-06 起只作「无智能体直调链」的派发态，不进协议、不发 `agents:run` */
-export type InternalComposerMode = 'minimal'
+/** 渲染层内部标记：只作「无智能体直调链」的派发态，不进协议、不发 `agents:run` */
+export type InternalComposerMode = 'free'
 
 /** 注册表行的标识全集 = 协议成员 + 渲染层内部标记 */
 export type ComposerModeId = AgentFormMode | InternalComposerMode
@@ -58,7 +58,7 @@ export interface ComposerModeDescriptor {
   placeholderKey: string
   /** 空值提示词条键；`requiresPayload` 为真时必填 */
   emptyErrorKey?: string
-  /** 预设 `inputHints` 里可覆盖占位串的字段（按优先级），历史别名字段留在链里 */
+  /** 预设 `inputHints` 里可覆盖占位串的字段（按优先级） */
   placeholderHints?: readonly (keyof AgentInputHints)[]
   /** 预设 `inputHints` 里可覆盖空值提示的字段（按优先级） */
   emptyErrorHints?: readonly (keyof AgentInputHints)[]
@@ -66,14 +66,12 @@ export interface ComposerModeDescriptor {
   icon?: string
   /** 资料导入项（帧 19 ②：切换由数据决定，不由动作名决定） */
   importAction?: ComposerModeImportAction
-  /** 该形态是否必须归属智能体；false = 直调链（内部标记 minimal） */
+  /** 该形态是否必须归属智能体；false = 直调链（内部标记 `free`） */
   runsAgent: boolean
-  /** 是否出现在用户可选项里（历史别名 extract、内部值 minimal 留表但不显） */
+  /** 是否出现在用户可选项里（内部直调标记留表但不显） */
   selectable: boolean
   /** 能否被设为默认会话态（帧 17 设置项的选项过滤器） */
   defaultable: boolean
-  /** 退役别名归一目标：取代 normalizeInputForm / hydrateAgentMode 的 if 链 */
-  normalizesTo?: ComposerModeId
 }
 
 /**
@@ -96,8 +94,8 @@ export const COMPOSER_MODES: readonly ComposerModeDescriptor[] = [
     hintKey: 'agents.formHint.analyze',
     placeholderKey: 'agents.input.chapterPlaceholder',
     emptyErrorKey: 'agents.error.needChapter',
-    placeholderHints: ['analyzePlaceholder', 'extractPlaceholder'],
-    emptyErrorHints: ['analyzeEmptyError', 'extractEmptyError'],
+    placeholderHints: ['analyzePlaceholder'],
+    emptyErrorHints: ['analyzeEmptyError'],
     icon: 'i-eye',
     importAction: {
       id: 'chapter',
@@ -126,27 +124,8 @@ export const COMPOSER_MODES: readonly ComposerModeDescriptor[] = [
     defaultable: true,
   },
   {
-    // 1089 的历史别名：留表但不显，读回即归一（不迁移、不改写已存值，与宿主 :16 同一条口径）
-    id: 'extract',
-    order: 8,
-    wireMode: 'extract',
-    payloadField: 'chapterText',
-    requiresPayload: true,
-    labelKey: 'agents.form.analyze',
-    hintKey: 'agents.formHint.analyze',
-    placeholderKey: 'agents.input.chapterPlaceholder',
-    emptyErrorKey: 'agents.error.needChapter',
-    placeholderHints: ['analyzePlaceholder', 'extractPlaceholder'],
-    emptyErrorHints: ['analyzeEmptyError', 'extractEmptyError'],
-    icon: 'i-eye',
-    runsAgent: true,
-    selectable: false,
-    defaultable: false,
-    normalizesTo: 'analyze',
-  },
-  {
-    // 1093 I-06 退场的档位值：只作直调链标记留在表里（菜单/设置都不列，`normalizeInputForm` 读成 null）
-    id: 'minimal',
+    // 1099 D-18：无智能体直调链的渲染层内部标记（菜单/设置都不列，`composerCanonicalMode` 读成 null）
+    id: 'free',
     order: 9,
     wireMode: 'create',
     payloadField: 'instruction',
@@ -162,7 +141,7 @@ export const COMPOSER_MODES: readonly ComposerModeDescriptor[] = [
 ]
 
 /** 按协议元组顺序补齐的 id 全集（表漏一行、或多一行都会在这里显形，不靠人眼比表） */
-const PROTOCOL_MODE_IDS: readonly ComposerModeId[] = [...AGENT_RUN_MODES, 'minimal']
+export const PROTOCOL_MODE_IDS: readonly ComposerModeId[] = [...AGENT_RUN_MODES, 'free']
 
 export function composerModeOf(id: unknown): ComposerModeDescriptor | null {
   if (typeof id !== 'string') return null
@@ -190,18 +169,15 @@ export function firstComposerMode(): AgentFormMode | null {
 }
 
 /**
- * 别名归一（`normalizesTo` 的数据化实现）：返回可发往 `agents:run`、可写进会话记忆的形态。
- * `extract` → `analyze`；内部标记与未知值一律 null（由调用方按「未记忆」处理）。
+ * 返回可发往 `agents:run`、可写进会话记忆的形态（按注册表 `runsAgent` 查表）。
+ * 直调标记 `free`、表外值（含已退役的历史值）与未知值一律 null（由调用方按「未记忆」处理）。
  */
 export function composerCanonicalMode(value: unknown): AgentFormMode | null {
   const row = composerModeOf(value)
-  if (!row || !row.runsAgent) return null
-  if (!row.normalizesTo) return row.id as AgentFormMode
-  const target = composerModeOf(row.normalizesTo)
-  return target && target.runsAgent && !target.normalizesTo ? (target.id as AgentFormMode) : null
+  return row && row.runsAgent ? (row.id as AgentFormMode) : null
 }
 
-/** 提交时写进 `AgentRunInput.mode` 的值（归一后取 `wireMode`，帧 18 路线 (a) 的唯一映射点） */
+/** 提交时写进 `AgentRunInput.mode` 的值（表内可发形态取 `wireMode`，帧 18 路线 (a) 的唯一映射点） */
 export function composerWireMode(value: unknown): AgentRunInputMode | null {
   const canonical = composerCanonicalMode(value)
   return canonical ? (composerModeOf(canonical)?.wireMode ?? null) : null
@@ -325,8 +301,8 @@ export function applyComposerMode(
 
 /**
  * 决策链可承载的形态标识（`promptDraft.assertDraftChain` 的值域来源）：
- * 用户可选项 + 不进智能体的内部直调标记；历史别名（`normalizesTo`）不在链上出现，
- * 链里只写归一后的值。**加一行注册表即自动跟随**，不必再手抄第二份值集。
+ * 用户可选项 + 不进智能体的内部直调标记；已退役的历史形态不在值域里，
+ * 链里只写表内可放行的值。**加一行注册表即自动跟随**，不必再手抄第二份值集。
  */
 export function chainableComposerModeIds(): ComposerModeId[] {
   return COMPOSER_MODES.filter((row) => row.selectable || !row.runsAgent).map((row) => row.id)
@@ -337,7 +313,7 @@ export function chainableComposerModeIds(): ComposerModeId[] {
  * 「不进 agents:run」这条禁制的载体就是表字段本身（`composerModeTableProblem()` 校其唯一性）。
  */
 export function composerDirectModeId(): ComposerModeId | null {
-  const row = sortedByOrder(COMPOSER_MODES).find((item) => !item.runsAgent && !item.normalizesTo)
+  const row = sortedByOrder(COMPOSER_MODES).find((item) => !item.runsAgent)
   return row ? row.id : null
 }
 
@@ -357,7 +333,7 @@ export function composerModeTableProblem(): string | undefined {
     if (!Number.isFinite(row.order)) return `形态 ${row.id} 没有排序值`
     if (row.selectable || row.defaultable) {
       if (!row.runsAgent) return `形态 ${row.id} 不进 agents:run 却对用户可见`
-      if (!row.normalizesTo && (!row.labelKey || !row.hintKey)) {
+      if (!row.labelKey || !row.hintKey) {
         return `可选项 ${row.id} 缺少词条键（菜单会露原始键名）`
       }
     }
@@ -366,10 +342,6 @@ export function composerModeTableProblem(): string | undefined {
       return `形态 ${row.id} 要求非空载荷却没有空值文案`
     }
     if (!row.placeholderKey) return `形态 ${row.id} 没有占位词条键`
-    if (row.normalizesTo) {
-      const target = composerModeOf(row.normalizesTo)
-      if (!target || !target.selectable) return `别名 ${row.id} 的归一目标不是可选项: ${row.normalizesTo}`
-    }
   }
   const missing = PROTOCOL_MODE_IDS.find((id) => !seen.has(id))
   if (missing) return `协议形态 ${missing} 缺少注册表行`
@@ -378,7 +350,7 @@ export function composerModeTableProblem(): string | undefined {
   if (selectable.length < 2) return '用户可选形态少于两枚'
   // 直调标记必须唯一：两枚 `runsAgent: false` 会让 `composerDirectModeId()` 按 order 猜一个，
   // 提交面无从判断「这一轮到底走不走智能体」。
-  const direct = COMPOSER_MODES.filter((row) => !row.runsAgent && !row.normalizesTo)
+  const direct = COMPOSER_MODES.filter((row) => !row.runsAgent)
   if (direct.length !== 1) return `不进 agents:run 的内部标记应有且仅有一枚，实有 ${direct.length} 枚`
   if (!defaultableComposerModes().some((row) => row.id === BUILTIN_DEFAULT_MODE)) {
     return `内置兜底 ${BUILTIN_DEFAULT_MODE} 不在可设为默认的项里`

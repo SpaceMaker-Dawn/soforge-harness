@@ -7,6 +7,8 @@ import {
   AgentRegistry,
   PLAN_ENTER_TOOL_ID,
   PLAN_EXIT_TOOL_ID,
+  dispatchRunInputOf,
+  isDispatchToolId,
   type AgentGateway,
   type AgentPreset,
   type AgentStepImage,
@@ -14,11 +16,18 @@ import {
 import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
 import { builtinSkillSpecOf, skillIdOfTool } from '@soforge/harness-skill'
 import { SKILL_LOAD_TOOL_ID } from '@soforge/harness-tool'
-import { IPC, type HarnessInvokeArguments } from '@soforge/harness-protocol'
+import {
+  IPC,
+  type AgentRunInput,
+  type AgentRunPolicy,
+  type AgentRunSnapshot,
+  type HarnessInvokeArguments,
+} from '@soforge/harness-protocol'
 import type { HarnessAuditEntry, HarnessRuntime } from '@soforge/harness-runtime'
 import type { LlmError, LlmService } from '@soforge/harness-llm'
 import type { AuthService } from '@soforge/harness-core'
 import { applySessionPlanAction, sessionPlanPhaseOf } from './session-plan'
+import type { ModelConnectionService } from './model-connection-service'
 import type { WorkspaceDb } from './workspace-db'
 
 /**
@@ -84,8 +93,11 @@ export function normalizeAgentSkillArguments(
  * 1093 I-06：模型槽位（引用名）→ `llm.complete` 的 model 覆盖位。
  *
  * 档位轴退场后槽位不再按「档位 + 预设」解析，调用方只交引用名、永不内联端点与密钥（D-06）。
- * 宿主 `ctx.llm` 本身就是「激活连接优先、config 兜底」的委托路由（`model-connection-service.ts`），
+ * 宿主 `ctx.llm` 本身就是「全局默认那条启用连接优先、config 兜底」的委托路由（`model-connection-service.ts`；
+ * 1076b 已让停用行退出全局默认，且「激活」动作已退场，`activeId` 只作遗留存档位），
  * `user.active` 即该链的第一优先级，因此这里把生效模型名**显式**传下去——同值覆盖，不改既有行为。
+ * 1076b：调用方交给它的是**本次运行解析出的取数面**（`llmForRun`），所以带会话选择时
+ * `user.active` 就是「本会话选的那条」，不是全局默认那条。
  * 其它槽位名本批没有按槽位取数的能力面，**不静默换个模型继续跑**：就地失败（方案评估 §5.5）。
  * 不传槽位（非智能体调用面）时保持原样，走 llm 既有生效链。
  */
@@ -104,12 +116,37 @@ function resolveSlotModel(llm: LlmService, slot?: ModelSlot): string {
 /** 1093 I-05：规划态只读的拒绝原因（错误与 `tool/approval` 事件共用同一句）。 */
 const PLAN_READ_ONLY_REASON = '规划态只读：只允许读取技能与改写/评审计划'
 
+/**
+ * 1098 I-10：调度支需要的两枚晚绑定句柄。
+ *
+ * `AgentExecutor` 在网关**之后**构造（网关是它的依赖），因此装配处以闭包回填；
+ * `AgentHostDeps` 不新增必填成员，现读 10 处测试调用点不传该参数即保持改动前行为（调度支按
+ * §4.2 第 7 行 `service_unavailable` 拒绝）。集合／深度的唯一事实源是 `registry()` 回读的描述符，
+ * token 只交出自报的 `callerPresetId` 作键——宿主不采信任何自报的可调集。
+ */
+export interface AgentDispatchDeps {
+  /** 运行入口即 `AgentExecutor.run`：入队／持久化／步骤事件／审计／取消全部沿用（R-10，不开第二路径） */
+  run(
+    params: { presetId: string; input: AgentRunInput; dispatchedByRunId?: string },
+    client: string,
+    policy?: AgentRunPolicy,
+  ): AgentRunSnapshot
+  registry(): AgentRegistry
+}
+
+/** §4.2 第 7 行的执行器未就绪串（形制照同文件规划支的未登录串：`service_unavailable` + 中文短句）。 */
+const DISPATCH_UNREADY = '调度执行面未就绪'
+
 export function createAgentGateway(
   runtime: HarnessRuntime,
   llm: LlmService,
   auth: AuthService,
   audit: { write(entry: HarnessAuditEntry): void },
   deps: AgentHostDeps,
+  /** 1076b：会话模型的解析面；未提供时本运行没有会话腿，一律走 `llm` 的全局默认链 */
+  models?: ModelConnectionService,
+  /** 1098 I-10：调度支的晚绑定句柄（缺省＝本装配没有调度执行面，调度支只拒不猜） */
+  dispatch?: AgentDispatchDeps,
 ): ExecutorGateway {
   const createdAtByRun = new Map<string, number>()
   const stepsByRun = new Map<string, unknown[]>()
@@ -123,13 +160,22 @@ export function createAgentGateway(
     return { ...options, policyOverride: 'deny', policyReason: PLAN_READ_ONLY_REASON }
   }
 
+  /**
+   * 1076b：本次运行的取数面。判据是 (会话, 连接) 这一对成立——该会话显式选过、那一行还在档案里
+   * 且处于启用；不成立时按全局默认解析（`adapterFor` 内部回落，不把一次运行红掉）。
+   * 没有会话归属的调用面（整理、技能生成）拿到的是既有 `llm` 委托路由，行为逐字不变。
+   */
+  const llmForRun = (sessionId?: string): LlmService =>
+    models && sessionId ? models.adapterFor(sessionId) : llm
+
   return {
     currentUser: () => auth.currentUserId() ?? '',
 
     async completeText(messages, signal, options) {
       try {
-        const model = resolveSlotModel(llm, options?.slot)
-        const result = await llm.complete({ messages, signal, ...(model ? { model } : {}) })
+        const target = llmForRun(options?.sessionId)
+        const model = resolveSlotModel(target, options?.slot)
+        const result = await target.complete({ messages, signal, ...(model ? { model } : {}) })
         return result.text
       } catch (error) {
         // 槽位解析失败等已归一为 AgentError 的错不再被改写成 provider_offline
@@ -207,6 +253,73 @@ export function createAgentGateway(
             'invalid_arguments',
             error instanceof Error ? error.message : '计划操作失败',
           )
+        }
+      }
+      // 1098 I-09：点名调起子智能体——三层拒止的第三层（第一层是 `capabilitySurfaceOf` 的并入判据，
+      // 第二层是循环预检的既有串）。判定顺序按实施方案 I-09 ①…⑩，错误串闭集见 §4.2：本支不写第 9 条串，
+      // 「`presetId` 非空」的拒法复用 `AgentRegistry.get` 的 `智能体不存在: `（空串当然不在册）。
+      //
+      // 与 I-09 列表的一处必要偏差：目标描述符的在册读取排在集合判定**之前**（⑤′）。
+      // 若严格照 ⑥→⑧ 的先后，一枚不在册的靶会先撞「不可调度该智能体」，AC-12 要求的
+      // 「智能体不存在: 」永远出不来；§4.2 也把「目标 id 不在清单内」的判定层写在「宿主回读描述符」。
+      if (isDispatchToolId(name)) {
+        if (!dispatch) throw new AgentError('service_unavailable', DISPATCH_UNREADY)
+        const callerPresetId = token.callerPresetId
+        if (!callerPresetId) throw new AgentError('invalid_arguments', '调度工具需要调用方预设身份')
+        const registry = dispatch.registry()
+        const caller = registry.descriptorOf(callerPresetId)
+        const rawTarget = (args as { presetId?: unknown }).presetId
+        const targetId = typeof rawTarget === 'string' ? rawTarget.trim() : ''
+        const target = registry.get(targetId)
+        // 集合按宿主回读的那份判；自引用一并落进同一串（§4.2 第 3 行「含自引用」）。
+        const callable = caller.callablePresets ?? []
+        if (!callable.includes(targetId) || targetId === callerPresetId) {
+          throw new AgentError('invalid_arguments', `${caller.name}不可调度该智能体：${targetId}`)
+        }
+        // 深度上限 1：子运行不再往下派（宿主内存链 = token 带回来的父运行 id）。
+        if (token.dispatchedByRunId) {
+          throw new AgentError('invalid_arguments', '子运行不可再调起智能体（调度深度上限 1）')
+        }
+        const targetDescriptor = target.descriptor
+        if (!targetDescriptor.available) {
+          throw new AgentError(
+            'invalid_arguments',
+            `${targetDescriptor.name}当前不可用：${targetDescriptor.unavailableReason ?? '未标注原因'}`,
+          )
+        }
+        // §4.1 载荷校验行：宿主不重写空值判据——`analyze` 的空文本由 `executor.ts` 的 `validateInput`
+        // 抛既有串；非串形制在这里归零即可，不额外造文案。
+        const rawText = (args as { text?: unknown }).text
+        const text = typeof rawText === 'string' ? rawText.trim() : ''
+        const child = dispatch.run(
+          {
+            presetId: targetId,
+            input: dispatchRunInputOf(target, text),
+            ...(token.agentRunId ? { dispatchedByRunId: token.agentRunId } : {}),
+          },
+          'agent',
+          {
+            // D-05（用户裁定）：父档位原样透传，不升档也不降档——规划态的 `planReadOnly()` 压档不套到子运行上。
+            ...(token.policyOverride ? { policyOverride: token.policyOverride } : {}),
+            ...(token.policyReason ? { policyReason: token.policyReason } : {}),
+          },
+        )
+        // 父子关系不落库：这一行审计 + 执行器的内存记录位是仅有的两处归因（子运行自身的 `agents.run`
+        // 那行由运行入口写）。`HarnessAuditEntry` 是八字段闭集（time/client/tool/skillId/runId/confirmation/status/errorCode），本批禁改协议，故父 id 不进审计行。
+        audit.write({
+          time: new Date().toISOString(),
+          client: 'agent',
+          tool: 'agents.dispatch',
+          runId: child.agentRunId,
+        })
+        return {
+          runId: child.agentRunId,
+          // 不自锁（D-01）：本支立即收口，父运行不等子运行终态；子运行仍在队列里由 `#pump` 接管。
+          wait: async () => ({
+            status: 'succeeded',
+            images: [],
+            content: `已调起子智能体 ${targetDescriptor.name}（运行 ${child.agentRunId}，当前 ${child.status}）；本运行不等待其终态。`,
+          }),
         }
       }
       // 1093 I-03：skill_load 是模型可见的装载工具；与图像能力工具一样只从
@@ -384,7 +497,7 @@ function presetSource(presets: readonly AgentPreset[]): { list(): AgentPreset[] 
  * 1090 I-03：内置智能体表不再逐条手写「表键 → 预设」的八行映射，改由编译期清单
  * `AGENT_PRESET_MANIFEST`（`@soforge/harness-agent/presets`）展开——一个智能体一个预设贡献插件，
  * 表键即 `pluginId`（与 `descriptor.presetId` 同值，等式由 `npm run check:ai` 断言）。
- * 新增智能体只改清单；`agent-runtime` 表键是运行时插件、不属这 8 条，保持手写。
+ * 新增智能体只改清单；`agent-runtime` 表键是运行时插件、不属这 12 条，保持手写。
  */
 
 export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable {
@@ -393,16 +506,33 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
     'agent-runtime': {
       component: {
         name: 'agent-runtime',
-        inject: ['harness', 'llm', 'auth', 'audit'],
+        inject: ['harness', 'llm', 'auth', 'audit', 'models'],
         apply(ctx: HarnessContext) {
           // 1093 I-04：启动对账——本库内在途运行统一落 interrupted（保留 outputs）。
           deps.db.interruptActiveAgentRuns?.()
+          // 1098 I-10：网关先于执行器构造，调度支的运行入口以引用回填（回填前的调用按 `DISPATCH_UNREADY` 拒）。
+          let executorRef: AgentExecutor | undefined
           const gateway = createAgentGateway(
             ctx.harness!,
             ctx.llm!,
             ctx.auth!,
             { write: (entry) => ctx.audit!.write(entry) },
             deps,
+            // 1076b：会话模型解析面（与 `ctx.llm` 同源，`llm-gateway` 同一次 apply 里 provide）。
+            // 上面的 `inject` 必须声明 `'models'`：cordis 未声明即不注入，漏声明不是「取到 undefined 走全局」，
+            // 而是整枚插件 `plugin_failed: agent-runtime` 并连带 13 枚 agent-* PENDING（POOL-1；1098 增 4 员后复算：`HARNESS_BUNDLES.agents` 组 = agent-runtime + 12 份预设）。
+            // 装配锁：host/tests/main/harness-plugin-cascade.test.ts（真内核 state==ACTIVE）+ 仓根 npm run smoke:desktop。
+            ctx.models,
+            // 1098 I-10：调度支的晚绑定句柄。`registry` 取本文件装配闭包里那份共享注册表（与
+            // 预设插件的 `registerSource` 同一实例，卸载后回读即 `智能体不存在: `）；`run` 在
+            // `new AgentExecutor` 之后回填，回填前调用按 `service_unavailable` 拒——不开第二条运行路径。
+            {
+              run: (params, client, policy) => {
+                if (!executorRef) throw new AgentError('service_unavailable', DISPATCH_UNREADY)
+                return executorRef.run(params, client, policy)
+              },
+              registry: () => registry,
+            },
           )
           const executor = new AgentExecutor({
             gateway,
@@ -420,6 +550,7 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
               },
             },
           })
+          executorRef = executor
           ctx.on('auth/account-changed', (previousUserId: string) => {
             executor.cancelOwner(previousUserId)
           })

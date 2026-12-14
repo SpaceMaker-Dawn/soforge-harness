@@ -1,4 +1,4 @@
-import type { AgentRunSnapshot, AgentStepSnapshot } from '@desktop/shared/ipc'
+import type { AgentRunSnapshot, AgentStepSnapshot, PromptIntent } from '@desktop/shared/ipc'
 import type { AgentFormMode } from '@/workspace/composerMode'
 import type {
   WorkspaceAgentImageRefDoc,
@@ -96,12 +96,71 @@ export function agentGateHintOf(snapshot: AgentRunSnapshot): string | null {
   return null
 }
 
+/** 1101a I-04：自由创作链确认门步携带的建议卡（规范化投影，供草稿回填）。 */
+export interface AgentGateSuggestion {
+  positive: string
+  negative: string
+  summary: string
+  intent?: PromptIntent
+  details?: Record<string, unknown>
+  revisePrompt: string
+}
+
+const GATE_SUGGESTION_INTENT_KEYS = [
+  'subject',
+  'appearance',
+  'scene',
+  'composition',
+  'lighting',
+  'style',
+  'quality',
+] as const
+
+/**
+ * 1101a I-04：从运行快照的 gate 步取建议卡。
+ * 校验 `output.suggestion` 是对象且 `positive`／`summary` 为非空串；`negative` 缺省空串；
+ * `intent` 只留七键串值；`details` 仅透传对象（非数组）；`revisePrompt` 串。
+ * 不合法或缺失返回 null（不改动 `agentGateHintOf`／`stepDocsOf`）。
+ */
+export function agentGateSuggestionOf(snapshot: AgentRunSnapshot): AgentGateSuggestion | null {
+  for (const step of snapshot.steps) {
+    if (step.kind !== 'gate') continue
+    const raw = (step.output as { suggestion?: unknown } | undefined)?.suggestion
+    if (raw === undefined) continue
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const source = raw as Record<string, unknown>
+    const positive = typeof source.positive === 'string' ? source.positive.trim() : ''
+    const summary = typeof source.summary === 'string' ? source.summary.trim() : ''
+    if (!positive || !summary) return null
+    const suggestion: AgentGateSuggestion = {
+      positive,
+      negative: typeof source.negative === 'string' ? source.negative.trim() : '',
+      summary,
+      revisePrompt: typeof source.revisePrompt === 'string' ? source.revisePrompt : '',
+    }
+    if (source.intent && typeof source.intent === 'object' && !Array.isArray(source.intent)) {
+      const intentSource = source.intent as Record<string, unknown>
+      const intent: PromptIntent = {}
+      for (const key of GATE_SUGGESTION_INTENT_KEYS) {
+        const value = intentSource[key]
+        if (typeof value === 'string' && value.trim()) intent[key] = value.trim()
+      }
+      if (Object.keys(intent).length) suggestion.intent = intent
+    }
+    if (source.details && typeof source.details === 'object' && !Array.isArray(source.details)) {
+      suggestion.details = source.details as Record<string, unknown>
+    }
+    return suggestion
+  }
+  return null
+}
+
 export interface AgentCardSeed {
   id: string
   time: string
   presetId: string
   agentName: string
-  /** 1089：书写面只用 analyze/create（extract 是历史别名，水合时归一，不再新写入） */
+  /** 1099 D-09：书写面只用 analyze/create（历史值不再归一，水合时按生效默认值展示，不再新写入） */
   mode: AgentFormMode
   input: string
   promptPresetIds?: readonly string[]

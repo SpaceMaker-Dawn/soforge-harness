@@ -2,11 +2,29 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
+import { AGENT_RUN_MODES } from '@desktop/shared/ipc'
+import {
+  AGENT_RUN_MODE_SPECS,
+  agentRunModeTableProblem,
+} from '../../../../packages/harness-agent/src/run-modes'
+import {
+  BUILTIN_DEFAULT_MODE,
+  COMPOSER_MODES,
+  COMPOSER_MODE_MIN_COUNT,
+  PROTOCOL_MODE_IDS,
+  chainableComposerModeIds,
+  composerDirectModeId,
+  composerModeOf,
+  composerModeTableProblem,
+  defaultableComposerModes,
+  selectableComposerModes,
+} from '@/workspace/composerModes'
 
 /**
- * 1089 的代码级门禁（AC-11 零泄漏 + Q-06 必过确认门 + Q-01 归一收口），
+ * 1099 D-18 起的 free 直调链代码级门禁（原 1089 门禁：AC-11 零泄漏 + Q-06 必过确认门 + Q-01 归一收口），
  * 其中 Q-03「模式芯片」一节按 1094 的座位重构重判为「芯片退场 + hero 座位就位」。
- * 用源码形状断言，与 host/tests 既有 readFileSync 做法一致，不依赖浏览器实点。
+ * 1099 D-09：形态轴两值化，`extract` 删除、`minimal` 改名 `free` 且不再做别名归一；
+ * 末节 T1/T2 是死名锁与两值注册表自检。用源码形状断言，与 host/tests 既有 readFileSync 做法一致，不依赖浏览器实点。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -114,7 +132,7 @@ const NON_RENDERER_TREES = [
   'apps/desktop/src/preload',
 ]
 
-describe('1089 AC-11：minimal 只存在于渲染层运行上下文', () => {
+describe('1099 D-09：minimal 只存在于渲染层运行上下文（非渲染层与契约值零残留）', () => {
   test('协议/领域/宿主/核心/UI 的非测试 TS 源没有 minimal 标识符或契约值', () => {
     const hits: string[] = []
     for (const dir of NON_RENDERER_TREES) {
@@ -136,10 +154,10 @@ describe('1089 AC-11：minimal 只存在于渲染层运行上下文', () => {
     expect(hits).toEqual([])
   })
 
-  test('协议形态值域仍是三值且字面量只剩元组一处：minimal 随档位轴退场（D-08=A／1094 路线 (b)）', () => {
+  test('1099 D-09／D-18：协议形态值域是两值闭集 analyze/create，字面量只剩元组一处', () => {
     // 1094 会话态可扩展轮改判：三值原先直接写在 `AgentRunInputMode` 的 union 行上，本批把值集
     // 收进唯一增员点 `AGENT_RUN_MODES` 元组、union 改为派生。断言对象随之从「union 行含三值」
-    // 变成①元组含三值且不含 minimal ②union 确由元组派生 ③全文件只有一处形态字面量声明
+    // 变成①元组恰两值 ②union 确由元组派生 ③全文件只有一处形态字面量声明
     // （第三件才是这条锁真正要守的：出现第二处＝又分叉出一个事实源，加形态会漏改）。
     const protocol = source('packages/harness-protocol/src/index.ts')
     const lines = protocol.split(/\r?\n/)
@@ -147,8 +165,10 @@ describe('1089 AC-11：minimal 只存在于渲染层运行上下文', () => {
     expect(tuple, '未找到 AGENT_RUN_MODES 元组').toBeDefined()
     expect(tuple).toContain("'analyze'")
     expect(tuple).toContain("'create'")
-    expect(tuple).toContain("'extract'")
+    expect(tuple, '1099 D-09：extract 已删除、不做别名归一').not.toContain("'extract'")
+    expect(tuple, '1099 D-18：内部直调标记 free 不进协议').not.toContain("'free'")
     expect(tuple, '1093 I-06 后形态轴不再有极简值').not.toContain("'minimal'")
+    expect([...AGENT_RUN_MODES]).toEqual(['analyze', 'create'])
     const alias = lines.find((item) => item.includes('type AgentRunInputMode ='))
     expect(alias, '未找到 AgentRunInputMode 定义').toBeDefined()
     expect(alias).toContain('(typeof AGENT_RUN_MODES)[number]')
@@ -158,13 +178,13 @@ describe('1089 AC-11：minimal 只存在于渲染层运行上下文', () => {
     expect(source('apps/desktop/src/shared/ipc.ts')).toContain("export * from '@soforge/harness-protocol'")
   })
 
-  test('渲染层发往 agents:run 的服务面与卡片映射不带极简值', () => {
+  test('渲染层发往 agents:run 的服务面与卡片映射不带旧极简值', () => {
     expect(source('apps/desktop/src/renderer/src/services/agents.ts')).not.toMatch(/\bminimal\b/)
     expect(source('apps/desktop/src/renderer/src/workspace/agentCard.ts')).not.toMatch(/\bminimal\b/)
   })
 })
 
-describe('1089 Q-06：极简态未确认不得发起生成调用', () => {
+describe('1089 Q-06：自由模式直调链未确认不得发起生成调用', () => {
   const view = source('apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
 
   test('composer 提交只开草稿，不直接起生成', () => {
@@ -181,26 +201,44 @@ describe('1089 Q-06：极简态未确认不得发起生成调用', () => {
     const confirm = functionBody(view, 'confirmDraft')
     expect(confirm).toContain("draft.status !== 'ready'")
     expect(confirm).toContain('settleDraftGeneration(draft,')
-    // settleDraftGeneration 只有「确认」与「直接生成」两个调用点，提交路径拿不到它
+    // 1101a I-05：原「确认」与「直接生成」两个调用点；删除 directGenerateDraft 后调用点降为 1。
     // 判定对象：`WorkspaceView.tsx` 里对 `settleDraftGeneration(` 的**调用行**枚数（已排除函数声明行）。
-    // 这是 Q-06 的结构不变量（放行点唯一），不是计数偏好：新增第三处调用＝新开一条绕过确认卡的通道。
+    // 这是 Q-06 的结构不变量（放行点唯一），不是计数偏好：新增第二处调用＝新开一条绕过确认卡的通道。
     // 何时必须变：只有把「直接生成」并入确认路径（调用点降为 1）这类设计改动才允许改数字。
     const callSites = view
       .split(/\r?\n/)
       .filter((line) => line.includes('settleDraftGeneration(') && !line.includes('function settleDraftGeneration'))
-    expect(callSites).toHaveLength(2)
+    expect(callSites).toHaveLength(1)
     for (const line of callSites) expect(line.trim().startsWith('settleDraftGeneration(')).toBe(true)
   })
 
-  test('LLM 关闭时草稿仍成型：seedDraftFromSource 不调模型、不计用量', () => {
+  test('LLM 关闭时草稿仍成型：seedDraftByRule 不调模型、不计用量（seedDraftFromSource 只服务重放链）', () => {
     const begin = functionBody(view, 'beginPromptDraft')
     expect(begin).toContain('if (organize) void organizeIntoDraft(draft)')
-    expect(begin).toContain('else seedDraftFromSource(draft)')
-    const seed = functionBody(view, 'seedDraftFromSource')
-    expect(seed).toContain("model: ''")
-    expect(seed).toContain('draftsRef.current.succeed')
-    expect(seed).not.toContain('organizePromptDraft(')
-    expect(seed).not.toContain('recordAiUsage(')
+    // 原断言：`expect(begin).toContain('else seedDraftFromSource(draft)')`——2026-12-13 用户口径
+    // 「即便关闭 LLM 也需要模拟回答」把它改成规则兑底；`seedDraftFromSource` 退成只服务重放链。
+    expect(begin).toContain('else seedDraftByRule(draft)')
+    // 断言精度（2026-12-14 任务 2）：原写法 `.not.toContain('seedDraftFromSource(')` 截的是
+    // `functionBody`（到首个 `\n    }` 为止，**含注释**）——将来在函数体里写一句提到 `seedDraftFromSource(`
+    // 的说明就会假红。收成完整调用串，与本用例末尾 `beginReplayDraft` 那条正向锁同形，只拦真调用。
+    expect(begin, '提交面又回到「原文直发」= 关闭态不再给模拟回答').not.toContain('seedDraftFromSource(draft)')
+    // 两条成型路径共用同一条红线：不调模型、不计用量
+    for (const name of ['seedDraftByRule', 'seedDraftFromSource']) {
+      const seed = functionBody(view, name)
+      expect(seed, `${name} 丢了空模型行`).toContain("model: ''")
+      expect(seed).toContain('draftsRef.current.succeed')
+      expect(seed).not.toContain('organizePromptDraft(')
+      expect(seed).not.toContain('recordAiUsage(')
+    }
+    // 重放链是本批最容易误伤的既有行为：逐字复刻，不清洗、不追加词、不给总结
+    const replay = functionBody(view, 'seedDraftFromSource')
+    expect(replay, '重放被顺手改成规则整理').not.toContain('ruleOrganizeDraft(')
+    expect(replay).toContain('prompt: draft.request.prompt')
+    expect(replay).toContain('summary: \'\'')
+    expect(functionBody(view, 'beginReplayDraft')).toContain('seedDraftFromSource(draft)')
+    // 卡片上的「重试整理」在关闭态与降级态分叉：只有自动降级才给重试入口
+    expect(functionBody(view, 'retryDraft')).toContain('if (organizePrompt) void organizeIntoDraft(next)')
+    expect(functionBody(view, 'retryDraft')).toContain('else seedDraftByRule(next)')
   })
 
   test('红线复核：渲染层不把 llm/comfy/secrets 交给智能体运行面', () => {
@@ -225,32 +263,31 @@ describe('1089 Q-06：极简态未确认不得发起生成调用', () => {
   })
 })
 
-describe('1089 Q-01：别名归一收口在两处', () => {
-  test('渲染层只在水合面归一，其它渲染模块不再各自判 extract', () => {
+describe('1099 D-09：不做别名归一，宿主按两值白名单拒绝 extract', () => {
+  test('渲染层不在任何分支判 extract：水合只取生效默认值', () => {
     // 1094 帧 17 改判：水合面的兜底从「恒为 analyze」换成「生效默认值」后，签名多了工作区一枚参数，
-    // 整行串比对的原文此已变（判定对象不变：归一仍只发生在水合这一处，视图不各写一份）。
+    // 整行串比对的原文此已变（判定对象不变：历史值不归一，视图不各写一份）。
     const view = source('apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
     expect(view).toContain('mode: hydrateAgentMode(doc.mode, activeWorkspaceIdRef.current)')
     expect(view).not.toMatch(/===\s*'extract'/)
+    expect(view).not.toMatch(/===\s*'minimal'/)
     const composer = source('apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx')
     expect(composer).not.toMatch(/'extract'/)
+    expect(composer).not.toMatch(/'minimal'/)
   })
 
-  test('宿主 agents:run 入口把 extract 改写为 analyze，白名单由协议元组派生', () => {
+  test('宿主 agents:run 入口按协议两值白名单拒 extract，白名单由协议元组派生', () => {
     const ipc = source('host/src/main/bindings/ipc/agent-ipc.ts')
     // 1094 路线 (b) 改判：本行原写整行源码串比 `new Set(['analyze', 'create', 'extract'])`——
     // 那把「宿主自己抄了一份值集」当成了契约，恰恰是本批要消灭的副本。现断言**派生关系**：
     // 值集来自 `AGENT_RUN_MODES`，宿主侧不再出现形态字面量（协议增员即白名单自动跟随）。
     expect(ipc).toContain('const VALID_MODES = new Set<string>(AGENT_RUN_MODES)')
     expect(ipc).toContain("import { AGENT_RUN_MODES, IPC } from '@soforge/harness-protocol'")
-    // `'create'` 在本文件只可能来自手抄值集（归一分支只谈 extract→analyze）：命中即副本回来了。
+    // `'create'` 在本文件只可能来自手抄值集（历史归一分支已随 1099 D-09 删除）：命中即副本回来了。
     expect(ipc, '宿主白名单仍在手抄形态值集').not.toContain("'create'")
-    expect(ipc).toContain("if (input.mode === 'extract') return { ...input, mode: 'analyze' }")
+    expect(ipc, '1099 D-09：extract 归一分支应已删除').not.toContain('normalizeRunInput')
+    expect(ipc, '宿主入口不得再按形态名分支改写').not.toMatch(/input\.mode === '/)
     expect(ipc).toContain('运行输入形态不合法')
-    // 归一分支只有 extract 一条（1093 I-06：极简值随档位轴退场，不再有其他分支）。
-    // 判定对象：宿主入口里 `input.mode === '…'` 形式的**别名归一分支条件**枚数。
-    // 何时必须变：协议再新增一个历史别名时同步加一；值集本身已由元组接管，这里不再计数三值。
-    expect(ipc.match(/input\.mode === '/g)).toHaveLength(1)
   })
 })
 
@@ -328,7 +365,7 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     }
     const joined = labels.join('\n')
     expect(joined, '座位下拉失去可访问名').toContain('seatAriaLabel')
-    expect(joined, '工具位下拉失去「用途 · 当前值」可访问名').toContain("t('agents.minimal.toolTitle')")
+    expect(joined, '工具位下拉失去「用途 · 当前值」可访问名').toContain("t('agents.free.toolTitle')")
     expect(joined, '模型位下拉失去可访问名').toContain("t('composer.model.label')")
     // 座位可访问名仍由「词条 · 当前值 · 来源徽章」三段派生（段数不钉死，缺值即断言失败）
     expect(composer).toMatch(
@@ -336,17 +373,19 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     )
     // 模板串里的「用途 · 当前值」分隔口径：新增的下拉若漏写当前值，上面逐枚判名会放它过去，
     // 故这里只要求**已识别的**两枚直写站点各自带上 ` · ${` 插值，不再数站点枚数。
-    for (const site of ['agents.minimal.toolTitle', 'composer.model.label']) {
+    for (const site of ['agents.free.toolTitle', 'composer.model.label']) {
       expect(labels.some((label) => label.includes(site) && label.includes(' · ${')), `${site} 的下拉可访问名未带当前值`).toBe(
         true,
       )
     }
   })
 
-  test('窄屏让位次序＝高级文案 → 工作区名 → 来源徽章；座位与「+」永不折叠', () => {
+  test('窄屏让位次序＝高级文案 → 来源徽章；座位与「+」永不折叠', () => {
     expect(css).toMatch(/\.composer-advanced-label\s*\{[^}]*display:\s*none/)
-    expect(css).toMatch(/\.composer-hero-workspace\s*\{[^}]*display:\s*none/)
     expect(css).toMatch(/\.composer-seat-badge\s*\{[^}]*display:\s*none/)
+    // 工作区名已从 hero 行去重删除（只在底部 .composer-context 保留一处）
+    expect(composer).not.toContain('composer-hero-workspace')
+    expect(css).not.toContain('composer-hero-workspace')
     for (const keep of [
       'composer-add',
       'composer-add-shell',
@@ -382,15 +421,16 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
   })
 })
 
-describe('1089 Q-05：极简态工具面收敛到 t2i / edit', () => {
+describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () => {
   const composer = source('apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx')
   const view = source('apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
 
-  test('工具下拉逐项来自 MINIMAL_SKILL_IDS，不含归档与自定义技能', () => {
-    expect(composer).toContain('MINIMAL_SKILL_IDS.map')
-    expect(composer).toContain("const minimalTool: MinimalSkillId = mode === 'edit' ? 'edit' : 't2i'")
+  test('工具下拉逐项来自 FREE_SKILL_IDS，不含归档与自定义技能', () => {
+    expect(composer).toContain('FREE_SKILL_IDS.map')
+    expect(composer).toContain("const freeTool: FreeSkillId = mode === 'edit' ? 'edit' : 't2i'")
     expect(composer).toContain('onModeChange(target)')
-    expect(composer).not.toMatch(/MINIMAL_SKILL_IDS[^\n]*archive/)
+    expect(composer).not.toMatch(/MINIMAL_SKILL_IDS/)
+    expect(composer).not.toMatch(/FREE_SKILL_IDS[^\n]*archive/)
   })
 
   test('A2：技能位只有一个写入者，越界值在落位前被夹回 t2i', () => {
@@ -404,25 +444,25 @@ describe('1089 Q-05：极简态工具面收敛到 t2i / edit', () => {
     expect(callSites).toEqual(['setMode(clamped)'])
     expect(functionBody(view, 'applySkillSlot')).toContain('clampSkillSlot(id)')
     expect(functionBody(view, 'clampSkillSlot')).toContain(
-      "!activeAgentIdRef.current && !isMinimalSkillId(id) ? 't2i' : id",
+      "!activeAgentIdRef.current && !isFreeSkillId(id) ? 't2i' : id",
     )
     // 夹取封装之外不存在第二处裸写入
     expect(view).not.toMatch(/setMode\(\s*(?!clamped)/)
   })
 
-  test('A2：所有技能位入口都经夹取（切极简 / 首个技能兜底 / 远端刷新 / 会话复原 / 两处重置）', () => {
+  test('A2：所有技能位入口都经夹取（切直调 / 首个技能兜底 / 远端刷新 / 会话复原 / 两处重置）', () => {
     // selectMode 是工具下拉与 ✕ 复位芯片的共同入口，先 clamp 再写
     const select = functionBody(view, 'selectMode')
     expect(select).toContain('const clamped = clampSkillSlot(id)')
     expect(select).toContain('applySkillSlot(clamped)')
-    // 切到极简时的就地兜底（环 3 已越界则立刻拉回）
-    expect(view).toContain("if (!isMinimalSkillId(modeRef.current)) selectMode('t2i')")
+    // 切到直调时的就地兜底（环 3 已越界则立刻拉回）
+    expect(view).toContain("if (!isFreeSkillId(modeRef.current)) selectMode('t2i')")
     // `/` 面板首个技能可能是 archive/custom-*，交由 selectMode 夹取
     expect(view).toContain('selectMode(entries[0]!.id)')
     // 会话复原与远端刷新都走 applySkillSlot，不再各自内联三元
     expect(view).toContain('applySkillSlot(current.mode)')
     expect(view).toContain('applySkillSlot(session.mode)')
-    // 自查补上的两处：解除智能体归属（重置工作区 / 清空线程）后形态变极简，技能位必须同步夹取
+    // 自查补上的两处：解除智能体归属（重置工作区 / 清空线程）后形态变直调，技能位必须同步夹取
     // 判定对象：`applySkillSlot(modeRef.current)` 这一**固定语句**的出现次数（不是任意 clamp 调用）。
     // 语义：解除智能体归属的两个出口（重置工作区 / 清空线程）都必须自愈技能位。
     // 何时必须变：两个出口合并成一个（降为 1）或再增一处「解除归属」出口（升为 3）时同步改数字。
@@ -434,11 +474,11 @@ describe('1089 Q-05：极简态工具面收敛到 t2i / edit', () => {
   })
 
   test('A2：工具下拉不再以「已是当前工具」吞掉点击，越界态可自愈', () => {
-    // 原先 handler 里的 `target === minimalTool` 提前 return 会让「芯片显示 t2i、位上却是 archive」时点不动。
+    // 原先 handler 里的 `target === freeTool` 提前 return 会让「下拉显示 t2i、位上却是 archive」时点不动。
     // 只判函数体：注释里保留了这次删除的说明，不能被当成命中。
     const body = functionBody(composer, 'onToolSelect')
-    expect(body).not.toContain('minimalTool')
-    expect(body).toContain('const target = MINIMAL_SKILL_IDS.find((id) => id === next)')
+    expect(body).not.toContain('freeTool')
+    expect(body).toContain('const target = FREE_SKILL_IDS.find((id) => id === next)')
     expect(body).toContain('if (!target) return')
     expect(body).toContain('onModeChange(target)')
   })
@@ -594,3 +634,91 @@ describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管�
 // 1093 I-06：档位轴退场后非渲染层不再有 minimal 的合法落点，1090 P-20 的「轴声明 + 符号白名单」
 // 豁免面随之删除——任何一棵非渲染层树重新出现 minimal 标识符或契约值都直接转红。
 // 自检口径：本文件自身不参与扫描（tsFiles 跳过 tests 目录）。
+
+/**
+ * 1099 D-09／D-18 · T1：死名锁。
+ *
+ * 判据公式（与 1099 拆批口径一致，只锁本轮删掉的形态轴旧名，不扫裸 `extract` 子串）：
+ * ① 运行期值域：协议元组恰两值、声明表同集且无 extract、注册表无旧行、直调行只有 free；
+ * ② 生产源码（排除 test/tests 目录）的**标识符**里零命中旧 helper/字段名；
+ * ③ 生产源码的**词条键**里零命中 `agents.minimal`；
+ * ④ 生产源码的**引号契约值** `'extract'` / `'minimal'` 零命中——唯一豁免是工作流计划步骤键
+ *    `key: 'extract'`（`packages/harness-agent/src/preset-kit.ts`，与形态轴无关的合法残留；
+ *    同族的 `extractSystem` / `extractInstruction` / `{{steps.extract.parsed}}` 不在本锁词表里）。
+ */
+describe('1099 D-09／D-18 · T1 死名锁', () => {
+  test('协议元组恰两值，声明表同集且没有 extract 行', () => {
+    expect([...AGENT_RUN_MODES]).toEqual(['analyze', 'create'])
+    const specModes = AGENT_RUN_MODE_SPECS.map((spec) => String(spec.mode))
+    expect(specModes).not.toContain('extract')
+    expect(specModes.sort()).toEqual(['analyze', 'create'])
+    expect(agentRunModeTableProblem()).toBeUndefined()
+  })
+
+  test('注册表无 extract/minimal 旧行；free 是唯一非智能体直调行且对用户面不可见', () => {
+    const ids = COMPOSER_MODES.map((row) => String(row.id))
+    expect(ids).not.toContain('extract')
+    expect(ids).not.toContain('minimal')
+    expect(ids).toContain('free')
+    expect(composerModeOf('extract')).toBeNull()
+    expect(composerModeOf('minimal')).toBeNull()
+    expect([...PROTOCOL_MODE_IDS].map(String)).toEqual(['analyze', 'create', 'free'])
+    expect(COMPOSER_MODES.filter((row) => !row.runsAgent).map((row) => String(row.id))).toEqual(['free'])
+    expect(composerDirectModeId()).toBe('free')
+    const free = composerModeOf('free')
+    expect(free).toMatchObject({
+      runsAgent: false,
+      selectable: false,
+      defaultable: false,
+      requiresPayload: false,
+    })
+    expect(free?.emptyErrorKey).toBeUndefined()
+    expect(selectableComposerModes().map((row) => String(row.id))).not.toContain('free')
+    expect(defaultableComposerModes().map((row) => String(row.id))).not.toContain('free')
+    expect(chainableComposerModeIds().map(String)).toContain('free')
+  })
+
+  test('生产源码旧名零残留（仅豁免工作流计划步骤键 key: \'extract\'）', () => {
+    const DEAD_IDENTIFIER =
+      /normalizesTo|normalizeRunInput|extractLabel|extractPlaceholder|extractEmptyError|MINIMAL_SKILL_IDS|MinimalSkillId|isMinimalSkillId|composeMinimalPrompt|composeMinimalNegative|minimalTool/g
+    const DEAD_KEY = /agents\.minimal(?![A-Za-z0-9_])/
+    const OLD_MODE_VALUE = /['"](?:extract|minimal)['"]/
+    const PLAN_STEP_EXCEPTION = 'packages/harness-agent/src/preset-kit.ts'
+    const hits: string[] = []
+    const trees = [...NON_RENDERER_TREES, 'apps/desktop/src/renderer']
+    for (const dir of trees) {
+      for (const file of tsFiles(join(ROOT, dir))) {
+        const rel = file.slice(ROOT.length + 1).split(sep).join('/')
+        const text = readFileSync(file, 'utf8')
+        for (const match of codeOnly(text).matchAll(DEAD_IDENTIFIER)) {
+          hits.push(`${rel} 标识符 ${match[0]}`)
+        }
+        for (const line of withoutComments(text).split(/\r?\n/)) {
+          const key = DEAD_KEY.exec(line)?.[0]
+          if (key) hits.push(`${rel} 词条键 ${key}`)
+          const value = OLD_MODE_VALUE.exec(line)?.[0]
+          if (value) {
+            const allowed = rel === PLAN_STEP_EXCEPTION && line.includes("key: 'extract'")
+            if (!allowed) hits.push(`${rel} 契约值 ${value}`)
+          }
+        }
+      }
+    }
+    expect(hits).toEqual([])
+  })
+})
+
+/**
+ * 1099 D-18 · T2：两值化后的注册表自检与下限。
+ * 三件：行数下限仍是 2 且可选形态不少于 2；直调行恰一枚；表自检无问题。
+ */
+describe('1099 D-18 · T2 两值注册表自检', () => {
+  test('COMPOSER_MODE_MIN_COUNT = 2、可选≥2、直调行恰一枚、自检通过', () => {
+    expect(COMPOSER_MODE_MIN_COUNT).toBe(2)
+    expect(selectableComposerModes().length).toBeGreaterThanOrEqual(COMPOSER_MODE_MIN_COUNT)
+    expect(selectableComposerModes().length).toBeGreaterThanOrEqual(2)
+    expect(COMPOSER_MODES.filter((row) => !row.runsAgent)).toHaveLength(1)
+    expect(composerModeTableProblem()).toBeUndefined()
+    expect(defaultableComposerModes().some((row) => row.id === BUILTIN_DEFAULT_MODE)).toBe(true)
+  })
+})

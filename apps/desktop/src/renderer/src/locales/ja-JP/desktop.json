@@ -629,7 +629,7 @@
       "aria": "モデル設定",
       "eyebrow": "WORKSPACE // MODEL",
       "title": "モデル設定",
-      "desc": "OpenAI 互換モデル接続を手動で追加・管理します。キーはシステムの暗号化ストレージにのみ保存され、有効化した接続はすぐに反映されます。",
+      "desc": "OpenAI 互換モデル接続を手動で追加・管理します。キーはシステムの暗号化ストレージにのみ保存され、行内のスイッチはこのモデルをセッション欄で選択可能にするかどうかを決めます。",
       "unset": "未設定",
       "probe": "モデルをテスト",
       "checking": "確認中…",
@@ -637,13 +637,13 @@
       "offline": "モデル利用不可",
       "unconfigured": "モデル未設定（config.yaml → llm）",
       "probeFailed": "モデルプローブに失敗しました",
-      "effectiveTitle": "現在のモデル",
-      "effectiveMono": "EFFECTIVE MODEL",
+      "effectiveTitle": "グローバル既定値",
+      "effectiveMono": "GLOBAL DEFAULT",
       "effectiveUser": "ユーザー接続",
       "effectiveConfig": "統合設定",
-      "effectiveNone": "未接続",
-      "effectiveHint": "有効な接続は config.yaml と環境変数のモデル設定より優先されます。未設定時は統合設定を使用します。",
-      "probeEffective": "現在のモデルをテスト",
+      "effectiveNone": "グローバル既定値なし",
+      "effectiveHint": "セッション欄でのモデル選択はそのセッションにのみ適用されます。未選択のセッションはここの既定の鎖で解決します：有効な既定接続 → config.yaml と環境変数 → なし。スイッチを切ったモデルはどこでも選択できません。",
+      "probeEffective": "グローバル既定値をテスト",
       "connectionsTitle": "モデル接続",
       "connectionsMono": "MODEL CONNECTIONS",
       "connectionsDesc": "OpenAI、DeepSeek、Moonshot、智谱 GLM、通義千問、MiniMax、SiliconFlow、OpenRouter、Ollama / vLLM などの OpenAI 互換 API に対応します。",
@@ -651,7 +651,7 @@
       "loadFailed": "モデル接続の読み込みに失敗しました",
       "retry": "再試行",
       "empty": "モデル接続はまだありません",
-      "emptyHint": "追加するとここで有効化・テスト・編集できます。有効な接続は入力欄にも表示されます。",
+      "emptyHint": "追加するとここでスイッチ・テスト・編集ができます。オンにしたモデルはセッション欄の選択に表示されます。",
       "emptyBridge": "Web プレビューではローカルモデル接続を利用できません。デスクトップアプリを使用してください。",
       "persistedOff": "システムの安全なストレージが利用できません。変更は今回の実行中のみ有効です。",
       "add": "接続を追加",
@@ -697,7 +697,13 @@
       "errorBaseUrl": "有効な http(s) 接続先を入力してください",
       "errorModel": "モデル ID を入力してください（最大 200 文字）",
       "maxReached": "モデル接続は最大 20 件です",
-      "probeOffline": "利用不可"
+      "probeOffline": "利用不可",
+      "kindTitle": "接続方式",
+      "kindRemote": "リモート API",
+      "kindRemoteDesc": "OpenAI 互換のクラウド API。API キーの入力が必要です。",
+      "kindLocal": "ローカルサービス",
+      "kindLocalDesc": "この PC で動く Ollama、LM Studio、llama.cpp、vLLM などの OpenAI 互換サービス。通常は API キー不要です。",
+      "enabledLabel": "選択の可否"
     },
     "shortcuts": {
       "aria": "ショートカット",
@@ -976,9 +982,8 @@
       "analyze": "資料を貼り付けてエージェントが分析",
       "create": "創作指示を書き、エージェントがゼロから生成"
     },
-    "minimal": {
+    "free": {
       "organize": "LLM 整理",
-      "organizeTitle": "ミニマルモードで確認前にLLMがプロンプトを整理",
       "toolTitle": "生成ツール"
     },
     "input": {

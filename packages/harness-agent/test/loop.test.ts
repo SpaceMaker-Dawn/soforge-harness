@@ -1,9 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { SKILL_LOAD_TOOL } from '@soforge/harness-tool'
 import { AgentExecutor } from '../src/executor.ts'
 import { AgentRegistry } from '../src/registry.ts'
-import { type AgentGateway, type AgentPreset } from '../src/preset.ts'
+import { type AgentGateway, type AgentPreset, type AgentToolCallToken } from '../src/preset.ts'
 import { capabilitySurfaceOf, parseAgentReply } from '../src/loop.ts'
+import { PLAN_TOOL_IDS } from '../src/tools/plan-tools.ts'
+import { AGENT_DISPATCH_TOOL_ID } from '../src/tools/dispatch-tools.ts'
 
 /**
  * 1093 I-04：运行期自主循环。
@@ -15,7 +18,10 @@ import { capabilitySurfaceOf, parseAgentReply } from '../src/loop.ts'
 const USER = 'user-1'
 const allowPolicy = { assertCanRun() {} }
 
-function makePreset(steps: AgentPreset['steps'] = []): AgentPreset {
+function makePreset(
+  steps: AgentPreset['steps'] = [],
+  descriptorPatch: Record<string, unknown> = {},
+): AgentPreset {
   const descriptor = {
     presetId: 'agent-loop',
     name: '循环测试智能体',
@@ -25,6 +31,7 @@ function makePreset(steps: AgentPreset['steps'] = []): AgentPreset {
     available: true,
     toolWhitelist: ['image.t2i'],
     skillBindings: [{ skillId: 't2i', toolId: 'image.t2i', responsibilities: ['main-visual'] as const }],
+    ...descriptorPatch,
   }
   return {
     descriptor: descriptor as AgentPreset['descriptor'],
@@ -38,11 +45,11 @@ function makeGateway(options: {
   content?: string
 } = {}): {
   gateway: AgentGateway
-  calls: { llm: number; tools: string[]; skills: string[] }
+  calls: { llm: number; tools: string[]; skills: string[]; tokens: AgentToolCallToken[] }
   emitted: Array<{ key: string; status: string; turnIndex?: number; callIndex?: number }>
   requests: Array<Array<{ role: string; content: string }>>
 } {
-  const calls = { llm: 0, tools: [] as string[], skills: [] as string[] }
+  const calls = { llm: 0, tools: [] as string[], skills: [] as string[], tokens: [] as AgentToolCallToken[] }
   const emitted: Array<{ key: string; status: string; turnIndex?: number; callIndex?: number }> = []
   const requests: Array<Array<{ role: string; content: string }>> = []
   let sequence = 0
@@ -63,8 +70,9 @@ function makeGateway(options: {
       const runId = `skill-${++sequence}`
       return { runId, wait: async () => ({ status: 'succeeded', images: [] }) }
     },
-    async callTool(name) {
+    async callTool(name, _args, token) {
       calls.tools.push(name)
+      calls.tokens.push(token)
       const runId = `tool-${++sequence}`
       return {
         runId,
@@ -337,4 +345,60 @@ test('自主循环拒绝不在能力面里的工具', async () => {
   assert.equal(final.status, 'failed')
   assert.equal(final.error?.code, 'invalid_arguments')
   assert.deepEqual(calls.tools, [])
+})
+
+/**
+ * 1098 I-07／I-08（AC-09／AC-10）：调度工具只随**非空可调集**进能力面，缺省与空数组都不进；
+ * 集合缺省的预设强行发起 `dispatch_agent` 时，循环预检按既有面外串拒绝且不触达 `callTool`。
+ * 第二条同时是 I-08 的装配锁：token 里的 `callerPresetId` 与子运行的 `dispatchedByRunId` 都真到得了宿主。
+ */
+test('调度工具面：集合缺省的预设看不到 dispatch_agent，强行调用按面外拒绝且不进管道', async () => {
+  const surfaceOf = (patch: Record<string, unknown>) =>
+    capabilitySurfaceOf(makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }], patch)).map((tool) => tool.id)
+  assert.equal(surfaceOf({}).includes(AGENT_DISPATCH_TOOL_ID), false, '缺省集合不得并入调度工具')
+  assert.equal(surfaceOf({ callablePresets: [] }).includes(AGENT_DISPATCH_TOOL_ID), false, '空数组不得并入调度工具')
+  assert.deepEqual(surfaceOf({ callablePresets: ['agent-child'] }), [
+    SKILL_LOAD_TOOL.id,
+    ...PLAN_TOOL_IDS,
+    AGENT_DISPATCH_TOOL_ID,
+    'image.t2i',
+  ])
+
+  const { gateway, calls } = makeGateway({ replies: ['{"calls":[{"tool":"dispatch_agent","args":{"presetId":"agent-x","text":"去做"}}]}'] })
+  const registry = new AgentRegistry()
+  registry.registerSource({ list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])] })
+  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  const run = executor.run({ presetId: 'agent-loop', input: { mode: 'create', instruction: 'x' } }, 'desktop')
+  const final = await settled(executor, run.agentRunId)
+
+  assert.equal(final.status, 'failed')
+  assert.equal(final.error?.code, 'invalid_arguments')
+  assert.match(final.error?.message ?? '', /工具不在能力面内：dispatch_agent/)
+  assert.deepEqual(calls.tools, [], '面外调用不得触达工具管道')
+})
+
+test('调度工具面：声明集合的预设可调起，token 带出 callerPresetId；子运行再带 dispatchedByRunId', async () => {
+  const reply = '{"calls":[{"tool":"dispatch_agent","args":{"presetId":"agent-x","text":"去做"}}]}'
+  const steps: AgentPreset['steps'] = [{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }]
+  const source = { list: () => [makePreset(steps, { callablePresets: ['agent-x'] })] }
+  // 顶层运行：token 只带调用方身份，不带父运行 id
+  const top = makeGateway({ replies: [reply, '{"calls":[]}'] })
+  const topRegistry = new AgentRegistry()
+  topRegistry.registerSource(source)
+  const topExecutor = new AgentExecutor({ gateway: top.gateway, registry: topRegistry, policy: allowPolicy })
+  const topLevel = await settled(topExecutor, topExecutor.run({ presetId: 'agent-loop', input: { mode: 'create', instruction: 'x' } }, 'desktop').agentRunId)
+  assert.equal(topLevel.status, 'succeeded')
+  assert.deepEqual(top.calls.tools, [AGENT_DISPATCH_TOOL_ID])
+  assert.equal(top.calls.tokens[0]!.callerPresetId, 'agent-loop', '调用方预设身份未随 token 出循环')
+  assert.equal(top.calls.tokens[0]!.dispatchedByRunId, undefined, '顶层运行不得带父运行 id')
+
+  // 子运行：执行器把内存记录位上的父 id 交给循环，循环原样并入 token（深度判据到得了宿主）
+  const child = makeGateway({ replies: [reply, '{"calls":[]}'] })
+  const childRegistry = new AgentRegistry()
+  childRegistry.registerSource(source)
+  const childExecutor = new AgentExecutor({ gateway: child.gateway, registry: childRegistry, policy: allowPolicy })
+  const childSnapshot = await settled(childExecutor, childExecutor.run({ presetId: 'agent-loop', input: { mode: 'create', instruction: 'x' }, dispatchedByRunId: 'run-parent' }, 'desktop').agentRunId)
+  assert.equal(childSnapshot.status, 'succeeded')
+  assert.equal('dispatchedByRunId' in childSnapshot, false, '父子关系不落快照（用户裁定：不落库）')
+  assert.equal(child.calls.tokens[0]!.dispatchedByRunId, 'run-parent', '子运行的父 id 没经 token 交给宿主')
 })

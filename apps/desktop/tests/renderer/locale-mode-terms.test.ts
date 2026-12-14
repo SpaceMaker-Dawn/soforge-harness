@@ -57,11 +57,16 @@ describe('1089 模式词条六语齐备', () => {
         expect(typeof text, `${locale} 缺 ${key}`).toBe('string')
         expect((text as string).trim(), `${locale} 的 ${key} 为空`).not.toBe('')
       }
-      // 极简形态词条随档位轴退场；`agents.minimal.*` 仍服务无智能体直调链的工具面文案
+      // 极简形态词条随档位轴退场；`agents.free.*` 服务无智能体直调链的工具面文案（1099 D-18 改名）
       for (const key of ['agents.form.minimal', 'agents.formHint.minimal']) {
         expect(dig(files.get(locale)!, key), `${locale} 仍有退役的 ${key}`).toBeUndefined()
       }
-      for (const key of ['agents.minimal.organize', 'agents.minimal.organizeTitle', 'agents.minimal.toolTitle']) {
+      expect(dig(files.get(locale)!, 'agents.minimal'), `${locale} 仍有退役的 agents.minimal`).toBeUndefined()
+      expect(
+        dig(files.get(locale)!, 'agents.free.organizeTitle'),
+        `${locale} 仍有已删的 agents.free.organizeTitle`,
+      ).toBeUndefined()
+      for (const key of ['agents.free.organize', 'agents.free.toolTitle']) {
         expect(typeof dig(files.get(locale)!, key), `${locale} 缺 ${key}`).toBe('string')
       }
     }
@@ -102,19 +107,52 @@ describe('1089 模式词条六语齐备', () => {
       expect(dig(files.get(locale)!, 'agents.form.extract'), `${locale} 仍在用 extract 词条`).toBeUndefined()
     }
   })
+
+  test('1099 D-18：路由提示说「直接生成／直接產生」，不再说「纯生成」', () => {
+    for (const [locale, expected] of [
+      ['zh-CN', ['未识别到匹配的智能体，按直接生成执行', '已按直接生成执行', '按直接生成']],
+      ['zh-TW', ['未辨識到相符的智慧代理，依直接產生執行', '已依直接產生執行', '依直接產生']],
+    ] as const) {
+      const workspace = readJson(join(localeDir(locale), 'workspace.json'))
+      expect(dig(workspace, 'composer.routing.miss'), `${locale} routing.miss`).toBe(expected[0])
+      expect(dig(workspace, 'composer.routing.manualGenerate'), `${locale} routing.manualGenerate`).toBe(expected[1])
+      expect(dig(workspace, 'composer.routing.useGenerate'), `${locale} routing.useGenerate`).toBe(expected[2])
+    }
+  })
 })
 
 /**
  * 1089 第三批（B4）：zh-TW 的极简说明原本是简体「不经智能体」。
- * 只钉改动过的区域（模式名 / 三态说明 / agents.minimal.* / workspace.draft.*，
+ * 只钉改动过的区域（模式名 / 三态说明 / agents.free.* / workspace.draft.*，
  * 1094 起再并入座位、路由提示条、「+」菜单、会话态撤销条四组与 `settings.agents.defaultMode*`），
  * 口径是「繁简异形单字」黑名单——命中即视为泄漏；不做全量繁体验证（那是 1080 的存量面）。
  */
 describe('1089 B4：zh-TW 模式区不混入简体字形', () => {
+  /**
+   * 判据（2026-12-13 F 节复核后写死，避免下次又按「看着像简体」往里加）：
+   * 只收「**规范繁体改用另一字形**」的单字（经→經、图→圖、确→確…），命中即视为简体泄漏。
+   * 繁简同形（传承字）不得进表——它们在繁体正文里就是规范写法，收进来会把合法繁体措辞误判成泄漏。
+   * 本表原有 7 枚属误收，已删：集 / 徽 / 久 / 及 / 泛 / 略 / 域。两路复核：
+   * 一、CP950/Big5 实占码位 B6B0/C0B2/A45B/A4CE/AA78/B2A4/B0EC（Windows CP950 往返与 Node ICU
+   * `big5` 全表解码一致）；集另经 Unihan 复核：无 kTraditionalVariant，kIRG_TSource=T1-6275
+   * （台湾标准一级字），kBigFive=B6B0。
+   * 二、本仓 zh-TW 现文就用这一字形——`archiveUpload.accessVip`「VIP 及以上」（及）、
+   * `toasts.syncWorkspaceUnknown`「已略過同步」与 `boot.demoSkip`「略過啟動」（略）、
+   * `settings.plugins.shellDesc`「工作台區域組合」与 `settings.connection.corsHint`「跨網域存取」（域）；
+   * 集 / 徽 / 久 / 泛 在现文里 0 命中，属「将来写进去就会被误伤」的那一类。
+   * 反例登记（勿据此再删）：于 / 与 / 确 / 据 / 后 / 复 / 准 / 离 同样能在 Big5 里编出码位，
+   * 但那是同形异字（于＝姓於之於、后＝皇后、复＝往復之古字…），在界面取「於/與/確/據/後/復/準/離」义时
+   * 仍是简体专用字形——所以「Big5 是否收录」不能当判据，「规范繁体是否用这一字形写该词」才是。
+   * 其中「准」在本仓 zh-TW 现文有 4 处合法用例（`plan.chip.locked` / `plan.approve`「批准」、
+   * `authTier.auto-approve.label`「自動核准」、`.announce` 同词，取「許可」义作 准，非「準確」之 準），
+   * 「简」另有 1 处（`zh-TW/desktop.json:186` `account.languages.zh-CN` =「简体中文」，那是语言名的
+   * 自指称、照抄简体形才对）——两枚留在表里只因本扫描面不覆盖这些键，扫描面一旦加宽即会误伤，
+   * 属下一轮判据要处理的事（现登记不动表；2026-12-14 逐键现算）。
+   */
   const SIMPLIFIED_ONLY_GLYPHS = [
     '经', '过', '于', '与', '确', '认', '档', '据', '关', '联', '简', '单', '图', '后', '个',
     '为', '说', '请', '运', '动', '变', '让', '从', '会', '线', '产', '亲', '启', '删', '复',
-    '准', '滤', '离', '集', '频', '徽', '标', '势', '实', '举', '久', '及', '泛', '略', '域',
+    '准', '滤', '离', '频', '标', '势', '实', '举',
   ]
 
   function entries(value: unknown, prefix = ''): Array<[string, unknown]> {
@@ -129,7 +167,7 @@ describe('1089 B4：zh-TW 模式区不混入简体字形', () => {
   const areas: Array<[string, unknown]> = [
     ['agents.form', dig(desktop, 'agents.form')],
     ['agents.formHint', dig(desktop, 'agents.formHint')],
-    ['agents.minimal', dig(desktop, 'agents.minimal')],
+    ['agents.free', dig(desktop, 'agents.free')],
     ['workspace.draft', dig(workspace, 'draft')],
     // 1094 座位重构新增的三组（同一台 face：workspace.json）
     ['composer.agentSeat', dig(workspace, 'composer.agentSeat')],
@@ -159,13 +197,47 @@ describe('1089 B4：zh-TW 模式区不混入简体字形', () => {
         expect(hits, `${key} 含简体字形：${leaf}`).toEqual([])
       }
     }
-    // 断言扫描面本身没有缩水（实测 98 = 模式 2 + 说明 2 + minimal 3 + 草稿 38 + 1094 四组 41 + 设置新增 12，
-    // 四组 = 座位 10 / 路由 13（含 1095 c+ 的弱线索三枚 hitWeak / tieWeak / weakWords）/「+」菜单 16 / 撤销条 2）
-    expect(checked).toBeGreaterThan(60)
+    /**
+     * 断言扫描面本身没有缩水。**2026-12-14 必修 6 现算**（临时把这条换成读活值的探针断言，
+     * 读数 `agents.form=2 agents.formHint=2 agents.free=2 workspace.draft=43 composer.agentSeat=10
+     * composer.routing=13 composer.addMenu=16 composer.modeUndo=2 settings.agents.defaultMode*=12`，读罢即撤）：
+     * 合计 **102**（1099 D-18：`agents.minimal` 改名 `agents.free` 并删 `organizeTitle`，原 3 枚 → 2 枚）。
+     * 旧注释写的 98（草稿 38）在本批改动前就已过期，旧阈值 `> 60` 更松到「再摘掉 40 枚字符串也不红」。
+     * 下限取 100：容得下正常的词条增减，但整组被摘掉（草稿 43 → 0）必拦。
+     */
+    expect(checked).toBeGreaterThanOrEqual(100)
   })
 
   test('原报区域的字形口径不变：分析说明仍走繁体字形', () => {
     expect(dig(desktop, 'agents.formHint.analyze')).toBe('貼上資料，智慧代理分析後出圖')
+  })
+
+  /**
+   * 2026-12-13 F 节：上表曾误收 7 枚**繁简同形**字（集 / 徽 / 久 / 及 / 泛 / 略 / 域）——它们不是
+   * 「只出现在简体」，规范繁体照用这一字形（本仓繁体现文即证据：`archiveUpload.accessVip`
+   * 「VIP 及以上」、`toasts.syncWorkspaceUnknown`「已略過同步」、`settings.plugins.shellDesc`
+   * 「工作台區域組合」；七枚另经 CP950/Big5 码位实测：B6B0/C0B2/A45B/A4CE/AA78/B2A4/B0EC）。
+   * 现文面上收着它们也不会红——上面那条扫描只覆盖本批改动的区域，实测把七枚加回字表套件仍全绿，
+   * 所以这是**潜在假阳**：谁把「忽略／策略／區域／及以上」写进被扫描区域，闸门就误报一次繁体泄漏。
+   * 本条把「删除本身」钉成可证伪的锁：任一枚回到黑名单即红。
+   */
+  test('F：繁简同形字不得回表（黑名单判据 = 只出现在简体、繁体不用同一字形）', () => {
+    for (const glyph of ['集', '徽', '久', '及', '泛', '略', '域']) {
+      expect(SIMPLIFIED_ONLY_GLYPHS, `${glyph} 是传承字，繁体正文用它不算泄漏`).not.toContain(glyph)
+    }
+    /**
+     * 2026-12-14 必修 6b：上面那条只防「把误收的再加回来」，不防「把该收的继续删掉」——删到空表也全绿。
+     * 反例登记那 8 枚是**真**简繁异形（於/與/確/據/後/復/準/離），摘掉任何一枚都会让对应简体字形
+     * 在被扫描区域里静默过关，故给逐枚在场锁 + 表长下限（现值 38 枚，取「不得更少」而非相等，
+     * 正常增表不该被拦）。
+     */
+    for (const glyph of ['于', '与', '确', '据', '后', '复', '准', '离']) {
+      expect(SIMPLIFIED_ONLY_GLYPHS, `${glyph} 的繁体是异形字，摘掉即漏报`).toContain(glyph)
+    }
+    expect(SIMPLIFIED_ONLY_GLYPHS.length).toBeGreaterThanOrEqual(38)
+    // 复核「繁体确实用它」的活证据取自本仓繁体现文（不再用字面量自证）
+    expect(String(dig(workspace, 'archiveUpload.accessVip'))).toContain('及以上')
+    expect(String(dig(workspace, 'toasts.syncWorkspaceUnknown'))).toContain('已略過同步')
   })
 })
 /**

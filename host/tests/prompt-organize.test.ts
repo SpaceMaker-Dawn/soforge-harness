@@ -130,6 +130,55 @@ describe('2026-12-02 意图分析与正/反向结构化输出', () => {
   })
 })
 
+/**
+ * 2026-12-13：确认卡新增「总结」块。判据是宿主解析面——模型给不给、给得长、给得脏，
+ * 都不能让正向/反向的既有行为发生变化（字段只增）。
+ */
+describe('2026-12-13 整理结果的一句话总结', () => {
+  test('JSON 带 summary 时清洗并透出；缺失或空串则不带该字段', () => {
+    const withSummary = parseOrganizePayload(
+      JSON.stringify({ ...payload, summary: '  本轮按 10 头身与纯色背景补齐，\n保留汉服设定  ' }),
+    )
+    expect(withSummary.summary).toBe('本轮按 10 头身与纯色背景补齐， 保留汉服设定')
+    expect(withSummary.prompt).toBe(payload.positive)
+    expect('summary' in parseOrganizePayload(JSON.stringify(payload))).toBe(false)
+    expect('summary' in parseOrganizePayload(JSON.stringify({ ...payload, summary: '   ' }))).toBe(false)
+    expect('summary' in parseOrganizePayload(JSON.stringify({ ...payload, summary: 42 }))).toBe(false)
+  })
+
+  test('超长总结截到 200 字符，避免小模型跑题把确认卡撑成长文', () => {
+    const parsed = parseOrganizePayload(JSON.stringify({ ...payload, summary: '字'.repeat(500) }))
+    expect(parsed.summary).toHaveLength(200)
+  })
+
+  test('纯文本 legacy 形制不带总结，形似 JSON 解析失败仍按 invalid_response 拒绝', () => {
+    expect('summary' in parseOrganizePayload('银发少女，汉服')).toBe(false)
+    expect(() => parseOrganizePayload('{"positive":"p","summary":"总结')).toThrowError(LlmError)
+  })
+
+  test('organizePrompt 把总结透传到协议结果；模型未返回时结果里没有该键', async () => {
+    const withSummary = fakeLlm(async () => ({
+      text: JSON.stringify({ ...payload, summary: '按 10 头身补齐' }),
+      model: 'm',
+    }))
+    const ok = await organizePrompt(withSummary.service, { text: '古风女性角色', mode: 't2i' })
+    expect(ok.summary).toBe('按 10 头身补齐')
+    expect(ok.prompt).toBe(payload.positive)
+
+    const without = fakeLlm(async () => ({ text: JSON.stringify(payload), model: 'm' }))
+    const none = await organizePrompt(without.service, { text: '古风女性角色', mode: 't2i' })
+    expect('summary' in none).toBe(false)
+  })
+
+  test('系统提示要求输出 summary，且逐条列出总结口径', async () => {
+    const { service, calls } = fakeLlm(async () => ({ text: JSON.stringify(payload), model: 'm' }))
+    await organizePrompt(service, { text: '古风女性角色', mode: 't2i' })
+    const system = calls[0]!.messages[0]!.content
+    expect(system).toContain('"summary":""')
+    expect(system).toContain('summary 用一句话说明本轮打算出什么')
+  })
+})
+
 describe('2026-12-02 反向提示词合并', () => {
   test('按顶层逗号切分并保留括号内的采样权重', () => {
     expect(splitPromptTerms('(bad hands:1.2), low quality，模糊')).toEqual([

@@ -250,6 +250,24 @@ export interface AgentPresetDescriptor {
    * 管理页可直接展示「这个智能体用哪些能力、各自负责什么」。
    */
   skillBindings?: readonly AgentSkillBinding[]
+  /**
+   * 1098 R-04 只增：该预设**声明**的可点名调起子智能体集合（成员是预设 id）。
+   *
+   * 只表达「可以点名调起谁」，不构成授权。执行面已随 1098 I-06…I-10 落码：模型可见工具
+   * `dispatch_agent`（`packages/harness-agent/src/tools/dispatch-tools.ts`）仅在集合非空时并入能力面，
+   * 宿主调度支按**本字段回读**复算集合／深度／可用性拒止（父子关系不落库，只进审计与宿主内存链）。
+   * 缺省或空数组 ⇒ 该角色没有任何调起能力（fail closed）。渲染层当前**不读取**该字段（FE-06 未接线：预设详情面无「可调子智能体」行），故本字段只作用于运行期能力面与编译期判据。
+   */
+  callablePresets?: readonly string[]
+  /**
+   * 1102（1099 D-19）只增：可用运行形态，有序且首项即默认形态。
+   * 记录是唯一声明点，本字段由 `identity.ts` 在装配描述符时直取，渲染层不持有第二份形态表。
+   */
+  forms?: readonly AgentRunInputMode[]
+  /** 1102（1099 D-19）只增：会话链形态（`agent-artist` 为 `free-create`，其余为 `plan`）。 */
+  sessionShape?: AgentPresetSessionShape
+  /** 1102（1099 D-19）只增：自动分派词投影；渲染层只读词面，权重规则仍留在渲染层。 */
+  routingKeywords?: AgentPresetRoutingKeywords
 }
 
 /**
@@ -257,21 +275,12 @@ export interface AgentPresetDescriptor {
  * 因此这里不做六语词条，界面仅在缺省时回退到 i18n。
  *
  * 1089 只增：模式更名「工作模式 → 分析模式」后新增三个 `analyze*` 字段。
- * 旧 `extract*` 保留为历史书写面（字段只增不删），渲染层读取顺序
- * `analyze* ?? extract* ?? 词条`，因此未升级的旧预设包仍能出文案。
- * 1089 第五批（O-G）改准口径：这里的「等价」指**字段位的回退读取关系**，不是同文案——
- * 现行文案以 `analyze*` 为准，`extract*` 原样冻结（三个 kit 的 `extractEmptyError` 仍含退役的
- * 「提取」字样，与 `analyzeEmptyError` 不同字）；`*Label` 在 1089 第二批后渲染层零消费。
+ * 1099 D-09／D-18：历史 `extract*` 三枚字段随形态轴两值化删除，读侧不再有别名回退链；
+ * 现行书写面只有 `analyze*`／`createLabel`／`instructionPlaceholder`。
  */
 export interface AgentInputHints {
-  /** @deprecated 1089：历史书写面，与 `analyzeLabel` 同位；芯片文案改取六语词条后本字段渲染层零消费 */
-  extractLabel?: string
   createLabel?: string
-  /** @deprecated 1089：历史书写面，仅在 `analyzePlaceholder` 缺省时回退读取（见 `composerModePlaceholder`） */
-  extractPlaceholder?: string
   instructionPlaceholder?: string
-  /** @deprecated 1089：历史书写面，仅在 `analyzeEmptyError` 缺省时回退读取；存量值含退役的「提取」字样，与 `analyzeEmptyError` 不同字 */
-  extractEmptyError?: string
   /** 1089 只增：分析形态输入位标签（预设自带的中文描述，如「粘贴商品资料」） */
   analyzeLabel?: string
   /** 1089 只增：分析形态输入位占位符 */
@@ -281,19 +290,34 @@ export interface AgentInputHints {
 }
 
 /**
- * 1070：智能体运行输入形态（资料分析 / 从零创作）。1089 只增书写面统一 `'analyze'`，`'extract'` 降为
- * `@deprecated` 历史别名（不改义、不删除，仍接受历史调用方与历史快照；归一化收口在宿主 `agents:run` 边界
- * 与渲染层水合点两处，不迁移、不改写已存数据）。1093 I-06：档位轴取消后本类型是**唯一的形态轴**，
- * 原 `'minimal'` 随极简档退场（用户面形态只剩 analyze/create，历史别名 extract 保留）。
+ * 1070：智能体运行输入形态（资料分析 / 从零创作）。
+ * 1099 D-09／D-18：形态轴收成两值闭集 `analyze`／`create`；`extract` 按删除处理、不做别名归一，
+ * 历史值（`extract`／`minimal`）一律按未知形态拒绝或查表未命中落默认，不迁移、不改写已存数据。
  * 1094 会话态可扩展轮（路线 (b)，用户当次授权枚举增员）：**协议侧唯一增员点是下面这行元组**——宿主白名单与
- * 执行器声明表都按它派生/对齐；渲染层与领域联合另有两处，全量口径见 `docs/CONTRACTS.md`「新增会话态」。本批不新增成员（还没有第三个真实会话态），只把增员面收成一处。
+ * 执行器声明表都按它派生/对齐；渲染层与领域联合另有两处，全量口径见 `docs/CONTRACTS.md`「新增会话态」。
  */
-export const AGENT_RUN_MODES = ['analyze', 'create', 'extract'] as const
+export const AGENT_RUN_MODES = ['analyze', 'create'] as const
 export type AgentRunInputMode = (typeof AGENT_RUN_MODES)[number]
+
+/**
+ * 1102（1099 D-19）：智能体的会话形态。`forms` 是可用运行形态的有序表、首项为默认形态；
+ * `sessionShape` 是会话链形态——`free-create` 只给「自由创作」身份（单张成图链），
+ * 其余身份一律 `plan`（计划事件链）。
+ */
+export type AgentPresetSessionShape = 'plan' | 'free-create'
+
+/**
+ * 1102（1099 D-19）：分派词投影。`object` 是对象／产出物词（权重 2），`context` 是世界观／风格／
+ * 平台修饰词（权重 1）。权重是渲染层规则常量，不随投影下发；协议只承载词面。
+ */
+export interface AgentPresetRoutingKeywords {
+  readonly object: readonly string[]
+  readonly context: readonly string[]
+}
 
 export interface AgentRunInput {
   mode: AgentRunInputMode; sessionId?: string // 1093 I-02 只增：会话归属（只进桌面 IPC 面，不进 MCP 工具快照）
-  /** 分析形态（1089 前名 extract）粘贴的资料文本；字段名与语义按「只增」约定不动 */
+  /** 分析形态粘贴的资料文本；字段名与语义按「只增」约定不动 */
   chapterText?: string
   /** create 模式的自由创作指令 */
   instruction?: string
@@ -624,8 +648,9 @@ export interface ComfyEvent {
  * 1097 L2-②（已授权 2026-12-09）：**运行启动载荷的策略面**。
  *
  * 这里是 `AgentRunParams` 的第二次同名声明（interface declaration merging），形状等价于把两枚
- * 可选字段写在 :341 那一处——之所以开在文件末尾：闸文档把 `index.ts:505-525` 钉成锚段，字段插在
- * 341 行会把整段往下推（「不搬红锚」优先）。字段 append-only，既有字段语义一字未动。
+ * 可选字段写在 :350 那一处——之所以开在文件末尾：闸文档把 `index.ts:514-534` 钉成锚段，字段插在
+ * 该处会把整段往下推（「不搬红锚」优先）。这两枚行锚已按 1098 实现批现读校正：本文件上方的
+ * `callablePresets` 只增使原 `:341`／`:505-525` 一致下移 9 行。字段 append-only，既有字段语义一字未动。
  *
  * 传**已解析出的策略值**而不是档位名：档位词表只活在渲染层注册表 `workspace/authTiers.ts`，
  * 协议包出现档名即越界（串锁用例 `tests/renderer/protocol-auth-tier-terms.test.ts`）。

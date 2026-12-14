@@ -36,8 +36,9 @@ const kindCount = (steps: readonly { kind: string }[], kind: string) => steps.fi
 const knownSkills = new Set(BUILTIN_SKILL_SPECS.map((spec) => spec.skillId))
 
 describe('1093 I-06 内置智能体清单：单计划', () => {
-  test('清单恰 8 条，表键与 descriptor.presetId 同值同序（Q-11=A）', () => {
-    expect(AGENT_PRESET_MANIFEST).toHaveLength(8)
+  test('清单恰 12 条，表键与 descriptor.presetId 同值同序（Q-11=A + 1098 R-11 尾序）', () => {
+    // 1098 R-11（DESIGN §5.17 唯一裁定）：四枚新预设追加在尾部，既有 8 员位置逐字不动。
+    expect(AGENT_PRESET_MANIFEST).toHaveLength(12)
     expect(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).toEqual([
       'agent-character',
       'agent-scene',
@@ -47,11 +48,15 @@ describe('1093 I-06 内置智能体清单：单计划', () => {
       'agent-ecommerce',
       'agent-food',
       'agent-furniture',
+      'agent-script',
+      'agent-storyboard',
+      'agent-artist',
+      'agent-retail-ops',
     ])
     for (const entry of AGENT_PRESET_MANIFEST) {
       expect(entry.preset.descriptor.presetId).toBe(entry.pluginId)
     }
-    expect(new Set(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).size).toBe(8)
+    expect(new Set(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).size).toBe(12)
   })
 
   test('每条预设的计划非空且步骤键唯一——控制流唯一真值是一份 steps', () => {
@@ -92,10 +97,37 @@ describe('1093 I-06 能力面由 composePreset 派生（不手写第二份）', 
       expect(descriptor.skillScope, `${pluginId} 的作用域不是技能步并集`).toEqual(skillScopeOf(preset.steps))
       expect(descriptor.toolWhitelist, `${pluginId} 的白名单不是计划派生集`).toEqual(toolWhitelistOf(preset.steps))
       expect(descriptor.skillBindings, `${pluginId} 的技能绑定与派生结果不一致`).toEqual(skillBindingsOf(preset.steps))
-      // 8 条内置预设的技能面在编译期就收敛到 t2i / edit 两件工具
-      expect(descriptor.skillScope).toEqual(['t2i', 'edit'])
-      expect(descriptor.toolWhitelist).toEqual(['image.t2i', 'image.edit'])
+      // 原断言（1095 口径，8 员全带技能步）：技能面恒等值 ['t2i','edit'] / ['image.t2i','image.edit']。
+      // 1098 R-02 后该形制只对**有技能步**的预设成立——角色 1／2／4 的计划是 llm+gate+persist，
+      // 派生面按 DESIGN §5.11 共同前提第 3 条恒为空集。分流后两侧仍是精确等值，不是放宽成子集判断。
+      if (kindCount(preset.steps, 'skill') > 0) {
+        expect(descriptor.skillScope, `${pluginId} 的技能作用域`).toEqual(['t2i', 'edit'])
+        expect(descriptor.toolWhitelist, `${pluginId} 的工具白名单`).toEqual(['image.t2i', 'image.edit'])
+      } else {
+        expect(descriptor.skillScope, `${pluginId} 无技能步却有作用域`).toEqual([])
+        expect(descriptor.toolWhitelist, `${pluginId} 无技能步却有白名单`).toEqual([])
+        expect(descriptor.skillBindings, `${pluginId} 无技能步却有绑定`).toEqual([])
+        expect(preset.suggestedCalls, `${pluginId} 无技能步却有建议调用`).toEqual([])
+      }
     }
+  })
+
+  test('技能步分布按 1098 裁定收口：9 员有技能步、3 员编排型无技能步', () => {
+    // 推导：既有 8 员全带 t2i+edit（1078／1084／1085／1086）+ 原画角色走五步骨架也带两枚技能步 = 9；
+    // 剧本统筹（分析／创作）与网店运营三员是编排型（DESIGN §5.12／§5.13／§5.15 均写「4 步，无技能步」）。
+    const withSkills = AGENT_PRESET_MANIFEST.filter((entry) => kindCount(entry.preset.steps, 'skill') > 0)
+    expect(withSkills.map((entry) => entry.pluginId)).toEqual([
+      'agent-character',
+      'agent-scene',
+      'agent-monster',
+      'agent-weapon',
+      'agent-vehicle',
+      'agent-ecommerce',
+      'agent-food',
+      'agent-furniture',
+      'agent-artist',
+    ])
+    expect(AGENT_PRESET_MANIFEST.length - withSkills.length).toBe(3)
   })
 
   test('suggestedCalls 只由技能步派生（进提示词，不构成控制流）', () => {
@@ -115,12 +147,15 @@ describe('1093 I-06 档位轴退场：预设不再声明档位计划表（形态
     expect(contract).not.toMatch(/stepsByMode|AgentStepsByMode|ProductModeId|PRODUCT_MODES|MODE_AGENT_IDS/)
   })
 
-  test('四套预设骨架只经 composePreset 组装，不再有三档组装器与极简短计划', () => {
+  test('六套预设骨架只经 composePreset 组装，不再有三档组装器与极简短计划', () => {
     const kits = [
       'packages/harness-agent/src/preset-kit.ts',
       'packages/harness-agent/src/commerce-preset-kit.ts',
       'packages/harness-agent/src/menu-preset-kit.ts',
       'packages/harness-agent/src/furniture-preset-kit.ts',
+      // 1098 R-02／R-03：编排型（角色 1／2／4）与原画型（角色 3）各一套新骨架
+      'packages/harness-agent/src/orchestration-preset-kit.ts',
+      'packages/harness-agent/src/artist-preset-kit.ts',
     ]
     for (const kit of kits) {
       const code = codeOnly(source(kit))

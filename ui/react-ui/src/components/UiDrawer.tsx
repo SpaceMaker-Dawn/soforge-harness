@@ -122,6 +122,9 @@ export function UiDrawer({
         aria-hidden={open ? undefined : true}
         style={overlayZIndex > 0 ? { zIndex: overlayZIndex } : undefined}
         onClick={(event) => {
+          // 退场期间遮罩仍在吃点击（见 styles.css 的 `data-state='closed'` 面板规则），
+          // 但关闭只该上报一次：这里按 `open` 收口，不再靠提前放行点击来避免重复触发。
+          if (!open) return;
           if (event.target === event.currentTarget && closeOnBackdrop) requestClose();
         }}
       >

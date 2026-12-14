@@ -27,9 +27,12 @@ export function WorkspaceAgentCard({
   const { t } = useI18n()
   const [missing, setMissing] = useState<Set<string>>(() => new Set())
 
-  const running = live && (message.status === 'queued' || message.status === 'running')
-  // 1093 I-06：静态确认门与续跑入口已无生产者（自主循环不再产生 awaiting-confirmation），
-  // 卡片只保留取消；协议态词条 `agents.status.awaiting-confirmation` 仍保留。
+  // 1101a I-04：awaiting-confirmation 由自由创作链确认门产生——等待用户放行或取消期间仍算运行中（可取消）
+  const running =
+    live &&
+    (message.status === 'queued' ||
+      message.status === 'running' ||
+      message.status === 'awaiting-confirmation')
   const loop = loopProgressOf(message)
   const interruptedHint = message.status === 'interrupted'
 

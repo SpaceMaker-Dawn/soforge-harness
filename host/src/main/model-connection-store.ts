@@ -4,8 +4,10 @@ import { dirname, join } from 'node:path'
 import {
   DEFAULT_MODEL_PROTOCOL,
   MODEL_CONNECTION_LIMITS,
+  isModelConnectionKind,
   normalizeModelConnectionInput,
   type ModelConnectionInput,
+  type ModelConnectionKind,
   type ModelConnectionPublic,
   type ModelProtocol,
 } from '@soforge/harness-protocol'
@@ -15,12 +17,25 @@ export const MODEL_CONNECTIONS_FILE = 'models.bin'
 
 const STORE_VERSION = 1
 
+/**
+ * 会话选择表的条数护栏（1076b 必修 5）：`sessionModels` 的键是会话 id，会话可以无限建，而本仓没有
+ * 会话删除的回写钩子（工作台库在别处，删会话不会通知这里），不清就会随会话数线性长胖。
+ * 判据取**插入序 FIFO**（淘汰最早写入的那一格），不用 TTL/最近使用——那要额外的时间位与可复算口径，
+ * 而这份档案只有 `sessionId -> connectionId` 两列。读写两侧同一判据：读侧遇到超限档案同样只留前 512 格。
+ * 被淘汰的会话不会报错：解析面按 (会话, 连接) 判据静默回落全局默认（见 CONTRACTS §1076b）。
+ */
+const SESSION_MODEL_LIMIT = 512
+
 export interface StoredModelConnection {
   id: string
   name: string
   protocol: ModelProtocol
   baseUrl: string
   model: string
+  /** 接入方式；老 `models.bin` 没有该位时字段缺席（不抬版本、不补写） */
+  kind?: ModelConnectionKind
+  /** 可选池成员（1076b）；字段缺席就是启用，只有显式 `false` 才停用（同样不抬版本、不补写） */
+  enabled?: boolean
   apiKey: string
   createdAt: number
   updatedAt: number
@@ -30,16 +45,19 @@ interface StoredModelState {
   version: number
   activeId: string | null
   connections: StoredModelConnection[]
+  /** `sessionId -> connectionId`（1076b）；无记录＝该会话未显式选择。老文件没有这一格，按空表处理 */
+  sessionModels: Record<string, string>
 }
 
 export interface ModelConnectionSnapshot {
   connections: ModelConnectionPublic[]
   activeId: string | null
+  sessionModels: Record<string, string>
   persisted: boolean
 }
 
 function emptyState(): StoredModelState {
-  return { version: STORE_VERSION, activeId: null, connections: [] }
+  return { version: STORE_VERSION, activeId: null, connections: [], sessionModels: {} }
 }
 
 function toPublic(connection: StoredModelConnection): ModelConnectionPublic {
@@ -56,9 +74,15 @@ function parseStoredConnection(value: unknown): StoredModelConnection | null {
   const record = value as Record<string, unknown>
   const id = typeof record.id === 'string' ? record.id.trim() : ''
   if (!id || id.length > 100) return null
+  // 读侧对 `kind` / `enabled` 宽松：词表外的值（未来版本写入的新枚举、非布尔写法）按未提供处理，
+  // 不能因为一个只驱动表单联动与池成员的判别位把整条连接判成损坏。
   let input: ModelConnectionInput
   try {
-    input = normalizeModelConnectionInput(record)
+    input = normalizeModelConnectionInput({
+      ...record,
+      ...(isModelConnectionKind(record.kind) ? {} : { kind: undefined }),
+      ...(typeof record.enabled === 'boolean' ? {} : { enabled: undefined }),
+    })
   } catch {
     return null
   }
@@ -73,6 +97,9 @@ function parseStoredConnection(value: unknown): StoredModelConnection | null {
     protocol: input.protocol ?? DEFAULT_MODEL_PROTOCOL,
     baseUrl: input.baseUrl,
     model: input.model,
+    ...(input.kind ? { kind: input.kind } : {}),
+    // 停用是 `false`：存在性判据必须是 `!== undefined`，不能照抄上一行的 truthy 展开
+    ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
     apiKey,
     createdAt,
     updatedAt,
@@ -93,7 +120,25 @@ function parseStoredState(value: unknown): StoredModelState {
   const activeId = activeCandidate && connections.some((item) => item.id === activeCandidate)
     ? activeCandidate
     : null
-  return { version: STORE_VERSION, activeId, connections }
+  const sessionModels = parseStoredSessionModels(record.sessionModels)
+  return { version: STORE_VERSION, activeId, connections, sessionModels }
+}
+
+/**
+ * 每会话选择的读侧收口：只认「非空字符串 → 非空字符串」的条目，其余整格丢弃（老文件没有这一格）；
+ * 条数按 `SESSION_MODEL_LIMIT` 截断，与写侧淘汰同一判据（超出的旧档案只留前 512 格）。
+ */
+function parseStoredSessionModels(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const entries: [string, string][] = []
+  for (const [sessionId, connectionId] of Object.entries(value as Record<string, unknown>)) {
+    if (entries.length >= SESSION_MODEL_LIMIT) break
+    const session = sessionId.trim()
+    const connection = typeof connectionId === 'string' ? connectionId.trim() : ''
+    if (!session || session.length > 100 || !connection || connection.length > 100) continue
+    entries.push([session, connection])
+  }
+  return Object.fromEntries(entries)
 }
 
 /**
@@ -138,8 +183,15 @@ export class ModelConnectionStore {
     return {
       connections: this.state.connections.map(toPublic),
       activeId: this.state.activeId,
+      sessionModels: { ...this.state.sessionModels },
       persisted: this.available && !this.writeFailed,
     }
+  }
+
+  /** 该会话显式选过的连接标识；没有记录即「未选择」（不等于第一条）。 */
+  sessionModelOf(sessionId: string): string | null {
+    this.ensureLoaded()
+    return this.state.sessionModels[sessionId] ?? null
   }
 
   find(id: string): StoredModelConnection | null {
@@ -181,12 +233,18 @@ export class ModelConnectionStore {
       : normalized.apiKey !== undefined
         ? normalized.apiKey
         : existing?.apiKey ?? ''
+    const kind = normalized.kind ?? existing?.kind
+    // 存在性判据用 `!== undefined`：`enabled: false` 是有效载荷，不能用 truthy 判断（会把停用吞成未提供）
+    const enabled = normalized.enabled !== undefined ? normalized.enabled : existing?.enabled
     const connection: StoredModelConnection = {
       id: existing?.id ?? randomUUID(),
       name: normalized.name,
       protocol: normalized.protocol ?? DEFAULT_MODEL_PROTOCOL,
       baseUrl: normalized.baseUrl,
       model: normalized.model,
+      // 未送该位时留原值（老客户端编辑不该把本地方式抹成未提供），送了以送来的为准
+      ...(kind ? { kind } : {}),
+      ...(enabled !== undefined ? { enabled } : {}),
       apiKey,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -204,6 +262,38 @@ export class ModelConnectionStore {
     if (index < 0) throw new Error('模型连接不存在')
     this.state.connections.splice(index, 1)
     if (this.state.activeId === id) this.state.activeId = null
+    // 会话选择引用的是连接标识：行没了引用即成空指，必须一起抹掉（留着只会是一条永不生效的死记录）
+    for (const [session, connectionId] of Object.entries(this.state.sessionModels)) {
+      if (connectionId === id) delete this.state.sessionModels[session]
+    }
+    this.persist()
+  }
+
+  /**
+   * 写某个会话的模型选择（1076b）：`null` 清除该会话的记录（回到「未显式选择」，按全局默认解析）。
+   * 只接受存在且启用的连接——停用行不在可选池里，写进去只会得到一条永不生效、界面却显示成已选的死记录。
+   */
+  setSessionModel(sessionId: string, id: string | null): void {
+    this.ensureLoaded()
+    const session = sessionId.trim()
+    if (!session) throw new Error('会话标识不合法')
+    if (id === null) {
+      delete this.state.sessionModels[session]
+      this.persist()
+      return
+    }
+    const connection = this.state.connections.find((item) => item.id === id)
+    if (!connection) throw new Error('模型连接不存在')
+    if (connection.enabled === false) throw new Error('该模型已停用，无法在会话中选择')
+    // 条数护栏：只有新会话才占新位（改选既有键不挪插入序）；满 `SESSION_MODEL_LIMIT` 时按插入序逐出最早那一格。
+    if (!(session in this.state.sessionModels)) {
+      while (Object.keys(this.state.sessionModels).length >= SESSION_MODEL_LIMIT) {
+        const oldest = Object.keys(this.state.sessionModels)[0]
+        if (oldest === undefined) break
+        delete this.state.sessionModels[oldest]
+      }
+    }
+    this.state.sessionModels[session] = connection.id
     this.persist()
   }
 

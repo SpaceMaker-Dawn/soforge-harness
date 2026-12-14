@@ -20,6 +20,10 @@ html[data-font-size='large'] {
 
 .sf-site .ws-page {
   --ws-danger: #ef6b5e;
+  /* 2026-12-14 项 1：降级卡的警示档不新造实色——theme.css 的 `:root`（:29-98）给默认 `#f59e0b`，
+     运行时 `runtime/services/theme.ts` 按当前主题行内覆写 `--color-status-warning`（三主题各一枚），
+     所以这里只转引，换肤自动跟色。 */
+  --ws-warning: var(--color-status-warning);
   --shot-ratio: 4 / 5;
   height: 100%;
 }
@@ -1766,6 +1770,32 @@ body.rail-resizing {
 .ws-page .msg-draft.is-ready .forge-id span {
   color: var(--cyan);
 }
+/**
+ * 2026-12-14 项 1：整理失败自动降级的那一轮（ready 态 + `origin: 'rule'` + 成因非 `off`）此前与真成功
+ * 同色——`.is-failed` 自本轮起无生产入路（`PromptDraftStore.fail()` 零调用点），区分只剩徽章与总结句。
+ * 只加 `is-degraded` 钩子位（`is-${draft.status}` 装配形制不变、`is-ready` 仍在场），镜像上面 `.is-failed`
+ * 那两枚头部规则换成警示档，不加底色块、不改尺寸；用户主动关闭整理（`ruleCause === 'off'`）不上此档。
+ * **必须排在 `.is-ready` 那条之后**：两枚 `.forge-id span` 规则特异性相同（4 类 + 1 元素），换序即被 cyan 盖掉。
+ * 2026-12-14 必修 M2：光靠色相在**默认回落皮肤**下等于没做——`runtime/services/theme.ts` 的
+ * `themeStyles[0]` 就是 ironcore，它把 `--cyan` 定成 `#f0a030`（`theme.css:171`）、把行内
+ * `--color-status-warning` 覆写成 `#f39c12`（同文件 `:83`/`:246`），实测 Δh 1.8°（口径＝HSL 色相角差、
+ * 折返取小；另两皮同式为 145.8° / 167.0°）、相对亮度比≈1.02（口径＝WCAG sRGB 分段线性化后两值相除
+ * 0.4388 / 0.4288；若按 WCAG 对比度式 (L₁+0.05)/(L₂+0.05) 则 1.021，同量级），
+ * 肉眼不可分（nexus/daylight 才拉得开）。故下面那枚 label 规则加**不依赖色相的形状通道**：
+ * `underline dotted` 既三皮肤通用、又不改盒尺寸（无位移）、也不新增实色常数（描线色跟 `currentColor`
+ * 走）。头像那枚候选（`outline: 1px dashed`）实测不可用：`.ws-page .forge-avatar`（`:1131`）带六棱
+ * `clip-path`，outline 会被裁掉；换成 `clip-path` 本身又是全仓唯一的头像剪影，属另一笔设计账。
+ */
+.ws-page .msg-draft.is-degraded .forge-avatar {
+  color: var(--ws-warning);
+  background: color-mix(in srgb, var(--ws-warning) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-warning) 30%, transparent);
+}
+.ws-page .msg-draft.is-degraded .forge-id span {
+  color: var(--ws-warning);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
 .ws-page .draft-status {
   display: flex;
   align-items: flex-start;
@@ -1882,7 +1912,7 @@ body.rail-resizing {
   align-items: center;
   gap: 4px;
 }
-.ws-page .msg-draft .gen-error .draft-note {
+.ws-page .msg-draft .draft-note {
   color: var(--muted-2);
 }
 .ws-page .shot.skeleton {
@@ -2384,11 +2414,10 @@ body.rail-resizing {
 }
 /* ---------- 1094：hero 行座位与未命中态工具位 ----------
    沿用原模式芯片的语义令牌与 .ctl 的芯片尺寸，复用 UiSelect 触发器，不新增颜色或字号；
-   行宽与 .composer / .composer-context 同约束（max-width 1000 居中），保证三者对齐 */
+   hero 行在 .composer 盒上方居中，工作区名只在底部 .composer-context 出现一次 */
 .ws-page .composer-hero {
   width: 100%;
-  max-width: 1000px;
-  margin: 0 auto;
+  margin: 0 auto 6px;
   padding: 0 2px;
 }
 .ws-page .composer-hero .composer-agent-seat {
@@ -3665,11 +3694,8 @@ body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
     padding-left: clamp(14px, 3.4vw, 40px);
     padding-right: clamp(14px, 3.4vw, 40px);
   }
-  /* 1094 帧 9：窄宽度让位次序——工作区名先让位，来源徽章退成 title；
+  /* 1094 帧 9：窄宽度让位次序——来源徽章退成 title；
      座位与「+」永不隐藏（「+」已承载附件入口，收掉等于失去唯一入口） */
-  .ws-page .composer-hero-workspace {
-    display: none;
-  }
   .ws-page .composer-seat-badge {
     display: none;
   }

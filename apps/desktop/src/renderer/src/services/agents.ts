@@ -19,8 +19,15 @@ import { isActiveAgentRun } from '@/workspace/agentCard'
  * 无桌面桥（浏览器 dev）时按能力降级为空列表。
  */
 
+/**
+ * 1102：目录水合状态。首帧 `idle` + 空目录，自动分派在 `ready` 之前不可用；
+ * `error` 同样不可用——绝不把「拿不到目录」静默降级成直调或直接生成。
+ */
+export type AgentCatalogStatus = 'idle' | 'loading' | 'ready' | 'error'
+
 export const agentSettingsStore = createStore<Record<string, boolean>>({})
 export const agentCatalogStore = createStore<AgentPresetDescriptor[]>([])
+export const agentCatalogStatusStore = createStore<AgentCatalogStatus>('idle')
 export const agentRunStore = createStore<{
   active: AgentRunSnapshot | null
   history: AgentRunRecordSummary[]
@@ -30,6 +37,8 @@ export const agentRunStore = createStore<{
 
 /** 每次账号归属变化递增；异步响应必须同时匹配代次与账号。 */
 let agentGeneration = 0
+/** 目录请求代次：并发 `loadAgentCatalog` 只有最后一次可落状态。 */
+let agentCatalogRequest = 0
 
 function accountScope() {
   return {
@@ -48,8 +57,10 @@ function assertCurrent(scope: ReturnType<typeof accountScope>): void {
 // 同步清理旧账号的运行、历史与启停状态；令牌轮换不会触发。
 authService.onSessionChange(() => {
   agentGeneration += 1
+  agentCatalogRequest += 1
   agentSettingsStore.set({})
   agentCatalogStore.set([])
+  agentCatalogStatusStore.set('idle')
   agentRunStore.set({ active: null, history: [], queue: [] })
 })
 
@@ -79,6 +90,11 @@ export function useAgentCatalog(): AgentPresetDescriptor[] {
   return useStore(agentCatalogStore)
 }
 
+/** 1102：目录水合状态（`ready` 前自动分派与提交必须被门禁拦住）。 */
+export function useAgentCatalogStatus(): AgentCatalogStatus {
+  return useStore(agentCatalogStatusStore)
+}
+
 export function useAgentRunState() {
   return useStore(agentRunStore)
 }
@@ -99,15 +115,33 @@ export function unwrap<T>(result: {
 export async function loadAgentCatalog(): Promise<AgentPresetDescriptor[]> {
   const b = bridge()
   if (!b) {
+    // 浏览器 dev 无桌面桥：智能体能力本就不存在，空目录是确定态而非「水合中」。
     agentCatalogStore.set([])
+    agentCatalogStatusStore.set('ready')
     return []
   }
+  const request = ++agentCatalogRequest
   const scope = accountScope()
-  const result = unwrap<AgentListResult>(await b.agentsList())
-  assertCurrent(scope)
-  const agents = [...result.agents]
-  agentCatalogStore.set(agents)
-  return agents
+  agentCatalogStatusStore.set('loading')
+  try {
+    const result = unwrap<AgentListResult>(await b.agentsList())
+    assertCurrent(scope)
+    const agents = [...result.agents]
+    if (request === agentCatalogRequest) {
+      agentCatalogStore.set(agents)
+      agentCatalogStatusStore.set('ready')
+    }
+    return agents
+  } catch (error) {
+    // 只让最新请求、同一账号的失败落 `error`；账号切换的丢弃不算目录错误。
+    if (request === agentCatalogRequest) {
+      const current = accountScope()
+      if (current.generation === scope.generation && current.userId === scope.userId) {
+        agentCatalogStatusStore.set('error')
+      }
+    }
+    throw error
+  }
 }
 
 export async function loadAgentSettings(userId: string): Promise<void> {

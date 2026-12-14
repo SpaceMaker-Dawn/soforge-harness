@@ -12,7 +12,8 @@ import type { AgentSeatSource } from '@/workspace/agentRouting'
  *
  * 1089：三态模式里的「极简」等价于「本框无智能体」，因此记忆面仍只存
  * `智能体 + 智能体形态（analyze/create）`——无记录即直调，不需要新增字段值。
- * 历史 `extract` 读回归一为 `analyze`（不迁移、不改写已存值）。
+ * 1099 D-09／D-18：形态轴只剩两值 analyze/create；历史存值（如 `extract`）不做读侧别名归一，
+ * 查表未命中即按下一层默认值/`stale` 处理（不迁移、不改写已存值）。
  *
  * 1094 Q-08（已授权的存储形状变更）：值再加一个 `source: 'auto' | 'manual'`，
  * 用来区分「关键词自动分派」与「用户在座位下拉手选」，锁定态据此显示徽章。
@@ -40,7 +41,7 @@ export type AgentModeSource = 'auto' | 'manual'
 
 export interface AgentContextChoice {
   presetId: string
-  /** 帧 16 注册表里的可发往 `agents:run` 的形态（历史别名读出即归一） */
+  /** 帧 16 注册表里的可发往 `agents:run` 的形态 */
   mode: AgentFormMode
   /** 1094 Q-08：座位来源；省略按 `manual` 记（既有调用点都是手选路径） */
   source?: AgentSeatSource
@@ -82,7 +83,7 @@ export function readAgentContext(
   if (!value || typeof value !== 'object') return null
   const entry = value as { presetId?: unknown; mode?: unknown }
   if (typeof entry.presetId !== 'string' || !entry.presetId) return null
-  // 1089：白名单只增不删——extract 归一为 analyze
+  // 1099 D-09：查表未命中（含已退役的历史形态）不做别名归一，走生效默认值
   // 第三批（B6）：mode 非法只丢 mode（与水合面 hydrateAgentMode 同口径），
   // 不能把用户记的 presetId 一并丢掉——那会让「记得的智能体」因一个坏字段凭空消失。
   // 1094 Q-18：降级目标由「恒为 analyze」改为**生效默认值**（会话层此刻无值 → 工作区层 > 内置层 > 注册表首项），
@@ -106,7 +107,7 @@ export function writeAgentContext(sessionId: string, choice: AgentContextChoice)
   const mode = composerCanonicalMode(choice.mode)
   if (!mode) return
   const stored = rawEntry(sessionId)
-  // 手动选「纯生成」要留行（presetId 空 + source manual）：复原后才能与「未判定」区分
+  // 手动选「直接生成」要留行（presetId 空 + source manual）：复原后才能与「未判定」区分
   if (
     stored &&
     typeof stored.presetId === 'string' &&
@@ -150,9 +151,19 @@ export function pruneAgentContext(validSessionIds: Iterable<string>): void {
   }
 }
 
-/** 1089 Q-07 = A（全局偏好键）／C-06：整理开关默认关闭，未开启时草稿由用户原文 + 现成预设构成 */
+/**
+ * 1089 Q-07 = A（全局偏好键）。
+ * 2026-12-13 用户反馈改判：整理默认必过 LLM——**未落键即 `true`**，只有显式写入 `false` 才关闭。
+ * 旧口径（`=== true`，未落键即关闭）会让首次使用的直调链把用户原文逐字当整理结果，
+ * 卡片既无反向块也无意图分析。关闭态自 2026-12-13 起也不再逐字直发：显式 `false` 走
+ * `seedDraftByRule` 规则兑底（正向先保留清洗后的本轮输入，再追加通用画质/结构词）；
+ * 逐字复刻只保留在重放链 `seedDraftFromSource`——它复刻的是上一轮**实际提交**的那份提示词
+ * （可能是整理后的结果），不是用户当初的原始输入。
+ * 非布尔的脏值按「未显式关闭」读作开启：本仓写侧只有 `writePromptOrganizeEnabled` 一枚、只落布尔，
+ * 但**读侧不校验盘上类型**（`!== false`）——同步回来的或旧版本写下的脏值都会被读成开启，这是刻意取向。
+ */
 export function readPromptOrganizeEnabled(): boolean {
-  return prefsService.readPluginValue(NAMESPACE, ORGANIZE_KEY) === true
+  return prefsService.readPluginValue(NAMESPACE, ORGANIZE_KEY) !== false
 }
 
 export function writePromptOrganizeEnabled(enabled: boolean): void {
@@ -163,10 +174,10 @@ export function writePromptOrganizeEnabled(enabled: boolean): void {
 /**
  * 1094 会话态可扩展轮 · 第 3 步（帧 17 Q-15/Q-16/Q-18 已签字）：默认会话态的**用户层**。
  *
- * 形状：`ws.<workspaceId>` = `{ defaultMode: string }`（值取注册表 id，别名读出即归一）。
+ * 形状：`ws.<workspaceId>` = `{ defaultMode: string }`（值取注册表 id）。
  * 之所以是对象而不是裸串：帧 17 的 L2（preset 建议形态）以后要在同一行再加字段，届时仍属「只增」。
  * 兜底链**不抛错、不改写已存值**（与 1089 B6 同一条口径）：坏值只是「这一层不生效」，
- * 越界值（如退役的 `minimal`、表里没有的串）降级到内置层并带 `stale` 提示，绝不落 `no-default` 异常。
+ * 越界值（已退役或表里没有的串）降级到内置层并带 `stale` 提示，绝不落 `no-default` 异常。
  */
 
 /** 生效默认值的落点层（帧 17 的四层链；`registry` 只在注册表把内置项删光时才走得到） */
@@ -176,7 +187,7 @@ export interface EffectiveModeResolution {
   mode: AgentFormMode
   /** 命中的层——设置页的「当前生效」徽章与撤销条文案都读这一枚 */
   source: EffectiveModeSource
-  /** 存着的值被归一或被降级读过（`=true` 时 `staleValue` 有原始串）：只提示，不回填 */
+  /** 存着的值认不出来被降级读过（`=true` 时 `staleValue` 有原始串）：只提示，不回填 */
   stale: boolean
   staleValue?: string
 }
@@ -192,7 +203,7 @@ function rawWorkspaceDefault(workspaceId: string | null | undefined): unknown {
   return (value as Record<string, unknown>)[DEFAULT_MODE_FIELD]
 }
 
-/** 工作区层读侧：非可选/非可默认的形态（含退役别名之外的值）按「未配置」读 */
+/** 工作区层读侧：非可选/非可默认的形态（含表外旧值）按「未配置」读 */
 export function readWorkspaceDefaultMode(workspaceId: string | null | undefined): AgentFormMode | null {
   const raw = rawWorkspaceDefault(workspaceId)
   const mode = composerCanonicalMode(raw)
@@ -232,9 +243,10 @@ export function pruneWorkspaceDefaults(validWorkspaceIds: Iterable<string>): voi
  * 默认会话态的唯一取数入口（帧 17：会话记忆 > 用户层 > 内置层 > 注册表首项）。
  * 纯读、无副作用；调用点（含 `defaultComposerMode` / 水合面）一律经它，不各自拼链。
  *
- * `stale` 的口径是「**存着值但这一层认不出来**」（未知串、退役且无 `normalizesTo` 的 id、
+ * `stale` 的口径是「**存着值但这一层认不出来**」（未知串、已退役或表外形态、
  * 或不可作默认的形态），命中即降级到下一层并让调用方能提示一次；
- * 别名归一（`extract → analyze`）是设计内行为，**不记 stale**——否则每次水合都要打扰用户。
+ * 1099 D-09：不做别名归一——历史值（`extract`／`minimal`）查表未命中即记 `stale` 并落下一层，
+ * 绝不改写已存值。
  */
 export function resolveEffectiveMode(
   sessionId: string | null | undefined,

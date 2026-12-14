@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   COMPOSER_INPUT_FORMS,
-  MINIMAL_SKILL_IDS,
+  FREE_SKILL_IDS,
   agentFormOf,
   agentModeAfterPick,
   composerModeEmptyError,
@@ -13,11 +13,11 @@ import {
   composerRunPayload,
   composerWireMode,
   directDispatchMode,
-  composeMinimalNegative,
-  composeMinimalPrompt,
+  composeFreeNegative,
+  composeFreePrompt,
   defaultComposerMode,
   hydrateAgentMode,
-  isMinimalSkillId,
+  isFreeSkillId,
   normalizeInputForm,
   planComposerMode,
   resolveComposerDispatch,
@@ -38,7 +38,7 @@ import {
 /** 1089 第三批（B1）：草稿链必填——按提交面口径显式构造「未确认」链 */
 function unconfirmedChain(req: GenerationRequest): ComposerDispatchPlan {
   return resolveComposerDispatch({
-    mode: 'minimal',
+    mode: 'free',
     agentId: null,
     skillId: req.mode,
     confirmed: false,
@@ -76,7 +76,7 @@ function request(overrides: Partial<GenerationRequest> = {}): GenerationRequest 
   } as unknown as GenerationRequest
 }
 
-describe('1093 I-06：两态模式模型（极简不再对用户可见）', () => {
+describe('1093 I-06：两态模式模型（直调标记 free 不对用户可见）', () => {
   test('用户可选形态＝注册表 selectable 项按 order（C-17 改判，不再点名两枚）', () => {
     // 1094 会话态可扩展轮：`COMPOSER_INPUT_FORMS` 已由 `selectableComposerModes()` 派生，
     // 原判词 `toEqual(['analyze', 'create'])` 是「枚数写死在两枚」的第二事实源——注入第三枚
@@ -87,8 +87,8 @@ describe('1093 I-06：两态模式模型（极简不再对用户可见）', () =
     for (const retired of ['minimal', 'extract']) {
       expect(COMPOSER_INPUT_FORMS, `${retired} 泄漏进用户可选集`).not.toContain(retired)
     }
-    // 极简只作为无智能体直调链的内部标记，工具面仍收敛在 t2i / edit
-    expect(MINIMAL_SKILL_IDS).toEqual(['t2i', 'edit'])
+    // 直调标记只作为无智能体直调链的内部标记，工具面仍收敛在 t2i / edit
+    expect(FREE_SKILL_IDS).toEqual(['t2i', 'edit'])
   })
 
   test('1094 Q-05=A：默认形态恒为创作（分析只由「导入章节文本」显式写入）', () => {
@@ -97,18 +97,18 @@ describe('1093 I-06：两态模式模型（极简不再对用户可见）', () =
     expect(defaultComposerMode()).toBe(BUILTIN_DEFAULT_MODE)
   })
 
-  test('Q-01：extract 读回归一为 analyze，未知值不认领（minimal 历史记忆归一为空）', () => {
-    expect(normalizeInputForm('extract')).toBe('analyze')
+  test('1099 D-09：extract 不再归一，历史值与未知值一律查表失败', () => {
+    expect(normalizeInputForm('extract')).toBeNull()
     expect(normalizeInputForm('analyze')).toBe('analyze')
     expect(normalizeInputForm('create')).toBe('create')
     expect(normalizeInputForm('minimal')).toBeNull()
+    expect(normalizeInputForm('free')).toBeNull()
     expect(normalizeInputForm(undefined)).toBeNull()
     expect(normalizeInputForm('EXTRACT')).toBeNull()
     // 水合面兜底（1094 Q-18 改判）：认不出的历史值落**生效默认值**，不再恒为分析形态——
     // 原判词 `hydrateAgentMode('minimal') === 'analyze'` / `('legacy-unknown') === 'analyze'`
     // 与记忆面（`readAgentContext`）读出两种结果，正是帧 17 末段登记的现存不一致。
-    // 别名归一仍是 analyze（那是 `normalizesTo` 的数据，不是兜底口径）。
-    expect(hydrateAgentMode('extract')).toBe('analyze')
+    expect(hydrateAgentMode('extract')).toBe(BUILTIN_DEFAULT_MODE)
     expect(hydrateAgentMode('minimal')).toBe(BUILTIN_DEFAULT_MODE)
     expect(hydrateAgentMode('create')).toBe('create')
     expect(hydrateAgentMode('legacy-unknown' as never)).toBe(BUILTIN_DEFAULT_MODE)
@@ -149,43 +149,41 @@ describe('1093 I-06：两态模式模型（极简不再对用户可见）', () =
     expect(composerModeName('create', t)).toBe('创作模式')
   })
 
-  test('agentFormOf 只收敛类型，极简态不会发往 agents:run', () => {
+  test('agentFormOf 只收敛类型，直调标记不会发往 agents:run', () => {
     expect(agentFormOf('analyze')).toBe('analyze')
     expect(agentFormOf('create')).toBe('create')
     // 1094 帧 20 ① 第 5 步改判：查不到可运行行时的兜底由内置层给（原判词写死 'analyze'，
     // 那是本文件里的第二处形态事实源）。语义不变：不可运行的形态绝不发往 agents:run。
-    expect(agentFormOf('minimal')).toBe(BUILTIN_DEFAULT_MODE)
+    expect(agentFormOf('free')).toBe(BUILTIN_DEFAULT_MODE)
     // 直调标记取自表里 `runsAgent: false` 那一行——视图与重放面不再各写一枚字面量
     expect(directDispatchMode()).toBe(COMPOSER_MODES.find((row) => !row.runsAgent)?.id)
     expect(composerDirectModeId()).toBe(directDispatchMode())
   })
 
-  test('占位符与空值提示：analyze* 优先，回落 extract*，再回落通用词条', () => {
+  test('占位符与空值提示：预设 analyze*/instructionPlaceholder 优先，再回落通用词条', () => {
     expect(composerModePlaceholder('analyze', undefined, t)).toBe('粘贴待分析内容')
-    expect(composerModePlaceholder('analyze', { extractPlaceholder: '粘贴章节' }, t)).toBe('粘贴章节')
-    expect(
-      composerModePlaceholder('analyze', { analyzePlaceholder: '粘贴资料', extractPlaceholder: '粘贴章节' }, t),
-    ).toBe('粘贴资料')
-    expect(composerModePlaceholder('minimal', undefined, t)).toBe('写下创作指令')
-    expect(composerModeEmptyError('analyze', { extractEmptyError: '先粘章节' }, t)).toBe('先粘章节')
+    expect(composerModePlaceholder('analyze', { analyzePlaceholder: '粘贴资料' }, t)).toBe('粘贴资料')
+    expect(composerModePlaceholder('free', undefined, t)).toBe('写下创作指令')
+    expect(composerModePlaceholder('free', { instructionPlaceholder: '写创作需求' }, t)).toBe('写创作需求')
+    expect(composerModeEmptyError('analyze', undefined, t)).toBe('请先粘贴内容')
     expect(composerModeEmptyError('analyze', { analyzeEmptyError: '先给资料' }, t)).toBe('先给资料')
     expect(composerModeEmptyError('create', undefined, t)).toBe('请先写创作指令')
   })
 
   test('Q-05：直调工具面只有 t2i / edit，不含归档与自定义技能', () => {
-    expect(isMinimalSkillId('t2i')).toBe(true)
-    expect(isMinimalSkillId('edit')).toBe(true)
-    expect(isMinimalSkillId('archive')).toBe(false)
-    expect(isMinimalSkillId('custom.skill')).toBe(false)
+    expect(isFreeSkillId('t2i')).toBe(true)
+    expect(isFreeSkillId('edit')).toBe(true)
+    expect(isFreeSkillId('archive')).toBe(false)
+    expect(isFreeSkillId('custom.skill')).toBe(false)
   })
 
   test('Q-06：直调态的草稿由用户原文与现成预设直接成型（无模型也可 ready）', () => {
-    expect(composeMinimalPrompt('少年握刀', '硬朗画风')).toBe('少年握刀\n\n硬朗画风')
-    expect(composeMinimalPrompt('少年握刀', '')).toBe('少年握刀')
-    expect(composeMinimalPrompt('   ', '硬朗画风')).toBe('硬朗画风')
-    expect(composeMinimalNegative('模糊', '水印')).toBe('模糊，水印')
-    expect(composeMinimalNegative('模糊', '')).toBe('模糊')
-    expect(composeMinimalNegative('', ' 水印 ')).toBe('水印')
+    expect(composeFreePrompt('少年握刀', '硬朗画风')).toBe('少年握刀\n\n硬朗画风')
+    expect(composeFreePrompt('少年握刀', '')).toBe('少年握刀')
+    expect(composeFreePrompt('   ', '硬朗画风')).toBe('硬朗画风')
+    expect(composeFreeNegative('模糊', '水印')).toBe('模糊，水印')
+    expect(composeFreeNegative('模糊', '')).toBe('模糊')
+    expect(composeFreeNegative('', ' 水印 ')).toBe('水印')
 
     // 模型不可用（model 空）也要停在确认卡上：begin 后直接 succeed 成 ready
     const store = new PromptDraftStore()
@@ -196,7 +194,7 @@ describe('1093 I-06：两态模式模型（极简不再对用户可见）', () =
     expect(ready?.status).toBe('ready')
     expect(ready?.model).toBe('')
     expect(ready?.intent).toBeUndefined()
-    // 确认走整理结果，直接生成走用户原文
+    // 确认走整理结果，来源支（重放）保留用户原文
     expect(draftGenerationRequest(ready!, 'organized').prompt).toBe('少年握刀站在雪中')
     expect(draftGenerationRequest(ready!, 'source').prompt).toBe('少年握刀站在雪中')
     // 过期/重复响应不能把已就绪的草稿改回整理中
@@ -242,7 +240,7 @@ describe('1094 C-17：注册表自检与派生面全跟随', () => {
     expect(defaultableComposerModes().some((row) => row.id === direct)).toBe(false)
   })
 
-  test('链值域＝表派生：可选项 + 内部直调标记，别名不在其上（promptDraft 不再手抄）', () => {
+  test('链值域＝表派生：可选项 + 内部直调标记，退役值不在其上（promptDraft 不再手抄）', () => {
     const store = new PromptDraftStore()
     const chainModeOf = (mode: string) =>
       resolveComposerDispatch({ mode: mode as never, agentId: null, skillId: 't2i', confirmed: false })
@@ -250,8 +248,9 @@ describe('1094 C-17：注册表自检与派生面全跟随', () => {
       expect(() => store.begin('s-1', request(), chainModeOf(row.id))).not.toThrow()
     }
     expect(() => store.begin('s-2', request(), chainModeOf(String(composerDirectModeId())))).not.toThrow()
-    // 别名不在链值域里（快照只写归一后的形态），坏值必须 fail closed
+    // 退役的历史值不在链值域里（1099 D-09：无别名归一），坏值必须 fail closed
     expect(() => store.begin('s-3', request(), chainModeOf('extract'))).toThrow('决策链不完整')
+    expect(() => store.begin('s-3b', request(), chainModeOf('minimal'))).toThrow('决策链不完整')
     expect(() => store.begin('s-4', request(), chainModeOf('nope'))).toThrow('决策链不完整')
     expect(chainableComposerModeIds()).toEqual(
       COMPOSER_MODES.filter((row) => row.selectable || !row.runsAgent).map((row) => row.id),

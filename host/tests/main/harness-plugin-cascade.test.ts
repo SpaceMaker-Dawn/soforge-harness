@@ -8,6 +8,8 @@ import { ModelConnectionStore } from '@host/main/model-connection-store'
 import { ModelConnectionService } from '@host/main/model-connection-service'
 
 // 不含 transport-mcp：避免测试内核真的监听 MCP 端口；级联语义由 comfy/skills 两条缝证明。
+// `agent-runtime` 必须在集内：它是唯一消费 `ctx.models` 的装配点，漏声明 `inject: 'models'` 只有真内核会红
+// （POOL-1：单元级替身 ctx 看不见 cordis 的注入守卫）。
 const CASCADE_IDS = [
   'store-workspace-db',
   'auth-bridge',
@@ -22,6 +24,7 @@ const CASCADE_IDS = [
   'skill-provider-custom',
   'runtime-core',
   'tool-comfy-image',
+  'agent-runtime',
 ] as const
 
 function bundles(): HarnessBundle[] {
@@ -179,6 +182,27 @@ describe('插件级联（一切皆插件）', () => {
 
     await kernel.reloadPlugin('skill-provider-custom')
     expect(skillIds()).toContain('custom-x')
+
+    await kernel.dispose()
+  })
+
+  it('agent-runtime 在真内核下 ACTIVE，且 `models` 注入面就是网关 provide 的那一枚服务', async () => {
+    // POOL-1 的内核级证据：替身 ctx 绕开 cordis 的注入守卫，漏 `inject: 'models'` 只有这里会红
+    const hostDeps = deps()
+    const kernel = await createHarnessKernel({
+      profile: 'desktop',
+      bundles: bundles(),
+      plugins: createHarnessPlugins(hostDeps),
+      settleMs: 200,
+    })
+
+    expect(kernel.issues).toEqual([])
+    expect(kernel.states()['agent-runtime'], 'agent-runtime 未进入 ACTIVE').toBe(2)
+    expect(kernel.context.agents, '`agents` 服务未随 agent-runtime 注册').toBeDefined()
+    expect(kernel.context.models).toBe(hostDeps.models)
+    // 会话腿要能在真装配上取数：解析面确实带 `resolvedFor` / `adapterFor`
+    expect(typeof kernel.context.models?.resolvedFor).toBe('function')
+    expect(typeof kernel.context.models?.adapterFor).toBe('function')
 
     await kernel.dispose()
   })

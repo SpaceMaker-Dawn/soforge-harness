@@ -75,7 +75,7 @@ function request(prompt = '银发少女，汉服，庭院逆光'): GenerationReq
 }
 
 const FULL_CHAIN: ComposerDispatchPlan = resolveComposerDispatch({
-  mode: 'minimal',
+  mode: 'free',
   agentId: null,
   skillId: 't2i',
   confirmed: false,

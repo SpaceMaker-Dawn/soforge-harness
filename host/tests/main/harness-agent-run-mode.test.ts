@@ -33,15 +33,13 @@ beforeEach(() => {
   runs.length = 0
 })
 
-describe('1089：agents:run 边界的输入形态归一', () => {
-  test('历史 extract 归一为 analyze，其余字段原样透传', () => {
+describe('1099 D-09：agents:run 边界按两值白名单拒绝，不做别名归一', () => {
+  test('历史 extract 不再归一为 analyze，按非法形态拒绝且不触达执行器', () => {
     const call = mount()
-    call({ presetId: 'agent-x', input: { mode: 'extract', chapterText: '少年握刀' } })
-    expect(runs).toHaveLength(1)
-    expect(runs[0]).toEqual({
-      presetId: 'agent-x',
-      input: { mode: 'analyze', chapterText: '少年握刀' },
-    })
+    expect(() =>
+      call({ presetId: 'agent-x', input: { mode: 'extract', chapterText: '少年握刀' } }),
+    ).toThrow('运行输入形态不合法')
+    expect(runs).toHaveLength(0)
   })
 
   test('analyze 与 create 原样进入执行器', () => {
@@ -62,16 +60,18 @@ describe('1089：agents:run 边界的输入形态归一', () => {
 
   test('缺少 presetId 时先报错，不猜形态', () => {
     const call = mount()
-    expect(() => call({ input: { mode: 'extract' } })).toThrow('智能体标识不合法')
+    expect(() => call({ input: { mode: 'turbo' } })).toThrow('智能体标识不合法')
     expect(runs).toHaveLength(0)
   })
 
-  // 1093 I-06（D-08=A）：极简形态随档位轴退场，边界按未知形态拒绝——直调链不经过 agents:run
-  test('minimal 不再允许进入 agents:run', () => {
+  // 1099 D-18：直调链内部标记 `free` 不进 agents:run；旧档位值 `minimal` 同样按未知形态拒绝
+  test('minimal 与 free 不再允许进入 agents:run', () => {
     const call = mount()
-    expect(() =>
-      call({ presetId: 'agent-x', input: { mode: 'minimal', instruction: '赛博少女', toolId: 'image.t2i' } }),
-    ).toThrow('运行输入形态不合法')
+    for (const mode of ['minimal', 'free']) {
+      expect(() =>
+        call({ presetId: 'agent-x', input: { mode, instruction: '赛博少女', toolId: 'image.t2i' } }),
+      ).toThrow('运行输入形态不合法')
+    }
     expect(runs).toHaveLength(0)
   })
 })

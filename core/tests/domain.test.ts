@@ -165,7 +165,8 @@ describe('会话分组与列表', () => {
       agentRunId: `run-${status}`,
       presetId: 'agent-a',
       agentName: '角色智能体',
-      mode: 'extract',
+      // 1099 D-09：`extract` 已不在类型联合里；此夹具模拟旧快照行，证读档路径不改写历史值
+      mode: 'extract' as unknown as WorkspaceAgentMessageDoc['mode'],
       input: '章节正文',
       status,
       steps: [],
@@ -195,7 +196,7 @@ describe('会话分组与列表', () => {
       'succeeded',
       false,
     ])
-    // 1089：历史快照的 mode 原样保留（别名归一只在宿主入口与渲染层展示面），不迁移数据
+    // 1099 D-09／D-18：历史快照的 mode 原样保留（不做读侧归一，也不迁移数据）
     const legacyModes = (messages: typeof doc.messages) =>
       messages.filter((message) => message.kind === 'agent').map((message) => message.kind === 'agent' && message.mode)
     expect(legacyModes(doc.messages)).toEqual(['extract', 'extract', 'extract'])

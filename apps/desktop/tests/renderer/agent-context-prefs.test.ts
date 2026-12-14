@@ -76,24 +76,31 @@ describe('输入框智能体上下文的按会话记忆', () => {
     expect(readAgentContext('session-1')).toEqual({ presetId: 'agent-a', mode: 'create' })
   })
 
-  test('1089：历史 extract 记忆读回归一为 analyze，且不改写已存值、不产生新写入', () => {
+  test('1099 D-09：历史 extract 记忆不再归一，读侧落生效默认值且不改写已存值', () => {
     fakes.prefsService.writePluginValue(NAMESPACE, 'session.old', { presetId: 'agent-a', mode: 'extract' })
     const before = fakes.writes.length
-    expect(readAgentContext('old')).toEqual({ presetId: 'agent-a', mode: 'analyze' })
-    // 写 analyze 与已存 extract 归一后等价 → 视为同一选择
-    writeAgentContext('old', { presetId: 'agent-a', mode: 'analyze' })
+    expect(readAgentContext('old')).toEqual({ presetId: 'agent-a', mode: BUILTIN_DEFAULT_MODE })
     expect(fakes.writes).toHaveLength(before)
     expect(fakes.prefsService.pluginValues(NAMESPACE)['session.old']).toEqual({ presetId: 'agent-a', mode: 'extract' })
+    // 旧值不再是 analyze 的别名 → 用户改选会正常落一次
+    writeAgentContext('old', { presetId: 'agent-a', mode: 'analyze' })
+    expect(fakes.writes).toHaveLength(before + 1)
+    expect(fakes.prefsService.pluginValues(NAMESPACE)['session.old']).toEqual({
+      presetId: 'agent-a',
+      mode: 'analyze',
+      source: 'manual',
+    })
   })
 
-  test('极简态不落会话记忆（等价于本框无智能体）', () => {
-    writeAgentContext('session-1', { presetId: 'agent-a', mode: 'minimal' })
+  test('直调标记 free 与退役旧值不落会话记忆（等价于本框无智能体）', () => {
+    writeAgentContext('session-1', { presetId: 'agent-a', mode: 'free' as never })
+    writeAgentContext('session-1', { presetId: 'agent-a', mode: 'minimal' as never })
     expect(fakes.writes).toHaveLength(0)
     expect(readAgentContext('session-1')).toBeNull()
   })
 
   test('缺 presetId 或非对象才按「未记忆」处理', () => {
-    fakes.prefsService.writePluginValue(NAMESPACE, 'session.bad-1', { presetId: '', mode: 'extract' })
+    fakes.prefsService.writePluginValue(NAMESPACE, 'session.bad-1', { presetId: '', mode: 'analyze' })
     fakes.prefsService.writePluginValue(NAMESPACE, 'session.bad-3', 'not-an-object')
     expect(readAgentContext('bad-1')).toBeNull()
     expect(readAgentContext('bad-3')).toBeNull()
@@ -112,7 +119,7 @@ describe('输入框智能体上下文的按会话记忆', () => {
     // 工作区层有值时坏值落到工作区默认值（记忆面与水合面共用同一条链，不是两处各写一遍）
     writeWorkspaceDefaultMode('ws-b6', 'analyze')
     expect(readAgentContext('bad-2', 'ws-b6')).toEqual({ presetId: 'agent-a', mode: 'analyze' })
-    // 读侧只归一内存态：不改写已存值，也不产生新写入
+    // 读侧只在内存里落生效默认值：不改写已存值，也不产生新写入
     const before = fakes.writes.length
     expect(fakes.prefsService.pluginValues(NAMESPACE)['session.bad-2']).toEqual({
       presetId: 'agent-a',
@@ -147,17 +154,29 @@ describe('输入框智能体上下文的按会话记忆', () => {
   })
 })
 
-describe('1089 Q-07：极简态 LLM 整理开关是全局本机偏好', () => {
-  test('默认关闭，写入后可读回，重复写不产生新写入', () => {
-    expect(readPromptOrganizeEnabled()).toBe(false)
-    writePromptOrganizeEnabled(true)
+describe('1089 Q-07：无智能体直调链的 LLM 整理开关是全局本机偏好', () => {
+  /**
+   * 2026-12-13 用户反馈改判（原用例名「默认关闭，写入后可读回，重复写不产生新写入」）：
+   * 未落键即开启，只有显式写 `false` 才关闭。原断言 `readPromptOrganizeEnabled()).toBe(false)`
+   * 与 `writePromptOrganizeEnabled(true)` 会落一行 `true` 的期望一并作废——新语义下同值短路成立，
+   * 无需落盘（关闭态才是需要显式记账的那一支）。
+   */
+  test('默认开启：未落键读 true，显式写 false 才关闭，同值写不产生新写入', () => {
     expect(readPromptOrganizeEnabled()).toBe(true)
-    const before = fakes.writes.length
+    expect(fakes.prefsService.pluginValues(NAMESPACE).promptOrganize).toBeUndefined()
+    const idle = fakes.writes.length
     writePromptOrganizeEnabled(true)
-    expect(fakes.writes).toHaveLength(before)
+    expect(fakes.writes).toHaveLength(idle)
     writePromptOrganizeEnabled(false)
     expect(readPromptOrganizeEnabled()).toBe(false)
     expect(fakes.prefsService.pluginValues(NAMESPACE).promptOrganize).toBe(false)
+    // 关掉后再开：此刻读侧与目标值不同，才真的落一行
+    writePromptOrganizeEnabled(true)
+    expect(readPromptOrganizeEnabled()).toBe(true)
+    expect(fakes.prefsService.pluginValues(NAMESPACE).promptOrganize).toBe(true)
+    // 非布尔脏值按「未显式关闭」读作开启（写侧只有本函数一枚，落盘恒为布尔）
+    fakes.prefsService.writePluginValue(NAMESPACE, 'promptOrganize', 'no')
+    expect(readPromptOrganizeEnabled()).toBe(true)
   })
 
   test('与会话记忆互不影响：清会话不动开关，切开关不动会话', () => {
@@ -175,7 +194,7 @@ describe('1089 Q-07：极简态 LLM 整理开关是全局本机偏好', () => {
 /**
  * 1094 Q-08 的三条**行为**断言（1095 B4 ②）。
  *
- * 改判理由：这三件事原先只由 minimal-mode-gate 里的源码 `toContain` 钉住——那类断言在措辞变动时
+ * 改判理由：这三件事原先只由 free-mode-gate 里的源码 `toContain` 钉住——那类断言在措辞变动时
  * 假报警、在语义变动时（例如 `seatSourceOf` 的缺省方向反过来）却测不出。这里一律改成对
  * 「pref 实际落库行 + 读回值 + 写入次数」的断言，不读源码字符串。
  */
@@ -303,11 +322,16 @@ describe('1094 C-19：默认会话态链（会话 > 工作区 > 内置 > 表首�
     })
   })
 
-  test('③存值失效只降级并提示，别名归一不算失效，任何一支都不改写已存值', () => {
+  test('③存值失效只降级并提示，历史旧值不再归一，任何一支都不改写已存值', () => {
     // 键布局是 `ws.<workspaceId>`：这里直接写盘，故工作区标识本身不带 `ws.` 前缀
-    // 别名（extract）是设计内归一：命中 analyze，stale=false，不打扰用户
+    // 1099 D-09：历史值 extract 不再归一——查表未命中，按失效降到内置层并带 stale
     fakes.prefsService.writePluginValue(NAMESPACE, 'ws.alias', { defaultMode: 'extract' })
-    expect(resolveEffectiveMode(null, 'alias')).toEqual({ mode: 'analyze', source: 'workspace', stale: false })
+    expect(resolveEffectiveMode(null, 'alias')).toEqual({
+      mode: BUILTIN_DEFAULT_MODE,
+      source: 'builtin',
+      stale: true,
+      staleValue: 'extract',
+    })
     // 表里没有的串 = 这一层不生效：降到内置层并带出原始值供文案复述
     fakes.prefsService.writePluginValue(NAMESPACE, 'ws.junk', { defaultMode: 'retired-mode' })
     expect(resolveEffectiveMode(null, 'junk')).toEqual({
@@ -316,17 +340,17 @@ describe('1094 C-19：默认会话态链（会话 > 工作区 > 内置 > 表首�
       stale: true,
       staleValue: 'retired-mode',
     })
-    // 认得出但不可作默认（`defaultable: false` 且非别名——表里的内部直调标记）同样按未配置降级。
-    // 别名行（extract）不算这里：它的 `defaultable:false` 只是「不给用户选」，归一目标可默认即生效，
-    // 已由上面 `ws.alias` 那一支覆盖。
-    const nonDefaultable = COMPOSER_MODES.find((row) => !row.defaultable && !row.normalizesTo)
-    if (nonDefaultable) {
-      fakes.prefsService.writePluginValue(NAMESPACE, 'ws.locked', { defaultMode: nonDefaultable.id })
-      const got = resolveEffectiveMode(null, 'locked')
-      expect(got.source).toBe('builtin')
-      expect(got.stale, `${nonDefaultable.id} 不可作默认，应报失效`).toBe(true)
-      expect(got.staleValue).toBe(nonDefaultable.id)
-    }
+    // 认得出但不可作默认（表里的内部直调标记 free）同样按未配置降级
+    const nonDefaultable = COMPOSER_MODES.find((row) => !row.defaultable)
+    expect(nonDefaultable, '注册表应有不可作默认的行（内部直调标记）').toBeDefined()
+    fakes.prefsService.writePluginValue(NAMESPACE, 'ws.locked', { defaultMode: nonDefaultable!.id })
+    const got = resolveEffectiveMode(null, 'locked')
+    expect(got).toEqual({
+      mode: BUILTIN_DEFAULT_MODE,
+      source: 'builtin',
+      stale: true,
+      staleValue: nonDefaultable!.id,
+    })
     // 会话层的坏值走同一口径（帧 17 末段：水合面与记忆面不得读出两种结果）。
     // 写盘用裸键名 `session.bad`，取数即传会话标识 `bad`（键布局 = 前缀 + 标识）。
     fakes.prefsService.writePluginValue(NAMESPACE, 'session.bad', { presetId: 'agent-a', mode: 'nope' })
@@ -357,14 +381,15 @@ describe('1094 C-19：默认会话态链（会话 > 工作区 > 内置 > 表首�
     const before = fakes.writes.length
     writeWorkspaceDefaultMode('ws-c19', agentFormOf(nonDefault!.id))
     expect(fakes.writes).toHaveLength(before)
-    // 别名写侧归一后落规范 id（盘上不留 extract 这种历史名）
+    // 1099 D-09：历史值 extract 不再写侧归一，整次调用无副作用（不落盘）
     writeWorkspaceDefaultMode('ws-alias-write', 'extract')
-    expect(fakes.prefsService.pluginValues(NAMESPACE)['ws.ws-alias-write']).toEqual({ defaultMode: 'analyze' })
-    // 不可默认 / 表里没有的值：整次调用无副作用（既不写键也不删键）。取非别名的不可默认行，
-    // 别名会被写侧归一成合法值（那是设计内行为，见 ④ 上一支的 `ws-alias-write`）。
-    const locked = COMPOSER_MODES.find((row) => !row.defaultable && !row.normalizesTo)
-    writeWorkspaceDefaultMode('ws-c19', locked ? (locked.id as never) : ('nope' as never))
+    expect(fakes.prefsService.pluginValues(NAMESPACE)['ws.ws-alias-write']).toBeUndefined()
+    // 不可默认 / 表里没有的值：整次调用无副作用（既不写键也不删键）
+    const locked = COMPOSER_MODES.find((row) => !row.defaultable)
+    expect(locked, '注册表应有不可作默认的行（内部直调标记）').toBeDefined()
+    writeWorkspaceDefaultMode('ws-c19', locked!.id as never)
     expect(fakes.prefsService.pluginValues(NAMESPACE)['ws.ws-c19']).toEqual({ defaultMode: nonDefault!.id })
+    expect(fakes.writes).toHaveLength(before)
     writeWorkspaceDefaultMode('ws-c19', null)
     expect(fakes.prefsService.pluginValues(NAMESPACE)['ws.ws-c19']).toBeUndefined()
     expect(resolveEffectiveMode(null, 'ws-c19').source).toBe('builtin')
@@ -378,7 +403,8 @@ describe('1094 C-19：默认会话态链（会话 > 工作区 > 内置 > 表首�
     writeWorkspaceDefaultMode('ws-gone', 'analyze')
     writeWorkspaceDefaultMode('ws-keep', 'analyze')
     writeAgentContext('session-1', { presetId: 'agent-a', mode: 'create', source: 'manual' })
-    writePromptOrganizeEnabled(true)
+    // 2026-12-13 默认值翻转后必须写 `false` 才落行（`true` 与默认值同值即短路）——本例要的是「盘上有全局键」
+    writePromptOrganizeEnabled(false)
     fakes.prefsService.writePluginValue(NAMESPACE, 'last-used', 'ws-gone')
     const before = fakes.writes.length
     pruneWorkspaceDefaults(['ws-keep'])
@@ -387,7 +413,7 @@ describe('1094 C-19：默认会话态链（会话 > 工作区 > 内置 > 表首�
     expect(resolveEffectiveMode(null, 'ws-keep').source).toBe('workspace')
     // 前缀隔离：`ws.` 的清理扫不到 `session.`，也扫不到没有前缀的全局键
     expect(fakes.prefsService.pluginValues(NAMESPACE)['session.session-1']).toMatchObject({ presetId: 'agent-a' })
-    expect(readPromptOrganizeEnabled()).toBe(true)
+    expect(readPromptOrganizeEnabled()).toBe(false)
     expect(fakes.prefsService.pluginValues(NAMESPACE)['last-used']).toBe('ws-gone')
     // 幂等：再剪一次（被删区已不在）不追加写入
     const after = fakes.writes.length
@@ -396,7 +422,7 @@ describe('1094 C-19：默认会话态链（会话 > 工作区 > 内置 > 表首�
     // 会话剪枝不越界到工作区层（两条前缀各扫各的）
     pruneAgentContext([])
     expect(resolveEffectiveMode(null, 'ws-keep').source).toBe('workspace')
-    expect(fakes.prefsService.pluginValues(NAMESPACE).promptOrganize).toBe(true)
+    expect(fakes.prefsService.pluginValues(NAMESPACE).promptOrganize).toBe(false)
   })
 })
 

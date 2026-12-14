@@ -6,7 +6,7 @@ import { BUILTIN_SKILL_SPECS, IMAGE_TOOL_IDS, skillToolId } from '@desktop/share
 import type { GenerationRequest } from '@desktop/shared/workspace'
 import {
   COMPOSER_INPUT_FORMS,
-  MINIMAL_SKILL_IDS,
+  FREE_SKILL_IDS,
   confirmComposerDispatch,
   isDispatchReleasable,
   resolveComposerDispatch,
@@ -40,18 +40,18 @@ function request(skillId: string, prompt = '银发少女，汉服，庭院逆光
 
 /**
  * 1089 第三批（B1）：链必填后测试自己复刻提交面的「未确认」解析，
- * 生产代码不再提供缺省链（旧缺省把形态硬编成 minimal 并推定确认即放行）。
+ * 生产代码不再提供缺省链（旧缺省把形态硬编成 free 并推定确认即放行）。
  */
 function unconfirmedChain(req: GenerationRequest): ComposerDispatchPlan {
   return resolveComposerDispatch({
-    mode: 'minimal',
+    mode: 'free',
     agentId: null,
     skillId: req.mode,
     confirmed: false,
   })
 }
 
-/** 取渲染层处理器体（与 minimal-mode-gate 同一口径：顶层组件内函数固定 4 空格缩进） */
+/** 取渲染层处理器体（与 free-mode-gate 同一口径：顶层组件内函数固定 4 空格缩进） */
 function functionBody(text: string, name: string): string {
   const start = text.search(new RegExp(`^ {4}(?:async )?function ${name}\\(`, 'm'))
   expect(start, `未找到函数 ${name}`).toBeGreaterThanOrEqual(0)
@@ -101,18 +101,18 @@ describe('1089 O-B：未确认一律不得放行 harness:invoke', () => {
   })
 })
 
-describe('1089 O-B：极简链只经技能落工具', () => {
-  test('极简 + 已确认 + 白名单技能才放行，工具由领域唯一映射派生', () => {
-    expect(resolveComposerDispatch({ mode: 'minimal', skillId: 't2i', confirmed: true })).toEqual({
-      mode: 'minimal',
+describe('1089 O-B：自由直调链只经技能落工具', () => {
+  test('自由直调 + 已确认 + 白名单技能才放行，工具由领域唯一映射派生', () => {
+    expect(resolveComposerDispatch({ mode: 'free', skillId: 't2i', confirmed: true })).toEqual({
+      mode: 'free',
       agentId: null,
       skillId: 't2i',
       toolId: IMAGE_TOOL_IDS.t2i,
       face: 'submit',
       mayInvoke: true,
     })
-    expect(resolveComposerDispatch({ mode: 'minimal', skillId: 'edit', confirmed: true })).toEqual({
-      mode: 'minimal',
+    expect(resolveComposerDispatch({ mode: 'free', skillId: 'edit', confirmed: true })).toEqual({
+      mode: 'free',
       agentId: null,
       skillId: 'edit',
       toolId: IMAGE_TOOL_IDS.edit,
@@ -121,10 +121,10 @@ describe('1089 O-B：极简链只经技能落工具', () => {
     })
   })
 
-  test('极简态越界技能（归档 / 自定义 / 未注册）在环 3 断开，绝不直落工具', () => {
+  test('自由直调链越界技能（归档 / 自定义 / 未注册）在环 3 断开，绝不直落工具', () => {
     for (const skillId of ['archive', 'custom-xxx', 'nope-skill', '', ' ']) {
-      const plan = resolveComposerDispatch({ mode: 'minimal', skillId, confirmed: true })
-      expect(plan.skillId, `${skillId} 不该出现在极简链上`).toBeNull()
+      const plan = resolveComposerDispatch({ mode: 'free', skillId, confirmed: true })
+      expect(plan.skillId, `${skillId} 不该出现在自由直调链上`).toBeNull()
       expect(plan.toolId, `${skillId} 越界却落了工具`).toBeNull()
       expect(plan.mayInvoke).toBe(false)
     }
@@ -132,9 +132,9 @@ describe('1089 O-B：极简链只经技能落工具', () => {
 
   test('链路不跳环：无技能即无工具，也即无放行', () => {
     for (const skillId of [null, undefined]) {
-      const plan = resolveComposerDispatch({ mode: 'minimal', skillId, confirmed: true })
+      const plan = resolveComposerDispatch({ mode: 'free', skillId, confirmed: true })
       expect(plan).toEqual({
-        mode: 'minimal',
+        mode: 'free',
         agentId: null,
         skillId: null,
         toolId: null,
@@ -144,10 +144,10 @@ describe('1089 O-B：极简链只经技能落工具', () => {
     }
   })
 
-  test('极简按定义不带智能体：传入 agentId 仍走同一函数、结果同形', () => {
-    const withoutAgent = resolveComposerDispatch({ mode: 'minimal', skillId: 't2i', confirmed: true })
+  test('自由直调按定义不带智能体：传入 agentId 仍走同一函数、结果同形', () => {
+    const withoutAgent = resolveComposerDispatch({ mode: 'free', skillId: 't2i', confirmed: true })
     const withAgent = resolveComposerDispatch({
-      mode: 'minimal',
+      mode: 'free',
       agentId: '  agent-ecommerce  ',
       skillId: 't2i',
       confirmed: true,
@@ -202,31 +202,31 @@ describe('1089 O-B：智能体形态的链完整但出口不是 harness:invoke',
 describe('1089 O-B：工具层始终经技能，映射与领域单源逐格相等', () => {
   test('内置技能声明表逐格复核（渲染层没有第二份映射）', () => {
     for (const spec of BUILTIN_SKILL_SPECS) {
-      const mode = (MINIMAL_SKILL_IDS as readonly string[]).includes(spec.skillId) ? 'minimal' : 'analyze'
+      const mode = (FREE_SKILL_IDS as readonly string[]).includes(spec.skillId) ? 'free' : 'analyze'
       const plan = resolveComposerDispatch({
         mode,
-        agentId: mode === 'minimal' ? null : 'agent-scene',
+        agentId: mode === 'free' ? null : 'agent-scene',
         skillId: spec.skillId,
         confirmed: true,
       })
       expect(plan.toolId, `${spec.skillId} 的工具与领域映射不一致`).toBe(skillToolId(spec.skillId))
       expect(plan.toolId).toBe(spec.toolId)
-      // 白名单内的技能在极简链上可见，归档只在智能体链上解析（Q-05）
+      // 白名单内的技能在自由直调链上可见，归档只在智能体链上解析（Q-05）
       expect(plan.skillId).toBe(spec.skillId)
     }
   })
 
-  test('极简可见集与放行集相同：只有 MINIMAL_SKILL_IDS', () => {
+  test('自由直调可见集与放行集相同：只有 FREE_SKILL_IDS', () => {
     const invoked = BUILTIN_SKILL_SPECS.filter(
-      (spec) => resolveComposerDispatch({ mode: 'minimal', skillId: spec.skillId, confirmed: true }).mayInvoke,
+      (spec) => resolveComposerDispatch({ mode: 'free', skillId: spec.skillId, confirmed: true }).mayInvoke,
     ).map((spec) => spec.skillId)
-    expect(invoked).toEqual([...MINIMAL_SKILL_IDS])
+    expect(invoked).toEqual([...FREE_SKILL_IDS])
   })
 })
 
 describe('1089 O-B：确认卡只翻转 confirmed，不改链形', () => {
   test('confirmComposerDispatch 保持环 1–4，把未确认链翻成放行', () => {
-    const unconfirmed = resolveComposerDispatch({ mode: 'minimal', skillId: 'edit', confirmed: false })
+    const unconfirmed = resolveComposerDispatch({ mode: 'free', skillId: 'edit', confirmed: false })
     const confirmed = confirmComposerDispatch(unconfirmed)
     expect(confirmed.mode).toBe(unconfirmed.mode)
     expect(confirmed.agentId).toBe(unconfirmed.agentId)
@@ -238,8 +238,8 @@ describe('1089 O-B：确认卡只翻转 confirmed，不改链形', () => {
 
   test('断过的链确认后仍然 false（确认不能补环）', () => {
     for (const input of [
-      { mode: 'minimal' as const, skillId: 'archive' },
-      { mode: 'minimal' as const, skillId: null },
+      { mode: 'free' as const, skillId: 'archive' },
+      { mode: 'free' as const, skillId: null },
       { mode: 'analyze' as const, agentId: 'agent-scene', skillId: 't2i' },
       { mode: 'create' as const, skillId: 'edit' },
     ]) {
@@ -286,7 +286,7 @@ describe('1089 A1：重放链（卡片「重新生成」）也走模式→智能
     for (const [skillId, toolId] of cases) {
       const plan = resolveReplayDispatch({ skillId })
       expect(plan, `${skillId} 重放链解析不一致`).toEqual({
-        mode: 'minimal',
+        mode: 'free',
         agentId: null,
         skillId,
         toolId,
@@ -298,16 +298,16 @@ describe('1089 A1：重放链（卡片「重新生成」）也走模式→智能
     }
   })
 
-  test('O-P：重放确认后仍放行——历史归档卡与自定义技能卡不会被极简白名单变成"永不可生成"', () => {
+  test('O-P：重放确认后仍放行——历史归档卡与自定义技能卡不会被直调链白名单变成"永不可生成"', () => {
     for (const skillId of ['t2i', 'edit', 'archive', 'custom-xxx']) {
       const chain = resolveReplayDispatch({ skillId })
       expect(confirmComposerDispatch(chain).mayInvoke, `${skillId} 重放确认后未放行`).toBe(true)
       // 同一条技能位放在提交面上仍受 Q-05 白名单约束（对照，证明放宽只发生在重放面）
-      const submit = resolveComposerDispatch({ mode: 'minimal', skillId, confirmed: false })
+      const submit = resolveComposerDispatch({ mode: 'free', skillId, confirmed: false })
       expect(submit.face).toBe('submit')
       expect(
         confirmComposerDispatch(submit).mayInvoke,
-        `${skillId} 提交面不该越过极简白名单`,
+        `${skillId} 提交面不该越过直调链白名单`,
       ).toBe(skillId === 't2i' || skillId === 'edit')
     }
   })
@@ -340,7 +340,7 @@ describe('1089 A1：重放链（卡片「重新生成」）也走模式→智能
     ).toBe(false)
   })
 
-  test('O-P：重放卡内容是原始请求回放——提示词逐字沿用、不追加预设、不产生模型行', () => {
+  test('O-P：重放卡逐字复刻上一轮**实际提交**的那份提示词（可能是整理后的结果）——不追加通用词、不追加预设、不产生模型行', () => {
     const original = {
       ...request('archive', '少年握刀\n\n【1079 预设：硬朗画风，厚涂】'),
       negative: '水印，模糊',
@@ -370,10 +370,20 @@ describe('1089 A1：重放链（卡片「重新生成」）也走模式→智能
     expect(draftGenerationRequest(ready, 'source')).toEqual(original)
     expect(ready.prompt).not.toMatch(/硬朗画风.*硬朗画风/)
     expect(ready.model).toBe('')
+    /**
+     * 2026-12-13（规则整理兑底）：重放链必须继续「逐字复刻」——它既不是本轮模型整理，
+     * 也不是本轮规则整理。三条各钉一侧：`origin` 不得认领 `'rule'`（否则卡片会显
+     * 「规则整理（未走模型）」并给重试入口）、总结必须是空串（卡片按 `trim()` 隐藏总结块）、
+     * 正向逐字等于请求原文（不剥标点尾巴、不追加通用词）。
+     */
+    expect(ready.origin, '重放卡认领了本轮整理 = 把 O-P 的逐字复刻改成了兑底').not.toBe('rule')
+    expect(ready.origin).toBeUndefined()
+    expect(ready.summary).toBe('')
+    expect(ready.prompt).toBe(original.prompt)
   })
 })
 
-describe('1089 O-P：重放落卡的接线（原始请求回放、不开 LLM、复用同一张卡）', () => {
+describe('1089 O-P：重放落卡的接线（复刻上一轮实际提交的那份、不开 LLM、复用同一张卡）', () => {
   const view = readFileSync(
     join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'),
     'utf8',
@@ -391,12 +401,21 @@ describe('1089 O-P：重放落卡的接线（原始请求回放、不开 LLM、�
     const body = functionBody(view, 'beginReplayDraft')
     expect(body).toContain('draftsRef.current.begin(session.id, request, chain)')
     expect(body).toContain('seedDraftFromSource(draft)')
-    for (const token of ['organizeIntoDraft(', 'organizePromptDraft(', 'recordAiUsage(', 'composeMinimal']) {
+    for (const token of ['organizeIntoDraft(', 'organizePromptDraft(', 'recordAiUsage(', 'composeFree']) {
       expect(body, `重放路径出现了 ${token}`).not.toContain(token)
+    }
+    /**
+     * 2026-12-13：本批新增的**第二条**成型路径是 `seedDraftByRule`（提交面关闭态与整理失败降级都走它）。
+     * 上面那四条令牌是上一批写的，里面没有它——重放链若被顺手接到兑底上，逐字复刻立刻失效，
+     * 所以这条要一起列（「加了一条新支路」本身就是改既有锁的理由，不是改写判据）。
+     */
+    for (const token of ['seedDraftByRule(', 'ruleOrganizeDraft(']) {
+      expect(body, `重放落卡出现了 ${token}`).not.toContain(token)
+      expect(functionBody(view, 'seedDraftFromSource'), `seedDraftFromSource 出现了 ${token}`).not.toContain(token)
     }
     // 提示词取自登记表请求（regenerate 已用 message.prompt 覆写），不经输入框再组一次
     expect(functionBody(view, 'regenerate')).toContain('{ ...request, prompt: message.prompt }')
-    expect(functionBody(view, 'regenerate')).not.toContain('composeMinimal')
+    expect(functionBody(view, 'regenerate')).not.toContain('composeFree')
   })
 
   test('重放不是新一轮输入：不追加用户气泡、不清空输入框', () => {
@@ -475,6 +494,10 @@ describe('1089 O-B：提交路径确实消费这条链', () => {
  * 1089 第三批（A1）新增、第四批（O-P）收紧的不变量守卫：**枚举** `startGeneration(` 的全部调用点
  * 并逐个验链。前两批只盯两个函数体，`regenerate` 这条链外入口因此漏网；改成"调用点集合固定 +
  * 每个调用点前必有链复算"后，新增入口会直接失败。第四批把重放也收进确认卡，集合随之收敛为 1。
+ *
+ * 1101a I-05 放宽（新旧对照）：旧判据调用点集合＝`['settleDraftGeneration']`（长度 1）；
+ * 新判据＝`['settleDraftGeneration', 'submitPassThrough']`（长度 2）。直通发送跳过草稿卡，
+ * 但仍先 `confirmComposerDispatch(chain).mayInvoke` 过门禁，被拦时仍提示并落规则草稿。
  */
 describe('1089 A1：startGeneration 的全部调用点都在链上', () => {
   const path = join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
@@ -515,13 +538,16 @@ describe('1089 A1：startGeneration 的全部调用点都在链上', () => {
     .map((line, index) => ({ line, index }))
     .filter((item) => /startGeneration\(/.test(item.line) && !/function startGeneration\(/.test(item.line))
 
-  test('O-P：调用点收敛为 1 个——确认卡放行是渲染层唯一的生成入口', () => {
+  test('1101a I-05：调用点固定为确认卡 + 直通发送两处，二者都先复算链', () => {
     expect(definition, 'startGeneration 定义应只有一处').toHaveLength(1)
-    expect(callLines.map((item) => enclosingFunction(item.index))).toEqual(['settleDraftGeneration'])
-    expect(callLines).toHaveLength(1)
+    expect(callLines.map((item) => enclosingFunction(item.index))).toEqual([
+      'settleDraftGeneration',
+      'submitPassThrough',
+    ])
+    expect(callLines).toHaveLength(2)
   })
 
-  test('唯一调用点所在处理器先沿链复算 mayInvoke 再起生成（顺序可判定）', () => {
+  test('每个调用点所在处理器先沿链复算 mayInvoke 再起生成（顺序可判定）', () => {
     const chainCalls = ['confirmComposerDispatch(']
     for (const item of callLines) {
       const owner = enclosingFunction(item.index)
@@ -549,11 +575,11 @@ describe('1089 A1：startGeneration 的全部调用点都在链上', () => {
     expect(body.indexOf('isDispatchReleasable(')).toBeLessThan(body.indexOf('beginReplayDraft('))
   })
 
-  test('mayInvoke 的取用点唯一：其它处理器不得直接取 mayInvoke 起生成', () => {
+  test('mayInvoke 的取用点固定为确认卡与直通发送（1101a 前仅确认卡）', () => {
     const owners = codeLines
       .map((line, index) => ({ line, index }))
       .filter((item) => /\.mayInvoke\b/.test(item.line))
       .map((item) => enclosingFunction(item.index))
-    expect([...new Set(owners)].sort()).toEqual(['settleDraftGeneration'])
+    expect([...new Set(owners)].sort()).toEqual(['settleDraftGeneration', 'submitPassThrough'])
   })
 })

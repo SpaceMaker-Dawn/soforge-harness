@@ -1,12 +1,12 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { WorkspaceComposer } from '@/components/WorkspaceComposer'
 import type { ComposerEnvironment } from '@/components/WorkspaceComposer'
-import { agentCatalogStore } from '@/services/agents'
+import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
 
 /**
@@ -34,6 +34,16 @@ vi.mock('@/services/agents', async (importOriginal) => {
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
+
+/** 1102：直接挂载 composer 时没有 WorkspaceView 的目录取数 effect，显式模拟「目录已到货」。 */
+beforeEach(() => {
+  agentCatalogStatusStore.set('ready')
+})
+
+afterEach(() => {
+  agentCatalogStore.set([])
+  agentCatalogStatusStore.set('idle')
+})
 
 const contextUsage = { percent: 0, usedTokens: 0, windowTokens: 0, model: null, estimated: false }
 const environment: ComposerEnvironment = { name: null, path: null, branch: null }
@@ -230,6 +240,24 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
  * 所以二级命中必须在提示条文案上区别于一级（i18n 无桥时回落 zh-CN，见 `readDesktopLocale`）。
  */
 describe('1095 C-16 Composer：二级命中显「弱线索」，一级显「命中词」', () => {
+  // 1102：词面随目录描述符投影到客户端；这里只灌两句夹具够用的词面，规则常量仍是渲染层真实现
+  beforeEach(() => {
+    const catalog = (presetId: string, object: string[], context: string[] = []) => ({
+      presetId,
+      name: presetId,
+      version: '1',
+      capabilities: ['image'],
+      available: true,
+      routingKeywords: { object, context },
+    })
+    agentCatalogStore.set([
+      catalog('agent-character', ['女性角色', '立绘']),
+      catalog('agent-ecommerce', ['主图']),
+      catalog('agent-scene', ['场景']),
+      catalog('agent-furniture', ['沙发']),
+    ] as never)
+  })
+
   test('data-tier 与措辞同步分档，弱词句不再冒充独占命中', () => {
     // 一级：独占词「立绘 / 女性角色」定胜
     const strong = render(<WorkspaceComposer {...composerProps({ value: '画一个女性角色的立绘' })} />)
@@ -343,11 +371,24 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
     )
     await user.click(container.querySelector('.send-btn') as HTMLElement)
     expect(onRunAgent).toHaveBeenCalledTimes(1)
-    expect(onRunAgent).toHaveBeenCalledWith({
+    // 1101a I-05：agent 分支新增 `request` 字段（prompt 用输入框原文、不套 composeFreePrompt）。
+    const payload = onRunAgent.mock.calls[0]?.[0] as {
+      presetId: string
+      mode: string
+      text: string
+      source: string
+      request?: { mode: string; prompt: string; negative: string }
+    }
+    expect(payload).toMatchObject({
       presetId: 'agent-character',
       mode: 'create',
       text: '把主角改成短发',
       source: 'manual',
+    })
+    expect(payload.request).toMatchObject({
+      mode: 't2i',
+      prompt: '把主角改成短发',
+      negative: '',
     })
     expect(onSubmit).not.toHaveBeenCalled()
   })
@@ -483,5 +524,51 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
     expect(nextRun).not.toHaveBeenCalled()
     expect(nextSubmit).not.toHaveBeenCalled()
     expect(toastStore.get().message).toBe('当前仍有铸造任务在运行')
+  })
+})
+
+/**
+ * 1102 水合硬要求：catalog 未就绪时自动分派不可用、发送被实际提交门禁拦住，
+ * 绝不静默退化直调或直接生成；就绪后同一句恢复自动命中与提交。
+ */
+describe('1102 水合门禁：目录未就绪不发车，到货后恢复', () => {
+  test('loading 时发送钮禁用、Enter 不触达 onSubmit/onRunAgent、座位不可选；ready 后恢复', async () => {
+    agentCatalogStatusStore.set('loading')
+    agentCatalogStore.set([
+      {
+        presetId: 'agent-character',
+        name: '角色设计',
+        version: '1',
+        capabilities: ['image'],
+        available: true,
+        routingKeywords: { object: ['立绘'], context: [] },
+      },
+    ] as never)
+    const onSubmit = vi.fn()
+    const onRunAgent = vi.fn()
+    const { container } = render(
+      <WorkspaceComposer
+        {...composerProps({
+          value: '画一张立绘',
+          onSubmit,
+          onRunAgent,
+        })}
+      />,
+    )
+    const send = container.querySelector('.send-btn') as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    expect(container.querySelector('[data-testid="agent-seat"] button')?.hasAttribute('disabled')).toBe(true)
+    expect(container.querySelector('[data-testid="composer-routing"]')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' })
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(onRunAgent).not.toHaveBeenCalled()
+
+    act(() => agentCatalogStatusStore.set('ready'))
+    await waitFor(() => expect((container.querySelector('.send-btn') as HTMLButtonElement).disabled).toBe(false))
+    expect(container.querySelector('[data-testid="agent-seat"] button')?.hasAttribute('disabled')).toBe(false)
+    expect(container.querySelector('[data-testid="composer-routing"]')).not.toBeNull()
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(onRunAgent).toHaveBeenCalledTimes(1))
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 })

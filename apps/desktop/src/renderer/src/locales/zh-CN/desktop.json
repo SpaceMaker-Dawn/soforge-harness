@@ -629,7 +629,7 @@
       "aria": "模型设置",
       "eyebrow": "WORKSPACE // MODEL",
       "title": "模型设置",
-      "desc": "手动添加并管理 OpenAI 兼容的模型连接；密钥经系统加密后只保存在本机，激活的连接立即用于运行与探测。",
+      "desc": "手动添加并管理 OpenAI 兼容的模型连接；密钥经系统加密后只保存在本机，行内开关决定该模型能否在会话区被选择。",
       "unset": "未配置",
       "probe": "测试模型",
       "checking": "检测中…",
@@ -637,13 +637,13 @@
       "offline": "模型不可用",
       "unconfigured": "未配置模型（config.yaml → llm）",
       "probeFailed": "模型探测失败",
-      "effectiveTitle": "当前生效",
-      "effectiveMono": "EFFECTIVE MODEL",
+      "effectiveTitle": "全局默认",
+      "effectiveMono": "GLOBAL DEFAULT",
       "effectiveUser": "用户连接",
       "effectiveConfig": "统一配置",
-      "effectiveNone": "未激活",
-      "effectiveHint": "激活的连接优先于 config.yaml 与环境变量中的模型配置；未激活时回落到统一配置。",
-      "probeEffective": "测试当前模型",
+      "effectiveNone": "无全局默认",
+      "effectiveHint": "会话区的模型选择只作用当前会话；未选择的会话按这里的默认链取数：已启用的默认连接 → config.yaml 与环境变量 → 无。开关关闭的模型在任何地方都不可选。",
+      "probeEffective": "测试全局默认",
       "connectionsTitle": "模型连接",
       "connectionsMono": "MODEL CONNECTIONS",
       "connectionsDesc": "支持 OpenAI、DeepSeek、Moonshot、智谱 GLM、通义千问、MiniMax、SiliconFlow、OpenRouter、Ollama / vLLM 等 OpenAI 兼容接口。",
@@ -651,7 +651,7 @@
       "loadFailed": "读取模型连接失败",
       "retry": "重试",
       "empty": "尚未添加模型连接",
-      "emptyHint": "添加后即可在此激活、测试与编辑；激活的连接会同步到输入区。",
+      "emptyHint": "添加后即可在此开关、测试与编辑；处于开启状态的模型会出现在会话区选择里。",
       "emptyBridge": "网页预览不支持本机模型连接，请在桌面应用中使用。",
       "persistedOff": "系统安全存储不可用：连接仅在本次运行内有效，退出后不会保留。",
       "add": "添加连接",
@@ -697,7 +697,13 @@
       "errorBaseUrl": "请输入合法的 http(s) 接口地址",
       "errorModel": "请输入模型 ID（最多 200 个字符）",
       "maxReached": "最多添加 20 个模型连接",
-      "probeOffline": "不可用"
+      "probeOffline": "不可用",
+      "kindTitle": "接入方式",
+      "kindRemote": "远程 API",
+      "kindRemoteDesc": "OpenAI 兼容的云端接口，需要填写 API Key。",
+      "kindLocal": "本地服务",
+      "kindLocalDesc": "本机运行的 Ollama、LM Studio、llama.cpp、vLLM 等 OpenAI 兼容服务，通常无需 API Key。",
+      "enabledLabel": "可选状态"
     },
     "shortcuts": {
       "aria": "快捷键",
@@ -976,9 +982,8 @@
       "analyze": "粘贴资料，智能体分析后出图",
       "create": "写创作指令，智能体从零生成"
     },
-    "minimal": {
+    "free": {
       "organize": "LLM 整理",
-      "organizeTitle": "极简模式先用 LLM 整理提示词，再进入确认草稿",
       "toolTitle": "出图工具"
     },
     "input": {

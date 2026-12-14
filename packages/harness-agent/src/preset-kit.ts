@@ -94,9 +94,9 @@ export interface VisualPresetSpec {
 }
 
 /** 单步可靠性默认值：LLM 可重试一次、上限 3 分钟；技能给足出图时间，生成类失败重试一次。 */
-const LLM_RETRIES = 1
-const LLM_TIMEOUT_MS = 3 * 60 * 1000
-const SKILL_TIMEOUT_MS = 20 * 60 * 1000
+export const LLM_RETRIES = 1
+export const LLM_TIMEOUT_MS = 3 * 60 * 1000
+export const SKILL_TIMEOUT_MS = 20 * 60 * 1000
 
 /** 五步计划：仅提示词、字段词表与比例由 spec 注入；可选在出图前插入人工确认门。 */
 export function createVisualPreset(spec: VisualPresetSpec): AgentPreset {

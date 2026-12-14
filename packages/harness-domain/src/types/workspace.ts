@@ -264,10 +264,10 @@ export interface WorkspaceAgentMessageDoc {
   presetId: string
   agentName: string
   /**
-   * 1089 只增：书写面统一为 `'analyze' | 'create'`；`'extract'` 是 1088 及更早写入的
-   * 历史别名，仍出现在已存快照里——不迁移、不改写，读边界（水合点）归一为 `'analyze'`。
+   * 1099 D-09／D-18：形态轴两值闭集 `'analyze' | 'create'`；`extract` 已删除，不做读边界归一。
+   * 旧文档行里可能仍带着历史值（如 `'extract'`），不改写盘上值，读侧查表未命中按「未记忆」处理。
    */
-  mode: 'analyze' | 'create' | 'extract'
+  mode: 'analyze' | 'create'
   /** 用户当次提交的原文（章节文本或创作指令），供会话搜索与重跑复用 */
   input: string
   status: WorkspaceAgentRunStatus

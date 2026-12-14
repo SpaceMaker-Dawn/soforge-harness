@@ -629,7 +629,7 @@
       "aria": "Modelleinstellungen",
       "eyebrow": "WORKSPACE // MODEL",
       "title": "Modelleinstellungen",
-      "desc": "OpenAI-kompatible Modellverbindungen manuell hinzufügen und verwalten; Schlüssel werden nur verschlüsselt auf diesem Gerät gespeichert, eine aktive Verbindung wirkt sofort.",
+      "desc": "OpenAI-kompatible Modellverbindungen manuell hinzufügen und verwalten; Schlüssel werden nur verschlüsselt auf diesem Gerät gespeichert, und der Schalter in der Zeile entscheidet, ob ein Modell im Sitzungsereich wählbar ist.",
       "unset": "Nicht konfiguriert",
       "probe": "Modell testen",
       "checking": "Prüfe…",
@@ -637,13 +637,13 @@
       "offline": "Modell nicht verfügbar",
       "unconfigured": "Modell nicht konfiguriert (config.yaml → llm)",
       "probeFailed": "Modellprüfung fehlgeschlagen",
-      "effectiveTitle": "Aktives Modell",
-      "effectiveMono": "EFFECTIVE MODEL",
+      "effectiveTitle": "Globaler Standard",
+      "effectiveMono": "GLOBAL DEFAULT",
       "effectiveUser": "Benutzerverbindung",
       "effectiveConfig": "Einheitliche Konfiguration",
-      "effectiveNone": "Inaktiv",
-      "effectiveHint": "Die aktive Verbindung hat Vorrang vor Modellwerten aus config.yaml und Umgebungsvariablen; ohne aktive Verbindung gilt die einheitliche Konfiguration.",
-      "probeEffective": "Aktuelles Modell testen",
+      "effectiveNone": "Kein globaler Standard",
+      "effectiveHint": "Die Modellauswahl im Sitzungsereich gilt nur für diese Sitzung; Sitzungen ohne Auswahl folgen dieser Kette: aktivierte Standardverbindung → config.yaml und Umgebungsvariablen → keine. Ein ausgeschaltetes Modell ist nirgends wählbar.",
+      "probeEffective": "Globalen Standard testen",
       "connectionsTitle": "Modellverbindungen",
       "connectionsMono": "MODEL CONNECTIONS",
       "connectionsDesc": "Unterstützt OpenAI-kompatible APIs wie OpenAI, DeepSeek, Moonshot, Zhipu GLM, Qwen DashScope, MiniMax, SiliconFlow, OpenRouter, Ollama / vLLM.",
@@ -651,7 +651,7 @@
       "loadFailed": "Modellverbindungen konnten nicht geladen werden",
       "retry": "Erneut versuchen",
       "empty": "Noch keine Modellverbindungen",
-      "emptyHint": "Nach dem Hinzufügen können Sie hier aktivieren, testen und bearbeiten; die aktive Verbindung erscheint im Eingabebereich.",
+      "emptyHint": "Nach dem Hinzufügen können Sie hier schalten, testen und bearbeiten; eingeschaltete Modelle erscheinen in der Sitzungsauswahl.",
       "emptyBridge": "Lokale Modellverbindungen sind in der Webvorschau nicht verfügbar; nutzen Sie die Desktop-App.",
       "persistedOff": "Sicherer Systemspeicher nicht verfügbar: Änderungen gelten nur für diesen Lauf.",
       "add": "Verbindung hinzufügen",
@@ -697,7 +697,13 @@
       "errorBaseUrl": "Gültige http(s)-Adresse eingeben",
       "errorModel": "Modell-ID eingeben (max. 200 Zeichen)",
       "maxReached": "Maximal 20 Modellverbindungen",
-      "probeOffline": "Nicht verfügbar"
+      "probeOffline": "Nicht verfügbar",
+      "kindTitle": "Zugangsart",
+      "kindRemote": "Remote-API",
+      "kindRemoteDesc": "OpenAI-kompatiler Cloud-Endpunkt; ein API-Key ist erforderlich.",
+      "kindLocal": "Lokaler Dienst",
+      "kindLocalDesc": "OpenAI-kompatible Dienste auf diesem Rechner (Ollama, LM Studio, llama.cpp, vLLM); meist ohne API-Key.",
+      "enabledLabel": "Verfügbarkeit"
     },
     "shortcuts": {
       "aria": "Tastenkürzel",
@@ -976,9 +982,8 @@
       "analyze": "Material einfügen, der Agent analysiert es",
       "create": "Auftrag formulieren, der Agent erstellt neu"
     },
-    "minimal": {
+    "free": {
       "organize": "LLM-Organizer",
-      "organizeTitle": "Prompt vor der Bestätigung im Minimalmodus per LLM aufbereiten",
       "toolTitle": "Generationstool"
     },
     "input": {

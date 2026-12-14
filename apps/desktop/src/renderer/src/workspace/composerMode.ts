@@ -31,14 +31,12 @@ import { readWorkspaceDefaultMode, resolveEffectiveMode } from '@/services/agent
  *
  * 模式是输入框归属的唯一开关（不是「模式 × 是否选智能体」的二维状态）：
  * - `analyze` / `create`：本框归属某个智能体，走 `agents:run`；
- * - `minimal`：本框不归属任何智能体，走 `harness:invoke` 直调基础工具。
+ * - `free`：本框不归属任何智能体，走 `harness:invoke` 直调基础工具（直调链内部标记，1099 D-18）。
  *
- * 1093 I-06：档位轴取消后「极简档」退场——`minimal` 不再是用户可见形态，
- * 只作为**无智能体直调链的内部标记**保留（提交/重放的派发快照，见下）。
  * 用户可选形态与图标、词条键、载荷字段、空值文案全部由注册表决定（`selectable` / `icon` /
  * `labelKey` / `payloadField` / `requiresPayload`），本文件不再点名枚举成员。
  *
- * `minimal` **只存在于渲染层运行上下文**——不进协议（`AgentRunInputMode` 由
+ * `free` **只存在于渲染层运行上下文**——不进协议（`AgentRunInputMode` 由
  * `AGENT_RUN_MODES` 元组派生）、不进领域、不进宿主，也不得发往 `agents:run`
  * （表里那一行的 `runsAgent: false` 就是这条禁制的载体）。
  */
@@ -96,10 +94,9 @@ const BUILTIN_DEFAULT_LABEL_KEY = BUILTIN_DEFAULT_ROW?.labelKey ?? 'agents.form.
 const BUILTIN_DEFAULT_HINT_KEY = BUILTIN_DEFAULT_ROW?.hintKey ?? 'agents.formHint.create'
 
 /**
- * 历史别名归一化：实现只有注册表里的 `normalizesTo` 一列（本函数是它的读侧包装），
- * `hydrateAgentMode` 是它在**水合面**的兜底包装；宿主 `agents:run` 边界另有一处改写
- * （`host/src/main/bindings/ipc/agent-ipc.ts` 的 `normalizeRunInput`）。
- * `extract` 读回即视作 `analyze`；`minimal` 与未知值返回 null，由调用方按「未记忆」处理。
+ * 历史值归一入口（1099 D-09 起不再有别名归一）：实现只是按注册表 `runsAgent` 查表，
+ * `hydrateAgentMode` 是它在**水合面**的兜底包装。
+ * 表外值（含已退役的历史形态）与直调标记 `free` 一律返回 null，由调用方按「未记忆」处理。
  */
 export function normalizeInputForm(value: unknown): AgentFormMode | null {
   return composerCanonicalMode(value)
@@ -120,7 +117,7 @@ export function hydrateAgentMode(
 /**
  * 默认会话态（帧 17 已拍的四层链，取数入口收在 `resolveEffectiveMode`，本函数只看「新建/重置」这一层）：
  * 工作区用户层 `ws.<workspaceId>.defaultMode` > 内置层 `BUILTIN_DEFAULT_MODE`（已拍 `create`）
- * > 注册表首项。值失效（形态已退役）按 `normalizesTo` 降级、不抛错、不改写已存值。
+ * > 注册表首项。值失效（表外或已退役）按生效默认值降级、不抛错、不改写已存值。
  * 帧 20 ① 第 5 步之后：**加形态不必动这里**。
  */
 export function defaultComposerMode(workspaceId?: string | null): AgentFormMode {
@@ -147,7 +144,7 @@ export interface ComposerModePlan {
  * 1094 Q-03 后 `/` 面板整块退场，本表在生产链路已无调用点（形态改由「导入章节文本」写入）；
  * 按帧 11 的连带处置「不删」保留为 1089 Q-04=A 的可测契约，删除须与历史文档锚点同批处理。
  * 1094 会话态可扩展轮（帧 19 ③ 已拍两轴正交）：座位轴的任何动作**不再写会话态轴**，本表表达的
- * 正是那条被禁的跨轴写——因此它只剩契约价值（`minimal-mode-gate.test.ts` 的符号反向锁与
+ * 正是那条被禁的跨轴写——因此它只剩契约价值（`free-mode-gate.test.ts` 的符号反向锁与
  * `composer-mode.test.ts` 的转移表用例），不得接回生产；按用户「不要静默删」的口径原地保留并登记。
  */
 export function planComposerMode(next: AgentFormMode, hasAgent: boolean): ComposerModePlan {
@@ -175,7 +172,7 @@ export function agentFormOf(mode: ComposerInputForm): AgentFormMode {
 
 /**
  * 无智能体直调链的形态标记（1094 帧 20 ① 第 5 步：值由表里 `runsAgent: false` 那一行回答，
- * 视图与重放面不再各写一枚 `'minimal'` 字面量）。表自检保证这种行有且仅有一枚；
+ * 视图与重放面不再各写一枚 `'free'` 字面量）。表自检保证这种行有且仅有一枚；
  * 万一表被改坏到查不到，退回内置默认层——那是一条 `runsAgent: true` 的链，
  * `isDispatchReleasable` 即断开，宁可落一张不放行的卡，也不给直调开门。
  */
@@ -186,7 +183,7 @@ export function directDispatchMode(): ComposerInputForm {
 /**
  * 模式名一律取自六语词条（Q-02：界面全量叫「分析模式」），键由表给。
  * 预设自带的 `inputHints.*Label` 是「粘贴商品资料」这类输入位描述，不是模式名，
- * 因此不再作为芯片文案；字段按「只增」保留，读取顺序见 `composerModePlaceholder`。
+ * 因此不再作为芯片文案；读取顺序见 `composerModePlaceholder`。
  */
 export function composerModeName(mode: AgentFormMode, t: (key: string) => string): string {
   return t(composerModeLabelKey(mode))
@@ -204,7 +201,7 @@ export function composerModePlaceholder(
 ): string {
   const row = composerModeOf(mode)
   if (!row) return t(BUILTIN_DEFAULT_ROW?.placeholderKey ?? 'agents.input.instructionPlaceholder')
-  // 预设覆盖文案按表里的字段顺序回退读（历史 `extract*` 字段位仍在链上），最后落六语词条
+  // 预设覆盖文案按表里的 `placeholderHints` 字段顺序回退读，最后落六语词条
   for (const field of row.placeholderHints ?? []) {
     const value = hints?.[field]
     if (typeof value === 'string' && value) return value
@@ -226,22 +223,22 @@ export function composerModeEmptyError(
 }
 
 
-/** 只有基础图像能力对极简态可见（Q-05：不含 `archive` 与自定义技能）。 */
-export const MINIMAL_SKILL_IDS = ['t2i', 'edit'] as const
+/** 只有基础图像能力对自由模式直调链可见（Q-05：不含 `archive` 与自定义技能）。 */
+export const FREE_SKILL_IDS = ['t2i', 'edit'] as const
 
-export type MinimalSkillId = (typeof MINIMAL_SKILL_IDS)[number]
+export type FreeSkillId = (typeof FREE_SKILL_IDS)[number]
 
-export function isMinimalSkillId(id: string): boolean {
-  return (MINIMAL_SKILL_IDS as readonly string[]).includes(id)
+export function isFreeSkillId(id: string): boolean {
+  return (FREE_SKILL_IDS as readonly string[]).includes(id)
 }
 
 /**
  * 1089 第二批（O-B）：**「模式 → 智能体 → 技能 → 工具」的唯一决策链**。
  *
  * 无论哪种模式都按同一顺序解析，不允许任何一环被跳过：
- * - 环 1 模式：`analyze` / `create` 归属智能体，`minimal` 按定义不归属智能体；
- * - 环 2 智能体：分析/创作必须有 `presetId`，极简恒为 `null`；
- * - 环 3 技能：极简只开放 `MINIMAL_SKILL_IDS`（Q-05），其余模式沿用领域声明的内置技能
+ * - 环 1 模式：`analyze` / `create` 归属智能体，`free` 按定义不归属智能体；
+ * - 环 2 智能体：分析/创作必须有 `presetId`，直调链恒为 `null`；
+ * - 环 3 技能：直调链只开放 `FREE_SKILL_IDS`（Q-05），其余模式沿用领域声明的内置技能
  *   与 `custom-*`；未注册技能在此 fail closed；
  * - 环 4 工具：`toolId` **只从 `skillId` 经领域唯一映射 `skillToolId()` 得到**（1087 I-04），
  *   渲染层不再写第二份映射表，也不存在「跳过技能直落工具」的入口。
@@ -252,17 +249,17 @@ export function isMinimalSkillId(id: string): boolean {
  * 与**重放面**（`resolveReplayDispatch`，见下）。第四批（O-P）后，两条面都只能把请求送进
  * 确认卡，`harness:invoke` 的实际放行点全仓唯一（`settleDraftGeneration` 用
  * `confirmComposerDispatch(chain).mayInvoke` 复算），渲染层没有第二条通往生成的路径；
- * `minimal` 仍只是渲染层状态，本模块不出渲染层。
+ * `free` 仍只是渲染层状态，本模块不出渲染层。
  */
 export interface ComposerDispatchInput {
   mode: ComposerInputForm
-  /** 本框归属的智能体；极简态传 null/缺省 */
+  /** 本框归属的智能体；直调链传 null/缺省 */
   agentId?: string | null
   /** 输入框当前技能位（`GenerationRequest.mode`） */
   skillId?: string | null
-  /** 确认卡是否已放行（Q-06：极简态必过卡） */
+  /** 确认卡是否已放行（Q-06：直调链必过卡） */
   confirmed?: boolean
-  /** 入口面；缺省为提交面，重放面只放宽环 3 的极简白名单 */
+  /** 入口面；缺省为提交面，重放面只放宽环 3 的直调链白名单 */
   face?: ComposerDispatchFace
 }
 
@@ -293,7 +290,7 @@ function dispatchSkillId(mode: ComposerInputForm, skillId?: string | null, repla
   const value = typeof skillId === 'string' ? skillId.trim() : ''
   if (!value) return null
   // 重放面放宽的只是「直调链的技能白名单」这一条，未注册技能仍然在同一环断开
-  if (!replay && !composerModeOf(mode)?.runsAgent && !isMinimalSkillId(value)) return null
+  if (!replay && !composerModeOf(mode)?.runsAgent && !isFreeSkillId(value)) return null
   return skillToolId(value) ? value : null
 }
 
@@ -344,9 +341,9 @@ export function confirmComposerDispatch(plan: ComposerDispatchPlan): ComposerDis
  *
  * 与提交面的差异只有两处，且都不是「跳过某一环」：
  * - 环 1/环 2：重放对象是**当时已确认过的工具直调请求**，按定义不归属任何智能体，
- *   故形态环取 `minimal` 的「无智能体」口径（`agentId` 恒 null），与当前芯片显示什么无关；
+ *   故形态环取 `free` 的「无智能体」口径（`agentId` 恒 null），与当前芯片显示什么无关；
  * - 环 3：放宽为「技能已注册即可」——历史卡可能是 `archive` / `custom-*`，它们不该被
- *   极简白名单挡掉（Q-05 管的是**输入框可见集**，不是历史重放）；未注册技能仍在此断开。
+ *   直调链白名单挡掉（Q-05 管的是**输入框可见集**，不是历史重放）；未注册技能仍在此断开。
  *
  * 1089 第四批（O-P，用户拍板「重生成也过确认卡」）：`confirmed` 取 **false**——
  * 重放与提交一样只能落确认卡，放行仍由 `confirmComposerDispatch` 在同一条链上复算，
@@ -368,10 +365,10 @@ export function resolveReplayDispatch(input: ComposerReplayInput): ComposerDispa
 }
 
 /**
- * 极简态把 1079 命中的现成预设并入出图串（与执行器「原样追加」同源）：
+ * 自由模式直调链把 1079 命中的现成预设并入出图串（与执行器「原样追加」同源）：
  * 正向用空行分隔、负向用中文逗号连接，负向再与用户已填负向合并。
  */
-export function composeMinimalPrompt(text: string, presetPrompt: string): string {
+export function composeFreePrompt(text: string, presetPrompt: string): string {
   const body = text.trim()
   const preset = presetPrompt.trim()
   if (!preset) return body
@@ -379,7 +376,7 @@ export function composeMinimalPrompt(text: string, presetPrompt: string): string
   return `${body}\n\n${preset}`
 }
 
-export function composeMinimalNegative(userNegative: string, presetNegative: string): string {
+export function composeFreeNegative(userNegative: string, presetNegative: string): string {
   const user = userNegative.trim()
   const preset = presetNegative.trim()
   if (!preset) return user

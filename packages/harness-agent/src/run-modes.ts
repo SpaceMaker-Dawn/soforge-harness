@@ -28,15 +28,13 @@ export interface AgentRunModeSpec {
 }
 
 /**
- * 三值与协议元组同集（`agentRunModeTableProblem()` 复算，缺一即返回问题串）。
- * `extract` 是 `@deprecated` 历史别名：宿主边界已归一为 `analyze`，这里仍留一行是为了
- * 让**不经 IPC 的包 API 直调**（含历史测试与快照回放）也按同一载荷口径校验。
+ * 两值与协议元组同集（`agentRunModeTableProblem()` 复算，缺一即返回问题串）。
+ * 1099 D-09／D-18：`extract` 行已删除、不做别名归一——不经 IPC 的包 API 直调同样只认这两值。
  * `create` 的 `requiresPayload` 记 **false**——那是执行器今天的实况（空指令不在服务端拦），
  * 本批只把判定数据化，不趁机收紧校验语义。
  */
 export const AGENT_RUN_MODE_SPECS: readonly AgentRunModeSpec[] = [
   { mode: 'analyze', payloadField: 'chapterText', requiresPayload: true, emptyPayloadError: '分析模式需要提供待分析的文本内容' },
-  { mode: 'extract', payloadField: 'chapterText', requiresPayload: true, emptyPayloadError: '分析模式需要提供待分析的文本内容' },
   { mode: 'create', payloadField: 'instruction', requiresPayload: false },
 ]
 

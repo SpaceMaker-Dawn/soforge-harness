@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { runAgentLoop } from './executor-deps.ts'
+import { runFreeCreateChain } from './free-create-chain.ts'
 import type {
   AgentRunInput, AgentRunPolicy,
   AgentRunSnapshot,
@@ -30,8 +31,9 @@ export interface AgentExecutorDeps {
  * 1070 智能体执行器：运行期自主循环（1093 I-04/I-06）。
  *
  * 执行面只经 AgentGateway 访问宿主能力；本类不向预设/步骤暴露任何宿主服务句柄。
- * 1093 I-06：档位轴与旧静态计划路径（`legacyPlan`/`legacyGate`）已整体退场——
- * 每个预设只有一份计划，运行一律走 `runAgentLoop`；确认与审批在工具管道内完成。
+ * 1093 I-06：档位轴与旧静态计划路径（`legacyPlan`/`legacyGate`）已整体退场——每个预设只有一份计划；
+ * `plan` 会话形态走 `runAgentLoop`（自主循环），1101a 起 `free-create` 形态走 `runFreeCreateChain`
+ * （固定五步 + 宿主确认门，确认/取消经 `confirmGate`/`cancelRun` 解挂）。
  */
 export class AgentExecutor {
   readonly #gateway: AgentGateway
@@ -42,6 +44,8 @@ export class AgentExecutor {
   readonly #queue: string[] = []
   /** 已获得并发槽但尚未开始执行（setImmediate 前）的运行 id，防止同账号并发抢占 */
   readonly #starting = new Set<string>()
+  /** 1101a：自由创作链挂起在确认门的运行（agentRunId → 决议回调） */
+  readonly #pendingGates = new Map<string, { resolve: (decision: GateDecision) => void }>()
   #disposing = false
 
   constructor(deps: AgentExecutorDeps) {
@@ -54,7 +58,16 @@ export class AgentExecutor {
     return { agents: this.#registry.descriptors() }
   }
 
-  run(params: { presetId: string; input: AgentRunInput }, client: string, policy?: AgentRunPolicy): AgentRunSnapshot {
+  /**
+   * 运行入口（桌面 IPC 与 1098 I-09 的调度支共用）。
+   * `params.dispatchedByRunId` 是**子运行**的父运行 id：只落内存记录位，不进 `persistRun` 的三元组，
+   * 因此父子关系不写库（用户裁定）；其余入队／持久化／步骤事件／审计／取消口径与顶层运行逐字相同（R-10）。
+   */
+  run(
+    params: { presetId: string; input: AgentRunInput; dispatchedByRunId?: string },
+    client: string,
+    policy?: AgentRunPolicy,
+  ): AgentRunSnapshot {
     if (this.#disposing) throw new AgentError('execution_failed', '桌面正在退出')
     const preset = this.#registry.get(params.presetId)
     const userId = this.#gateway.currentUser()
@@ -77,6 +90,7 @@ export class AgentExecutor {
       userId,
       client,
       input: params.input, ...(policy?.policyOverride ? { policy } : {}), // 1097 L2-②：缺省不落字段，队列里的运行按记录态携带
+      ...(params.dispatchedByRunId ? { dispatchedByRunId: params.dispatchedByRunId } : {}), // 1098 I-08：子运行归因，仅内存
       controller: new AbortController(),
     }
     this.#runs.set(record.snapshot.agentRunId, record)
@@ -113,13 +127,25 @@ export class AgentExecutor {
   }
 
   /**
-   * 1093 I-06：自主循环没有宿主侧确认门——审批在工具管道（`tool/approval` 事件）内完成。
-   * 保留公开方法只为 IPC 形状稳定：任何调用按参数非法拒绝，不进入运行。
+   * 1101a：自由创作链的确认门；无等待门时按参数非法拒绝
+   * （保持对 `plan` 预设与所有非等待态的形状稳定）。`approve` 放行后续跑，
+   * `reject` 走取消口径（`agents.run.cancel`）且不进入出图步。
    */
   async confirmGate(agentRunId: string, decision: GateDecision): Promise<AgentRunSnapshot> {
-    this.#owned(agentRunId)
-    void decision
-    throw new AgentError('invalid_arguments', '自主循环运行没有等待中的确认步骤')
+    const record = this.#owned(agentRunId)
+    const pending = this.#pendingGates.get(agentRunId)
+    if (!pending) throw new AgentError('invalid_arguments', '自主循环运行没有等待中的确认步骤')
+    if (decision !== 'approve' && decision !== 'reject') {
+      throw new AgentError('invalid_arguments', `未知的确认决议: ${String(decision)}`)
+    }
+    this.#pendingGates.delete(agentRunId)
+    if (decision === 'reject') {
+      pending.resolve('reject')
+      this.#cancelRecord(record, 'agents.run.cancel')
+      return this.#snapshotWithQueue(record)
+    }
+    pending.resolve('approve')
+    return this.#snapshotWithQueue(record)
   }
 
   /**
@@ -229,10 +255,15 @@ export class AgentExecutor {
   }
 
   #cancelRecord(record: AgentRunRecord, action: string): void {
+    // 1101a：先摘掉等待中的确认门，abort 监听因表已删而 no-op；决议在 abort 后显式补发，
+    // 否则确认门的 promise 永不 settle，`#execute` 收不了尾也拉不起排队的运行。
+    const pending = this.#pendingGates.get(record.snapshot.agentRunId)
+    this.#pendingGates.delete(record.snapshot.agentRunId)
     record.snapshot.status = 'cancelled'
     this.#starting.delete(record.snapshot.agentRunId)
     this.#dequeue(record.snapshot.agentRunId)
     record.controller.abort()
+    pending?.resolve('reject')
     for (const step of record.snapshot.steps) {
       if (isActive(step.status)) step.status = 'cancelled'
     }
@@ -249,8 +280,48 @@ export class AgentExecutor {
   }
 
   /**
-   * 执行循环：1093 I-06 起只走运行期自主循环；预设只提供描述符能力面与历史任务说明，
-   * 不再按静态步骤索引推进，也不存在档位取计划。
+   * 1101a：确认门挂起——运行状态转 `awaiting-confirmation`（仍占并发槽），
+   * 解挂决议只由 `confirmGate` 或取消路径（`#cancelRecord` 补发 reject）给出。
+   * 放行后把状态写回 `running` 并持久化。
+   */
+  async #awaitGate(record: AgentRunRecord, _step: AgentStepSnapshot): Promise<GateDecision> {
+    // 1101a 返工：取消若与进入确认门竞态（analyze/dispatch 的 await 之后），已 cancelled/aborted 的
+    // 运行不得被改写成 awaiting-confirmation，也不再 persist；直接按拒绝收口，由执行器 catch 收尾。
+    if (isCancelledRun(record)) {
+      this.#pendingGates.delete(record.snapshot.agentRunId)
+      return 'reject'
+    }
+
+    record.snapshot.status = 'awaiting-confirmation'
+    delete record.snapshot.queuePosition
+    const gate = new Promise<GateDecision>((resolve) => {
+      const entry = { resolve }
+      this.#pendingGates.set(record.snapshot.agentRunId, entry)
+      const onAbort = () => {
+        if (this.#pendingGates.get(record.snapshot.agentRunId) !== entry) return
+        this.#pendingGates.delete(record.snapshot.agentRunId)
+        resolve('reject')
+      }
+      if (record.controller.signal.aborted) {
+        onAbort()
+        return
+      }
+      record.controller.signal.addEventListener('abort', onAbort, { once: true })
+    })
+    await this.#persistSnapshot(record)
+    const decision = await gate
+    if (decision === 'approve') {
+      // 放行与取消竞态：等门醒来前运行已被取消时，不得把 cancelled 覆写回 running
+      if (isCancelledRun(record)) return 'reject'
+      record.snapshot.status = 'running'
+      await this.#persistSnapshot(record)
+    }
+    return decision
+  }
+
+  /**
+   * 执行入口：`plan` 形态走运行期自主循环，`free-create` 形态走固定五步自由创作链
+   * （1101a I-02/I-03）；两路共用同一套步骤出口、确认门、取消与排队口径。
    */
   async #execute(record: AgentRunRecord, preset: AgentPreset): Promise<void> {
     this.#starting.delete(record.snapshot.agentRunId)
@@ -258,20 +329,28 @@ export class AgentExecutor {
     await this.#persistSnapshot(record)
 
     try {
-      await runAgentLoop({
+      const chainOptions = {
         gateway: this.#gateway,
         preset,
-        input: record.input, policy: record.policy,
+        input: record.input,
+        policy: record.policy,
         agentRunId: record.snapshot.agentRunId,
+        ...(record.dispatchedByRunId ? { dispatchedByRunId: record.dispatchedByRunId } : {}), // 1098 I-08：深度判据经 token 交给宿主
         signal: record.controller.signal,
-        emitStep: (step) => {
+        emitStep: (step: AgentStepSnapshot) => {
           const index = record.snapshot.steps.findIndex((item) => item.stepId === step.stepId)
           if (index >= 0) record.snapshot.steps[index] = { ...step }
           else record.snapshot.steps.push({ ...step })
           this.#emitStep(record, step)
         },
-        persistStep: (step) => this.#persistStep(record, step),
-      })
+        persistStep: (step: AgentStepSnapshot) => this.#persistStep(record, step),
+        awaitGate: (step: AgentStepSnapshot) => this.#awaitGate(record, step),
+      }
+      if (preset.descriptor.sessionShape === 'free-create') {
+        await runFreeCreateChain(chainOptions)
+      } else {
+        await runAgentLoop(chainOptions)
+      }
 
       if (record.controller.signal.aborted) {
         record.snapshot.status = 'cancelled'
@@ -280,7 +359,10 @@ export class AgentExecutor {
         record.snapshot.outputs = buildOutputs(record)
       }
     } catch (error) {
-      if (record.controller.signal.aborted) {
+      if (record.snapshot.status === 'cancelled') {
+        // 已由 `#cancelRecord`（reject／cancelRun／账号切换／退出）落态：跳过 status/error 覆写，
+        // 仍走审计＋持久化＋`#pump`
+      } else if (record.controller.signal.aborted) {
         record.snapshot.status = 'cancelled'
       } else {
         record.snapshot.status = 'failed'
@@ -353,7 +435,7 @@ function snapshotOf(record: AgentRunRecord): AgentRunSnapshot {
 
 /**
  * 1094 路线 (b)：形态校验读 `run-modes.ts` 的全局声明表（由 `AGENT_RUN_MODES` 元组派生），本函数不再有逐形态
- * if 链（原第三处字面量副本随本批退场）；历史别名 `extract` 与 `analyze` 同载荷、同约束，由表里两行分别声明。
+ * if 链（原第三处字面量副本随本批退场）；1099 D-09／D-18 起表只有 analyze／create 两行，`extract` 已删、表外值在这里 fail closed。
  * 1095 A1（方案 ②，用户 2026-12-08 授权）：**按预设的形态白名单 `descriptor.inputModes` 一并退场**，这张表成为
  * 唯一事实源，任何已注册预设都接受表内形态；代价（「某个智能体只吃创作指令」自此无处表达）与行为变更原登记在
  * 2026-12-08 的会话态纠偏变更说明，该批文档已清理出仓（`git log --oneline --stat -- docs/` 回溯）。不经 IPC 白名单的包 API 直调仍在此 fail closed。
@@ -402,6 +484,10 @@ export function renderTemplate(
     if (typeof value === 'string') return value
     return JSON.stringify(value, null, 2)
   })
+}
+
+function isCancelledRun(record: AgentRunRecord): boolean {
+  return record.controller.signal.aborted || record.snapshot.status === 'cancelled'
 }
 
 function buildOutputs(record: AgentRunRecord): Record<string, unknown> {

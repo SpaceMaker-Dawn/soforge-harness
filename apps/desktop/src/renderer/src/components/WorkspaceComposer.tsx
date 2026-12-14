@@ -14,22 +14,24 @@ import { UiSelect } from '@soforge/react-ui'
 import type { UiSelectOption, UiSelectValue } from '@soforge/react-ui'
 import { pickImageFiles } from '@/services/desktop'
 import {
-  MINIMAL_SKILL_IDS,
+  FREE_SKILL_IDS,
   agentFormOf,
   composerModeEmptyError,
+  composerModeLabelKey,
   composerModeOf,
   composerModePlaceholder,
   composerSubmitPlan,
-  composeMinimalNegative,
-  composeMinimalPrompt,
+  composeFreeNegative,
+  composeFreePrompt,
   selectableComposerModes,
   type AgentFormMode,
   type ComposerModeUndo,
-  type MinimalSkillId,
+  type FreeSkillId,
 } from '@/workspace/composerMode'
 import {
   AGENT_SEAT_AUTO,
   AGENT_SEAT_GENERATE,
+  agentRoutingProjectionOf,
   resolveAgentSeat,
   type AgentSeatSource,
 } from '@/workspace/agentRouting'
@@ -44,6 +46,7 @@ import {
   loadAgentCatalog,
   loadAgentSettings,
   useAgentCatalog,
+  useAgentCatalogStatus,
   useAgentSettings,
 } from '@/services/agents'
 import { showToast } from '@/services/toast'
@@ -76,7 +79,7 @@ import type {
 } from '@/workspace/types'
 import { SlotHost } from '@/ui'
 import { useI18n } from '@/i18n'
-import { ensureModelsLoaded, useModels } from '@/services/models'
+import { ensureModelsLoaded, selectSessionModel, useModels } from '@/services/models'
 import { matchModelBrand, modelDisplayName } from '@desktop/shared/model-brand'
 import { ModelBrandIcon } from '@/components/ModelBrandIcon'
 
@@ -85,6 +88,8 @@ export interface WorkspaceComposerHandle {
   clearAfterSend: () => void
   negativeValue: () => string
   setNegativeText: (text: string) => void
+  /** 1101a I-05：引用回填——覆盖写输入框并聚焦（与 insertPrompt 的插入形制分开） */
+  setPromptText: (text: string) => void
   /** 1094 Q-03：`/` 面板退场后，欢迎页与「+」入口改为把焦点交给 hero 行座位 */
   openAgentSeat: () => void
 }
@@ -151,7 +156,10 @@ interface WorkspaceComposerProps {
     mode: AgentFormMode
     text: string
     source: AgentSeatSource
+    request?: GenerationRequest
   }) => void
+  /** 1101a I-05：本轮是否处于直通态（「引用」回填后布防）——直通态不套自由提示词、不抢进智能体分支 */
+  passThroughArmed?: boolean
   /** 1080：确认/取消文字指令可跳过编辑模式的参考图前置校验 */
   isDraftCommand?: (text: string) => boolean
   /** 1093 I-05：`/plan` 与 `/plan off` 由视图落到规划态写通道；提供即接管这两个整句命令 */
@@ -220,6 +228,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       onRefreshBranch,
       onOpenModelSettings,
       authTierSessionId,
+      passThroughArmed = false,
     },
     ref,
   ) {
@@ -256,8 +265,12 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const [addOpen, setAddOpen] = useState(false)
     const tier = useAuthTierMenu(authTierSessionId ?? null)
     const agentCatalog = useAgentCatalog()
+    const agentCatalogStatus = useAgentCatalogStatus()
     const agentSettings = useAgentSettings()
     const promptPresets = usePromptPresets()
+    /** 1102：词面随描述符投影到客户端；目录未就绪时投影为空、自动分派不可用。 */
+    const agentRoutingProjection = useMemo(() => agentRoutingProjectionOf(agentCatalog), [agentCatalog])
+    const catalogReady = agentCatalogStatus === 'ready'
     /**
      * 1094 帧 6/7：座位显示态由纯函数折算（来源 × 手选值 × 关键词预测 × 是否锁定）。
      * 提交链路的分叉只认这里的 `runsAgent`。
@@ -269,14 +282,18 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
           presetId: activeAgentId,
           text: value,
           locked: seatLocked,
+          projection: agentRoutingProjection,
+          catalogReady,
         }),
-      [activeAgentId, seatLocked, seatSource, value],
+      [activeAgentId, agentRoutingProjection, catalogReady, seatLocked, seatSource, value],
     )
     /** 座位落位的 preset 描述符；目录未加载完则为空，本轮按纯生成走（不硬塞默认） */
     const activeAgent = useMemo(
       () => (seat.presetId ? agentCatalog.find((item) => item.presetId === seat.presetId) ?? null : null),
       [agentCatalog, seat.presetId],
     )
+    /** 1101a I-01：当前智能体允许的形态集（hero 芯片与「+」菜单模式组共用这一枚） */
+    const seatForms: readonly AgentFormMode[] = activeAgent?.forms ?? []
     /** 1094：本轮是否走智能体链路；false = 直调基础工具并必过确认草稿 */
     const runsAgent = seat.runsAgent && Boolean(activeAgent)
     /** 1089：本框不归属智能体时走直调基础工具（I-06 起不再有独立的「极简形态」） */
@@ -286,10 +303,14 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
      * 加一个形态 = `composerModes.ts` 加一行，本文件不需要新分支（C-17 的靶）。
      */
     const modeRows = selectableComposerModes()
+    /** 1101a I-01：「+」菜单模式组在座位锁定到智能体时只列该描述符 `forms` 内的行；纯生成座位保留全量 */
+    const formRows = activeAgent
+      ? modeRows.filter((row) => seatForms.includes(row.id as AgentFormMode))
+      : modeRows
     const importRows = modeRows.flatMap((row) =>
       row.importAction ? [{ mode: row.id, action: row.importAction }] : [],
     )
-    /** 当前形态（归一后比较：别名行不显，历史 `extract` 记忆也要能标出「当前」） */
+    /** 当前形态（按注册表收敛为可发形态；历史记忆认不出时落内置默认层） */
     const currentMode = agentFormOf(agentMode)
     /** 本框此刻是否吃资料文本位（`chapterOff` 那一项的出现条件，不点名形态 id） */
     const holdsPayload = composerModeOf(agentMode)?.payloadField === 'chapterText'
@@ -303,8 +324,9 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const planKnown = planPhase != null
     const planToggleActive = planPhase === 'planning' || planPhase === 'review'
 
-    // 会话记忆恢复出的智能体可能早于目录加载：补一次拉取，避免芯片显示为空
+    // 目录就绪后，会话记忆恢复出的智能体可能早于目录加载：补一次拉取，避免芯片显示为空
     useEffect(() => {
+      if (agentCatalogStatus !== 'ready') return
       if (!activeAgentId || agentCatalog.some((item) => item.presetId === activeAgentId)) return
       void (async () => {
         try {
@@ -318,7 +340,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
           /* 无桥/未登录：保留选中态，提交时由工作台校验 */
         }
       })()
-    }, [activeAgentId, agentCatalog])
+    }, [activeAgentId, agentCatalog, agentCatalogStatus])
 
     /** 座位名单仍取 `enabledAgentEntries`（帧 1「不新写第二份名单」），与账号启停同源 */
     const seatAgents = useMemo(
@@ -340,25 +362,27 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       return map
     }, [agentCatalog, seatAgents])
 
-    // 座位常驻（不再是按需展开的面板）：目录与账号启停改为挂载后补拉一次，失败静默降级
+    // 座位常驻：目录在 idle（初挂载与账号切换复位后）自动水合一次；loading／ready／error 不重复发起，
+    // error 保持禁用并等待显式重新水合。无桥时 loadAgentCatalog 直接落 []+ready。
     useEffect(() => {
+      if (agentCatalogStatus !== 'idle') return
       void (async () => {
         try {
           await loadAgentCatalog()
           const userId = currentUserId()
           if (userId) await loadAgentSettings(userId)
         } catch {
-          /* 无桥/未登录/切号竞态：座位名单退化为空，「自动」与「纯生成」两项仍可用 */
+          /* 无桥/未登录/切号竞态：失败落 error，座位名单退化为空并等待显式重新水合 */
         }
       })()
-    }, [])
+    }, [agentCatalogStatus])
 
     /**
      * 座位下拉的取值域：自动（默认）+ preset 名单 + 纯生成（帧 1）。
      * 两处硬约束：
      * - `UiSelect` 对不在 options 内的值会直显原始值（`renderValue` 失效），所以受控值
      *   必须恒为表内项——`resolveAgentSeat` 的 `value` 即按此约束给出；
-     * - preset 行**不显图标**（8 条 preset 的 `descriptor.icon` 恒未赋值），行内说明取
+     * - preset 行**不显图标**（12 条 preset 的 `descriptor.icon` 恒未赋值；1098 增员后复算：`grep -rn "icon" packages/harness-agent/src/` 零命中），行内说明取
      *   「手动」，避免与自动项的说明混成两句。
      */
     const seatSelectOptions: UiSelectOption[] = useMemo(() => {
@@ -438,8 +462,8 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const seatTitle = seatBadgeText ? `${seatLabel} · ${seatBadgeText}` : seatLabel
     /** 撤销条的播报对象 = 切**后**那一档，名字取自注册表行（1095 D-02/D-05；表外值不给本条） */
     const modeUndoRow = modeUndo ? composerModeOf(modeUndo.switchedTo) : null
-    /** 当前会话态的注册表行（1095 D-04 的 hero 徽章与占位符共读这一枚，不另立值集） */
-    const agentModeRow = composerModeOf(agentMode)
+    /** 规划命令是本地命令，不依赖智能体目录；除此之外目录未就绪不得发送 */
+    const planCommandPending = Boolean(planCommandOf(value) && onPlanCommand)
 
     /** 越界值（含锁定态的误触发）一律不认领；名单外的 presetId 由锁定标签直显 */
     function onSeatSelect(next: UiSelectValue) {
@@ -529,55 +553,96 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const shakeTimer = useRef(0)
     const attachFilesRef = useRef<AttachedReferenceImage[]>([])
 
-    // 只读展示当前生效模型；换模型走设置页，不在本控件切换
+    /**
+     * 1076b：这枚控件从「只读展示当前生效模型」改成「读可选池 + 写本会话选择」。
+     * 可选池＝设置里处于开启状态的连接，**条数与顺序都与列表一致**（用户原话第 2、3 条）；
+     * 没显式选过的会话仍是「当前模型」那一档＝走全局默认链。文案一律复用 `composer.model.*` 现有键。
+     * 这一处不做 `useMemo`：清单上限 20 行，缓存反而把「同一数组引用被就地改」的更新吞掉。
+     */
     const models = useModels()
-    const configuredModel = models.state.effective.model ?? ''
-    const configuredModelName = modelDisplayName(configuredModel)
-    const configuredBrand = matchModelBrand(configuredModel)
+    const sessionScopeId = authTierSessionId ?? ''
+    const modelPool = models.state.connections.filter((item) => item.enabled !== false)
+    const sessionModelId = sessionScopeId ? models.state.sessionModels?.[sessionScopeId] ?? '' : ''
+    const pickedModel = modelPool.find((item) => item.id === sessionModelId) ?? null
+    const effectiveModel = models.state.effective.model ?? ''
+    const configuredModelName = pickedModel ? pickedModel.name : modelDisplayName(effectiveModel)
+    const configuredBrand = pickedModel
+      ? matchModelBrand(pickedModel.model, pickedModel.baseUrl)
+      : matchModelBrand(effectiveModel)
     useEffect(() => {
       void ensureModelsLoaded()
     }, [])
-    const modelSelectOptions: UiSelectOption[] = useMemo(() => {
-      const options: UiSelectOption[] = configuredModel
+    // 没有会话标识（新建工作区首轮、会话列表尚未落定）就没有可写入的目标：此时只留展示位与
+    // 「模型设置…」入口，不给按下去静默失灵的池选项（与档位芯片同一口径——它也要求会话标识）。
+    // 1076b 必修3：「未配置模型」只能说真话的那一件事——`effective.source === 'none'`
+    // （既没有启用的连接，也没有统一配置兜底）。空池但走 config 兜底时全局默认链确实在用配置里
+    // 那个模型（芯片已经显示它），下拉首档却写「未配置」，两处互相打脸；停用行的会话选择被
+    // 解析面静默回落也属于这一类（D-3：判据是 (会话, 连接) 这一对，不成对就按默认链走）。
+    const noModelConfigured = models.state.effective.source === 'none'
+    const modelSelectOptions: UiSelectOption[] = [
+      ...(modelPool.length
         ? [
             {
-              value: configuredModel,
-              label: (
-                <span className="model-option-label">
-                  <ModelBrandIcon brand={configuredBrand} />
-                  <span>{configuredModelName}</span>
-                </span>
-              ),
+              value: MODEL_UNSET_VALUE,
+              label: t('composer.model.active'),
               description:
                 models.state.effective.source === 'user'
                   ? models.state.effective.connectionName ?? t('composer.model.active')
                   : t('composer.model.active'),
             },
+            ...(sessionScopeId
+              ? modelPool.map((item) => ({
+                  value: item.id,
+                  label: (
+                    <span className="model-option-label">
+                      <ModelBrandIcon brand={matchModelBrand(item.model, item.baseUrl)} />
+                      <span>{item.name}</span>
+                    </span>
+                  ),
+                  description: item.model,
+                }))
+              : []),
           ]
         : [
             {
+              // 空池＝没有可选的行，不等于没有模型：有兜底时首档报出实际在用的那个名字
               value: MODEL_UNSET_VALUE,
-              label: t('composer.model.unset'),
-              description: t('composer.model.unsetHint'),
+              label: noModelConfigured
+                ? t('composer.model.unset')
+                : configuredModelName || t('composer.model.active'),
+              description: noModelConfigured
+                ? t('composer.model.unsetHint')
+                : t('composer.model.active'),
             },
-          ]
-      options.push({
+          ]),
+      {
         value: MODEL_SETTINGS_VALUE,
         label: t('composer.model.settings'),
         description: t('composer.model.settingsHint'),
-      })
-      return options
-    }, [configuredModel, configuredModelName, configuredBrand, models.state.effective, t])
+      },
+    ]
 
-    function onModelSelect(next: UiSelectValue) {
-      if (next === MODEL_SETTINGS_VALUE) onOpenModelSettings()
+    async function onModelSelect(next: UiSelectValue) {
+      if (typeof next !== 'string') return
+      if (next === MODEL_SETTINGS_VALUE) {
+        onOpenModelSettings()
+        return
+      }
+      if (!sessionScopeId) return
+      try {
+        await selectSessionModel(sessionScopeId, next === MODEL_UNSET_VALUE ? null : next)
+      } catch (error) {
+        // 写入被宿主拒绝（挑的行在别处被停用/删除）：显宿主原话并重读，选择器落回真实池，不留一个假选中值
+        showToast(error instanceof Error && error.message ? error.message : t('composer.model.unset'))
+        void ensureModelsLoaded(true)
+      }
     }
 
     /** 1089 Q-05 / 1094 帧 3：工具位只暴露 t2i / edit 两个基础工具，迁到 hero 行右端 */
-    const minimalTool: MinimalSkillId = mode === 'edit' ? 'edit' : 't2i'
+    const freeTool: FreeSkillId = mode === 'edit' ? 'edit' : 't2i'
     const toolSelectOptions: UiSelectOption[] = useMemo(
       () =>
-        MINIMAL_SKILL_IDS.map((id) => ({
+        FREE_SKILL_IDS.map((id) => ({
           value: id,
           label: (
             <span className="composer-mode-option">
@@ -593,14 +658,14 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     )
 
     /**
-     * 极简工具下拉：任何一次选择都交给视图（`onModeChange` → `applySkillSlot`）。
-     * 第三批（A2）去掉原先 `target === minimalTool` 的提前 return——技能位越界（历史
+     * 自由模式直调链的工具下拉：任何一次选择都交给视图（`onModeChange` → `applySkillSlot`）。
+     * 第三批（A2）去掉原先 `target === freeTool` 的提前 return——技能位越界（历史
      * archive/custom-*）时芯片显示的正是 t2i，拦掉这次点击会让用户点不回原值。
      * 注意 `UiSelect` 受控且同值不触发 onChange（`ui/react-ui/src/utils.ts:35`），
      * 所以真正堵住死路的是视图写入侧的夹取，这里只是不再额外拦一道。
      */
     function onToolSelect(next: UiSelectValue) {
-      const target = MINIMAL_SKILL_IDS.find((id) => id === next)
+      const target = FREE_SKILL_IDS.find((id) => id === next)
       if (!target) return
       onModeChange(target)
     }
@@ -713,6 +778,10 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       setNegativeText(text: string) {
         setNegative(text)
       },
+      setPromptText(text: string) {
+        onChange(String(text ?? ''))
+        requestAnimationFrame(() => textarea.current?.focus())
+      },
       openAgentSeat,
     }))
 
@@ -793,18 +862,47 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     }
 
     function submit() {
+      // 1101a I-05：草稿确认/取消整句先判——草稿卡在场时「确认」「取消」不得被智能体分支抢成新运行，
+      // 直通态也不得借「确认」绕过直通路由。
+      const draftCommand = isDraftCommand?.(value.trim()) ?? false
       // 1093 I-05：规划命令先于智能体归属、生成中门禁、空值与参考图校验。
       const planCommand = planCommandOf(value)
       if (planCommand && onPlanCommand) {
         onPlanCommand(planCommand)
         return
       }
+      // 1102 水合硬门禁：目录未就绪时自动分派不可用，直接生成也会绕过用户本意（可能是某个智能体），
+      // 因此整条提交停在这里；按钮同步禁用，Enter 也走同一个 `submit`，不存在旁路。
+      if (!catalogReady) return
+      // 1101a I-05：单处组装请求负载，智能体分支与直调分支共用（避免两处字段漂移）。
+      const buildRequest = (promptText: string, negativeText: string): GenerationRequest => {
+        const advanced = advancedRef.current?.buildPayload()
+        return {
+          mode,
+          prompt: promptText,
+          count: isCustom || isArchive ? 1 : count,
+          ratio,
+          negative: negativeText,
+          seed: advanced?.seed ?? '',
+          steps: advanced?.steps ?? '',
+          cfg: advanced?.cfg ?? '',
+          reference: !isEdit && supportsReference ? attachFiles[0]?.file : undefined,
+          references: isEdit ? attachFiles.map((item) => item.file) : undefined,
+          invocation,
+          endpoint: comfyEndpointValue(),
+          stagePrompts: advanced?.stagePrompts,
+          stageSampling: advanced?.stageSampling,
+          skillConfig,
+          customParams: advanced?.customParams,
+        }
+      }
       // 1094：只有座位判定为「走智能体」的态才发起运行（命中 / 手动指定）；
       // 未命中与同分待定都落回 onSubmit(GenerationRequest)——Q-06 的「不猜」即落在这里。
       // 1095 B1 复核：本分支排在 `running` 门禁之前是有意为之——`running` 只跟踪直调出图（`runsRef`），
       // 一条在途的铸造任务并不构成会话归属锁定，此时发智能体指令仍是合法入口；把顺序调过来会掐断它。
       // 窗口内的重复 Enter 由视图侧 `startAgentFromComposer` 的在途守卫拦下，不在这里判。
-      if (runsAgent && activeAgent) {
+      // 1101a I-05：草稿整句指令与直通态都不进智能体分支——前者交给草稿卡分流，后者走直通发送。
+      if (runsAgent && activeAgent && !draftCommand && !passThroughArmed) {
         const agentText = value.trim()
         if (!agentText) {
           shakeComposer()
@@ -822,9 +920,12 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
         onRunAgent({
           presetId: activeAgent.presetId,
           mode: plan?.mode ?? currentMode,
+          // 1101a I-05：智能体分支原始原文不套 composeFreePrompt；反向也不套预设合并
           text: agentText,
           // Q-08：来源随本轮记账，锁定态才分得出「自动分派 / 手动改选」
           source: seat.source,
+          // 1101a I-05：自由创作链建草稿用的请求快照（与直调分支同一组装函数）
+          request: buildRequest(agentText, negative.trim()),
         })
         return
       }
@@ -839,41 +940,22 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
         textarea.current?.focus()
         return
       }
-      if (isEdit && attachFiles.length === 0 && !isDraftCommand?.(text)) {
+      if (isEdit && attachFiles.length === 0 && !draftCommand) {
         shakeComposer()
         showToast(t('composer.toasts.needReference'))
         void openFilePicker()
         return
       }
 
-      const advanced = advancedRef.current?.buildPayload()
       // 1089 Q-06：直调（无智能体）把命中的现成预设（1079）并进正/负向串——草稿卡展示什么就发什么。
-      // 确认/取消这类文字指令按原文走，不能把预设串拼进去（1080 的指令匹配是整句比对）。
-      const draftCommand = isDraftCommand?.(text) ?? false
-      const prompt = direct && !draftCommand ? composeMinimalPrompt(text, presetResolution.prompt) : text
+      // 确认/取消这类文字指令、直通态都按原文走，不把预设串拼进去。
+      const prompt = direct && !draftCommand && !passThroughArmed ? composeFreePrompt(text, presetResolution.prompt) : text
       const negativeText =
-        direct && !draftCommand
-          ? composeMinimalNegative(negative.trim(), presetResolution.negativePrompt)
+        direct && !draftCommand && !passThroughArmed
+          ? composeFreeNegative(negative.trim(), presetResolution.negativePrompt)
           : negative.trim()
 
-      onSubmit({
-        mode,
-        prompt,
-        count: isCustom || isArchive ? 1 : count,
-        ratio,
-        negative: negativeText,
-        seed: advanced?.seed ?? '',
-        steps: advanced?.steps ?? '',
-        cfg: advanced?.cfg ?? '',
-        reference: !isEdit && supportsReference ? attachFiles[0]?.file : undefined,
-        references: isEdit ? attachFiles.map((item) => item.file) : undefined,
-        invocation,
-        endpoint: comfyEndpointValue(),
-        stagePrompts: advanced?.stagePrompts,
-        stageSampling: advanced?.stageSampling,
-        skillConfig,
-        customParams: advanced?.customParams,
-      })
+      onSubmit(buildRequest(prompt, negativeText))
     }
 
     /**
@@ -902,19 +984,8 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
 
     return (
       <div className="composer-wrap">
-        {/* 1094 帧 1/2：hero 行——只读工作区名 + 智能体座位（会话开始即转只读标签，1090 AC-40） */}
+        {/* 模式选择板块置于输入框上方居中：智能体座位（会话开始即转只读标签，1090 AC-40）+ 来源/形态徽章 + 工具位 */}
         <div className="composer-hero">
-          {environment?.name ? (
-            <span
-              className="composer-hero-workspace"
-              title={t('composer.context.local')}
-            >
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-folder" />
-              </svg>
-              <span>{environment.name}</span>
-            </span>
-          ) : null}
           <div className="composer-hero-end">
             {seatLocked ? (
               <span
@@ -935,6 +1006,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                   value={seat.value}
                   options={seatSelectOptions}
                   onValueChange={onSeatSelect}
+                  disabled={!catalogReady}
                   aria-label={seatAriaLabel}
                   renderValue={() => (
                     <>
@@ -950,17 +1022,26 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
             {seatBadgeText ? (
               <span className={`composer-seat-badge is-${seat.badge}`}>{seatBadgeText}</span>
             ) : null}
-            {/* 1095 D-04（承接帧 17 hero 带「badge soft」与 Q-17=B「锁后仅按需显示形态名」）：
-                会话态只读徽章——是信息位不是控件（C-05 的 combobox 计数、C-06 的写回判据都不受影响），
-                名字取注册表 `labelKey`；只在**本轮确实走智能体链**时显（已判定 / 待判定），
-                直调链（未命中、待定、手选纯生成、锁定未分派）形态不参与提交，故不显（帧 19 ③ 末段）。 */}
-            {agentModeRow?.runsAgent && (runsAgent || pendingDispatch) ? (
-              <span
-                className="composer-seat-badge is-mode"
-                data-testid="composer-mode-badge"
-                title={t(agentModeRow.hintKey)}
-              >
-                {t(agentModeRow.labelKey)}
+            {/* 1101a I-01（D-15）：形态控件只在智能体描述符声明多形态时出现；未锁 = 可切芯片，锁定 = 只读形态名 */}
+            {seatForms.length > 1 && !seatLocked ? (
+              <>
+                {seatForms.map((form) => (
+                  <button
+                    key={form}
+                    type="button"
+                    className="composer-form-chip"
+                    data-testid="composer-form-chip"
+                    data-form={form}
+                    aria-pressed={form === currentMode}
+                    onClick={() => onModeSwitch(form)}
+                  >
+                    {t(composerModeLabelKey(form))}
+                  </button>
+                ))}
+              </>
+            ) : seatForms.length > 1 && seatLocked ? (
+              <span className="composer-form-readonly" data-testid="composer-form-readonly">
+                {t(composerModeLabelKey(currentMode))}
               </span>
             ) : null}
             {/* 帧 3/6 + Q-06 裁决：工具位承载单次运行的出图入参，不是会话归属，锁定态仍可点 */}
@@ -969,19 +1050,45 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                 <UiSelect
                   className="composer-tool-select"
                   size="small"
-                  value={minimalTool}
+                  value={freeTool}
                   options={toolSelectOptions}
                   onValueChange={onToolSelect}
-                  aria-label={`${t('agents.minimal.toolTitle')} · ${skillTitle(minimalTool)}`}
+                  aria-label={`${t('agents.free.toolTitle')} · ${skillTitle(freeTool)}`}
                   renderValue={() => (
                     <>
                       <svg className="icon" aria-hidden="true">
-                        <use href={`#${skillIcon(minimalTool)}`} />
+                        <use href={`#${skillIcon(freeTool)}`} />
                       </svg>
-                      <b>{skillTitle(minimalTool)}</b>
+                      <b>{skillTitle(freeTool)}</b>
                     </>
                   )}
                 />
+              </span>
+            ) : null}
+            {/* 1101a I-06：目录水合可见态——idle/loading 骨架条、error 失败文案＋重试；ready 不渲染 */}
+            {agentCatalogStatus === 'idle' || agentCatalogStatus === 'loading' ? (
+              <span
+                className="composer-catalog-skeleton"
+                data-testid="composer-catalog-state"
+                data-mode="loading"
+              >
+                {t('composer.agentSeat.catalogLoading')}
+              </span>
+            ) : agentCatalogStatus === 'error' ? (
+              <span
+                className="composer-catalog-error"
+                data-testid="composer-catalog-state"
+                data-mode="error"
+              >
+                {t('composer.agentSeat.catalogError')}
+                <button
+                  type="button"
+                  className="composer-catalog-retry"
+                  data-testid="composer-catalog-retry"
+                  onClick={() => void loadAgentCatalog().catch(() => undefined)}
+                >
+                  {t('composer.agentSeat.catalogRetry')}
+                </button>
               </span>
             ) : null}
           </div>
@@ -1020,6 +1127,18 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
               ))}
             </div>
           )}
+
+          {/* 1101a I-05：直通态标识与常驻说明——只在「引用」回填布防后出现 */}
+          {passThroughArmed ? (
+            <>
+              <span className="composer-passthrough-badge" data-testid="pass-through-chip">
+                {t('workspace.draft.passThroughBadge')}
+              </span>
+              <span className="composer-passthrough-hint" data-testid="pass-through-hint">
+                {t('workspace.draft.quoteHintOld')}
+              </span>
+            </>
+          ) : null}
 
           <textarea
             ref={textarea}
@@ -1271,12 +1390,12 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
               />
               <span
                 className="composer-model-shell"
-                title={configuredModel || undefined}
+                title={pickedModel ? `${pickedModel.name} · ${pickedModel.model}` : effectiveModel || undefined}
               >
                 <UiSelect
                   className="composer-model-select"
                   size="small"
-                  value={configuredModel || MODEL_UNSET_VALUE}
+                  value={pickedModel?.id ?? MODEL_UNSET_VALUE}
                   options={modelSelectOptions}
                   onValueChange={onModelSelect}
                   // 1089 第四批（B3）：同模式芯片——透传生效后名字会盖掉可见值，故把当前模型一起写进去
@@ -1308,6 +1427,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                   className="send-btn"
                   type="button"
                   onClick={submit}
+                  disabled={!catalogReady && !planCommandPending}
                   aria-label={runsAgent ? t('agents.action.run') : t('composer.generate')}
                   title={runsAgent ? t('agents.action.run') : t('composer.generate')}
                 >
@@ -1393,7 +1513,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                 <li className="composer-add-group" role="presentation">
                   {t('composer.addMenu.modeGroup')}
                 </li>
-                {modeRows.map((row) => {
+                {formRows.map((row) => {
                   const current = agentFormOf(row.id) === currentMode
                   return (
                     <li key={row.id} role="none">
@@ -1450,7 +1570,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                       <svg className="icon" aria-hidden="true">
                         <use href="#i-sparkles" />
                       </svg>
-                      <b>{t('agents.minimal.organize')}</b>
+                      <b>{t('agents.free.organize')}</b>
                       <small>{t('composer.addMenu.organizeHint')}</small>
                     </button>
                   </li>

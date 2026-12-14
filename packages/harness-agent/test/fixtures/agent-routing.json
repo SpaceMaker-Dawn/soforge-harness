@@ -1,0 +1,86 @@
+{
+  "projection": {
+    "agent-character": {
+      "object": ["角色", "主角", "定妆图", "立绘", "肖像", "头像", "反派", "女性角色", "男性角色", "NPC", "角色设定", "人物设定"],
+      "context": ["人设", "性格", "服装", "身份", "年龄", "发型", "五官", "服饰纹样", "纹样"]
+    },
+    "agent-scene": {
+      "object": ["场景", "废墟", "内景", "外景", "背景图", "概念图", "地图", "世界观设定", "组图"],
+      "context": ["末世", "末日", "赛博", "古风", "光照", "天气", "陈设", "标志性元素"]
+    },
+    "agent-monster": {
+      "object": ["怪物", "异兽", "妖兽", "巨兽", "虫族", "亡灵", "Boss", "敌兵"],
+      "context": ["狂暴", "毒性", "獠牙", "辨识特征", "习性", "物种", "体表", "体型比例"]
+    },
+    "agent-weapon": {
+      "object": ["武器", "剑", "刀", "长枪", "法杖", "弓", "枪械", "冷兵器", "道具设定"],
+      "context": ["品阶", "附魔", "机括", "刃面", "握柄", "铭文"]
+    },
+    "agent-vehicle": {
+      "object": ["载具", "跑车", "越野车", "飞行器", "飞船", "坦克", "摩托", "舰船", "机甲", "装甲", "驾驶舱"],
+      "context": ["涂装", "引擎", "轮毂", "驱动", "挂载", "武装", "工业设计"]
+    },
+    "agent-ecommerce": {
+      "object": ["主图", "详情页", "白底图", "SKU", "上新图", "活动图", "直通车", "卖点图", "平台档案", "连衣裙", "智能手表", "空气炸锅"],
+      "context": ["天猫", "淘宝", "京东", "拼多多", "亚马逊", "转化", "投放", "竖屏"]
+    },
+    "agent-food": {
+      "object": ["菜品", "餐品", "菜单", "点餐", "饮品", "甜点", "外卖图", "套餐", "菜名", "断面", "质感特写", "小程序点餐", "团购海报"],
+      "context": ["风味", "食材", "火候", "摆盘", "菜系", "器皿", "份量", "小碟", "汤碗", "竹笼蒸屉"]
+    },
+    "agent-furniture": {
+      "object": ["家具", "沙发", "床", "桌椅", "柜", "软装", "单品图", "床垫", "衣柜", "抽屉", "高低床", "吧凳", "岩板", "社媒种草图"],
+      "context": ["户型", "北欧", "原木", "拉手", "布艺", "胡桃", "藤编", "封边", "软包", "硬装", "纱帘", "适老", "主卧", "奶油风"]
+    },
+    "agent-script": {
+      "object": ["爆款拆解", "候选清单", "拆解结论"],
+      "context": ["钩子", "转折点", "悬念"]
+    },
+    "agent-storyboard": {
+      "object": ["分镜表", "分镜脚本", "镜头提示词"],
+      "context": ["首镜", "镜号", "画幅"]
+    },
+    "agent-artist": {
+      "object": ["单张成图", "成图说明", "改图要求"],
+      "context": ["糙词", "改写说明", "按说明改图"]
+    },
+    "agent-retail-ops": {
+      "object": ["图规范", "运营结论", "类目换位"],
+      "context": ["归属三选一", "留白位", "换位判定"]
+    }
+  },
+  "positive": {
+    "agent-character": "画一个女性角色的立绘",
+    "agent-scene": "生成一张废墟场景的概念图",
+    "agent-monster": "一只狂暴的巨兽怪物",
+    "agent-weapon": "一把附魔的长枪武器",
+    "agent-vehicle": "一辆涂装的越野车",
+    "agent-ecommerce": "京东的直通车活动图",
+    "agent-food": "一道摆盘的菜品外卖图",
+    "agent-furniture": "北欧户型的沙发单品图",
+    "agent-script": "把这一章做爆款拆解并给出候选清单",
+    "agent-storyboard": "先出分镜表，再逐镜标镜号",
+    "agent-artist": "这句糙词改写成单张成图，并附成图说明",
+    "agent-retail-ops": "按类目换位给这套图出图规范与运营结论"
+  },
+  "fixtures": [
+    { "id": "S1", "text": "给这位女性角色出一张定妆图", "want": "agent-character", "expect": { "state": "hit", "presetId": "agent-character", "tier": 1, "score": 4 } },
+    { "id": "S2", "text": "画一个末世里的废墟集市场景", "want": "agent-scene", "expect": { "state": "hit", "presetId": "agent-scene", "tier": 1, "score": 3 } },
+    { "id": "S3", "text": "设计一只潜伏在沼泽的巨兽怪物", "want": "agent-monster", "expect": { "state": "hit", "presetId": "agent-monster", "tier": 1, "score": 2 } },
+    { "id": "S4", "text": "设计一把会发蓝光的法杖", "want": "agent-weapon", "expect": { "state": "hit", "presetId": "agent-weapon", "tier": 1, "score": 2 } },
+    { "id": "S5", "text": "画一辆在沙漠里抛锚的越野车", "want": "agent-vehicle", "expect": { "state": "hit", "presetId": "agent-vehicle", "tier": 1, "score": 2 } },
+    { "id": "S6", "text": "给这件连衣裙出一张天猫主图", "want": "agent-ecommerce", "expect": { "state": "hit", "presetId": "agent-ecommerce", "tier": 1, "score": 3 } },
+    { "id": "S7", "text": "给这家店的招牌菜品出一张点餐图", "want": "agent-food", "expect": { "state": "hit", "presetId": "agent-food", "tier": 1, "score": 2 } },
+    { "id": "S8", "text": "给这张沙发出一张原木风单品图", "want": "agent-furniture", "expect": { "state": "hit", "presetId": "agent-furniture", "tier": 1, "score": 3 } },
+    { "id": "S9", "text": "给这个角色出一张主图", "want": "agent-character", "expect": { "state": "ambiguous", "presetId": null, "tier": 2, "score": 2 } },
+    { "id": "S10", "text": "帮我把这张图换成纯色背景", "want": "miss", "expect": { "state": "miss", "presetId": null, "tier": 0, "score": 0 } },
+    { "id": "S11", "text": "帮我把这张图的分辨率提高一点", "want": "miss", "expect": { "state": "miss", "presetId": null, "tier": 0, "score": 0 } },
+    { "id": "S12", "text": "这张沙发的场景怎么搭", "want": "tie", "expect": { "state": "ambiguous", "presetId": null, "tier": 2, "score": 2 } },
+    { "id": "S13", "text": "画一张怪物出现的场景", "want": "tie", "expect": { "state": "ambiguous", "presetId": null, "tier": 2, "score": 2 } },
+    { "id": "S14", "text": "给这个商品出一张主图", "want": "agent-ecommerce", "expect": { "state": "hit", "presetId": "agent-ecommerce", "tier": 2, "score": 2 } },
+    { "id": "M1", "text": "给这个菜单加环境氛围", "want": "agent-food", "expect": { "state": "hit", "presetId": "agent-food", "tier": 1, "score": 2 } },
+    { "id": "M2", "text": "给这张床加环境氛围", "want": "agent-furniture", "expect": { "state": "hit", "presetId": "agent-furniture", "tier": 2, "score": 2 } },
+    { "id": "M3", "text": "给这个角色做一张详情页", "want": "agent-ecommerce", "expect": { "state": "hit", "presetId": "agent-ecommerce", "tier": 1, "score": 2 } },
+    { "id": "M4", "text": "给这个场景加一件家具", "want": "agent-scene", "expect": { "state": "ambiguous", "presetId": null, "tier": 2, "score": 2 } }
+  ]
+}

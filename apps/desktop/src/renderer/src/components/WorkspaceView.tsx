@@ -83,7 +83,7 @@ import {
 import { startAgentRunBridge, stopAgentRunBridge } from '@/services/agent-run-bridge'
 import { readSessionProjection, writeSessionPlan } from '@/services/session-plan'
 import {
-  agentRunSnapshotOf, cancelAgentRun,
+  agentCatalogStore, agentRunSnapshotOf, cancelAgentRun, confirmAgentRun, refreshAgentRun,
   loadAgentCatalog,
   startAgentRun,
   useAgentCatalog,
@@ -92,7 +92,7 @@ import {
 } from '@/services/agents'
 import { loadPromptPresets } from '@/services/prompt-presets'
 import { resolvePromptPresets, sessionProjectionMessages } from '@desktop/shared/workspace'
-import { applyAgentSnapshot, beginAgentMessage, isTerminalAgentRun } from '@/workspace/agentCard'
+import { agentGateSuggestionOf, applyAgentSnapshot, beginAgentMessage, isActiveAgentRun, isTerminalAgentRun } from '@/workspace/agentCard'
 import { lockedAgentOf, useAgentLockGuard } from '@/workspace/agentLock'
 import {
   AGENT_SEAT_AUTO,
@@ -112,7 +112,7 @@ import {
   directDispatchMode,
   hydrateAgentMode,
   isDispatchReleasable,
-  isMinimalSkillId,
+  isFreeSkillId,
   resolveComposerDispatch,
   resolveReplayDispatch,
   type AgentFormMode,
@@ -152,16 +152,28 @@ import type {
   WorkspaceEnvInfo,
 } from '@desktop/shared/ipc'
 import { comfyViewUrl } from '@/workspace/data/comfyClient'
-import { comfyEndpointValue } from '@/workspace/data/config'
+import { comfyEndpointValue, ratioOptions } from '@/workspace/data/config'
 import { runSkillInvocation } from '@core/workspace/data/harnessRun'
 import { thumbnailUrl, workspaceFileUrl } from '@/workspace/data/media'
 import type { WorkspaceSessionStore } from '@/workspace/data/sessionStore'
 import {
   draftGenerationRequest,
+  mergeDraftNegative,
   parsePromptDraftCommand,
   PromptDraftStore,
+  splitQuotedPrompt,
   type PendingPromptDraft,
 } from '@/workspace/promptDraft'
+import {
+  armPassThrough,
+  clearAllPassThrough,
+  consumePassThrough,
+  invalidatePassThrough,
+  passThroughArmed,
+  peekPassThrough,
+  usePassThroughArmed,
+} from '@/workspace/passThrough'
+import { ruleOrganizeDraft } from '@/workspace/ruleOrganize'
 import {
   clearAllUsage,
   clearSessionUsage,
@@ -390,9 +402,10 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
      */
     const [chapterLoaded, setChapterLoaded, chapterLoadedRef] = useLive(false)
     /** 1089 Q-07：极简态是否用 LLM 整理——全局本机偏好，与按会话记忆的模式分开存 */
-    const [organizePrompt, setOrganizePrompt] = useLive<boolean>(
+    const [organizePrompt, setOrganizePrompt, organizePromptRef] = useLive<boolean>(
       useMemo(readPromptOrganizeEnabled, []),
     )
+    const passThroughArmedValue = usePassThroughArmed(activeSessionId)
     const agentCatalog = useAgentCatalog()
     const agentSettings = useAgentSettings()
     const agentRunState = useAgentRunState()
@@ -427,6 +440,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     const requestsRef = useRef(new Map<string, GenerationRequest>())
     // 1080：按会话保存待确认提示词草稿（仅内存，不落库/不同步）
     const draftsRef = useRef(new PromptDraftStore())
+    /** 1101a I-05：切会话时用于失效上一个会话的直通槽 */
+    const passThroughSessionRef = useRef<string | null>(null)
     const objectUrlsRef = useRef(new Set<string>())
     const sessionRevisionsRef = useRef(new Map<string, number>())
     const sessionSyncStatesRef = useRef(new Map<string, WorkspaceSyncState>())
@@ -447,18 +462,20 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
      * 1088/1094：座位落到某个智能体（或压成纯生成）——只切换本会话归属，不弹窗、不立即运行。
      * 归属控件唯一入口在 hero 行座位；composer 内不再有智能体入口（帧 0 归属判据）。
      *
-     * 帧 19 ③ / C-20 ①（两轴正交）：座位轴的三个动作（自动命中 / 手选 preset / 改回自动）
-     * **都不写会话态轴**——形态与形态来源原样透传，不复位、不清正文位。
+     * 帧 19 ③ / C-20 ①（两轴正交）：自动命中与改回自动**不写会话态轴**——形态与形态来源原样透传，
+     * 不复位、不清正文位。例外（1099 D-18）：手选换座位（`presetId` 非空）复位到目标描述符的
+     * `forms[0]`，且只经唯一形态写入口 `switchComposerMode` 落值记账。
      */
     function selectAgent(presetId: string | null) {
       // FE-15：会话已绑定时不原地改归属；弹确认面，由确认动作新建会话后再进来。
       if (agentLock.intercept(presetId)) return
+      const sessionId = activeSessionIdRef.current
+      invalidatePassThrough(sessionId ?? '')
       setActiveAgentId(presetId)
       // Q-08：座位一动即记为手动改选，锁定态据此显「手动改选」徽章
       setSeatSource('manual')
-      const sessionId = activeSessionIdRef.current
-      const modeSource = sessionId ? readAgentModeSource(sessionId) : 'auto'
       if (!presetId) {
+        const modeSource = sessionId ? readAgentModeSource(sessionId) : 'auto'
         // 1094：手选「直接生成」与「从未判定」要分得开——这里留 manual + 空 presetId 的行
         if (sessionId) {
           writeAgentContext(sessionId, {
@@ -469,14 +486,18 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           })
         }
         // Q-05：直调只暴露 t2i/edit，归档与自定义技能会话回到文生图
-        if (!isMinimalSkillId(modeRef.current)) selectMode('t2i')
+        if (!isFreeSkillId(modeRef.current)) selectMode('t2i')
         return
       }
-      // Q-05=A：形态不再由面板待落值决定，沿用当前值（记忆面已由水合恢复）。
-      // 1095 B2：换智能体不复位形态，粘滞的退路在「+」→「会话态」子菜单（帧 19 ③ 同一条正交规则）。
-      // 1095 C-20 ①：这里原先还 `setComposerMode(当前值)` 自赋一次——值没变，但它是「座位轴调形态轴写入口」
-      // 的唯一残留现场，会让本文件的两轴正交静态锁只能靠白名单放行。删调用，形态只读不写。
+      // 1099 D-18：换座位复位到目标描述符的 `forms[0]`；本处是「座位轴不写形态轴」静态锁的登记例外，
+      // 只经唯一形态写入口 switchComposerMode 落值并记账，不直接调用其余形态写函数。
+      const targetForm = agentCatalogStore.get().find((item) => item.presetId === presetId)?.forms?.[0]
+      if (targetForm && targetForm !== composerModeRef.current) {
+        switchComposerMode(targetForm, { chapterLoaded: chapterLoadedRef.current })
+      }
+      // Q-05=A：形态沿用复位结果（记忆面已由水合恢复）。
       const mode = composerModeRef.current
+      const modeSource = sessionId ? readAgentModeSource(sessionId) : 'auto'
       if (sessionId) writeAgentContext(sessionId, { presetId, mode, source: 'manual', modeSource })
       requestAnimationFrame(() => composerRef.current?.focusInput())
     }
@@ -487,8 +508,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
      * 其余即 presetId，走 FE-15 的改选确认链路。
      */
     function pickSeat(value: string) {
+      const sessionId = activeSessionIdRef.current
+      invalidatePassThrough(sessionId ?? '')
       if (value === AGENT_SEAT_AUTO) {
-        const sessionId = activeSessionIdRef.current
         // 帧 19 ③：回到自动分派只清「归属」。用户显式改过会话态时 `writeAgentContext` 保留该行
         // （只增的 `modeSource` 例外），没改过才整条清掉——原先无条件 `clearAgentContext` 会把形态一起忘掉，
         // 那是一次跨轴写；1095 B4 登记的「auto + 空 presetId」死分支因此变为可达。
@@ -549,6 +571,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
      * 座位轴不得调它（C-20 ①）。
      */
     function switchComposerMode(next: unknown, opts: { chapterLoaded?: boolean; undo?: boolean } = {}) {
+      invalidatePassThrough(activeSessionIdRef.current ?? '')
       const plan = applyComposerMode(next, {
         mode: composerModeRef.current,
         chapterLoaded: chapterLoadedRef.current,
@@ -631,12 +654,56 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       if (isTerminalAgentRun(snapshot.status)) void queueSave(claim.sessionId)
     }
 
+    /** 1101a I-04：把自由创作链运行快照收敛到关联草稿（建议卡回填 / 失败与取消兜底） */
+    function syncDraftFromAgentSnapshot(snapshot: AgentRunSnapshot): void {
+      const draft = draftsRef.current.findByAgentRunId(snapshot.agentRunId)
+      if (!draft) return
+      if (isActiveAgentRun(snapshot.status)) {
+        if (draft.status !== 'organizing') return
+        const suggestion = agentGateSuggestionOf(snapshot)
+        if (!suggestion) return
+        const applied = draftsRef.current.succeed(draft.sessionId, draft.seq, {
+          prompt: suggestion.positive,
+          negative: mergeDraftNegative(draft.request.negative, suggestion.negative),
+          ...(suggestion.intent ? { intent: suggestion.intent } : {}),
+          summary: suggestion.summary,
+          model: '',
+          origin: 'llm',
+        })
+        if (!applied) return
+        bump()
+        if (activeSessionIdRef.current === draft.sessionId) scrollThreadToBottom()
+        return
+      }
+      if (draft.status !== 'organizing') {
+        // 1101a 返工：已 ready 的建议卡遇到关联运行被外部取消/终态（agent 卡取消、账号重置等）时
+        // 保留卡面、只脱钩已失效的运行号——「开始生成」改走直调链，不调用宿主确认门。
+        if (draft.status === 'ready' && isTerminalAgentRun(snapshot.status)) {
+          if (draftsRef.current.detachAgentRun(draft.sessionId, draft.seq)) bump()
+        }
+        return
+      }
+      if (snapshot.status === 'failed') {
+        seedDraftByRule(draft, snapshot.error ?? { code: 'execution_failed', message: '' })
+        return
+      }
+      if (snapshot.status === 'cancelled') {
+        draftsRef.current.remove(draft.sessionId)
+        bump()
+        return
+      }
+      if (snapshot.status === 'succeeded') {
+        seedDraftByRule(draft, { code: 'execution_failed', message: '' })
+      }
+    }
+
     /** 1088：从输入框发起智能体运行——用户气泡 + 运行卡片一起进入会话流 */
     async function startAgentFromComposer(
       presetId: string,
       mode: AgentFormMode,
       text: string,
       source: AgentSeatSource = 'manual',
+      draftRequest?: GenerationRequest,
     ): Promise<void> {
       if (!authStore.get().session) {
         onLoginRequired()
@@ -689,7 +756,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           // 提交面的兜底改由注册表的内置层给，本文件仍不点名任何形态字面量。
           mode: composerSubmitWireMode(mode),
           sessionId: session.id,
-          // 1089：书写面统一 analyze（历史 extract 别名已在宿主边界归一）
+          // 1099 D-09／D-18：形态轴两值闭集，历史 extract 不再归一（宿主按白名单拒）
           // 帧 16 注册表：文本装进哪个载荷字段由 `payloadField` 决定，本文件不再按形态名分支
           ...composerRunPayload(mode, input),
           ...presetInput,
@@ -734,6 +801,18 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         messageId: thread[thread.length - 1]!.id,
       })
       syncAgentCard(agentRunSnapshotOf(snapshot.agentRunId) ?? snapshot)
+      if (descriptor.sessionShape === 'free-create' && draftRequest) {
+        if (draftsRef.current.hasOccupiedSlot(session.id)) showToast(t('workspace.draft.replaced'))
+        const chain = resolveComposerDispatch({
+          mode: directDispatchMode(),
+          agentId: null,
+          skillId: draftRequest.mode,
+          confirmed: false,
+        })
+        draftsRef.current.begin(session.id, draftRequest, chain, snapshot.agentRunId)
+        bump()
+        syncDraftFromAgentSnapshot(agentRunSnapshotOf(snapshot.agentRunId) ?? snapshot)
+      }
       touchSession(session)
       setView('thread')
       setStageTitleText(session.title)
@@ -761,7 +840,10 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     // 1088：运行状态是账号级单槽（当前 + 队列），卡片按会话归属逐条回写
     useEffect(() => {
       for (const snapshot of [agentRunState.active, ...agentRunState.queue]) {
-        if (snapshot) syncAgentCard(snapshot)
+        if (snapshot) {
+          syncAgentCard(snapshot)
+          syncDraftFromAgentSnapshot(snapshot)
+        }
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [agentRunState])
@@ -776,6 +858,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     useEffect(() => {
       startAgentRunBridge({
         onNeedsAttention: (snapshot) => {
+          if (draftsRef.current.findByAgentRunId(snapshot.agentRunId)) return
           const session = sessionMessagesRef.current.get(
             agentClaimsRef.current.get(snapshot.agentRunId)?.sessionId ?? '',
           )
@@ -789,7 +872,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           }).catch(() => undefined)
         },
         // 1093 I-05：智能体的 plan 工具落在事件日志里，步骤事件到达即重读投影。
-        onStep: () => {
+        // 1101a I-04：确认门步到达即刷新该运行快照，建议卡才能及时显形。
+        onStep: (agentRunId, step) => {
+          if (step.kind === 'gate') void refreshAgentRun(agentRunId).catch(() => undefined)
           const sessionId = activeSessionIdRef.current
           if (sessionId) void refreshProjection(sessionId)
         },
@@ -800,6 +885,11 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
 
     // 1093 I-05：切换会话即重读规划投影；没有会话时清空卡片（不伪造空计划）。
     useEffect(() => {
+      const previousSessionId = passThroughSessionRef.current
+      if (previousSessionId && previousSessionId !== activeSessionId) {
+        invalidatePassThrough(previousSessionId)
+      }
+      passThroughSessionRef.current = activeSessionId
       if (!activeSessionId) {
         setProjection(null)
         setPlanReviewOpen(false)
@@ -856,7 +946,14 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     }, [userId, activeWorkspaceId])
 
     function commitMessages() {
-      setMessages([...messagesRef.current])
+      // 1101a AC-11：活动会话图与展示态必须指向同一数组——旧写法的浅拷贝会让两者分叉，
+      // 第二次快照回写落在图上、界面却停在旧状态（取消后卡片仍显示「待确认」）。
+      const next = [...messagesRef.current]
+      const sessionId = activeSessionIdRef.current
+      if (sessionId && sessionMessagesRef.current.has(sessionId)) {
+        sessionMessagesRef.current.set(sessionId, next)
+      }
+      setMessages(next)
     }
 
     function commitSessions() {
@@ -1250,8 +1347,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             agentRunId: doc.agentRunId,
             presetId: doc.presetId,
             agentName: doc.agentName,
-            // 1089：历史 `extract` 快照不改写、不迁移，只在水合内存态归一为 `analyze`
-            // 1094 Q-18：认不出的历史值取「生效默认值」（工作区层 > 内置层），不再恒为分析形态
+            // 1099 D-09／D-18：历史快照不改写、不迁移，也不做读侧别名归一；
+            // 认不出的历史值直接取「生效默认值」（工作区层 > 内置层）
             mode: hydrateAgentMode(doc.mode, activeWorkspaceIdRef.current),
             input: doc.input,
             status: doc.status,
@@ -1391,6 +1488,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       applySkillSlot(modeRef.current)
       requestsRef.current.clear()
       draftsRef.current.clearAll()
+      clearAllPassThrough()
       clearAllUsage()
       sessionRevisionsRef.current.clear()
       sessionSyncStatesRef.current.clear()
@@ -2344,6 +2442,11 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       return online
     }
 
+    /** 1101a I-04／I-05：发起前探活——已在线直接放行，否则走既有检查并提示 */
+    async function ensureComfyOnline(): Promise<boolean> {
+      return engineStateStore.get().state === 'online' ? true : await checkComfyLink()
+    }
+
     function clearThreadState() {
       setActiveSessionId(null)
       // 锁定载体随会话走：清空线程同时丢掉旧投影，避免确认后新会话沿用上一会话的锁值。
@@ -2712,7 +2815,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
      * 不夹取会让芯片显示「文生图」而提交仍带 `archive`——环 3 断链后既出不了图也选不回来。
      */
     function clampSkillSlot(id: SkillId): SkillId {
-      return !activeAgentIdRef.current && !isMinimalSkillId(id) ? 't2i' : id
+      return !activeAgentIdRef.current && !isFreeSkillId(id) ? 't2i' : id
     }
 
     /** 技能位的**唯一写入者**：会话复原、远端刷新、技能启停、工具下拉都必须经它。 */
@@ -2786,6 +2889,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       incomingRequest: GenerationRequest,
       addUserMessage: boolean,
       labelKeyOverride?: string,
+      displayText?: string,
+      probed = false,
     ) {
       // 1080：种子只接受非负整数字符串；展示值「自动」等不进入请求与 IPC
       const seed = normalizeSeed(incomingRequest.seed)
@@ -2826,7 +2931,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       const isCurrent = () => activeSessionIdRef.current === session.id
 
       try {
-        if (engineStateStore.get().state !== 'online') {
+        if (!probed && engineStateStore.get().state !== 'online') {
           const online = await checkComfyLink()
           if (disposedRef.current || controller.signal.aborted) return
           if (!online) return
@@ -2869,7 +2974,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           thread.push({
             kind: 'user',
             id: createId(),
-            text: request.prompt,
+            text: displayText ?? request.prompt,
             time: now,
             references: references?.length ? references : undefined,
           })
@@ -3113,6 +3218,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             prompt: string
             negative?: string
             intent?: PromptIntent
+            summary?: string
             model: string
             usage?: PromptOrganizeUsage
           }
@@ -3128,41 +3234,97 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             mode: draft.request.mode,
             ...(draft.request.negative.trim() ? { negative: draft.request.negative } : {}),
           })
-          outcome = result.ok
-            ? {
-                prompt: result.data.prompt,
-                ...(result.data.negative ? { negative: result.data.negative } : {}),
-                ...(result.data.intent ? { intent: result.data.intent } : {}),
-                model: result.data.model,
-                ...(result.data.usage ? { usage: result.data.usage } : {}),
-              }
-            : { error: result.error }
+          // 2026-12-13 评审 S2：整理默认必过后，这枚 `ok` 载荷每一轮都会被消费。协议把 `prompt` 与
+          // `model` 都定成必填串，但渲染层拿到的是未经校验的 IPC JSON。载荷不合形制却照常落
+          // `succeed` 时，下游 `recordAiUsage`（内部 `model.trim()`）会在 try 之外抛
+          // TypeError ⇒ `bump()` 不执行、卡片永停「整理中」，而 `beginPromptDraft` 里的
+          // `void organizeIntoDraft(draft)` 没人接这个 rejection。故按宿主同款码
+          // `invalid_response` 落失败态。选校验而非把组装整段挪进 try：
+          // 组装本来就在 try 内（抛点在其下游），整段兜住只会把坏载荷伪装成 `desktop_error`，
+          // 顺带吞掉真正的编程错误。
+          // 2026-12-14 必修 2：校验位从「`prompt` / `model` 两枚必填串」扩成 `isPromptOrganizePayload`——
+          // `summary` / `negative` / `intent` 的字段同样会在 try 之外被 `.trim()`，抛点一模一样。
+          // 2026-12-14 必修 6：这里的 message 会当 `{reason}` 塞进降级卡的总结句，用 `failedDefault`
+          // 会得到「模型整理未成功（提示词整理失败，……），已按规则整理」的自我复述，故给它自己的短键。
+          if (result.ok && !isPromptOrganizePayload(result.data)) {
+            outcome = { error: { code: 'invalid_response', message: t('workspace.draft.invalidResponse') } }
+          } else if (result.ok) {
+            outcome = {
+              prompt: result.data.prompt,
+              ...(result.data.negative ? { negative: result.data.negative } : {}),
+              ...(result.data.intent ? { intent: projectOrganizeIntent(result.data.intent) } : {}),
+              ...(result.data.summary ? { summary: result.data.summary } : {}),
+              model: result.data.model,
+              ...(result.data.usage ? { usage: projectOrganizeUsage(result.data.usage) } : {}),
+            }
+          } else {
+            outcome = { error: result.error }
+          }
         } catch (error) {
           outcome = { error: { code: 'desktop_error', message: describeError(error) } }
         }
       }
       if (disposedRef.current || owner !== userIdRef.current) return
-      const applied =
-        'error' in outcome
-          ? draftsRef.current.fail(draft.sessionId, draft.seq, outcome.error)
-          : draftsRef.current.succeed(draft.sessionId, draft.seq, outcome)
-      if (!applied) return
-      // 1081：被采纳的成功响应才累计会话 AI 用量；失败/过期响应不计
-      if (!('error' in outcome)) {
-        recordAiUsage(draft.sessionId, outcome.model, outcome.usage, draft.source, outcome.prompt)
+      if ('error' in outcome) {
+        // 2026-12-13 D.3：`aborted` 由宿主在渲染进程销毁时触发（`host/src/main/bindings/ipc/transport.ts`
+        // 的 `event.sender.once('destroyed', ...)`），语义是「这轮被取消」——不落卡、不造假内容，走既有取消路径。
+        if (outcome.error.code === 'aborted') cancelDraft(draft)
+        // 2026-12-13 D.2（用户口径「统一走 LLM，关不掉也要给结构化回答」）：其余任何整理失败
+        // （未配置 / 无效响应 / 超时 / 上游 / 桥不可用 / 未来新增码）都不再把用户关在死胡同卡里，
+        // 自动降级成规则整理卡（ready），成因写进总结、并把「重试整理」留在动作区。
+        else seedDraftByRule(draft, outcome.error)
+        return
       }
+      if (!draftsRef.current.succeed(draft.sessionId, draft.seq, { ...outcome, origin: 'llm' })) return
+      // 1081：只有真走过模型的响应才累计会话 AI 用量；降级为规则整理不调模型、不计用量
+      recordAiUsage(draft.sessionId, outcome.model, outcome.usage, draft.source, outcome.prompt)
       bump()
       if (activeSessionIdRef.current === draft.sessionId) scrollThreadToBottom()
     }
 
     /**
-     * 1089 Q-06：未开启 LLM 时也要过确认门——草稿由用户原文与命中的现成预设直接成型。
+     * 2026-12-13（用户口径「显式关闭 LLM 也要给模拟回答」）：落一张**规则整理**确认卡——
+     * 正向 / 反向 / 总结三段齐备，内容来自 `ruleOrganizeDraft`（确定性、不调模型），
+     * 因此 `model: ''` 不显示模型行、改显「规则整理（未走模型）」标识，且**不计会话 AI 用量**
+     * （与 `seedDraftFromSource` 同口径，D-16：没有模型调用就没有用量）。
+     * `cause` 省略＝用户显式关闭整理（`ruleCause: 'off'`）；传入整理错误＝自动降级，
+     * 成因码进 `ruleCause`（ready 态据此保留「重试整理」）、原因文本写进总结句。
+     */
+    function seedDraftByRule(draft: PendingPromptDraft, cause?: { code: string; message: string }) {
+      const rule = ruleOrganizeDraft({
+        prompt: draft.request.prompt,
+        negative: draft.request.negative,
+        mode: draft.request.mode,
+      })
+      const applied = draftsRef.current.succeed(draft.sessionId, draft.seq, {
+        prompt: rule.prompt,
+        negative: rule.negative,
+        summary: cause
+          ? t('workspace.draft.ruleSummaryFailed', { reason: cause.message })
+          : t('workspace.draft.ruleSummaryOff'),
+        model: '',
+        origin: 'rule',
+        ruleCause: cause?.code ?? 'off',
+      })
+      if (!applied) return
+      bump()
+      if (activeSessionIdRef.current === draft.sessionId) scrollThreadToBottom()
+    }
+
+    /**
+     * 1089 Q-06 / 2026-12-13 收窄：**只服务重放链**（`beginReplayDraft`）——把上一轮**实际提交**的那份请求
+     * 逐字复刻进确认卡（它可能是整理后的结果，不是用户当初的原始输入）。
+     * 提示词与反向一律原样取 `draft.request`：不清洗、不追加词、不给总结（卡片因此只有正向 / 反向两块，
+     * 且 `origin` 缺省而非 `'rule'`）。重放是对既有结果的再执行，再改一次内容就让「同一请求再跑一遍」
+     * 失去意义（1089 第四批 O-P 的刻意设计：绕开输入框故不漂移，D-16 也不新增用量）。
+     * 提交面的关闭路径已改走 `seedDraftByRule`——用户口径要求关闭 LLM 也给结构化模拟回答。
      * `model: ''` 让确认卡不显示模型行；未调用 LLM，因此不计会话 AI 用量。
      */
     function seedDraftFromSource(draft: PendingPromptDraft) {
       const applied = draftsRef.current.succeed(draft.sessionId, draft.seq, {
         prompt: draft.request.prompt,
         negative: draft.request.negative,
+        summary: '',
         model: '',
       })
       if (!applied) return
@@ -3206,9 +3368,10 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           scrollThreadToBottom()
         }
         bump()
-        // 1089 Q-07：是否先经 LLM 整理由全局开关决定；两种路径都停在同一张确认卡上
+        // 1089 Q-07：是否先经 LLM 整理由全局开关决定；两种路径都停在同一张确认卡上。
+        // 2026-12-13 改判：关闭态不再是「原文直发」，改为规则整理兑底——三段照给，总结明写未走模型。
         if (organize) void organizeIntoDraft(draft)
-        else seedDraftFromSource(draft)
+        else seedDraftByRule(draft)
       } finally {
         queueMicrotask(() => { if (draftSubmitRef.current === session.id) draftSubmitRef.current = null })
       }
@@ -3216,7 +3379,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
 
     /**
      * 1089 第四批（O-P，用户拍板「重生成也过确认卡」）：卡片「重新生成」不再一次点击直调工具，
-     * 改为把**原始请求回放**装进同一张确认卡，放行统一走 `settleDraftGeneration`。
+     * 改为把**上一轮实际提交的那份请求**逐字回放装进同一张确认卡，放行统一走 `settleDraftGeneration`。
      * 与提交面 `beginPromptDraft` 的三处刻意差异：
      * ① 不重拼 1079 预设——请求取自 `requestsRef` 登记表、提示词取自 `message.prompt`，
      *    绕开输入框（预设拼接只发生在 `WorkspaceComposer` 组请求时），故回放不会漂移；
@@ -3244,7 +3407,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       seedDraftFromSource(draft)
     }
 
-    function settleDraftGeneration(draft: PendingPromptDraft, kind: 'organized' | 'source') {
+    async function settleDraftGeneration(draft: PendingPromptDraft, kind: 'organized' | 'source') {
       if (!canStartDraftGeneration(draft.sessionId)) return
       // 1089 第二批（O-B）：确认卡放行是链上唯一的 confirmed 事件；harness:invoke 的放行依据
       // 只有这条链复算出的 mayInvoke——断过环（无智能体 / 越界技能 / 未注册技能）的草稿不放行。
@@ -3260,6 +3423,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         reportRunStartBlock(blocked)
         return
       }
+      // 1101a I-04：探活前移到撤卡之前——离线时卡仍留在原位；回来后若卡已被撤/换则不再起生成
+      if (!(await ensureComfyOnline())) return
+      if (draftsRef.current.get(draft.sessionId) !== draft) return
       draftsRef.current.remove(draft.sessionId)
       bump()
       void startGeneration(
@@ -3269,10 +3435,12 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         draft.chain.face === 'replay'
           ? 'workspace.stageState.regenerating'
           : 'workspace.stageState.generating',
+        undefined,
+        true,
       )
     }
 
-    function confirmDraft(draft: PendingPromptDraft) {
+    async function confirmDraft(draft: PendingPromptDraft) {
       if (draft.status !== 'ready') {
         showToast(
           t(
@@ -3283,26 +3451,74 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         )
         return
       }
+      if (draft.agentRunId) {
+        if (!canStartDraftGeneration(draft.sessionId)) return
+        const request = draftGenerationRequest(draft, 'organized')
+        const blocked = runStartBlocker(request)
+        if (blocked) {
+          reportRunStartBlock(blocked)
+          return
+        }
+        if (!(await ensureComfyOnline())) return
+        try {
+          await confirmAgentRun(draft.agentRunId, 'approve')
+        } catch (cause) {
+          showToast(describeError(cause))
+          return
+        }
+        if (draftsRef.current.get(draft.sessionId) === draft) {
+          draftsRef.current.remove(draft.sessionId)
+          bump()
+        }
+        return
+      }
       settleDraftGeneration(draft, 'organized')
-    }
-
-    function directGenerateDraft(draft: PendingPromptDraft) {
-      settleDraftGeneration(draft, 'source')
     }
 
     function retryDraft(draft: PendingPromptDraft) {
       // 1089 第二批（O-B）：重试沿用同一条决策链，不按当前输入框状态重解析
       const next = draftsRef.current.begin(draft.sessionId, draft.request, draft.chain)
       bump()
-      // 1089：重试沿用的若是已关掉的 LLM 整理，则直接按原文重新成型，避免卡在失败态
+      // 1089 / 2026-12-13：重试沿用的若是已关掉的 LLM 整理，改按规则整理重新成型（不再是原文直发），
+      // 保证「重试」后卡片仍走得出确认门，而不是退回旧的失败态语义
       if (organizePrompt) void organizeIntoDraft(next)
-      else seedDraftFromSource(next)
+      else seedDraftByRule(next)
     }
 
-    function cancelDraft(draft: PendingPromptDraft) {
+    async function cancelDraft(draft: PendingPromptDraft) {
+      if (draft.agentRunId) {
+        try {
+          await cancelAgentRun(draft.agentRunId)
+        } catch (cause) {
+          showToast(describeError(cause))
+          return
+        }
+      }
       if (!draftsRef.current.remove(draft.sessionId)) return
       bump()
       showToast(t('workspace.draft.discarded'))
+    }
+
+    /** 1101a I-05 / D-12：引用草稿——文本回填输入框、布防直通槽、撤卡并提示；关联运行仍在途时顺手取消 */
+    function quoteDraft(draft: PendingPromptDraft) {
+      const negative = draft.negative.trim() || draft.request.negative
+      const text = negative
+        ? `正向：${draft.prompt}\n\n反向：${negative}`
+        : `正向：${draft.prompt}`
+      composerRef.current?.setPromptText(text)
+      armPassThrough(draft.sessionId, negative)
+      draftsRef.current.remove(draft.sessionId)
+      bump()
+      showToast(t('workspace.draft.quoteToast'))
+      if (draft.agentRunId) {
+        void cancelAgentRun(draft.agentRunId).catch((cause) => showToast(describeError(cause)))
+      }
+    }
+
+    /** 1101a I-05：输入框清空即失效直通槽；手改非空内容不失效 */
+    function handlePromptChange(next: string) {
+      if (!next.trim()) invalidatePassThrough(activeSessionIdRef.current ?? '')
+      setPrompt(next)
     }
 
     function handleSubmit(request: GenerationRequest) {
@@ -3313,6 +3529,11 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         composerRef.current?.clearAfterSend()
         if (command === 'cancel') cancelDraft(draft)
         else confirmDraft(draft)
+        return
+      }
+      const passThroughSessionId = activeSessionIdRef.current
+      if (passThroughSessionId && passThroughArmed(passThroughSessionId)) {
+        void submitPassThrough(request)
         return
       }
       // 1089 第二批（O-B）：提交即解析唯一决策链「模式 → 智能体 → 技能 → 工具」，快照随草稿走。
@@ -3326,6 +3547,42 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         confirmed: false,
       })
       void beginPromptDraft(request, organizePrompt, chain)
+    }
+
+    /** 1101a I-05 / D-14：直通发送——拆引用文本、定反向、探活、消费槽、过链后起生成（不整理、不调智能体） */
+    async function submitPassThrough(request: GenerationRequest): Promise<void> {
+      const sessionId = activeSessionIdRef.current
+      if (!sessionId || !passThroughArmed(sessionId)) return
+      const slot = peekPassThrough(sessionId)
+      const segments = splitQuotedPrompt(request.prompt)
+      if (segments.duplicateLabel) showToast(t('workspace.draft.duplicateLabelToast'))
+      const positive = segments.positive
+      const negative = segments.negative || (slot?.fallbackNegative ?? '') || request.negative.trim()
+      const resolved: GenerationRequest = { ...request, prompt: positive, negative }
+      const blocked = runStartBlocker(resolved)
+      if (blocked) {
+        reportRunStartBlock(blocked)
+        return
+      }
+      if (!(await ensureComfyOnline())) return
+      if (disposedRef.current) return
+      // 1101a 返工：探活 await 期间可能清空输入 / 切会话 / 切座位或形态 / 换账号，令直通槽失效或活动会话已变；
+      // 回来必须复核会话与直通槽，失效则静默收手（不消费、不起生成）。
+      if (activeSessionIdRef.current !== sessionId || !passThroughArmed(sessionId)) return
+      if (!consumePassThrough(sessionId)) return
+      const chain = resolveComposerDispatch({
+        mode: directDispatchMode(),
+        agentId: null,
+        skillId: request.mode,
+        confirmed: false,
+      })
+      const gated = confirmComposerDispatch(chain).mayInvoke
+      if (!gated) {
+        showToast(t('workspace.draft.chainBlocked'))
+        void beginPromptDraft(resolved, organizePrompt, chain)
+        return
+      }
+      void startGeneration(resolved, true, undefined, request.prompt, true)
     }
 
     function cancelGeneration() {
@@ -3677,7 +3934,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
                 onDraftConfirm={confirmDraft}
                 onDraftCancel={cancelDraft}
                 onDraftRetry={retryDraft}
-                onDraftDirect={directGenerateDraft}
+                onDraftQuote={quoteDraft}
                 onDraftCopy={(draft) => void copyMessage(draft.prompt)}
                 onDraftCopyNegative={(draft) => void copyMessage(draft.negative)}
               />
@@ -3700,9 +3957,10 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             invocation={invocation}
             environment={composerEnvironment}
             contextUsage={contextUsage}
-            onChange={setPrompt}
+            onChange={handlePromptChange}
             onModeChange={selectMode}
             onSubmit={handleSubmit}
+            passThroughArmed={passThroughArmedValue}
             activeAgentId={activeAgentId}
             seatSource={seatSource}
             seatLocked={seatLocked}
@@ -3719,7 +3977,31 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             onRunAgent={(input) => {
               // Q-08：本轮来源随运行一起记账，锁定态才分得出自动分派与手动改选
               setSeatSource(input.source)
-              void startAgentFromComposer(input.presetId, input.mode, input.text, input.source)
+              // 1101a I-04：自由创作链 + 用户关闭整理时不起智能体运行，直接落规则整理草稿卡
+              const descriptor = agentCatalog.find((item) => item.presetId === input.presetId)
+              if (descriptor?.sessionShape === 'free-create' && organizePromptRef.current === false) {
+                const request = input.request ?? {
+                  mode,
+                  prompt: input.text,
+                  count: 1,
+                  ratio: ratioOptions[0]!,
+                  negative: '',
+                  seed: '',
+                  steps: '',
+                  cfg: '',
+                  invocation,
+                  endpoint: comfyEndpointValue(),
+                }
+                const chain = resolveComposerDispatch({
+                  mode: directDispatchMode(),
+                  agentId: null,
+                  skillId: request.mode,
+                  confirmed: false,
+                })
+                void beginPromptDraft(request, false, chain)
+                return
+              }
+              void startAgentFromComposer(input.presetId, input.mode, input.text, input.source, input.request)
             }}
             onCancel={cancelGeneration}
             onOpenFolder={() => void openActiveWorkspaceFolder()}
@@ -3867,6 +4149,103 @@ function isPersistedMessageDoc(
   doc: WorkspaceMessageDoc,
 ): doc is WorkspaceUserMessageDoc | WorkspaceGenerationMessageDoc | WorkspaceAgentMessageDoc {
   return doc.kind === 'user' || doc.kind === 'generation' || doc.kind === 'agent'
+}
+/**
+ * 2026-12-14 必修 2：宿主整理回包是**未校验的 IPC JSON**，而它的消费点全在 `try` 之外——
+ * `promptDraft.ts` 对 `negative` / `summary` 做 `?.trim()`，确认卡对 `intent` 的每个字段做 `?.trim()`
+ * （`intent` 那一支自 2026-12-14 项 2 起先过 `projectOrganizeIntent`，进卡的每枚必为串，抛点已封堵），
+ * 任一字段是 truthy 非串（`123` / `{}` / `[]`）就抛 TypeError。抛点在 `succeed()` 体内：`status` /
+ * `prompt` / `negative` 已经写进去、`origin` / `ruleCause` / `error` 还没落，尾部的 `recordAiUsage`
+ * 与 `bump()` 一概不执行——实测症状是一张**半成型的 ready 卡**（无成因标识、无用量记账），
+ * 且 `beginPromptDraft` 里是 `void organizeIntoDraft(draft)`，没人接这个 rejection。
+ * 本轮起 `PromptDraftStore.fail()` 已无生产入路，连自动降级都不会触发。
+ * 故把**会被 `.trim()` 的字段**一并在校验位收口（`prompt` / `model` 上一批已校，本轮补
+ * `negative` / `summary`）。`intent` 与 `usage` **不参与整包拒绝**（2026-12-14 项 2）：改按宿主同款口径
+ * 逐枚剥字段——`intent` 走 `projectOrganizeIntent`（串直接用、字符串数组同序 join、其余逐键丢），
+ * `usage` 走 `projectOrganizeUsage`（非数值键丢掉，两枚都不合即整枚缺省＝消费方估算）。展示面与用量面
+ * 都只是「缺那一枚」，没有理由把用户已经拿到的正向 / 反向 / 总结一起降级掉。
+ * 落点在文件末尾与 `isPersistedMessageDoc` 同区：本文件的中段行号被 `docs/**` 按行锚引用，
+ * 组件体内加行会把上千行的锚一起顶下去（同本区 `approvalPendingValue` 那条「props 接口以上加行会顶移行锚」口径）。
+ */
+const ORGANIZE_INTENT_KEYS = [
+  'subject',
+  'appearance',
+  'scene',
+  'composition',
+  'lighting',
+  'style',
+  'quality',
+] as const
+
+/** 缺省 / null 合法（协议里是可选键）；四枚会被 `.trim()` 的串出现即须合形制，否则整枚回包按 `invalid_response` 处置 */
+function isPromptOrganizePayload(data: {
+  prompt?: unknown
+  model?: unknown
+  negative?: unknown
+  summary?: unknown
+}): boolean {
+  /**
+   * 2026-12-14 评审加固：`prompt` 连空串一起拒——`''` / 全空白会被放行、经 `succeed` 落卡，
+   * 而正向块（`WorkspacePromptDraftCard.tsx` 的 `[data-draft-prompt]`）对 `draft.prompt` 没有
+   * `trim()` 守卫 ⇒ 渲染出一张空正向卡；点「开始生成」又被 `runStartBlocker` 的
+   * `!request.prompt.trim()` 拦下，卡不消失，而 `origin: 'llm'` 的卡没有「直接生成」出路 ⇒ 只剩取消。
+   * 现网不可达（宿主 `host/src/main/prompt-organize.ts` 三处 `!positive` 都抛 `invalid_response`），属协议面加固。
+   * `model` 的空串**照旧放行**，两条不并成一条：`contextUsage.ts` 按 `model.trim() || 现值 || null` 吞，
+   * 且规则路径本身就交 `model: ''`——把它判空会连正当回包与既有口径一起拒掉。
+   */
+  if (typeof data.prompt !== 'string' || !data.prompt.trim()) return false
+  if (typeof data.model !== 'string') return false
+  for (const key of ['negative', 'summary'] as const) {
+    const value = data[key]
+    if (value !== undefined && value !== null && typeof value !== 'string') return false
+  }
+  return true
+}
+
+/**
+ * 2026-12-14 项 2：`intent` 的形制问题按**逐键丢弃**处理，不再让整枚回包背锅。口径对齐宿主
+ * `host/src/main/prompt-organize.ts` 的 `projectIntentValue` / `projectPromptIntent`（渲染层不得 import
+ * `host/`，故这里是一枚同形制的独立投影）：串直接用，**字符串数组同序 join**（宿主用 `，`，join 后仍为串），
+ * 其余（数字 / 对象 / 数组里的非串元素）逐键丢弃；全部不合 ⇒ 返回 `undefined` ⇒ 卡上不渲染分析块，
+ * 正向 / 反向 / 总结照常上卡。宿主另有一层 `MAX_INTENT_FIELD_CHARS` 截断，渲染层不重复造限制。
+ * 消费点在原行内直调（不改行数）：本文件中段行号被 `docs/**` 与用例行锚引用，加行会顶移它们。
+ */
+function projectOrganizeIntent(value: unknown): PromptIntent | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const source = value as Record<string, unknown>
+  const intent: PromptIntent = {}
+  for (const key of ORGANIZE_INTENT_KEYS) {
+    const field = source[key]
+    let text: string | undefined
+    if (typeof field === 'string') {
+      text = field.trim() || undefined
+    } else if (Array.isArray(field)) {
+      const parts = field
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean)
+      text = parts.length ? parts.join('，') : undefined
+    }
+    if (text) intent[key] = text
+  }
+  return Object.keys(intent).length ? intent : undefined
+}
+
+/**
+ * 2026-12-14 项 2：`usage` 非数值枚会一路进 `contextUsage.ts` 的 `Math.max(0, 'abc')` ⇒ `NaN`
+ * 且 `NaN <= 0` 为 false ⇒ 会话用量被永久污染成 NaN。改成与宿主 `projectUsage` 同款「不合即不写」：
+ * 逐键只收有限数值，两枚都不合 ⇒ 整枚 `undefined`（协议里等价于「供应商没返回」，消费方按估算入账），
+ * 而不是让整轮回包降级。
+ */
+function projectOrganizeUsage(value: unknown): PromptOrganizeUsage | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const source = value as Record<string, unknown>
+  const projected: PromptOrganizeUsage = {}
+  for (const key of ['promptTokens', 'completionTokens'] as const) {
+    const field = source[key]
+    if (typeof field === 'number' && Number.isFinite(field)) projected[key] = field
+  }
+  return Object.keys(projected).length ? projected : undefined
 }
 /**
  * 1097 第 11 轮 P1-A：审批遮罩本体搬出工作台，这里只回传「存在待审批」那一位。
