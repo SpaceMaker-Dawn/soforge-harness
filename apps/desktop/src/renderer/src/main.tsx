@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { ThemeProvider } from 'soforge-design'
+import { LocaleProvider, ThemeProvider } from 'soforge-design'
 import { setMediaBase } from '@core/api/media'
 import { App } from './App'
 import { applyDesktopLocale, readDesktopLocale } from './i18n'
@@ -12,6 +12,7 @@ import {
   assertThemeSurface,
   soThemeNameOf,
 } from './runtime/services/theme-definitions'
+import { useSoforgeLocale } from './runtime/services/soforge-locale'
 import { pluginService } from './runtime'
 import './styles/theme.css'
 import './styles/website.css'
@@ -35,6 +36,8 @@ void pluginService.init()
 
 function DesktopRoot() {
   const style = useThemeStyle()
+  // `I-28`/`E-04`：包自绘文案跟随 app 档位（订阅 localeStore，切语言即换，非 mount 取一次）
+  const soLocale = useSoforgeLocale()
   return (
     <ThemeProvider
       theme={soThemeNameOf(style)}
@@ -42,7 +45,9 @@ function DesktopRoot() {
       mode={themeModeOf(style)}
       storageKey="sf-desktop-theme"
     >
-      <App />
+      <LocaleProvider locale={soLocale}>
+        <App />
+      </LocaleProvider>
     </ThemeProvider>
   )
 }
