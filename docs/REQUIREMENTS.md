@@ -45,10 +45,10 @@
 | 面 | 要求 |
 | --- | --- |
 | 形态 | 一套核心执行体 + 即插即用瘦客户端。已落地：桌面（Electron 45.4.1 + React 19）；待落地：Web / CLI / 移动 |
-| 分层职责 | UI 交互层不影响工程执行判据——由 `scripts/check-package-boundaries.mjs` 复算（core 自包含、host 不引用客户端层、`packages/*` 与 `ui/*` 零 electron 引用） |
+| 分层职责 | UI 交互层不影响工程执行判据——由 `scripts/check-package-boundaries.mjs` 复算（core 自包含、host 不引用客户端层、`packages/*` 零 electron 引用） |
 | 本机能力 | `127.0.0.1` 的 Ollama / llama.cpp / ComfyUI 只在宿主可用；宿主显式声明能力，客户端据此降级，不提供「点了才失败」的入口 |
 | 空目录 | `backend/` 与 `apps/mobile/` 当前为空占位，不代表任何已交付能力 |
-| 发布面 | `ui/react-ui` 是本仓唯一待发布 npm 包 |
+| 发布面 | 本仓无待发布 npm 包（1104 起 UI 组件依赖公共包 `soforge-design`，仓内 `ui/react-ui` 已整包删除） |
 
 ## 3. 分层与归属（能力 seam）
 
@@ -61,7 +61,7 @@
 | 协议 | `packages/harness-protocol` | `IPC`、`AGENT_RUN_MODES`、`EXTERNAL_CONFIRM_POLICIES`、`DEFAULT_EXTERNAL_CONFIRM_POLICY` | 客户端与宿主之间唯一事实源 |
 | 能力包 | `packages/harness-agent` / `-skill` / `-tool` / `-workflow` / `-llm` / `-runtime` / `-domain` | 见 §4 与 §5 | 智能体、技能、工具、工作流、模型、执行管道、领域投影 |
 | 桌面装配 | `apps/desktop` | `electron-vite` 主进程入口指向 `../../host/src/main/index.ts` | 只是桌面装配包：electron 构建 + renderer / preload / shared |
-| 组件库 | `ui/react-ui` | 展示组件与语义令牌 | 不含工程判据 |
+| 展示组件库 | 公共包 `soforge-design`（npm 依赖，非本仓 workspace） | 展示组件与语义令牌 | 不含工程判据；app 覆写只落自有样式表 |
 
 ## 4. 五层调用链真值
 
@@ -224,7 +224,7 @@
 | REQ-U-03 | 工具页默认参数只读回显；`image.archive` / `image.custom` 标注不在单段取键域 | 部分实现 | `SettingsToolsPanel.tsx`（路由骨架 + 来源徽标） | 真机复点未做 |
 | REQ-U-04 | `comfy.*` 原语不在渲染层枚举（按「显式未接入」渲染） | 已实现（有意为之） | `docs/CONTRACTS.md` 与设置页取数面 | 原语计数断言 |
 | REQ-U-05 | 会话输入区：band 化两枚下拉（会话前）+ 会话区顶部只读徽标（会话后），输入框内不留芯片 | 已实现 | `apps/desktop/src/renderer/src/components/WorkspaceView.tsx` | DOM 判据 |
-| REQ-U-06 | 界面零硬编码色值，只取语义令牌；三主题与设计稿逐面对齐 | 已实现（纪律） | `ui/react-ui` 令牌与 `docs/DESIGN.md` | 人工实点 + `design-preview` |
+| REQ-U-06 | 界面零硬编码色值，只取语义令牌；三主题与设计稿逐面对齐 | 已实现（纪律） | `runtime/services/theme-definitions.ts` 的令牌钉回表与 `docs/DESIGN.md` | 人工实点 + `design-preview` |
 | REQ-U-07 | 六语词条（含档位与模式族）与 UI 同批改 | 已实现 | `apps/desktop/src/renderer/src/locales/` | 词条断言用例 |
 | REQ-U-08 | UI 改动必须真机两视口（1320×860 与 1024×700）走一遍 | 未落判据（纪律） | `AGENTS.md` §4 补充口径 | 见 §9 未执行面 |
 
@@ -241,7 +241,7 @@
 
 | 红线 | 由谁保证 | 复算命令 |
 | --- | --- | --- |
-| `packages/*` 与 `ui/*` 零 electron 引用、无未公开深路径 import | `scripts/check-package-boundaries.mjs` | `node scripts/check-package-boundaries.mjs` |
+| `packages/*` 零 electron 引用、无未公开深路径 import | `scripts/check-package-boundaries.mjs` | `node scripts/check-package-boundaries.mjs` |
 | 执行面不得绕过管道直调工具；不得持有 `secrets` | 装配 + 隔离断言 | `npm test`（`host/tests` 隔离用例） |
 | 凭据面不放开：密钥不进执行面/协议/日志/审计/快照 | `secrets` 仅在模型网关隔离子上下文 | 人工评审 + 隔离断言 |
 | MCP 四工具语义与 `skills.list` 字段集不变 | 契约快照 | `node scripts/contract-snapshot.mjs --check`（`--write` 需单独授权） |

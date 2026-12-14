@@ -1,10 +1,10 @@
-import { UiSelect, type UiSelectOption } from '@soforge/react-ui'
+import { SoSelect, type SoSelectOption } from 'soforge-design'
 import { ARCHIVE_SAMPLERS, ARCHIVE_SCHEDULERS } from '@desktop/shared/workspace'
 import { useI18n } from '@/i18n'
 import type { SkillStageDraft } from './skillStageDraft'
 
-const samplerOptions: UiSelectOption[] = ARCHIVE_SAMPLERS.map((item) => ({ label: item, value: item }))
-const schedulerOptions: UiSelectOption[] = ARCHIVE_SCHEDULERS.map((item) => ({ label: item, value: item }))
+const samplerOptions: SoSelectOption[] = ARCHIVE_SAMPLERS.map((item) => ({ label: item, value: item }))
+const schedulerOptions: SoSelectOption[] = ARCHIVE_SCHEDULERS.map((item) => ({ label: item, value: item }))
 
 export interface SkillStageControlsProps {
   /** 已翻译的阶段名或技能名，用于拼 aria-label */
@@ -37,10 +37,10 @@ export function SkillStageControls({
       <div className="skills-stage-sampling">
         <label className="skills-stage-field">
           <span>WIDTH</span>
-          <span className="ui-control ui-control--sm skills-stage-control">
+          <span className="so-control ui-control--sm skills-stage-control">
             <input
               value={draft.width}
-              className="ui-control__input"
+              className="so-control__input"
               type="text"
               inputMode="numeric"
               placeholder={widthPlaceholder}
@@ -51,10 +51,10 @@ export function SkillStageControls({
         </label>
         <label className="skills-stage-field">
           <span>HEIGHT</span>
-          <span className="ui-control ui-control--sm skills-stage-control">
+          <span className="so-control ui-control--sm skills-stage-control">
             <input
               value={draft.height}
-              className="ui-control__input"
+              className="so-control__input"
               type="text"
               inputMode="numeric"
               placeholder={heightPlaceholder}
@@ -69,7 +69,7 @@ export function SkillStageControls({
       <div className="skills-stage-sampling">
         <span className="skills-stage-field">
           <span>SAMPLER</span>
-          <UiSelect
+          <SoSelect
             className="skills-stage-select"
             size="small"
             options={samplerOptions}
@@ -81,7 +81,7 @@ export function SkillStageControls({
         </span>
         <span className="skills-stage-field">
           <span>SCHEDULER</span>
-          <UiSelect
+          <SoSelect
             className="skills-stage-select"
             size="small"
             options={schedulerOptions}
@@ -93,10 +93,10 @@ export function SkillStageControls({
         </span>
         <label className="skills-stage-field">
           <span>DENOISE</span>
-          <span className="ui-control ui-control--sm skills-stage-control">
+          <span className="so-control ui-control--sm skills-stage-control">
             <input
               value={draft.denoise}
-              className="ui-control__input"
+              className="so-control__input"
               type="text"
               inputMode="decimal"
               aria-label={t('settings.skills.denoiseAria', { stage: label })}
@@ -109,10 +109,10 @@ export function SkillStageControls({
       <div className="skills-stage-sampling">
         <label className="skills-stage-field">
           <span>STEPS</span>
-          <span className="ui-control ui-control--sm skills-stage-control">
+          <span className="so-control ui-control--sm skills-stage-control">
             <input
               value={draft.steps}
-              className="ui-control__input"
+              className="so-control__input"
               type="text"
               inputMode="numeric"
               aria-label={t('settings.skills.stepsAria', { stage: label })}
@@ -122,10 +122,10 @@ export function SkillStageControls({
         </label>
         <label className="skills-stage-field">
           <span>CFG</span>
-          <span className="ui-control ui-control--sm skills-stage-control">
+          <span className="so-control ui-control--sm skills-stage-control">
             <input
               value={draft.cfg}
-              className="ui-control__input"
+              className="so-control__input"
               type="text"
               inputMode="decimal"
               aria-label={t('settings.skills.cfgAria', { stage: label })}
@@ -135,10 +135,10 @@ export function SkillStageControls({
         </label>
         <label className="skills-stage-field">
           <span>SEED</span>
-          <span className="ui-control ui-control--sm skills-stage-control">
+          <span className="so-control ui-control--sm skills-stage-control">
             <input
               value={draft.seed}
-              className="ui-control__input"
+              className="so-control__input"
               type="text"
               inputMode="numeric"
               placeholder={t('settings.skills.seedAuto')}

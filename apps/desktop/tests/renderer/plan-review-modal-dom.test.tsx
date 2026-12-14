@@ -55,8 +55,8 @@ describe('PlanReviewModal（1093 I-05）', () => {
     const actions = document.querySelector('.ws-plan-review-actions') as HTMLElement
     expect(actions.querySelectorAll('button')).toHaveLength(2)
     for (const button of buttons) {
-      expect(button).toHaveClass('ui-button--small')
-      expect(button).not.toHaveClass('ui-button--block')
+      expect(button).toHaveClass('so-button--small')
+      expect(button).not.toHaveClass('so-button--block')
     }
   })
 

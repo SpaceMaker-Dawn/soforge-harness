@@ -4254,7 +4254,7 @@ function projectOrganizeUsage(value: unknown): PromptOrganizeUsage | undefined {
  * ① `view === 'signin' / 'boot'`（或 store 未就绪）时 `App.tsx` 根本不挂载 `WorkspaceView`
  *    ⇒ 审批面完全不存在，宿主推的事件没人接，只能静默等满 `APPROVAL_WAIT_MS` 落 `unavailable`；
  * ② 切到设置页时 `visible === false` 给 `<main className="ws-page">` 打上 `display: none`，
- *    对话框经 `UiModal` 的 `Portal` 落 `document.body` 逃过这层隐藏，但**不 portal** 的
+ *    对话框经 `SoModal` 的 `Portal` 落 `document.body` 逃过这层隐藏，但**不 portal** 的
  *    `ToolApprovalOutcome` 于是不可见——「已拒绝」这条可见终态没了落点。
  * 两种失真都由「提到 App 顶层、与 `SettingsScreen` 同级挂载」（见导出的 `ToolApprovalOverlay`）收口。
  * 后台唤回照旧受「主窗隐藏/最小化/未聚焦」判据（`tool-ipc.ts:45-49`）限制，本批按派发口径不动宿主侧。

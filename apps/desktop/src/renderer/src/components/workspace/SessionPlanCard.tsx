@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { UiButton } from '@soforge/react-ui'
+import { SoButton } from 'soforge-design'
 import { planTitleOfBody, type WorkspacePlanMessageDoc, type WorkspacePlanPhase } from '@desktop/shared/workspace'
 import { useI18n } from '@/i18n'
 
@@ -115,7 +115,7 @@ export function SessionPlanCard({
             </p>
           ) : null}
           <div className="ws-plan-card-actions">
-            <UiButton
+            <SoButton
               variant="secondary"
               size="small"
               disabled={busy || missingTitle}
@@ -123,8 +123,8 @@ export function SessionPlanCard({
               onClick={() => onSave(draft)}
             >
               {busy ? t('workspace.plan.saving') : t('workspace.plan.save')}
-            </UiButton>
-            <UiButton
+            </SoButton>
+            <SoButton
               variant="primary"
               size="small"
               disabled={busy || missingTitle}
@@ -132,7 +132,7 @@ export function SessionPlanCard({
               onClick={() => onSubmit(draft)}
             >
               {t('workspace.plan.submit')}
-            </UiButton>
+            </SoButton>
           </div>
         </>
       ) : (
@@ -145,14 +145,14 @@ export function SessionPlanCard({
           <PlanMarkdown body={plan.body} />
           {plan.phase === 'review' ? (
             <div className="ws-plan-card-actions">
-              <UiButton
+              <SoButton
                 variant="primary"
                 size="small"
                 data-testid="plan-open-review"
                 onClick={onOpenReview}
               >
                 {t('workspace.plan.openReview')}
-              </UiButton>
+              </SoButton>
             </div>
           ) : null}
         </>

@@ -1,4 +1,4 @@
-import { UiButton, UiModal } from '@soforge/react-ui'
+import { SoButton, SoModal } from 'soforge-design'
 import { useI18n } from '@/i18n'
 
 export type LoginNoticeReason = 'required' | 'expired'
@@ -19,7 +19,8 @@ export function LoginRequiredModal({ open, reason, onClose, onPrimary }: LoginRe
   const { t } = useI18n()
 
   return (
-    <UiModal
+    <SoModal
+      classNames={{ overlay: 'sf-modal-hit-safe' }}
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose()
@@ -29,16 +30,16 @@ export function LoginRequiredModal({ open, reason, onClose, onPrimary }: LoginRe
       size="small"
       footer={
         <>
-          <UiButton variant="secondary" size="small" onClick={onClose}>
+          <SoButton variant="secondary" size="small" onClick={onClose}>
             {t('loginNotice.later')}
-          </UiButton>
-          <UiButton size="small" onClick={onPrimary}>
+          </SoButton>
+          <SoButton size="small" onClick={onPrimary}>
             {t('loginNotice.signIn')}
-          </UiButton>
+          </SoButton>
         </>
       }
     >
       {null}
-    </UiModal>
+    </SoModal>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { UiModal, UiSwitch } from '@soforge/react-ui'
+import { SoModal, SoSwitch } from 'soforge-design'
 import type {
   SkillPackageDescriptor,
   SkillPackageSource,
@@ -215,7 +215,7 @@ export function SkillPackagesSection({ userId, query }: SkillPackagesSectionProp
                 {t(SOURCE_LABEL_KEYS[source])}
                 {source === 'project' && <i>{t('settings.skills.rootFixed')}</i>}
               </span>
-              <UiSwitch
+              <SoSwitch
                 className="skills-root-switch"
                 checked={root?.enabled ?? false}
                 disabled={busy || source === 'project'}
@@ -293,7 +293,7 @@ export function SkillPackagesSection({ userId, query }: SkillPackagesSectionProp
                     {t('settings.skills.packageRevoke')}
                   </button>
                 )}
-                <UiSwitch
+                <SoSwitch
                   className="skills-item-switch"
                   checked={item.enabled}
                   disabled={busy || Boolean(item.error)}
@@ -307,7 +307,8 @@ export function SkillPackagesSection({ userId, query }: SkillPackagesSectionProp
         ))
       )}
 
-      <UiModal
+      <SoModal
+        classNames={{ overlay: 'sf-modal-hit-safe' }}
         open={trustTarget !== null}
         onOpenChange={(open) => {
           if (!open) setTrustTarget(null)
@@ -335,7 +336,7 @@ export function SkillPackagesSection({ userId, query }: SkillPackagesSectionProp
             <p className="skills-trust-note">{t('settings.skills.trustNoExec')}</p>
           </div>
         )}
-      </UiModal>
+      </SoModal>
     </div>
   )
 }

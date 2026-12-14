@@ -508,10 +508,6 @@ input[type="password"], input[type="number"], textarea,
   overflow: hidden;
 }
 
-[data-theme-style="business"] .xp-bar-fill::after {
-  display: none;
-}
-
 .xp-bar-fill::after {
   content: '';
   position: absolute;
@@ -539,10 +535,6 @@ input[type="checkbox"]:checked + label span {
 
 input[type="checkbox"]:not(:checked) + label {
   background: var(--brand-muted) !important;
-}
-
-[data-theme-style="business"] input[type="checkbox"]:not(:checked) + label {
-  background: color-mix(in srgb, var(--brand-muted) 45%, var(--brand-border)) !important;
 }
 
 input[type="checkbox"]:checked + label {
@@ -579,14 +571,6 @@ input[type="checkbox"]:checked + label {
   background: transparent;
 }
 
-[data-theme-style="business"] .nav-tab.active {
-  border-color: transparent;
-  border-bottom: 2px solid var(--brand-primary);
-  color: var(--brand-primary);
-  background: transparent;
-  box-shadow: none;
-}
-
 .nav-tab:not(.active):hover {
   color: var(--brand-foreground);
 }
@@ -599,11 +583,6 @@ input[type="checkbox"]:checked + label {
 [data-theme-style="ironcore"] .nav-tab:not(.active):hover {
   background: rgba(240,160,48,0.05);
   color: var(--brand-primary);
-}
-
-[data-theme-style="business"] .nav-tab:not(.active):hover {
-  background: color-mix(in srgb, var(--brand-foreground) 5%, transparent);
-  color: var(--brand-foreground);
 }
 
 /* ============ 表格行 hover ============ */
@@ -621,12 +600,6 @@ input[type="checkbox"]:checked + label {
 [data-theme-style="ironcore"] .kpi-card:hover,
 [data-theme-style="ironcore"] .model-card:hover {
   border-color: var(--brand-primary);
-  box-shadow: var(--card-hover-shadow);
-}
-
-[data-theme-style="business"] .kpi-card:hover,
-[data-theme-style="business"] .model-card:hover {
-  border-color: color-mix(in srgb, var(--brand-primary) 28%, var(--brand-border));
   box-shadow: var(--card-hover-shadow);
 }
 

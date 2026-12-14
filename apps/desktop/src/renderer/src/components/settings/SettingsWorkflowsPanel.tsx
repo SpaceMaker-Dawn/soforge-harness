@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
-import { UiTable } from '@soforge/react-ui'
-import type { UiTableColumn } from '@soforge/react-ui'
+import { SoTable } from 'soforge-design'
+import type { SoTableColumn } from 'soforge-design'
 import { IMAGE_TOOL_IDS } from '@desktop/shared/workspace'
 import { TOOL_WORKFLOW_TEMPLATES } from '@desktop/shared/workflow/workflows'
 import { useI18n } from '@/i18n'
@@ -41,7 +41,7 @@ export function SettingsWorkflowsPanel({ style }: SettingsWorkflowsPanelProps) {
     template: TOOL_WORKFLOW_TEMPLATES[toolId],
   }))
 
-  const columns: UiTableColumn<TemplateRow>[] = [
+  const columns: SoTableColumn<TemplateRow>[] = [
     {
       key: 'toolId',
       title: t('settings.workflows.colBoundTool'),
@@ -71,7 +71,7 @@ export function SettingsWorkflowsPanel({ style }: SettingsWorkflowsPanelProps) {
         </div>
 
         {/* 帧 9 的只读表：无 onRowClick / 无排序 / 无选择列——详情与绑定编辑归 I-07 的工具详情页 */}
-        <UiTable columns={columns} data={rows} rowKey="toolId" size="small" hover={false} />
+        <SoTable columns={columns} data={rows} rowKey="toolId" size="small" hover={false} />
 
         {/* 「无静态模板」解释行（R-15 / B-12）：image.custom 的值是显式 null，不是漏配 */}
         <p className="settings-agents-empty">{t('settings.workflows.noStaticRow')}</p>

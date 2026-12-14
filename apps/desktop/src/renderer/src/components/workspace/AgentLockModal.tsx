@@ -1,4 +1,4 @@
-import { UiModal } from '@soforge/react-ui'
+import { SoModal } from 'soforge-design'
 import { useI18n } from '@/i18n'
 
 export interface AgentLockModalProps {
@@ -14,13 +14,14 @@ export interface AgentLockModalProps {
  * 1093 I-06（FE-15）：已绑定会话换智能体的紧凑确认面。
  *
  * 取消 = 零改动（会话归属不变）；确认 = 新建会话并使用目标智能体。
- * 复用 `UiModal` 与既有 `.ws-delete-copy` 文案样式，不引入新颜色/新面板。
+ * 复用 `SoModal` 与既有 `.ws-delete-copy` 文案样式，不引入新颜色/新面板。
  */
 export function AgentLockModal({ currentName, targetName, onCancel, onConfirm }: AgentLockModalProps) {
   const { t } = useI18n()
 
   return (
-    <UiModal
+    <SoModal
+      classNames={{ overlay: 'sf-modal-hit-safe' }}
       open
       onOpenChange={(next) => {
         if (!next) onCancel()
@@ -36,6 +37,6 @@ export function AgentLockModal({ currentName, targetName, onCancel, onConfirm }:
       <p className="ws-delete-copy">
         {t('agents.lock.body', { current: currentName, next: targetName })}
       </p>
-    </UiModal>
+    </SoModal>
   )
 }

@@ -1,0 +1,51 @@
+/**
+ * 1104 · soforge-design 包缺陷补丁表（`I-18` / `D-01`，tier② 的 F4 档）。
+ *
+ * 引入位置：`main.tsx` 里排在 `soforge-design/styles.css` 之后。当前取胜依据是「未分层的作者声明
+ * 在任何特异性上都压过分层声明」（包内规则全在 `@layer` 里），不靠 `!important`；顺序本身留作
+ * 上游撤掉 `@layer` 时的兜底，故测试把它锁在导入序列上。
+ *
+ * 可回收点（`E-01`）：上游给 `SoDrawer` 混入 `SoStyleProps`（`overlay` / `root` 部件键）、
+ * 并把收起态的命中从遮罩移到面板自身后，整文件删除即可，app 断言改指 prop 注入。
+ * 本表只放「错在包自己样式表、宿主只能覆」的规则；app 自有观感一律留在五张表内。
+ *
+ * 表内两类形制各有依据，别混用：
+ * - 抽屉（下两条）只能按包类名覆 —— `SoDrawer.d.ts` 无 part map（既无 `SoDrawerPart`，也不混
+ *   `SoStyleProps`），宿主拿不到注入遮罩档名的口子，这是 tier② 的 F4 档。
+ * - 弹窗（末两条）走 `classNames={{ overlay: … }}` 的自有钩子类：`SoModalPart` 含 `overlay` 键
+ *   （`dist/components/SoModal.d.ts` 实读 8 枚），故按阶梯走①，不再新增一条按包类名压制的规则。
+ *   两条规则都只命中 `.sf-modal-hit-safe`，包侧改档名不影响本兜底（注入面见
+ *   `apps/desktop/tests/renderer/soforge-modal-hit-safe-dom.test.tsx` ①）。
+ */
+
+/* 抽屉退场窗口点穿：包侧原文是 `.so-drawer-overlay[data-state='closed'] { pointer-events: none }`，
+   遮罩关掉命中后位于其内的面板一起不可点；而面板要到 `transitionDuration + EXIT_SETTLE_MS`
+   之后才卸载，这段窗口里点击会穿到背层按钮。改法是命中交还给遮罩（继续吃掉点击、不放行给页面），
+   只让面板自身退出交互 —— 与迁出前仓内包（`ui/react-ui`，本批已删；恢复基准 `8ce3198`）里
+   该节已验证的非 `!important` 形制一致。
+   「放行点击」随卸载一起完成，不需要与动画时长绑定的定时器。 */
+.so-drawer-overlay[data-state='closed'] {
+  pointer-events: auto;
+}
+
+/* 必须落在面板节点本身：挂在内层元素（`> .so-drawer__body` 之类）会漏掉 header / footer 的按钮。 */
+.so-drawer-overlay[data-state='closed'] > .so-drawer {
+  pointer-events: none;
+}
+
+/* 弹窗退场窗口的同族点穿（`E-01` 的姊妹项，本轮实测坐实）：包侧另有一句同形制的
+   `.so-modal-overlay[data-state='closed'] { pointer-events: none }`（注释也是「不接受点击，避免
+   重复触发关闭」）。定性不是「点遮罩退出失效」——遮罩上确实绑了关闭（`SoModal.js` 的
+   `onClick` 在 `closeOnBackdrop` 下 `requestClose()`）——而是退场窗口内面板尚未卸载
+   （`transitionDuration + EXIT_SETTLE_MS`），遮罩关掉命中后点击直接穿到背层页面控件。
+   兜底挂在 app 自有钩子类上（由 `classNames.overlay` 注入），形制与抽屉一致：遮罩继续吃掉点击，
+   只让面板自身退出交互。取胜依据同表头：包内规则在 `@layer so-components`，本表未分层
+   （未分层的作者声明在任何特异性上都压过分层声明），且本表在 `main.tsx` 里排在包样式之后。 */
+.sf-modal-hit-safe[data-state='closed'] {
+  pointer-events: auto;
+}
+
+/* 同样必须落在面板节点（`.so-modal`），挂内层会漏掉 header 的关闭钮与 footer 的动作钮。 */
+.sf-modal-hit-safe[data-state='closed'] > .so-modal {
+  pointer-events: none;
+}

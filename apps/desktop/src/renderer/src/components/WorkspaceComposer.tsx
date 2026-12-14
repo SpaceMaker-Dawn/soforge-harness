@@ -10,8 +10,8 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from 'react'
-import { UiSelect } from '@soforge/react-ui'
-import type { UiSelectOption, UiSelectValue } from '@soforge/react-ui'
+import { SoSelect } from 'soforge-design'
+import type { SoSelectOption, SoSelectValue } from 'soforge-design'
 import { pickImageFiles } from '@/services/desktop'
 import {
   FREE_SKILL_IDS,
@@ -380,14 +380,14 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     /**
      * 座位下拉的取值域：自动（默认）+ preset 名单 + 纯生成（帧 1）。
      * 两处硬约束：
-     * - `UiSelect` 对不在 options 内的值会直显原始值（`renderValue` 失效），所以受控值
+     * - `SoSelect` 对不在 options 内的值会直显原始值（`renderValue` 失效），所以受控值
      *   必须恒为表内项——`resolveAgentSeat` 的 `value` 即按此约束给出；
      * - preset 行**不显图标**（12 条 preset 的 `descriptor.icon` 恒未赋值；1098 增员后复算：`grep -rn "icon" packages/harness-agent/src/` 零命中），行内说明取
      *   「手动」，避免与自动项的说明混成两句。
      */
-    const seatSelectOptions: UiSelectOption[] = useMemo(() => {
+    const seatSelectOptions: SoSelectOption[] = useMemo(() => {
       const listed = new Set(seatAgents.map((agent) => agent.presetId))
-      const options: UiSelectOption[] = [
+      const options: SoSelectOption[] = [
         {
           value: AGENT_SEAT_AUTO,
           label: (
@@ -466,7 +466,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const planCommandPending = Boolean(planCommandOf(value) && onPlanCommand)
 
     /** 越界值（含锁定态的误触发）一律不认领；名单外的 presetId 由锁定标签直显 */
-    function onSeatSelect(next: UiSelectValue) {
+    function onSeatSelect(next: SoSelectValue) {
       if (seatLocked) return
       const picked = String(next)
       if (picked === AGENT_SEAT_AUTO || picked === AGENT_SEAT_GENERATE) {
@@ -477,9 +477,10 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     }
 
     /**
-     * 1094 Q-03：`/` 面板退场后归属只有座位一个入口。`UiSelect` 没有受控展开开关
-     * （`ui/react-ui/src/components/UiSelect.tsx` 的 `open` 是内部 state），
-     * 故「指定智能体」= 聚焦并触发座位自身，键盘后续走 UiSelect 既有契约。
+     * 1094 Q-03：`/` 面板退场后归属只有座位一个入口。包侧 `SoSelect` 另有受控展开
+     * （`open` / `onOpenChange`），但本组件不为「指定智能体」新增一份面板状态位——
+     * 座位下拉的展开仍由组件内部持有，故这里继续聚焦并触发座位自身，
+     * 键盘后续走 `SoSelect` 既有契约（触发器即 `role="combobox"` 且带 `aria-expanded`）。
      */
     function openAgentSeat() {
       const trigger = seatShellRef.current?.querySelector<HTMLButtonElement>('[role="combobox"]')
@@ -579,7 +580,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     // 那个模型（芯片已经显示它），下拉首档却写「未配置」，两处互相打脸；停用行的会话选择被
     // 解析面静默回落也属于这一类（D-3：判据是 (会话, 连接) 这一对，不成对就按默认链走）。
     const noModelConfigured = models.state.effective.source === 'none'
-    const modelSelectOptions: UiSelectOption[] = [
+    const modelSelectOptions: SoSelectOption[] = [
       ...(modelPool.length
         ? [
             {
@@ -622,7 +623,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       },
     ]
 
-    async function onModelSelect(next: UiSelectValue) {
+    async function onModelSelect(next: SoSelectValue) {
       if (typeof next !== 'string') return
       if (next === MODEL_SETTINGS_VALUE) {
         onOpenModelSettings()
@@ -640,7 +641,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
 
     /** 1089 Q-05 / 1094 帧 3：工具位只暴露 t2i / edit 两个基础工具，迁到 hero 行右端 */
     const freeTool: FreeSkillId = mode === 'edit' ? 'edit' : 't2i'
-    const toolSelectOptions: UiSelectOption[] = useMemo(
+    const toolSelectOptions: SoSelectOption[] = useMemo(
       () =>
         FREE_SKILL_IDS.map((id) => ({
           value: id,
@@ -661,10 +662,10 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
      * 自由模式直调链的工具下拉：任何一次选择都交给视图（`onModeChange` → `applySkillSlot`）。
      * 第三批（A2）去掉原先 `target === freeTool` 的提前 return——技能位越界（历史
      * archive/custom-*）时芯片显示的正是 t2i，拦掉这次点击会让用户点不回原值。
-     * 注意 `UiSelect` 受控且同值不触发 onChange（`ui/react-ui/src/utils.ts:35`），
+     * 注意 `SoSelect` 受控且同值不触发 onChange（包侧 `useControllableState` 以 `Object.is` 同值早退），
      * 所以真正堵住死路的是视图写入侧的夹取，这里只是不再额外拦一道。
      */
-    function onToolSelect(next: UiSelectValue) {
+    function onToolSelect(next: SoSelectValue) {
       const target = FREE_SKILL_IDS.find((id) => id === next)
       if (!target) return
       onModeChange(target)
@@ -802,7 +803,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       })
     }
 
-    function onRatioSelect(next: UiSelectValue) {
+    function onRatioSelect(next: SoSelectValue) {
       const index = ratioOptions.findIndex((item) => item.ratio === next)
       if (index >= 0) setRatioIndex(index)
     }
@@ -960,7 +961,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
 
     /**
      * 1094 Q-03：`/` 面板退场后本框只剩两条键盘语义——规划命令与提交。
-     * 座位是 `UiSelect`（自带 ↑↓/Enter/Esc 契约），「+」菜单的 Esc 由容器监听兜下，
+     * 座位是 `SoSelect`（自带 ↑↓/Enter/Esc 契约），「+」菜单的 Esc 由容器监听兜下，
      * 都不需要从 textarea 里截。
      */
     function onTextareaKeydown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -1000,7 +1001,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
               </span>
             ) : (
               <span ref={seatShellRef} className="composer-agent-seat" data-testid="agent-seat" title={seatTitle}>
-                <UiSelect
+                <SoSelect
                   className={`composer-seat-select${seat.presetId ? '' : ' is-soft'}`}
                   size="small"
                   value={seat.value}
@@ -1047,7 +1048,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
             {/* 帧 3/6 + Q-06 裁决：工具位承载单次运行的出图入参，不是会话归属，锁定态仍可点 */}
             {seat.showToolSlot ? (
               <span className="composer-tool-slot" data-testid="composer-tool-slot">
-                <UiSelect
+                <SoSelect
                   className="composer-tool-select"
                   size="small"
                   value={freeTool}
@@ -1392,7 +1393,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                 className="composer-model-shell"
                 title={pickedModel ? `${pickedModel.name} · ${pickedModel.model}` : effectiveModel || undefined}
               >
-                <UiSelect
+                <SoSelect
                   className="composer-model-select"
                   size="small"
                   value={pickedModel?.id ?? MODEL_UNSET_VALUE}

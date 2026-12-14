@@ -166,7 +166,7 @@ function PendingProbe() {
  * 复刻 App.tsx 的顶层装配：`view !== 'workspace'` 时 `WorkspaceView.tsx` 的 `styleVars` 会给
  * `WorkspaceLayout` 的 `<main className="ws-page">` 整棵打上 `display: none`，遮罩挂在它的兄弟位。
  *
- * 两条可见性事实分开取证（`UiModal` 经 `Portal` 落 `document.body`，故对话框本身不受 `<main>`
+ * 两条可见性事实分开取证（`SoModal` 经 `Portal` 落 `document.body`，故对话框本身不受 `<main>`
  * 隐藏影响；`ToolApprovalOutcome` 是普通节点、不 portal ⇒ 提层前它正是被这层 `display: none` 吃掉的）。
  */
 function AppLevelHarness() {

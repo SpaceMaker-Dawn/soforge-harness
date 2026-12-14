@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
-import { UiModal, UiSelect } from '@soforge/react-ui'
-import type { UiSelectValue } from '@soforge/react-ui'
+import { SoModal, SoSelect } from 'soforge-design'
+import type { SoSelectValue } from 'soforge-design'
 import { submitWork, type SubmitWorkDto } from '@core/api/website'
 import { showToast } from '@/services/toast'
 import { useI18n } from '@/i18n'
@@ -72,16 +72,16 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
     { value: 'svip', label: t('upload.tiers.svip') },
   ]
 
-  // 下拉统一走 UiSelect；它只回报 string | number | null，这里按字段类型收口。
-  function setCategory(value: UiSelectValue) {
+  // 下拉统一走 SoSelect；它只回报 string | number | null，这里按字段类型收口。
+  function setCategory(value: SoSelectValue) {
     if (typeof value === 'string') updateForm({ categoryCode: value })
   }
 
-  function setStyle(value: UiSelectValue) {
+  function setStyle(value: SoSelectValue) {
     if (typeof value === 'string') updateForm({ styleCode: value })
   }
 
-  function setAccessTier(value: UiSelectValue) {
+  function setAccessTier(value: SoSelectValue) {
     if (value === 'free' || value === 'vip' || value === 'svip') updateForm({ accessTier: value })
   }
 
@@ -236,7 +236,8 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
   }
 
   return (
-    <UiModal
+    <SoModal
+      classNames={{ overlay: 'sf-modal-hit-safe' }}
       open={open}
       onOpenChange={(next) => {
         if (!next) close()
@@ -246,7 +247,7 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
       showFooter={false}
       className="sf-site session-modal upload-modal"
     >
-      <div className="ui-modal__header">
+      <div className="so-modal__header">
         <div className="me-modal-title">
           <p className="mono">{t('upload.mono')}</p>
           <h2 id="uploadTitle">{t('upload.title')}</h2>
@@ -263,7 +264,7 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
           </svg>
         </button>
       </div>
-      <div className="ui-modal__body upload-body">
+      <div className="so-modal__body upload-body">
         <form
           className="upload-form"
           onSubmit={(event) => {
@@ -336,7 +337,7 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
               <div className="upload-grid-3">
                 <div className="upload-field">
                   <span>{t('upload.category')}</span>
-                  <UiSelect
+                  <SoSelect
                     size="small"
                     options={categoryOptions}
                     value={form.categoryCode}
@@ -345,7 +346,7 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
                 </div>
                 <div className="upload-field">
                   <span>{t('upload.style')}</span>
-                  <UiSelect
+                  <SoSelect
                     size="small"
                     options={styleOptions}
                     value={form.styleCode}
@@ -354,7 +355,7 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
                 </div>
                 <div className="upload-field">
                   <span>{t('upload.access')}</span>
-                  <UiSelect
+                  <SoSelect
                     size="small"
                     options={accessOptions}
                     value={form.accessTier}
@@ -449,7 +450,7 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
           ) : null}
         </form>
       </div>
-      <footer className="ui-modal__footer">
+      <footer className="so-modal__footer">
         <button className="btn btn-ghost btn-sm" type="button" disabled={saving} onClick={close}>
           {t('upload.cancel')}
         </button>
@@ -462,6 +463,6 @@ export function ArchiveUploadModal({ open, sourceImages, onClose, onSubmitted }:
           {saving ? t('upload.submitting') : t('upload.submit')}
         </button>
       </footer>
-    </UiModal>
+    </SoModal>
   )
 }

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  UiSelect,
-  UiSwitch,
-  type UiSelectOption,
-  type UiSelectValue,
-} from '@soforge/react-ui'
+  SoSelect,
+  SoSwitch,
+  type SoSelectOption,
+  type SoSelectValue,
+} from 'soforge-design'
 import {
   DEFAULT_NOTIFICATION_PREFS,
   DEFAULT_TRAY_PREFS,
@@ -44,11 +44,11 @@ export interface SettingsGeneralPanelProps {
   style?: CSSProperties
 }
 
-function isNotificationDelivery(value: UiSelectValue): value is NotificationDelivery {
+function isNotificationDelivery(value: SoSelectValue): value is NotificationDelivery {
   return value === 'always' || value === 'unfocused' || value === 'never'
 }
 
-function isTrayCloseBehavior(value: UiSelectValue): value is TrayCloseBehavior {
+function isTrayCloseBehavior(value: SoSelectValue): value is TrayCloseBehavior {
   return value === 'ask' || value === 'minimize-to-tray' || value === 'quit'
 }
 
@@ -72,17 +72,17 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
   const externalWriteVersion = useRef(0)
   const trayAvailable = hasDesktopBridge()
 
-  const deliveryOptions: UiSelectOption[] = [
+  const deliveryOptions: SoSelectOption[] = [
     { label: t('settings.general.deliveryAlways'), value: 'always' },
     { label: t('settings.general.deliveryUnfocused'), value: 'unfocused' },
     { label: t('settings.general.deliveryNever'), value: 'never' },
   ]
-  const closeBehaviorOptions: UiSelectOption[] = [
+  const closeBehaviorOptions: SoSelectOption[] = [
     { label: t('settings.general.closeBehaviorAsk'), value: 'ask' },
     { label: t('settings.general.closeBehaviorMinimize'), value: 'minimize-to-tray' },
     { label: t('settings.general.closeBehaviorQuit'), value: 'quit' },
   ]
-  const externalWaitOptions: UiSelectOption[] = [
+  const externalWaitOptions: SoSelectOption[] = [
     { label: t('externalConfirm.wait2m'), value: '2m' },
     { label: t('externalConfirm.wait5m'), value: '5m' },
     { label: t('externalConfirm.waitNever'), value: 'never' },
@@ -174,7 +174,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
     }
   }
 
-  async function changeCloseBehavior(value: UiSelectValue) {
+  async function changeCloseBehavior(value: SoSelectValue) {
     if (!isTrayCloseBehavior(value) || value === tray.closeBehavior || traySaving) return
     const previous = tray
     setTray({ closeBehavior: value, closeToTray: value === 'minimize-to-tray' })
@@ -201,7 +201,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
   }
 
   /** 与关闭行为同形：乐观落 UI、失败回滚；宿主侧还会再 normalize 一次，表外档位进不了盘面 */
-  async function changeExternalWait(value: UiSelectValue) {
+  async function changeExternalWait(value: SoSelectValue) {
     if (!isExternalWait(value) || value === externalConfirm.externalConfirmWait || confirmSaving) return
     const previous = externalConfirm
     // 本地写一经发生就把号加上去：挂载期那次复读据此作废（`confirmSaving` 已把并发写串行化，无需比序号）
@@ -261,7 +261,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
               <b>{t('settings.general.restore')}</b>
               <small>{t('settings.general.restoreDesc')}</small>
             </div>
-            <UiSwitch
+            <SoSwitch
               checked={prefs.restoreLastSession}
               onCheckedChange={() => togglePref('restoreLastSession')}
               label={t('settings.general.restore')}
@@ -272,7 +272,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
               <b>{t('settings.general.autoProbe')}</b>
               <small>{t('settings.general.autoProbeDesc')}</small>
             </div>
-            <UiSwitch
+            <SoSwitch
               checked={prefs.autoProbe}
               onCheckedChange={() => togglePref('autoProbe')}
               label={t('settings.general.autoProbe')}
@@ -292,7 +292,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
               <b>{t('settings.general.turnComplete')}</b>
               <small>{t('settings.general.turnCompleteDesc')}</small>
             </div>
-            <UiSelect
+            <SoSelect
               className="settings-row-select"
               options={deliveryOptions}
               value={notifications.turnComplete}
@@ -306,7 +306,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
               <b>{t('settings.general.permissionRequest')}</b>
               <small>{t('settings.general.permissionRequestDesc')}</small>
             </div>
-            <UiSwitch
+            <SoSwitch
               checked={notifications.permissionRequest}
               onCheckedChange={(next) => void saveNotificationPrefs({ permissionRequest: next })}
               label={t('settings.general.permissionRequest')}
@@ -317,7 +317,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
               <b>{t('settings.general.waitingAnswer')}</b>
               <small>{t('settings.general.waitingAnswerDesc')}</small>
             </div>
-            <UiSwitch
+            <SoSwitch
               checked={notifications.waitingAnswer}
               onCheckedChange={(next) => void saveNotificationPrefs({ waitingAnswer: next })}
               label={t('settings.general.waitingAnswer')}
@@ -354,7 +354,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
               <b>{t('externalConfirm.waitTitle')}</b>
               <small>{t('externalConfirm.waitDesc')}</small>
             </div>
-            <UiSelect
+            <SoSelect
               className="settings-row-select"
               options={externalWaitOptions}
               value={externalConfirm.externalConfirmWait}
@@ -378,7 +378,7 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
                 {t('settings.general.closeBehaviorDesc', { app: 'SoForge Harness' })}
               </small>
             </div>
-            <UiSelect
+            <SoSelect
               className="settings-row-select"
               options={closeBehaviorOptions}
               value={tray.closeBehavior}
@@ -466,6 +466,6 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
  * 写在组件之后、而不是插进 47–53 行那一族里，是为了不把 `:55` 的文档行锚往下搬；
  * 函数声明提升，组件内的调用照常可用。档位集合的事实源仍是 `EXTERNAL_CONFIRM_WAITS`。
  */
-function isExternalWait(value: UiSelectValue): value is ConfirmPrefs['externalConfirmWait'] {
+function isExternalWait(value: SoSelectValue): value is ConfirmPrefs['externalConfirmWait'] {
   return value === 'never' || value === '5m' || value === '2m'
 }

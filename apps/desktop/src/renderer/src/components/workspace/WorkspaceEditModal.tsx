@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { UiModal } from '@soforge/react-ui'
+import { SoModal } from 'soforge-design'
 import { WORKSPACE_COLORS, WORKSPACE_ICONS, type WorkspaceRecord } from '@/workspace/types'
 import { useI18n } from '@/i18n'
 
@@ -52,7 +52,8 @@ export function WorkspaceEditModal({ workspace, saving, onClose, onSave, onArchi
   }
 
   return (
-    <UiModal
+    <SoModal
+      classNames={{ overlay: 'sf-modal-hit-safe' }}
       open
       onOpenChange={(next) => {
         if (!next) requestClose()
@@ -62,7 +63,7 @@ export function WorkspaceEditModal({ workspace, saving, onClose, onSave, onArchi
       showFooter={false}
       className="sf-site edit-modal"
     >
-      <div className="ui-modal__header">
+      <div className="so-modal__header">
         <div className="me-modal-title">
           <p className="mono">{t('workspace.workspaceEdit.eyebrow')}</p>
           <h2 id="workspaceEditTitle">{t('workspace.workspaceEdit.title')}</h2>
@@ -80,7 +81,7 @@ export function WorkspaceEditModal({ workspace, saving, onClose, onSave, onArchi
         </button>
       </div>
 
-      <div className="ui-modal__body ws-edit">
+      <div className="so-modal__body ws-edit">
         <section className="ws-edit-section">
           <p className="ws-edit-label">{t('workspace.workspaceEdit.folders')}</p>
           <div className="ws-edit-folder">
@@ -100,11 +101,11 @@ export function WorkspaceEditModal({ workspace, saving, onClose, onSave, onArchi
           <label className="ws-edit-label" htmlFor="wsEditName">
             {t('workspace.workspaceEdit.name')}
           </label>
-          <label className="ui-control ws-edit-input">
+          <label className="so-control ws-edit-input">
             <input
               id="wsEditName"
               value={name}
-              className="ui-control__input"
+              className="so-control__input"
               type="text"
               maxLength={40}
               autoComplete="off"
@@ -163,7 +164,7 @@ export function WorkspaceEditModal({ workspace, saving, onClose, onSave, onArchi
         </section>
       </div>
 
-      <footer className="ui-modal__footer ws-edit-footer">
+      <footer className="so-modal__footer ws-edit-footer">
         {!workspace.isDefault ? (
           <button className="btn btn-sm ws-btn-danger" type="button" disabled={saving} onClick={onArchive}>
             {t('workspace.workspaceEdit.archive')}
@@ -178,6 +179,6 @@ export function WorkspaceEditModal({ workspace, saving, onClose, onSave, onArchi
           </button>
         </div>
       </footer>
-    </UiModal>
+    </SoModal>
   )
 }

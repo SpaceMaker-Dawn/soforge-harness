@@ -5,13 +5,16 @@
 
 ## 主题
 
-`ui/react-ui` 内置**三主题**（按 ARC-06 规划落地）：深色（默认）、浅色、跟随系统。
+依赖的公共包 `soforge-design` 内置**三主题**（按 ARC-06 规划落地）：深色（默认）、浅色、跟随系统；
+app 以 `sf-` 前缀注册同名皮肤，并把令牌钉回迁出前的签样值（1104 `D-02`/`D-03`，注册表在
+`apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts`）。
 主题经 CSS 语义令牌驱动，组件不写死颜色值；令牌覆盖背景/前景/主色/状态色/圆角/间距/字体。
 
 ## 组件与宿主
 
-- 展示组件库：`ui/react-ui`（46 组件，含 overlay 与选择导航；playground 在包内
-  `npm run dev --workspace=@soforge/react-ui` 可视化核对）。
+- 展示组件库：公共包 `soforge-design`（40 个 `So*` 组件，含 overlay 与选择导航；playground
+  在框架源仓，本仓不含）。app 侧覆写在五张自有样式表，另有一张只装包缺陷覆写的补丁表
+  `styles/soforge-patch.css`（1104 `I-18`）。
 - 桌面壳：`apps/desktop/src/renderer/src/ui/` 插件贡献宿主（ShellHost/SlotHost/
   ContributionHost），业务组件挂载于 `components/`；窗口为无边框自绘标题栏
   （`WindowBar`），布局骨架见 `layouts/`。

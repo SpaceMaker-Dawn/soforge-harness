@@ -239,8 +239,8 @@ async function openModelOptions(
     within(document.body).getByRole('listbox'),
   )) as unknown as HTMLElement
   return Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]')).map((node) => ({
-    label: (node.querySelector('.ui-option__label')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
-    description: (node.querySelector('.ui-option__description')?.textContent ?? '').trim(),
+    label: (node.querySelector('.so-option__label')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    description: (node.querySelector('.so-option__description')?.textContent ?? '').trim(),
   }))
 }
 

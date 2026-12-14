@@ -15,7 +15,7 @@
 依赖单向：**形态层 → core → 协议栈；宿主 ↔ 形态层只经协议交互**。
 八条判据由 `node scripts/check-package-boundaries.mjs` 复算：
 
-1. `packages/*` 与 `ui/*` 零 electron 引用；包之间只经入口导入，无深路径（包在 exports 公开的子路径除外）；
+1. `packages/*` 零 electron 引用；包之间只经入口导入，无深路径（包在 exports 公开的子路径除外）；
 2. `core/` 零 `@desktop/*`、零 `apps/*`、零 `host/*` 引用（自包含）；
 3. `host/src` 零 core、零 apps、零 `@desktop/*`/渲染层别名引用；
 4. `apps/desktop` 的 electron 代码只在产品装配与 `host/`；
@@ -31,7 +31,7 @@
 
 ```
 形态层    apps/desktop（Electron UI + 产品装配）；未来 apps/web|cli|mobile 只自带 UI 交互层与适配装配
-展示层    ui/react-ui（39 个展示组件 + 三主题令牌，被形态层引用，不引用任何 harness 包）
+展示层    soforge-design（npm 公共包，40 个展示组件 + 三主题令牌；被形态层引用，不引用任何 harness 包。1104 起仓内 `ui/react-ui` 已删）
 客户端核心 core/        领域(domain) 端口(ports) 应用服务(application) 云端 BFF(api) 协议数据层(workspace) 词表(types)
 宿主层    host/src/main  内核装配(harness-kernel-host/plugins/bindings) 系统绑定 bindings/ipc/*(100 channel 字面量 / 80 注册点)
 协议栈    packages/harness-{core,protocol,runtime,llm}（基础设施）+ harness-{agent,skill,tool,workflow}（能力四层）+ harness-domain（工作区类型残留）
@@ -178,8 +178,8 @@
 ## 门禁
 
 ```bash
-npm run typecheck            # 12 workspace（desktop 含 web/node 双配置）
-npm test                     # 五棵测试树：desktop（vitest，含 host/tests 与 core/tests）、harness-agent、harness-core、harness-llm、react-ui
+npm run typecheck            # 10 workspace（desktop 含 web/node 双配置）
+npm test                     # 四棵测试树：desktop（vitest，含 host/tests 与 core/tests）、harness-agent、harness-core、harness-llm
 npm run build                # 各 workspace 构建
 npm run smoke:desktop        # 桌面冒烟：dev profile 25 插件 ACTIVE（生产 desktop 24）、窗口加载、退出无残留
 node scripts/check-package-boundaries.mjs   # 分层门禁（判据 1–8）

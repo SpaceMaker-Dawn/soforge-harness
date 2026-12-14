@@ -1,4 +1,4 @@
-import { UiButton, UiModal } from '@soforge/react-ui'
+import { SoButton, SoModal } from 'soforge-design'
 import type { ToolApprovalDecision, ToolApprovalRequest } from '@desktop/shared/ipc'
 import { useI18n } from '@/i18n'
 import { authTierOf } from '@/workspace/authTier'
@@ -71,7 +71,8 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
   const sessionGrantUnread = grantState.unread
 
   return (
-    <UiModal
+    <SoModal
+      classNames={{ overlay: 'sf-modal-hit-safe' }}
       open
       onOpenChange={(next) => {
         if (!next) reject()
@@ -80,7 +81,7 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
       showFooter={false}
       footer={(
         <div className="ws-tool-approval-actions">
-          <UiButton
+          <SoButton
             variant="secondary"
             size="small"
             disabled={busy}
@@ -88,8 +89,8 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
             onClick={() => onDecide('allow-once')}
           >
             {t('tools.approval.allowOnce')}
-          </UiButton>
-          <UiButton
+          </SoButton>
+          <SoButton
             variant="secondary"
             size="small"
             disabled={busy || sessionGrantUnread}
@@ -99,8 +100,8 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
             onClick={() => onDecide('allow-session')}
           >
             {t('tools.approval.allowSession')}
-          </UiButton>
-          <UiButton
+          </SoButton>
+          <SoButton
             variant="danger"
             size="small"
             disabled={busy}
@@ -108,7 +109,7 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
             onClick={() => onDecide('reject')}
           >
             {t('tools.approval.reject')}
-          </UiButton>
+          </SoButton>
         </div>
       )}
       className="sf-site ws-tool-approval"
@@ -117,6 +118,6 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
         <p className="ws-tool-approval-tool">{t('tools.approval.toolLabel', { name: request.toolName })}</p>
         <p className="ws-tool-approval-reason" data-testid="tool-approval-reason">{reason}</p>
       </div>
-    </UiModal>
+    </SoModal>
   )
 }

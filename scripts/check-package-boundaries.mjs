@@ -3,11 +3,13 @@
  * 包边界检查（1068 I-02；B12 扩展客户端分层判据）。
  *
  * 规则：
- * 1. packages/* 与 ui/* 不得 import electron；
+ * 1. packages/* 不得 import electron（`ui/*` 展示库目录在 1104 已整包删除；目录遍历处本就有
+ *    `existsSync` 守卫，故 `UI_DIR` 常量与遍历按「只改注释」的口径原样保留）；
  * 2. 包之间不得深路径引用（`@soforge/<pkg>/<sub>`；
  *    包在自身 `exports` 中公开的子路径除外——如 styles.css、manifest 与 1090 I-03 的 harness-agent/presets）；
  * 3. 每个包必须有 @soforge/ 前缀与 `type: module`，且入口文件存在；`@soforge/harness-*` 另须
- *    `private: true`（Q-01：`ui/react-ui` 是待发布组件库，不受私有约束）；
+ *    `private: true`（Q-01 曾豁免待发布组件库 `ui/react-ui`；1104 整包删除后 `packages/*`
+ *    九枚全是 `@soforge/harness-*`，判定式无需改动即覆盖全集）；
  * 4. core（客户端形态无关核心）不得引用 apps/*、host/* 或任何
  *    @desktop/* 别名——UI 形态层不得影响工程执行（DSH 原则，1068 B12）；
  * 5. host/src 不得引用 core 或渲染层（宿主与客户端只经协议交互）；
@@ -73,8 +75,8 @@ function walk(dir, visitor) {
 }
 
 /**
- * 顶层包目录：`packages/*` 是能力包，`ui/*` 是跨形态复用的展示库；两者同样受 electron
- * 与深路径判据约束。`packages/react-ui` 迁移到 `ui/react-ui` 后不再有分组空壳目录。
+ * 顶层包目录：`packages/*` 是能力包，`ui/*` 曾是跨形态复用的展示库（1104 整包删除，目录已不存在，
+ * 调用方靠 `existsSync` 跳过）。`packages/react-ui` 迁移到 `ui/react-ui` 时不再有分组空壳目录。
  */
 function packageDirs(dir) {
   const found = []
@@ -201,7 +203,7 @@ function checkPackage(dir) {
   if (!String(manifest.name ?? '').startsWith('@soforge/')) {
     violations.push(`${rel}: name 必须使用 @soforge/ 前缀`)
   }
-  // Q-01：Harness 能力包全部私有；react-ui 是待发布组件库，不受此条约束。
+  // Q-01：Harness 能力包全部私有；原豁免对象 `ui/react-ui` 已在 1104 整包删除。
   if (String(manifest.name ?? '').startsWith('@soforge/harness-') && manifest.private !== true) {
     violations.push(`${rel}: Harness 包必须声明 "private": true（Q-01）`)
   }
@@ -444,4 +446,4 @@ if (violations.length > 0) {
   process.exit(1)
 }
 
-console.log('包边界检查通过：packages/* 与 ui/* 无 electron 引用、无未公开深路径引用（例外=包自己在 exports 声明的子路径）；core 自包含；host 不引用客户端层；协议对 domain 零值导入；六层依赖矩阵、秩与全图环检测通过；渲染层与 core 无 qwen-image-2.1 模板直连。')
+console.log('包边界检查通过：packages/* 无 electron 引用、无未公开深路径引用（例外=包自己在 exports 声明的子路径）；core 自包含；host 不引用客户端层；协议对 domain 零值导入；六层依赖矩阵、秩与全图环检测通过；渲染层与 core 无 qwen-image-2.1 模板直连。')

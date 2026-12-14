@@ -1,4 +1,4 @@
-import { UiModal } from '@soforge/react-ui'
+import { SoModal } from 'soforge-design'
 import { useI18n } from '@/i18n'
 
 export interface DeleteSessionModalProps {
@@ -12,7 +12,8 @@ export function DeleteSessionModal({ title, deleting, onClose, onConfirm }: Dele
   const { t } = useI18n()
 
   return (
-    <UiModal
+    <SoModal
+      classNames={{ overlay: 'sf-modal-hit-safe' }}
       open
       onOpenChange={(next) => {
         if (!next && !deleting) onClose()
@@ -29,6 +30,6 @@ export function DeleteSessionModal({ title, deleting, onClose, onConfirm }: Dele
       }}
     >
       <p className="ws-delete-copy">{t('workspace.sessionDelete.hint', { title })}</p>
-    </UiModal>
+    </SoModal>
   )
 }

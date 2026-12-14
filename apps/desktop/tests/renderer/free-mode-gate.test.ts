@@ -74,8 +74,10 @@ function codeOnly(text: string): string {
 }
 
 /**
- * 抓组件里每一枚 `<UiSelect` 的**可访问名表达式**（属性各占一行是本仓现有写法，故从开标签
+ * 抓组件里每一枚 `<SoSelect` 的**可访问名表达式**（属性各占一行是本仓现有写法，故从开标签
  * 扫到该标签自己的 `>`/`/>` 即为一份属性表）。
+ *
+ * 1104：形制随包改名（`UiSelect` → `SoSelect`），抓取口径未变。
  *
  * 1095 B4 ③：替掉原来「`<UiSelect` 行号数 == 3」的写法——枚数会被无关的下拉增删打断，
  * 而真正要守的是「任何一枚下拉都必须带 `aria-label`」（读屏可达性）。返回数组只用于逐枚判空，
@@ -85,7 +87,7 @@ function selectAriaLabels(text: string): string[] {
   const lines = text.split(/\r?\n/)
   const labels: string[] = []
   for (let index = 0; index < lines.length; index += 1) {
-    if (!/<UiSelect\b/.test(lines[index] ?? '')) continue
+    if (!/<SoSelect\b/.test(lines[index] ?? '')) continue
     let openTag = ''
     for (let probe = index; probe < Math.min(index + 30, lines.length); probe += 1) {
       openTag += `${lines[probe] ?? ''}\n`
@@ -122,18 +124,17 @@ const CONTRACT_VALUE = /['"`]minimal['"`]/i
 const IDENTIFIER = /[A-Za-z0-9_$]*minimal[A-Za-z0-9_$]*/i
 const IDENTIFIER_ALL = new RegExp(IDENTIFIER.source, 'gi')
 
-/** AC-11 扫描面：协议/领域/内核包、宿主、客户端核心、UI 包、桌面的共享契约与预加载 */
+/** AC-11 扫描面：协议/领域/内核包、宿主、客户端核心、桌面的共享契约与预加载（1104：`ui/` 整包已删） */
 const NON_RENDERER_TREES = [
   'packages',
   'host/src',
   'core',
-  'ui',
   'apps/desktop/src/shared',
   'apps/desktop/src/preload',
 ]
 
 describe('1099 D-09：minimal 只存在于渲染层运行上下文（非渲染层与契约值零残留）', () => {
-  test('协议/领域/宿主/核心/UI 的非测试 TS 源没有 minimal 标识符或契约值', () => {
+  test('协议/领域/宿主/核心的非测试 TS 源没有 minimal 标识符或契约值', () => {
     const hits: string[] = []
     for (const dir of NON_RENDERER_TREES) {
       for (const file of tsFiles(join(ROOT, dir))) {
@@ -298,8 +299,8 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     source('apps/desktop/src/renderer/src/styles/desktop.css'),
   ].join('\n')
 
-  test('旧形态芯片与并排胶囊彻底退场，座位改用同一枚 UiSelect', () => {
-    expect(composer).toContain('<UiSelect')
+  test('旧形态芯片与并排胶囊彻底退场，座位改用同一枚 SoSelect', () => {
+    expect(composer).toContain('<SoSelect')
     expect(composer).toContain('composer-seat-select')
     expect(composer).not.toContain('composer-mode-select')
     expect(composer).not.toContain('composer-mode-shell')
@@ -331,34 +332,37 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     expect(composer).toContain("description: t('composer.agentSeat.autoHint')")
     expect(composer).toContain("description: t('composer.agentSeat.generateHint')")
     expect(composer).toContain("description: agent.disabled ? agent.description : t('composer.agentSeat.pickManual')")
-    // 名单外的历史 preset 补一枚只读项，保证受控值恒在表内（UiSelect 的 renderValue 前提）
+    // 名单外的历史 preset 补一枚只读项，保证受控值恒在表内（SoSelect 的 renderValue 前提）
     expect(composer).toContain('if (seat.presetId && !listed.has(seat.presetId))')
   })
 
   /**
    * 1089 第四批（B3）的可访问名链路收口，1094 把「三枚芯片」换成「座位 / 工具位 / 模型」三枚下拉。
    *
-   * 1095 B4 ③：本节不再数「`<UiSelect` 出现的行有几处」「模板串 aria-label 有几处」——
+   * 1095 B4 ③：本节不再数「`<SoSelect` 出现的行有几处」「模板串 aria-label 有几处」——
    * 那两类数字在下拉增删或属性换行时必然漂移，与被守的契约（每枚下拉都可读）无关。
    * 现在的判定对象是「**逐枚抓出的 aria-label 表达式**」：每枚必须有名、且三枚的身份
    * （座位派生常量 / 工具位词条 / 模型位词条）都能在对应用例里被认出来。
    */
-  test('B3 收口：UiSelect 透传 aria-label，三枚下拉都带「用途 · 当前值」', () => {
-    const select = source('ui/react-ui/src/components/UiSelect.tsx')
-    const types = source('ui/react-ui/dist/components/UiSelect.d.ts')
-    // ① 类型白名单已含 aria-label（源码与已构建的 dist 声明都要在，否则调用方拿不到该 prop）
-    expect(select).toMatch(/Pick<\s*AriaAttributes,\s*'aria-describedby'\s*\|\s*'aria-invalid'\s*\|\s*'aria-label'\s*>/)
-    expect(types).toContain("'aria-label'")
-    // ② 解构后只落在 role="combobox" 的触发器上（不多处透传、不 spread 到根节点）
-    expect(select).toContain("'aria-label': ariaLabel")
-    expect(select).toMatch(/role="combobox"[\s\S]{0,400}?aria-label=\{ariaLabel\}/)
-    expect(select).not.toMatch(/\{\s*\.\.\.(rest|props)\s*\}/)
+  test('B3 收口：composer 的三枚下拉都直传「用途 · 当前值」可访问名', () => {
+    // 1104 换判据：本节原先还读 `ui/react-ui` 的 UiSelect 源码（类型白名单含 'aria-label'、
+    // 解构后只落 `role="combobox"`）与 `ui/react-ui/dist/components/UiSelect.d.ts`。那两条锁的是
+    // **上游组件的内部写法**，不是本仓契约，且从一开始就不是稳定锁：
+    // ① 形制随上游重构漂移——包侧已把闭合的 `Pick<AriaAttributes, …>` 换成 `HTMLAttributes` 派生，
+    //    旧正则必红，而可访问名链路本身完好（`SoSelect.js` 仍把 `aria-label` 落进触发按钮）；
+    // ② `dist/` 是 gitignore 的构建产物，未构建即 `readFileSync` 抛错、构建过期则按旧代次判定，
+    //    绿与红都不反映现态。照搬形制去指 `node_modules` 内部同样不取（包升级即失效）。
+    // 现判据只落在 app 侧调用面：座位件确实来自框架，且每枚下拉都显式传 `aria-label`。
+    // 「名字真落到触发节点」这一腿不在本文件证——既有挂载态用例已在 jsdom 现读
+    // `workspace-view-hydrate-send-dom.test.tsx` 的 `D-06`（断 `[role=combobox]` 上的 `aria-label`
+    // 三段式），包侧若把可访问名挪出触发器，那条先红；静态串锁不再冒充运行时可达性。
+    expect(composer).toMatch(/import\s*\{[^}]*\bSoSelect\b[^}]*\}\s*from\s*'soforge-design'/)
     // ③ composer 的每枚下拉都必须带可访问名（1095 B4 ③ 由「行号数 == 3」改判为逐枚判名）。
     //    座位走派生常量、工具位与模型位直写模板串——三枚的**身份**才是契约，枚数不是。
     const labels = selectAriaLabels(composer)
-    expect(labels.length, '组件里已不存在 <UiSelect，本用例空转').toBeGreaterThan(0)
+    expect(labels.length, '组件里已不存在 <SoSelect，本用例空转').toBeGreaterThan(0)
     for (const [index, label] of labels.entries()) {
-      expect(label, `第 ${index + 1} 枚 <UiSelect 没有 aria-label`).not.toBe('')
+      expect(label, `第 ${index + 1} 枚 <SoSelect 没有 aria-label`).not.toBe('')
       // 有名但 `aria-label={}` 这类空表达式不算通过（跨行模板串的收尾在属性尾部，故只判开头与闭合）
       expect(label, `第 ${index + 1} 枚 aria-label 表达式为空`).toMatch(/^aria-label=\{\s*[^}\s]/)
       expect(label, `第 ${index + 1} 枚 aria-label 未闭合`).toContain('}')

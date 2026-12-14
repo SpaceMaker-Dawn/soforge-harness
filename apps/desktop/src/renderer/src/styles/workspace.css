@@ -615,8 +615,8 @@ body.rail-resizing {
 }
 
 /* 编辑工作区弹窗：来源文件夹（仅主文件夹）、名称、图标与颜色 */
-/* 桌面端弹窗统一沿用工作台主题面板底色（react-ui 默认使用自身的 --ui-* 令牌） */
-.sf-site.ui-modal {
+/* 桌面端弹窗统一沿用工作台主题面板底色（包侧默认使用自身的 --so-* 令牌） */
+.sf-site.so-modal {
   min-height: 0;
   padding: 0;
   border-color: var(--line);
@@ -626,13 +626,13 @@ body.rail-resizing {
   color: var(--fg);
 }
 
-/* react-ui UiModal 把子节点收进外层 body；这里取消外层内边距，让自定义头/主体/底栏铺满面板 */
-.ui-modal.edit-modal {
+/* `SoModal` 把子节点收进外层 body；这里取消外层内边距，让自定义头/主体/底栏铺满面板 */
+.so-modal.edit-modal {
   width: 560px;
   max-width: 560px;
 }
 
-.ui-modal.edit-modal > .ui-modal__body {
+.so-modal.edit-modal > .so-modal__body {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -640,7 +640,7 @@ body.rail-resizing {
   overflow: hidden;
 }
 
-.edit-modal .ui-modal__header {
+.edit-modal .so-modal__header {
   flex: none;
   padding: 16px 20px 12px;
   border-bottom: 1px solid var(--line);
@@ -653,7 +653,7 @@ body.rail-resizing {
   padding: 16px 20px;
 }
 
-.edit-modal .ui-modal__footer {
+.edit-modal .so-modal__footer {
   flex: none;
   border-top: 1px solid var(--line);
 }
@@ -2357,13 +2357,13 @@ body.rail-resizing {
   margin-left: 1px;
   opacity: 0.7;
 }
-.ws-page .composer-tools .ui-select {
+.ws-page .composer-tools .so-select {
   width: auto;
   flex: none;
   align-self: center;
   font-size: 10px;
 }
-.ws-page .composer-tools .ui-select__trigger {
+.ws-page .composer-tools .so-select__trigger {
   height: 28px;
   gap: 5px;
   padding: 0 8px;
@@ -2374,46 +2374,46 @@ body.rail-resizing {
   font: inherit;
   transition: color 0.16s, border-color 0.16s, background 0.16s;
 }
-.ws-page .composer-tools .ui-select__trigger:hover:not(:disabled),
-.ws-page .composer-tools .ui-select__trigger.is-open {
+.ws-page .composer-tools .so-select__trigger:hover:not(:disabled),
+.ws-page .composer-tools .so-select__trigger.is-open {
   color: var(--cyan);
   border-color: rgba(var(--cyan-rgb), 0.35);
   background: rgba(var(--cyan-rgb), 0.05);
   box-shadow: none;
 }
-.ws-page .composer-tools .ui-select__trigger:focus-visible {
+.ws-page .composer-tools .so-select__trigger:focus-visible {
   outline: none;
   border-color: rgba(var(--cyan-rgb), 0.5);
   color: var(--cyan);
 }
-.ws-page .composer-tools .ui-select__value {
+.ws-page .composer-tools .so-select__value {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex: none;
   overflow: visible;
 }
-.ws-page .composer-tools .ui-select__value .icon {
+.ws-page .composer-tools .so-select__value .icon {
   width: 12px;
   height: 12px;
   color: var(--muted-2);
   transition: color 0.16s;
 }
-.ws-page .composer-tools .ui-select__trigger:hover .icon,
-.ws-page .composer-tools .ui-select__trigger.is-open .icon {
+.ws-page .composer-tools .so-select__trigger:hover .icon,
+.ws-page .composer-tools .so-select__trigger.is-open .icon {
   color: var(--cyan);
 }
-.ws-page .composer-tools .ui-select__value b {
+.ws-page .composer-tools .so-select__value b {
   font-weight: 400;
 }
 .ws-page .composer-tools .ui-select__chevron,
-.ws-page .composer-tools .ui-select__caret {
+.ws-page .composer-tools .so-select__caret {
   width: 10px;
   height: 10px;
   opacity: 0.7;
 }
 /* ---------- 1094：hero 行座位与未命中态工具位 ----------
-   沿用原模式芯片的语义令牌与 .ctl 的芯片尺寸，复用 UiSelect 触发器，不新增颜色或字号；
+   沿用原模式芯片的语义令牌与 .ctl 的芯片尺寸，复用 SoSelect 触发器，不新增颜色或字号；
    hero 行在 .composer 盒上方居中，工作区名只在底部 .composer-context 出现一次 */
 .ws-page .composer-hero {
   width: 100%;
@@ -2424,13 +2424,13 @@ body.rail-resizing {
   min-width: 0;
   max-width: 320px;
 }
-.ws-page .composer-hero .ui-select {
+.ws-page .composer-hero .so-select {
   width: auto;
   flex: none;
   min-width: 0;
   font-size: 11px;
 }
-.ws-page .composer-hero .ui-select__trigger {
+.ws-page .composer-hero .so-select__trigger {
   height: 24px;
   gap: 5px;
   padding: 0 8px;
@@ -2441,51 +2441,51 @@ body.rail-resizing {
   font: inherit;
   transition: color 0.16s, border-color 0.16s, background 0.16s;
 }
-.ws-page .composer-hero .ui-select__trigger:hover:not(:disabled),
-.ws-page .composer-hero .ui-select__trigger.is-open {
+.ws-page .composer-hero .so-select__trigger:hover:not(:disabled),
+.ws-page .composer-hero .so-select__trigger.is-open {
   border-color: rgba(var(--cyan-rgb), 0.55);
   background: rgba(var(--cyan-rgb), 0.16);
   color: var(--cyan);
   box-shadow: none;
 }
-.ws-page .composer-hero .ui-select__trigger:focus-visible {
+.ws-page .composer-hero .so-select__trigger:focus-visible {
   outline: none;
   border-color: rgba(var(--cyan-rgb), 0.5);
   color: var(--cyan);
 }
-.ws-page .composer-hero .ui-select__value {
+.ws-page .composer-hero .so-select__value {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
   overflow: hidden;
 }
-.ws-page .composer-hero .ui-select__value .icon {
+.ws-page .composer-hero .so-select__value .icon {
   width: 12px;
   height: 12px;
   flex: none;
 }
-.ws-page .composer-hero .ui-select__value b {
+.ws-page .composer-hero .so-select__value b {
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-page .composer-hero .ui-select__caret {
+.ws-page .composer-hero .so-select__caret {
   width: 11px;
   height: 11px;
   flex: none;
   opacity: 0.7;
 }
 /* 尚未判定 / 未命中的座位取中性底色并虚线描边，与「已落位」压主色的座位区分（帧 1/6） */
-.ws-page .composer-hero .composer-seat-select.is-soft .ui-select__trigger {
+.ws-page .composer-hero .composer-seat-select.is-soft .so-select__trigger {
   border-color: var(--line-soft);
   border-style: dashed;
   background: rgba(var(--surface-rgb), 0.35);
   color: var(--muted);
 }
-.ws-page .composer-hero .composer-seat-select.is-soft .ui-select__trigger:hover:not(:disabled),
-.ws-page .composer-hero .composer-seat-select.is-soft .ui-select__trigger.is-open {
+.ws-page .composer-hero .composer-seat-select.is-soft .so-select__trigger:hover:not(:disabled),
+.ws-page .composer-hero .composer-seat-select.is-soft .so-select__trigger.is-open {
   border-color: rgba(var(--cyan-rgb), 0.35);
   background: rgba(var(--cyan-rgb), 0.05);
   color: var(--cyan);
@@ -2502,18 +2502,18 @@ body.rail-resizing {
   color: var(--muted-2);
 }
 /* 工具位与座位同形，但取中性底色，避免同行两枚都压主色 */
-.ws-page .composer-hero .composer-tool-select .ui-select__trigger {
+.ws-page .composer-hero .composer-tool-select .so-select__trigger {
   border-color: var(--line-soft);
   background: rgba(var(--surface-rgb), 0.35);
   color: var(--muted);
 }
-.ws-page .composer-hero .composer-tool-select .ui-select__trigger:hover:not(:disabled),
-.ws-page .composer-hero .composer-tool-select .ui-select__trigger.is-open {
+.ws-page .composer-hero .composer-tool-select .so-select__trigger:hover:not(:disabled),
+.ws-page .composer-hero .composer-tool-select .so-select__trigger.is-open {
   border-color: rgba(var(--cyan-rgb), 0.35);
   background: rgba(var(--cyan-rgb), 0.05);
   color: var(--cyan);
 }
-.ws-page .composer-hero .composer-tool-select .ui-select__value .icon {
+.ws-page .composer-hero .composer-tool-select .so-select__value .icon {
   color: var(--muted-2);
 }
 .ws-page .composer-routing-actions button {
@@ -2672,7 +2672,7 @@ html[data-theme-style='daylight'] .ui-select__dropdown.ws-select-popper {
   gap: 9px;
   flex: none;
 }
-.ws-page .composer-send .ui-select {
+.ws-page .composer-send .so-select {
   width: auto;
   max-width: 220px;
   flex: none;
@@ -2683,7 +2683,7 @@ html[data-theme-style='daylight'] .ui-select__dropdown.ws-select-popper {
   min-width: 0;
   max-width: 220px;
 }
-.ws-page .composer-send .ui-select__trigger {
+.ws-page .composer-send .so-select__trigger {
   height: 33px;
   gap: 6px;
   padding: 0 10px;
@@ -2694,46 +2694,46 @@ html[data-theme-style='daylight'] .ui-select__dropdown.ws-select-popper {
   font-size: 11px;
   transition: color 0.16s, border-color 0.16s, background 0.16s;
 }
-.ws-page .composer-send .ui-select__trigger:hover:not(:disabled),
-.ws-page .composer-send .ui-select__trigger.is-open {
+.ws-page .composer-send .so-select__trigger:hover:not(:disabled),
+.ws-page .composer-send .so-select__trigger.is-open {
   color: var(--cyan);
   border-color: rgba(var(--cyan-rgb), 0.35);
   background: rgba(var(--cyan-rgb), 0.05);
   box-shadow: none;
 }
-.ws-page .composer-send .ui-select__trigger:focus-visible {
+.ws-page .composer-send .so-select__trigger:focus-visible {
   outline: none;
   border-color: rgba(var(--cyan-rgb), 0.5);
   color: var(--cyan);
 }
-.ws-page .composer-send .ui-select__value {
+.ws-page .composer-send .so-select__value {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   overflow: hidden;
 }
-.ws-page .composer-send .ui-select__value .icon,
-.ws-page .composer-send .ui-select__value .model-brand-icon {
+.ws-page .composer-send .so-select__value .icon,
+.ws-page .composer-send .so-select__value .model-brand-icon {
   width: 13px;
   height: 13px;
   flex: none;
   color: var(--muted-2);
   transition: color 0.16s;
 }
-.ws-page .composer-send .ui-select__trigger:hover .icon,
-.ws-page .composer-send .ui-select__trigger:hover .model-brand-icon,
-.ws-page .composer-send .ui-select__trigger.is-open .icon,
-.ws-page .composer-send .ui-select__trigger.is-open .model-brand-icon {
+.ws-page .composer-send .so-select__trigger:hover .icon,
+.ws-page .composer-send .so-select__trigger:hover .model-brand-icon,
+.ws-page .composer-send .so-select__trigger.is-open .icon,
+.ws-page .composer-send .so-select__trigger.is-open .model-brand-icon {
   color: var(--cyan);
 }
-.ws-page .composer-send .ui-select__value b {
+.ws-page .composer-send .so-select__value b {
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-page .composer-send .ui-select__caret {
+.ws-page .composer-send .so-select__caret {
   width: 12px;
   height: 12px;
   flex: none;
@@ -2853,20 +2853,20 @@ html[data-theme-style='daylight'] .ui-select__dropdown.ws-select-popper {
   animation: ws-bar-sweep 1.8s ease-in-out infinite;
 }
 /* ---------- 高级参数抽屉（Teleport 到 body，主题变量由 .sf-site 根类提供） ---------- */
-/* 比例下拉在抽屉内：UiSelect 的下拉 Portal 到 body（z-index 60），低于抽屉遮罩（useOverlay 取 80+seed），
-   只在抽屉打开时抬高，不改 react-ui 全局 --ui-z-dropdown（message 仍为 100） */
-body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
+/* 比例下拉在抽屉内：SoSelect 的下拉 Portal 到 body（z-index 60），低于抽屉遮罩（useOverlay 取 80+seed），
+   只在抽屉打开时抬高，不改 soforge-design 全局 --so-z-dropdown（message 仍为 100） */
+body:has(.so-drawer.ws-advanced-drawer) .so-select__menu {
   z-index: 90;
 }
 /* 不压暗画布：根节点继承 .sf-site 的 --bg 底色，必须显式清零，否则会整窗盖住工作台；
-   遮罩层保留透明，仅供点击外部关闭（开合动效由 react-ui 的 UiDrawer 统一负责） */
-.ui-drawer-overlay:has(> .ui-drawer.ws-advanced-drawer) {
+   遮罩层保留透明，仅供点击外部关闭（开合动效由 `SoDrawer` 统一负责） */
+.so-drawer-overlay:has(> .so-drawer.ws-advanced-drawer) {
   background: none;
   backdrop-filter: none;
   /* 从窗口栏下方展开：栏高 38px（含 1px 下边框），否则抽屉会盖住最小化/最大化/关闭与拖拽区 */
   top: 38px;
 }
-.ui-drawer.ws-advanced-drawer {
+.so-drawer.ws-advanced-drawer {
   border-left-color: rgba(var(--cyan-rgb), 0.22);
   background:
     linear-gradient(180deg, rgba(var(--panel-rgb), 0.98), rgba(var(--bg-rgb), 0.98)),
@@ -2890,7 +2890,7 @@ body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
   font-weight: 600;
   color: var(--fg);
 }
-.ws-advanced-drawer .ui-drawer__body {
+.ws-advanced-drawer .so-drawer__body {
   padding: 14px 18px 22px;
 }
 .ws-advanced-drawer .ws-advanced-body {
@@ -2914,11 +2914,11 @@ body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
   height: 30px;
   padding: 0 8px;
 }
-.ws-advanced-drawer .adv-control .ui-control__input {
+.ws-advanced-drawer .adv-control .so-control__input {
   font-family: var(--font-mono);
   font-size: 10px;
 }
-.ws-advanced-drawer .adv-control .ui-control__input::placeholder {
+.ws-advanced-drawer .adv-control .so-control__input::placeholder {
   color: var(--muted-2);
 }
 .ws-advanced-drawer .adv-control--static {
@@ -2951,14 +2951,14 @@ body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
 .ws-advanced-drawer .adv-ratio-select {
   width: 100%;
 }
-/* 触发面沿用 ui-control 的主题外观，只对齐抽屉里 SEED/STEPS 的高度与等宽字体 */
-.ws-advanced-drawer .adv-ratio-select .ui-select__trigger {
+/* 触发面沿用 so-control 的主题外观，只对齐抽屉里 SEED/STEPS 的高度与等宽字体 */
+.ws-advanced-drawer .adv-ratio-select .so-select__trigger {
   height: 30px;
   gap: 5px;
   padding: 0 8px;
   font: inherit;
 }
-.ws-advanced-drawer .adv-ratio-select .ui-select__value {
+.ws-advanced-drawer .adv-ratio-select .so-select__value {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2966,12 +2966,12 @@ body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
   font-family: var(--font-mono);
   font-size: 10px;
 }
-.ws-advanced-drawer .adv-ratio-select .ui-select__value .icon {
+.ws-advanced-drawer .adv-ratio-select .so-select__value .icon {
   width: 12px;
   height: 12px;
   color: var(--muted-2);
 }
-.ws-advanced-drawer .adv-ratio-select .ui-select__caret {
+.ws-advanced-drawer .adv-ratio-select .so-select__caret {
   width: 10px;
   height: 10px;
   opacity: 0.7;
@@ -3141,12 +3141,12 @@ body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
   height: 24px;
   padding: 0 5px;
 }
-.ws-advanced-drawer .adv-sampling-control .ui-control__input {
+.ws-advanced-drawer .adv-sampling-control .so-control__input {
   font-family: var(--font-mono);
   font-size: 9px;
   text-align: center;
 }
-.ws-advanced-drawer .adv-sampling-control .ui-control__input::placeholder {
+.ws-advanced-drawer .adv-sampling-control .so-control__input::placeholder {
   color: var(--muted-2);
 }
 .ws-advanced-drawer .adv-sampling-note {
@@ -3774,7 +3774,7 @@ body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
   .ws-page .composer textarea {
     min-height: 44px;
   }
-  .ws-page .composer-send .ui-select {
+  .ws-page .composer-send .so-select {
     max-width: 150px;
   }
   .ws-page .composer-send .composer-model-shell {
@@ -4185,8 +4185,8 @@ body:has(.ui-drawer.ws-advanced-drawer) .ui-select__menu {
   gap: 6px;
   flex: none;
 }
-.ws-plan-card-actions .ui-button,
-.ws-plan-review-actions .ui-button {
+.ws-plan-card-actions .so-button,
+.ws-plan-review-actions .so-button {
   flex: 0 0 auto;
 }
 

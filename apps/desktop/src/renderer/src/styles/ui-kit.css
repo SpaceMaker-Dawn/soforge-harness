@@ -220,7 +220,7 @@
 }
 
 /* ---------------- Field / Input / Textarea ---------------- */
-.ui-field {
+.so-field {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -284,13 +284,13 @@
   color: var(--color-status-error);
 }
 
-.ui-control {
-  --ui-control-height: 34px;
+.so-control {
+  --so-control-height: 34px;
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: var(--ui-control-height);
+  height: var(--so-control-height);
   padding: 0 10px;
   background: var(--brand-input);
   border: 1px solid var(--brand-border);
@@ -300,38 +300,38 @@
 }
 
 .ui-control--sm {
-  --ui-control-height: 28px;
+  --so-control-height: 28px;
   padding: 0 8px;
 }
 
 .ui-control--lg {
-  --ui-control-height: 40px;
+  --so-control-height: 40px;
   padding: 0 12px;
 }
 
-.ui-control:hover:not(.is-disabled) {
+.so-control:hover:not(.is-disabled) {
   border-color: color-mix(in srgb, var(--brand-primary) 55%, var(--brand-border));
 }
 
-.ui-control:focus-within {
+.so-control:focus-within {
   border-color: var(--brand-primary);
   box-shadow: 0 0 0 2px var(--color-glow-primary);
 }
 
-.ui-control.is-invalid {
+.so-control.is-invalid {
   border-color: var(--color-status-error);
 }
 
-.ui-control.is-invalid:focus-within {
+.so-control.is-invalid:focus-within {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-status-error) 22%, transparent);
 }
 
-.ui-control.is-disabled {
+.so-control.is-disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.ui-control__input {
+.so-control__input {
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -345,31 +345,31 @@
   line-height: 1;
 }
 
-.ui-control--sm .ui-control__input {
+.ui-control--sm .so-control__input {
   font-size: 11.5px;
 }
 
-.ui-control--lg .ui-control__input {
+.ui-control--lg .so-control__input {
   font-size: 13.5px;
 }
 
-.ui-control__input::placeholder,
-.ui-textarea::placeholder {
+.so-control__input::placeholder,
+.so-textarea::placeholder {
   color: var(--brand-muted-foreground);
 }
 
-.ui-control__input:focus,
-.ui-textarea:focus {
+.so-control__input:focus,
+.so-textarea:focus {
   border-color: transparent;
   box-shadow: none;
   outline: none;
 }
 
-.ui-control.is-disabled .ui-control__input {
+.so-control.is-disabled .so-control__input {
   cursor: not-allowed;
 }
 
-.ui-control__affix {
+.so-control__affix {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -377,7 +377,7 @@
   color: var(--brand-muted-foreground);
 }
 
-.ui-control__affix > svg {
+.so-control__affix > svg {
   width: 14px;
   height: 14px;
 }
@@ -422,7 +422,7 @@
   padding: 10px 12px;
 }
 
-.ui-textarea {
+.so-textarea {
   width: 100%;
   min-height: 68px;
   padding: 0;
@@ -436,15 +436,16 @@
   resize: vertical;
 }
 
-.ui-control--sm .ui-textarea {
+.ui-control--sm .so-textarea {
   font-size: 11.5px;
 }
 
-.ui-control--lg .ui-textarea {
+.ui-control--lg .so-textarea {
   font-size: 13.5px;
 }
 
-.ui-textarea.is-no-resize {
+/* `I-14`：包侧禁拉伸不是状态类，是 `so-textarea__native` 上的 `data-resize`（`SoTextarea.js`）。 */
+.so-textarea__native[data-resize='none'] {
   resize: none;
 }
 
@@ -456,7 +457,7 @@
   min-height: 0;
 }
 
-.ui-field__error {
+.so-field__error {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -476,39 +477,39 @@
 }
 
 /* IRONCORE controls: 与 C 端机甲主题一致的近黑半透明输入面 */
-[data-theme-style='ironcore'] .ui-control {
+[data-theme-style='ironcore'] .so-control {
   background: color-mix(in srgb, var(--brand-background) 72%, transparent);
   border: 1px solid var(--brand-border);
   border-radius: 7px;
   text-shadow: none;
 }
 
-[data-theme-style='ironcore'] .ui-control:hover:not(.is-disabled) {
+[data-theme-style='ironcore'] .so-control:hover:not(.is-disabled) {
   border-color: color-mix(in srgb, var(--brand-primary) 38%, var(--brand-border));
   box-shadow: none;
 }
 
-[data-theme-style='ironcore'] .ui-control:focus-within {
+[data-theme-style='ironcore'] .so-control:focus-within {
   border-color: color-mix(in srgb, var(--brand-primary) 50%, transparent);
   background: color-mix(in srgb, var(--brand-background) 92%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 8%, transparent);
 }
 
-[data-theme-style='ironcore'] .ui-control.is-invalid {
+[data-theme-style='ironcore'] .so-control.is-invalid {
   border-color: var(--color-status-error);
 }
 
 /*
  * .sf-site button 会重置按钮的边框与背景；提高主题层选择器优先级，
- * 确保 NEXUS 与 DAYLIGHT 下 UiSelect 等 button.ui-control 仍显示控件外观。
+ * 确保 NEXUS 与 DAYLIGHT 下 SoSelect 等 button.so-control 仍显示控件外观。
  */
-[data-theme-style='nexus'] .ui-control {
+[data-theme-style='nexus'] .so-control {
   border: 1px solid color-mix(in srgb, var(--brand-primary) 18%, var(--brand-border));
   border-radius: 6px;
   background: color-mix(in srgb, var(--brand-input) 88%, var(--brand-background));
 }
 
-[data-theme-style='daylight'] .ui-control {
+[data-theme-style='daylight'] .so-control {
   border: 1px solid color-mix(in srgb, var(--brand-border) 72%, var(--brand-muted-foreground));
   border-radius: var(--brand-radius-md);
   background: var(--brand-input);
@@ -518,7 +519,7 @@
   padding: 10px 12px;
 }
 
-[data-theme-style='ironcore'] .ui-textarea {
+[data-theme-style='ironcore'] .so-textarea {
   font-size: 12px;
   line-height: 1.7;
 }
@@ -559,18 +560,19 @@
 }
 
 /* ---------------- Dropdown menu ---------------- */
-.ui-dropdown {
+.so-dropdown {
   position: relative;
   display: inline-flex;
   max-width: 100%;
 }
 
-.ui-dropdown.is-disabled {
+/* `I-14`：包侧下拉根节点不发状态类，禁用落在触发节点的 `aria-disabled`（`SoDropdown.js`）。 */
+.so-dropdown__trigger[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.ui-dropdown__menu {
+.so-dropdown__menu {
   position: fixed;
   z-index: 1060;
   max-height: min(320px, 60vh);
@@ -583,7 +585,7 @@
   font-family: var(--font-body);
 }
 
-.ui-dropdown__item {
+.so-dropdown__item {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -602,24 +604,25 @@
   transition: background 0.14s ease, color 0.14s ease;
 }
 
-.ui-dropdown__item:hover:not(:disabled),
-.ui-dropdown__item:focus-visible {
+.so-dropdown__item:hover:not(:disabled),
+.so-dropdown__item:focus-visible {
   background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
   color: var(--brand-primary);
   outline: none;
 }
 
-.ui-dropdown__item.is-danger {
+/* `I-14`：危险项在包侧是 BEM 修饰类 `so-dropdown__item--danger`，禁用是原生 `disabled` 属性。 */
+.so-dropdown__item--danger {
   color: var(--color-status-error);
 }
 
-.ui-dropdown__item.is-danger:hover:not(:disabled),
-.ui-dropdown__item.is-danger:focus-visible {
+.so-dropdown__item--danger:hover:not(:disabled),
+.so-dropdown__item--danger:focus-visible {
   background: color-mix(in srgb, var(--color-status-error) 12%, transparent);
   color: var(--color-status-error);
 }
 
-.ui-dropdown__item.is-disabled {
+.so-dropdown__item:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -636,29 +639,29 @@
   color: var(--brand-muted-foreground);
 }
 
-.ui-dropdown__check {
+.so-dropdown__check {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
   color: var(--brand-primary);
 }
 
-.ui-dropdown__divider {
+.so-dropdown__divider {
   height: 1px;
   margin: 5px 4px;
   background: var(--brand-border);
 }
 
-[data-theme-style='ironcore'] .ui-dropdown__menu {
+[data-theme-style='ironcore'] .so-dropdown__menu {
   border-width: 2px;
 }
 
-[data-theme-style='ironcore'] .ui-dropdown__item {
+[data-theme-style='ironcore'] .so-dropdown__item {
   border-radius: 2px;
 }
 
 /* ---------------- Pagination ---------------- */
-.ui-pagination {
+.so-pagination {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -668,7 +671,7 @@
   font-family: var(--font-body);
 }
 
-.ui-pagination--center {
+.so-pagination--center {
   justify-content: center;
 }
 
@@ -679,7 +682,7 @@
   min-width: 0;
 }
 
-.ui-pagination__total {
+.so-pagination__total {
   font-size: 11.5px;
   color: var(--brand-muted-foreground);
   white-space: nowrap;
@@ -756,7 +759,7 @@
   height: 14px;
 }
 
-.ui-pagination__ellipsis {
+.so-pagination__ellipsis {
   display: inline-flex;
   align-items: flex-end;
   justify-content: center;
@@ -768,7 +771,7 @@
   user-select: none;
 }
 
-.ui-pagination__size {
+.so-pagination__size {
   width: 112px;
   flex-shrink: 0;
 }
@@ -783,7 +786,7 @@
 }
 
 /* ---------------- Table ---------------- */
-.ui-table {
+.so-table {
   position: relative;
   width: 100%;
   min-width: 0;
@@ -793,11 +796,11 @@
   overflow: hidden;
 }
 
-[data-theme-style='ironcore'] .ui-table {
+[data-theme-style='ironcore'] .so-table {
   box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
-.ui-table__scroll {
+.so-table__scroll {
   width: 100%;
   overflow: auto;
   /* 只横向 contain：阻止触控板横向滑到边界时触发浏览器前进/后退。
@@ -806,13 +809,13 @@
   overscroll-behavior-x: contain;
 }
 
-.ui-table__table {
+.so-table__table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
 }
 
-.ui-table th {
+.so-table th {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -829,7 +832,7 @@
   white-space: nowrap;
 }
 
-.ui-table td {
+.so-table td {
   padding: 12px 16px;
   border-bottom: 1px solid color-mix(in srgb, var(--brand-border) 72%, transparent);
   color: var(--brand-foreground);
@@ -838,7 +841,7 @@
   vertical-align: middle;
 }
 
-.ui-table tbody tr:last-child td {
+.so-table tbody tr:last-child td {
   border-bottom: none;
 }
 
@@ -852,39 +855,22 @@
   font-size: 11.5px;
 }
 
-.ui-table--hover tbody tr:hover td {
+.so-table--hover tbody tr:hover td {
   background: color-mix(in srgb, var(--brand-popover) 82%, transparent);
 }
 
-.ui-table--striped tbody tr:nth-child(even) td {
+.so-table--striped tbody tr:nth-child(even) td {
   background: color-mix(in srgb, var(--brand-input) 42%, transparent);
 }
 
-.ui-table--hover.ui-table--striped tbody tr:nth-child(even):hover td {
+.so-table--hover.so-table--striped tbody tr:nth-child(even):hover td {
   background: color-mix(in srgb, var(--brand-popover) 82%, transparent);
 }
 
-.ui-table th.is-left,
-.ui-table td.is-left {
-  text-align: left;
-}
-
-.ui-table th.is-center,
-.ui-table td.is-center {
-  text-align: center;
-}
-
-.ui-table th.is-right,
-.ui-table td.is-right {
-  text-align: right;
-}
-
-.ui-table td.is-ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* `I-15`：删去 `.is-left|.is-center|.is-right|.is-ellipsis` 四条 —— 对齐与省略在包侧由
+   `SoTableColumn.align` / `.ellipsis` 驱动（发 `data-align` 与 `so-table__cell--ellipsis`），
+   app 的六条同类规则是在复刻框架已有能力；本仓唯一调用点 `SettingsWorkflowsPanel.tsx`
+   的两列都不传 align / ellipsis，删除后无行为差。 */
 .ui-table__cell-text {
   display: inline-block;
   max-width: 100%;
@@ -894,7 +880,7 @@
   vertical-align: middle;
 }
 
-.ui-table__sort {
+.so-table__sort {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -909,11 +895,12 @@
   transition: color 0.15s ease;
 }
 
-.ui-table__sort:hover {
+.so-table__sort:hover {
   color: var(--brand-foreground);
 }
 
-.ui-table__sort.is-active {
+/* `I-14`：排序激活态在包侧是 `data-active`（`SoTable.js` 的 `so-table__sort` 节点）。 */
+.so-table__sort[data-active='true'] {
   color: var(--brand-primary);
 }
 
@@ -924,7 +911,7 @@
   opacity: 0.7;
 }
 
-.ui-table__empty {
+.so-table__empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -935,13 +922,13 @@
   font-size: 12px;
 }
 
-.ui-table__empty > svg {
+.so-table__empty > svg {
   width: 34px;
   height: 34px;
   opacity: 0.35;
 }
 
-.ui-table__loading {
+.so-table__loading {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -956,19 +943,19 @@
   font-size: 11.5px;
 }
 
-.ui-table__loading > svg {
+.so-table__loading > svg {
   width: 24px;
   height: 24px;
   color: var(--brand-primary);
   animation: ui-spin 0.9s linear infinite;
 }
 
-.ui-table.is-clickable tbody tr {
+.so-table.is-clickable tbody tr {
   cursor: pointer;
 }
 
 /* ---------------- Message / Notification ---------------- */
-.ui-message-host {
+.so-message-host {
   position: fixed;
   top: 20px;
   right: 20px;
@@ -980,7 +967,7 @@
   pointer-events: none;
 }
 
-.ui-message {
+.so-message {
   --ui-message-accent: var(--brand-primary);
   position: relative;
   display: flex;
@@ -995,7 +982,7 @@
   overflow: hidden;
 }
 
-.ui-message::before {
+.so-message::before {
   content: '';
   position: absolute;
   top: 0;
@@ -1005,15 +992,15 @@
   background: var(--ui-message-accent);
 }
 
-.ui-message--success {
+.so-message--success {
   --ui-message-accent: var(--color-status-online);
 }
 
-.ui-message--error {
+.so-message--error {
   --ui-message-accent: var(--color-status-error);
 }
 
-.ui-message--warning {
+.so-message--warning {
   --ui-message-accent: var(--color-status-warning);
 }
 
@@ -1022,17 +1009,17 @@
   --ui-message-accent: var(--brand-primary);
 }
 
-[data-theme-style='nexus'] .ui-message {
+[data-theme-style='nexus'] .so-message {
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45),
     0 0 18px color-mix(in srgb, var(--ui-message-accent) 20%, transparent);
 }
 
-[data-theme-style='ironcore'] .ui-message {
+[data-theme-style='ironcore'] .so-message {
   border: 2px solid var(--brand-border);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-.ui-message__icon {
+.so-message__icon {
   width: 17px;
   height: 17px;
   flex-shrink: 0;
@@ -1040,7 +1027,7 @@
   color: var(--ui-message-accent);
 }
 
-.ui-message__icon.is-spinning {
+.so-message__icon.is-spinning {
   animation: ui-spin 0.9s linear infinite;
 }
 
@@ -1049,7 +1036,7 @@
   min-width: 0;
 }
 
-.ui-message__title {
+.so-message__title {
   font-family: var(--font-body);
   font-size: 12.5px;
   font-weight: 600;
@@ -1067,7 +1054,7 @@
   word-break: break-word;
 }
 
-.ui-message__close {
+.so-message__close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1083,12 +1070,12 @@
   transition: color 0.15s ease, background 0.15s ease;
 }
 
-.ui-message__close:hover {
+.so-message__close:hover {
   color: var(--brand-foreground);
   background: var(--brand-input);
 }
 
-.ui-message__close > svg {
+.so-message__close > svg {
   width: 12px;
   height: 12px;
 }
@@ -1137,7 +1124,7 @@
 }
 
 /* ---------------- Tabs ---------------- */
-.ui-tabs {
+.so-tabs {
   display: flex;
   align-items: stretch;
   gap: 2px;
@@ -1147,11 +1134,11 @@
   scrollbar-width: none;
 }
 
-.ui-tabs::-webkit-scrollbar {
+.so-tabs::-webkit-scrollbar {
   display: none;
 }
 
-.ui-tabs--stretch .ui-tabs__tab {
+.so-tabs--stretch .ui-tabs__tab {
   flex: 1;
   justify-content: center;
 }
@@ -1228,7 +1215,7 @@
   font-size: 11.5px;
 }
 
-[data-theme-style='ironcore'] .ui-tabs {
+[data-theme-style='ironcore'] .so-tabs {
   gap: 0;
 }
 
@@ -1237,7 +1224,7 @@
 }
 
 /* ---------------- Steps ---------------- */
-.ui-steps {
+.so-steps {
   display: flex;
   align-items: flex-start;
   width: 100%;
@@ -1270,7 +1257,7 @@
   cursor: default;
 }
 
-.ui-steps.is-clickable .ui-steps__inner {
+.so-steps.is-clickable .ui-steps__inner {
   cursor: pointer;
 }
 
@@ -1365,7 +1352,7 @@
 }
 
 /* ---------------- Tag ---------------- */
-.ui-tag {
+.so-tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1386,36 +1373,36 @@
   font-size: 10px;
 }
 
-.ui-tag--mono {
+.so-tag--mono {
   font-family: var(--font-mono, var(--font-display));
   letter-spacing: 0.02em;
 }
 
-.ui-tag--primary {
+.so-tag--primary {
   border-color: color-mix(in srgb, var(--brand-primary) 38%, transparent);
   background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
   color: var(--brand-primary);
 }
 
-.ui-tag--success {
+.so-tag--success {
   border-color: color-mix(in srgb, var(--color-status-online) 38%, transparent);
   background: color-mix(in srgb, var(--color-status-online) 12%, transparent);
   color: var(--color-status-online);
 }
 
-.ui-tag--warning {
+.so-tag--warning {
   border-color: color-mix(in srgb, var(--color-status-warning) 42%, transparent);
   background: color-mix(in srgb, var(--color-status-warning) 12%, transparent);
   color: var(--color-status-warning);
 }
 
-.ui-tag--danger {
+.so-tag--danger {
   border-color: color-mix(in srgb, var(--color-status-error) 42%, transparent);
   background: color-mix(in srgb, var(--color-status-error) 12%, transparent);
   color: var(--color-status-error);
 }
 
-.ui-tag__dot {
+.so-tag__dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -1423,13 +1410,13 @@
   box-shadow: 0 0 6px currentColor;
 }
 
-[data-theme-style='ironcore'] .ui-tag {
+[data-theme-style='ironcore'] .so-tag {
   border-radius: 2px;
   letter-spacing: 0.03em;
 }
 
 /* ---------------- Spin ---------------- */
-.ui-spin {
+.so-spin {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1477,7 +1464,7 @@
 }
 
 /* ---------------- Checkbox ---------------- */
-.ui-checkbox {
+.so-checkbox {
   position: relative;
   display: inline-flex;
   align-items: flex-start;
@@ -1496,7 +1483,7 @@
   pointer-events: none;
 }
 
-.ui-checkbox__box {
+.so-checkbox__box {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1517,14 +1504,16 @@
   height: 11px;
 }
 
-.ui-checkbox.is-checked .ui-checkbox__box,
-.ui-checkbox.is-indeterminate .ui-checkbox__box {
+/* `I-14`：勾选 / 半选在包侧是 `so-checkbox__box` 上的 `data-checked` / `data-indeterminate`，
+   禁用是根节点的 `so-checkbox--disabled` 修饰类（`SoCheckbox.js`）；包从未发过 `is-checked`。 */
+.so-checkbox__box[data-checked='true'],
+.so-checkbox__box[data-indeterminate='true'] {
   border-color: var(--brand-primary);
   background: var(--brand-primary);
   box-shadow: 0 0 8px var(--color-glow-primary);
 }
 
-.ui-checkbox__input:focus-visible + .ui-checkbox__box {
+.ui-checkbox__input:focus-visible + .so-checkbox__box {
   outline: 2px solid var(--brand-ring);
   outline-offset: 2px;
 }
@@ -1548,41 +1537,41 @@
   color: var(--brand-muted-foreground);
 }
 
-.ui-checkbox.is-disabled {
+.so-checkbox--disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.ui-checkbox-group {
+.so-checkbox-group {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 18px;
 }
 
-.ui-checkbox-group--vertical {
+.so-checkbox-group--vertical {
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
 }
 
-.ui-checkbox-group.has-columns {
+.so-checkbox-group.has-columns {
   display: grid;
   gap: 10px 16px;
 }
 
-[data-theme-style='ironcore'] .ui-checkbox__box {
+[data-theme-style='ironcore'] .so-checkbox__box {
   border-radius: 2px;
 }
 
 @media (max-width: 640px) {
-  .ui-message-host {
+  .so-message-host {
     top: 12px;
     right: 12px;
     left: 12px;
     width: auto;
   }
 
-  .ui-pagination {
+  .so-pagination {
     justify-content: center;
   }
 
@@ -1590,8 +1579,8 @@
     justify-content: center;
   }
 
-  .ui-table th,
-  .ui-table td {
+  .so-table th,
+  .so-table td {
     padding: 9px 12px;
   }
 
@@ -1612,80 +1601,9 @@
   }
 
   .ui-btn__spinner,
-  .ui-message__icon.is-spinning,
-  .ui-table__loading > svg,
+  .so-message__icon.is-spinning,
+  .so-table__loading > svg,
   .ui-spin__icon {
     animation-duration: 2s;
   }
-}
-
-/* ============================================================
-   BUSINESS — Arco 风商务预设：扁平按钮、轻阴影、常规表头
-   ============================================================ */
-[data-theme-style='business'] .ui-btn {
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
-[data-theme-style='business'] .ui-btn--primary {
-  background: var(--brand-primary);
-  border-color: var(--brand-primary);
-  box-shadow: none;
-}
-
-[data-theme-style='business'] .ui-btn--primary:not(:disabled):not(.is-loading):hover {
-  background: var(--brand-primary-light);
-  border-color: var(--brand-primary-light);
-  box-shadow: none;
-  transform: none;
-}
-
-[data-theme-style='business'] .ui-btn--primary:not(:disabled):not(.is-loading):active {
-  background: var(--brand-primary-dark);
-  border-color: var(--brand-primary-dark);
-  transform: none;
-}
-
-[data-theme-style='business'] .ui-btn--secondary {
-  background: var(--brand-card);
-  border-color: var(--brand-border);
-  color: var(--brand-foreground);
-}
-
-[data-theme-style='business'] .ui-btn--secondary:not(:disabled):not(.is-loading):hover {
-  border-color: var(--brand-primary);
-  color: var(--brand-primary);
-  background: var(--brand-card);
-}
-
-[data-theme-style='business'] .ui-table th {
-  background: var(--brand-background);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-[data-theme-style='business'] .ui-table td {
-  font-size: 13px;
-}
-
-[data-theme-style='business'] .ui-table--sm th {
-  font-size: 11.5px;
-}
-
-[data-theme-style='business'] .ui-table--sm td {
-  font-size: 12px;
-}
-
-[data-theme-style='business'] .ui-dropdown__menu {
-  box-shadow: 0 6px 20px rgba(29, 33, 41, 0.1);
-}
-
-[data-theme-style='business'] .ui-message {
-  box-shadow: 0 6px 20px rgba(29, 33, 41, 0.1);
-}
-
-[data-theme-style='business'] .ui-tag {
-  background: color-mix(in srgb, var(--brand-muted) 18%, transparent);
 }

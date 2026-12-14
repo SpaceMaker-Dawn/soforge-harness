@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { UiSelect, UiSwitch, type UiSelectOption, type UiSelectValue } from '@soforge/react-ui'
+import { SoSelect, SoSwitch, type SoSelectOption, type SoSelectValue } from 'soforge-design'
 import { PROMPT_PRESET_CATEGORIES, type PromptPreset, type PromptPresetCategory } from '@desktop/shared/workspace'
 import { useI18n } from '@/i18n'
 import { authStore, useStore } from '@/runtime'
@@ -62,7 +62,7 @@ export function SettingsPromptPresetsPanel({ style }: SettingsPromptPresetsPanel
   const [draft, setDraft] = useState<PresetDraft | null>(null)
   const [query, setQuery] = useState('')
 
-  const categoryOptions = useMemo<UiSelectOption[]>(
+  const categoryOptions = useMemo<SoSelectOption[]>(
     () =>
       PROMPT_PRESET_CATEGORIES.map((category) => ({
         value: category,
@@ -205,15 +205,15 @@ export function SettingsPromptPresetsPanel({ style }: SettingsPromptPresetsPanel
               </button>
             </div>
             <p className="skills-rail-desc">{t('settings.promptPresets.desc')}</p>
-            <div className="settings-input-shell ui-control skills-search">
-              <span className="ui-control__affix" aria-hidden="true">
+            <div className="settings-input-shell so-control skills-search">
+              <span className="so-control__affix" aria-hidden="true">
                 <svg className="icon">
                   <use href="#i-search" />
                 </svg>
               </span>
               <input
                 value={query}
-                className="ui-control__input"
+                className="so-control__input"
                 type="search"
                 spellCheck={false}
                 aria-label={t('settings.promptPresets.searchAria')}
@@ -295,7 +295,7 @@ export function SettingsPromptPresetsPanel({ style }: SettingsPromptPresetsPanel
                 <p className="skills-detail-desc">{t('settings.promptPresets.editorDesc')}</p>
               </div>
               <div className="skills-detail-actions">
-                <UiSwitch
+                <SoSwitch
                   checked={draft.enabled}
                   onCheckedChange={(enabled) => updateDraft({ enabled })}
                   label={t('settings.promptPresets.enabled')}
@@ -326,10 +326,10 @@ export function SettingsPromptPresetsPanel({ style }: SettingsPromptPresetsPanel
                     <label className="settings-field-label" htmlFor="prompt-preset-category">
                       {t('settings.promptPresets.category')}
                     </label>
-                    <UiSelect
+                    <SoSelect
                       options={categoryOptions}
                       value={draft.category}
-                      onValueChange={(value: UiSelectValue) => {
+                      onValueChange={(value: SoSelectValue) => {
                         if (typeof value === 'string') updateDraft({ category: value as PromptPresetCategory })
                       }}
                     />

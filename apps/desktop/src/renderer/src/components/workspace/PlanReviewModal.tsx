@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { UiButton, UiModal } from '@soforge/react-ui'
+import { SoButton, SoModal } from 'soforge-design'
 import { planTitleOfBody, type WorkspacePlanMessageDoc } from '@desktop/shared/workspace'
 import { useI18n } from '@/i18n'
 
@@ -28,7 +28,8 @@ export function PlanReviewModal({
   const missingTitle = !planTitleOfBody(draft)
 
   return (
-    <UiModal
+    <SoModal
+      classNames={{ overlay: 'sf-modal-hit-safe' }}
       open
       onOpenChange={(next) => {
         if (!next && !busy) onClose()
@@ -40,7 +41,7 @@ export function PlanReviewModal({
       showClose={false}
       footer={(
         <div className="ws-plan-review-actions">
-          <UiButton
+          <SoButton
             variant="secondary"
             size="small"
             disabled={busy}
@@ -48,8 +49,8 @@ export function PlanReviewModal({
             onClick={() => onKeepPlanning(draft)}
           >
             {t('workspace.plan.keepPlanning')}
-          </UiButton>
-          <UiButton
+          </SoButton>
+          <SoButton
             variant="primary"
             size="small"
             disabled={busy || missingTitle}
@@ -57,7 +58,7 @@ export function PlanReviewModal({
             onClick={() => onApprove(draft)}
           >
             {t('workspace.plan.approve')}
-          </UiButton>
+          </SoButton>
         </div>
       )}
       className="sf-site ws-plan-review"
@@ -76,6 +77,6 @@ export function PlanReviewModal({
           </p>
         ) : null}
       </div>
-    </UiModal>
+    </SoModal>
   )
 }

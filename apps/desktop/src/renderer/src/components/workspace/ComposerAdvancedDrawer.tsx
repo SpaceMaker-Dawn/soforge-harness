@@ -6,8 +6,8 @@ import {
   useState,
   type ChangeEvent,
 } from 'react'
-import { UiDrawer, UiSelect, UiSwitch } from '@soforge/react-ui'
-import type { UiSelectOption } from '@soforge/react-ui'
+import { SoDrawer, SoSelect, SoSwitch } from 'soforge-design'
+import type { SoSelectOption } from 'soforge-design'
 import { useSkillSettings, useCustomSkills } from '@/services/skills'
 import { showToast } from '@/services/toast'
 import { ratioOptions, workspaceModes } from '@/workspace/data/config'
@@ -122,7 +122,7 @@ export const ComposerAdvancedDrawer = forwardRef<
   const skillSettings = useSkillSettings()
   const customSkills = useCustomSkills()
 
-  const ratioSelectOptions: UiSelectOption[] = useMemo(
+  const ratioSelectOptions: SoSelectOption[] = useMemo(
     () =>
       ratioOptions.map((item) => ({
         value: item.ratio,
@@ -384,7 +384,7 @@ export const ComposerAdvancedDrawer = forwardRef<
   const customStageCount = archiveStageDefs.filter((stage) => isStageCustom(stage.id)).length
 
   return (
-    <UiDrawer
+    <SoDrawer
       open={open}
       onOpenChange={onOpenChange}
       title={null}
@@ -412,7 +412,7 @@ export const ComposerAdvancedDrawer = forwardRef<
             <div className="adv-output-grid">
               <div className="adv-field">
                 <span>RATIO</span>
-                <UiSelect
+                <SoSelect
                   className="adv-ratio-select"
                   size="small"
                   value={ratio.ratio}
@@ -432,7 +432,7 @@ export const ComposerAdvancedDrawer = forwardRef<
                 <span>SIZE</span>
                 <button
                   type="button"
-                  className="ui-control ui-control--sm adv-control adv-size-btn"
+                  className="so-control ui-control--sm adv-control adv-size-btn"
                   title={t('composer.toasts.megapixel')}
                   onClick={() => showToast(t('composer.toasts.megapixel'))}
                 >
@@ -442,7 +442,7 @@ export const ComposerAdvancedDrawer = forwardRef<
               {!isArchive && (
                 <div className="adv-field">
                   <span>COUNT</span>
-                  <span className="ui-control ui-control--sm adv-control adv-stepper">
+                  <span className="so-control ui-control--sm adv-control adv-stepper">
                     <button
                       type="button"
                       aria-label={t('composer.decreaseCount')}
@@ -512,7 +512,7 @@ export const ComposerAdvancedDrawer = forwardRef<
                           <div key={field.id} className="adv-field adv-custom-field">
                             <span title={field.id}>{field.label}</span>
                             {field.kind === 'boolean' ? (
-                              <UiSwitch
+                              <SoSwitch
                                 checked={checked}
                                 onCheckedChange={(next) => toggleCustomBool(field, next)}
                                 label={field.label}
@@ -520,7 +520,7 @@ export const ComposerAdvancedDrawer = forwardRef<
                               />
                             ) : (
                               <>
-                                <span className="ui-control ui-control--sm adv-control">
+                                <span className="so-control ui-control--sm adv-control">
                                   <input
                                     value={String(customParamValues[field.id] ?? '')}
                                     type={field.kind === 'number' ? 'number' : 'text'}
@@ -528,7 +528,7 @@ export const ComposerAdvancedDrawer = forwardRef<
                                     max={field.max}
                                     step={field.step}
                                     list={field.suggestions?.length ? listId : undefined}
-                                    className="ui-control__input"
+                                    className="so-control__input"
                                     spellCheck={false}
                                     onChange={(event) => setCustomParam(field, event)}
                                   />
@@ -558,10 +558,10 @@ export const ComposerAdvancedDrawer = forwardRef<
           <>
             <label className="adv-field">
               <span>SEED</span>
-              <span className="ui-control ui-control--sm adv-control">
+              <span className="so-control ui-control--sm adv-control">
                 <input
                   value={seed}
-                  className="ui-control__input"
+                  className="so-control__input"
                   type="text"
                   placeholder={t('composer.seedPlaceholder')}
                   onChange={(event) => setSeed(event.target.value)}
@@ -589,12 +589,12 @@ export const ComposerAdvancedDrawer = forwardRef<
                       </span>
                       <label className="adv-sampling-field">
                         <span>STEPS</span>
-                        <span className="ui-control ui-control--sm adv-sampling-control">
+                        <span className="so-control ui-control--sm adv-sampling-control">
                           <input
                             value={archiveSamplingDrafts[stage.id].steps}
                             type="text"
                             inputMode="numeric"
-                            className="ui-control__input"
+                            className="so-control__input"
                             aria-label={t('composer.sampling.stepsAria', { stage: t(`stages.${stage.id}`) })}
                             onChange={(event) =>
                               setArchiveSamplingDrafts((prev) => ({
@@ -607,12 +607,12 @@ export const ComposerAdvancedDrawer = forwardRef<
                       </label>
                       <label className="adv-sampling-field">
                         <span>CFG</span>
-                        <span className="ui-control ui-control--sm adv-sampling-control">
+                        <span className="so-control ui-control--sm adv-sampling-control">
                           <input
                             value={archiveSamplingDrafts[stage.id].cfg}
                             type="text"
                             inputMode="decimal"
-                            className="ui-control__input"
+                            className="so-control__input"
                             aria-label={t('composer.sampling.cfgAria', { stage: t(`stages.${stage.id}`) })}
                             onChange={(event) =>
                               setArchiveSamplingDrafts((prev) => ({
@@ -625,13 +625,13 @@ export const ComposerAdvancedDrawer = forwardRef<
                       </label>
                       <label className="adv-sampling-field">
                         <span>SEED</span>
-                        <span className="ui-control ui-control--sm adv-sampling-control">
+                        <span className="so-control ui-control--sm adv-sampling-control">
                           <input
                             value={archiveSamplingDrafts[stage.id].seed}
                             type="text"
                             inputMode="numeric"
                             placeholder={t('composer.sampling.seedAuto')}
-                            className="ui-control__input"
+                            className="so-control__input"
                             aria-label={t('composer.sampling.seedAria', { stage: t(`stages.${stage.id}`) })}
                             onChange={(event) =>
                               setArchiveSamplingDrafts((prev) => ({
@@ -651,10 +651,10 @@ export const ComposerAdvancedDrawer = forwardRef<
               <>
                 <div className="adv-field">
                   <span>STEPS</span>
-                  <span className="ui-control ui-control--sm adv-control">
+                  <span className="so-control ui-control--sm adv-control">
                     <input
                       value={steps}
-                      className="ui-control__input"
+                      className="so-control__input"
                       type="text"
                       inputMode="numeric"
                       onChange={(event) => setSteps(event.target.value)}
@@ -663,10 +663,10 @@ export const ComposerAdvancedDrawer = forwardRef<
                 </div>
                 <div className="adv-field">
                   <span>CFG</span>
-                  <span className="ui-control ui-control--sm adv-control">
+                  <span className="so-control ui-control--sm adv-control">
                     <input
                       value={cfgValue}
-                      className="ui-control__input"
+                      className="so-control__input"
                       type="text"
                       inputMode="decimal"
                       onChange={(event) => setCfgValue(event.target.value)}
@@ -675,7 +675,7 @@ export const ComposerAdvancedDrawer = forwardRef<
                 </div>
                 <div className="adv-field adv-readonly">
                   <span>SAMPLER</span>
-                  <span className="ui-control ui-control--sm adv-control adv-control--static">
+                  <span className="so-control ui-control--sm adv-control adv-control--static">
                     <b>EULER · SIMPLE</b>
                   </span>
                 </div>
@@ -792,6 +792,6 @@ export const ComposerAdvancedDrawer = forwardRef<
           </>
         )}
       </div>
-    </UiDrawer>
+    </SoDrawer>
   )
 })

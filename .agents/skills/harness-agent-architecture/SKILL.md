@@ -44,7 +44,7 @@ description: >-
    独立演化时才再拆包。接口声明落 `packages/harness-core/src/services.ts` /
    `packages/harness-core/src/tools.ts` 的 `declare module 'cordis'`，实现落宿主绑定
    `host/src/main/bindings/`，消费方按 `ctx.<service>` 定位。
-5. **服务定位，不 import 实现**。`packages/*` 与 `ui/*` 不得出现 `electron`；包之间不互相
+5. **服务定位，不 import 实现**。`packages/*` 不得出现 `electron`；包之间不互相
    import，只经内核服务与事件协作；客户端（`apps/desktop` renderer、`core/`）不直连模型、
    引擎或数据库。跨包协作新增服务或事件，而不是新增依赖边——由
    `scripts/check-package-boundaries.mjs` 复算。
@@ -80,7 +80,7 @@ description: >-
 | 拦截一次工具调用或抬降档位 | 工具管道策略 + 宿主侧确认策略（`host/src/main/external-confirm-policy.ts`），不是客户端自觉 |
 | 添加持久会话状态 | 扩展会话事件闭集并从日志投影渲染，不给工作台快照偷偷加列 |
 | 添加客户端可见数据 | `packages/harness-protocol` 定义单一事实源，桌面 IPC 投影；MCP 只在四工具语义内 |
-| 添加界面 | `apps/desktop` renderer + `ui/react-ui` 展示组件，只消费协议，不直连能力层 |
+| 添加界面 | `apps/desktop` renderer + 公共包 `soforge-design` 组件（覆写只落 app 自有样式表），只消费协议，不直连能力层 |
 
 新增一行判定的前提是它对应**已落码**的扩展点；规划中的机制写进 `docs/REQUIREMENTS.md` 的
 `OPEN-*` / `GAP-*`，不要伪装成现状。

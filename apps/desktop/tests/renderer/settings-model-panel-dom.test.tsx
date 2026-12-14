@@ -28,7 +28,7 @@ import {
  * a 抽屉开着时添加钮置灰；b 编辑态未改字段遮罩仍可关（脏基线随 openEdit 重置）；
  * c 编辑→关闭→新增不带上一条连接的残值（c2 另锁明文 Key 在关闭当帧即清零）；
  * d 切接入方式不覆写已填端点；e 本地方式下手改非预设本机地址仍粘本地且下拉有「自定义」；
- * h 焦点掉回 body 时 Esc 仍可关（面板侧文档级兜底——`UiDrawer` 的 Esc 通道挂在面板元素上）；
+ * h 焦点掉回 body 时 Esc 仍可关（面板侧文档级兜底——`SoDrawer` 的 Esc 通道挂在面板元素上）；
  * f/g 是 CSS 产物串锁——jsdom 不做层叠合成，方式卡被 `.sf-site button` 裸化、抽屉内下拉被
  * 遮罩压在下面这两件事在 DOM 断言里永远为真，只能读样式源。
  *
@@ -147,12 +147,12 @@ async function saveDraftOf(user: ReturnType<typeof userEvent.setup>, dialog: HTM
 async function waitDrawerGone() {
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(document.querySelectorAll('.ui-drawer-overlay')).toHaveLength(0)
+    expect(document.querySelectorAll('.so-drawer-overlay')).toHaveLength(0)
   })
 }
 
 function clickOverlay() {
-  const overlays = document.querySelectorAll<HTMLElement>('.ui-drawer-overlay')
+  const overlays = document.querySelectorAll<HTMLElement>('.so-drawer-overlay')
   fireEvent.click(overlays[overlays.length - 1] as HTMLElement)
 }
 
@@ -169,7 +169,7 @@ async function optionLabels(dialog: HTMLElement): Promise<string[]> {
   )
 }
 
-/** 已存在的当前值显示位（不展开菜单）：值无匹配项时 UiSelect 会退化成裸 value 或空 */
+/** 已存在的当前值显示位（不展开菜单）：值无匹配项时 SoSelect 会退化成裸 value 或空 */
 function providerValueText(dialog: HTMLElement): string {
   return (
     providerTrigger(dialog)
@@ -254,7 +254,7 @@ describe('模型设置面板（外壳拆除 / 抽屉表单 / 接入方式联动�
     const dialog = await openDrawer(user)
     // 页内卡片数不变：抽屉是浮层，不再往页面里追加一张表单卡
     expect(document.querySelectorAll('.settings-page .settings-card')).toHaveLength(1)
-    expect(document.querySelector('.settings-page .ui-drawer')).toBeNull()
+    expect(document.querySelector('.settings-page .so-drawer')).toBeNull()
     expect(dialog).toBeInTheDocument()
     expect(within(dialog).getByRole('heading', { name: '添加模型连接' })).toBeInTheDocument()
     // addHint 并入抽屉描述
@@ -448,7 +448,7 @@ describe('模型设置面板（外壳拆除 / 抽屉表单 / 接入方式联动�
     fireEvent.click(within(dialog).getByLabelText('关闭抽屉'))
     // 退场期间抽屉仍在 DOM（遮罩带 aria-hidden，故不能用 getByRole 取）：滑出去的是 name/baseUrl/model，
     // 明文 Key 不该多活这一帧
-    expect(document.querySelector('.ui-drawer'), 'DOM 已提前卸载 ⇒ 本锁失效').toBe(dialog)
+    expect(document.querySelector('.so-drawer'), 'DOM 已提前卸载 ⇒ 本锁失效').toBe(dialog)
     expect(within(dialog).getByLabelText('API Key')).toHaveValue('')
     expect(within(dialog).getByLabelText('名称')).toHaveValue('keep-me')
     await waitDrawerGone()
@@ -502,7 +502,7 @@ describe('模型设置面板（外壳拆除 / 抽屉表单 / 接入方式联动�
     // 脏表单：遮罩被 `closeOnBackdrop` 挡下，抽屉还开着
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     // 真机上这一步是遮罩点击的副作用（jsdom 不模拟）：焦点被丢回 body，
-    // `UiDrawer` 挂在面板元素上的 onKeyDown 通道随之断掉
+    // `SoDrawer` 挂在面板元素上的 onKeyDown 通道随之断掉
     ;(document.activeElement as HTMLElement | null)?.blur()
     expect(document.activeElement).toBe(document.body)
     fireEvent.keyDown(document.body, { key: 'Escape' })
@@ -552,15 +552,15 @@ describe('模型设置面板（外壳拆除 / 抽屉表单 / 接入方式联动�
   test('g 层级豁免串锁：抽屉在场时选项层的 z-index 高于遮罩下限 81', () => {
     const css = readFileSync(DESKTOP_CSS, 'utf8')
     const exempt = cssRules(css).filter(
-      (rule) => rule.selector.includes('.ui-select__menu') && rule.selector.includes('.ui-drawer'),
+      (rule) => rule.selector.includes('.so-select__menu') && rule.selector.includes('.so-drawer'),
     )
     expect(exempt.length).toBeGreaterThan(0)
     for (const rule of exempt) {
       const z = Number((rule.body.match(/z-index:\s*(\d+)/) ?? [])[1])
       expect(Number.isFinite(z)).toBe(true)
-      // useOverlay 取 OVERLAY_Z_INDEX(80)+seed(≥1)=81，豁免必须严格高于它
+      // 包侧遮罩层 = calc(--so-z-modal:80 + 行内 --so-overlay-step:1) = 81（`I-16` 读数），豁免必须严格高于它
       expect(z).toBeGreaterThan(81)
-      // 只在抽屉在场时抬高，且不动 react-ui 的全局 token
+      // 只在抽屉在场时抬高，且不动 soforge-design 的全局 token（`Q-06` 本批仅改名）
       expect(rule.selector).toContain(':has(')
       expect(rule.body).not.toContain('!important')
     }

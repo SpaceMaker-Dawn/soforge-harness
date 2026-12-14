@@ -1,4 +1,4 @@
-import { UiButton, UiModal } from '@soforge/react-ui'
+import { SoButton, SoModal } from 'soforge-design'
 import { useI18n } from '@/i18n'
 import type { MembershipNoticeReason } from './membershipNotice'
 
@@ -30,7 +30,8 @@ export function MembershipNoticeModal({
         : t('membershipNotice.openPricing')
 
   return (
-    <UiModal
+    <SoModal
+      classNames={{ overlay: 'sf-modal-hit-safe' }}
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose()
@@ -40,16 +41,16 @@ export function MembershipNoticeModal({
       size="small"
       footer={
         <>
-          <UiButton variant="secondary" size="small" onClick={onClose}>
+          <SoButton variant="secondary" size="small" onClick={onClose}>
             {t('membershipNotice.later')}
-          </UiButton>
-          <UiButton size="small" loading={checking} onClick={onPrimary}>
+          </SoButton>
+          <SoButton size="small" loading={checking} onClick={onPrimary}>
             {primaryText}
-          </UiButton>
+          </SoButton>
         </>
       }
     >
       {null}
-    </UiModal>
+    </SoModal>
   )
 }

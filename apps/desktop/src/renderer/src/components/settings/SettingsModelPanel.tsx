@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { UiDrawer, UiSelect, UiSwitch } from '@soforge/react-ui'
-import type { UiSelectOption, UiSelectValue } from '@soforge/react-ui'
+import { SoDrawer, SoSelect, SoSwitch } from 'soforge-design'
+import type { SoSelectOption, SoSelectValue } from 'soforge-design'
 import { normalizeModelBaseUrl } from '@desktop/shared/ipc'
 import type {
   LlmProbeResult,
@@ -123,7 +123,7 @@ function draftSignature(draft: ModelDraft): string {
   ].join('\n')
 }
 
-/** 抽屉顶部的两张接入方式卡（UiSegmented 无说明槽，故自绘） */
+/** 抽屉顶部的两张接入方式卡（SoSegmented 无说明槽，故自绘） */
 const KIND_CARDS: Array<{ id: ModelProviderKind; titleKey: string; descKey: string }> = [
   { id: 'remote', titleKey: 'settings.model.kindRemote', descKey: 'settings.model.kindRemoteDesc' },
   { id: 'local', titleKey: 'settings.model.kindLocal', descKey: 'settings.model.kindLocalDesc' },
@@ -152,9 +152,11 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
   }, [])
 
   // 缺陷 5 的面板侧兜底：脏态点遮罩被 `closeOnBackdrop` 挡下后，浏览器把焦点丢回 body，
-  // 而 `UiDrawer` 的 Esc 通道挂在面板元素（`UiDrawer.tsx` 的 onKeyDown）上 → 键盘通道断。
-  // 这里加文档级监听补通道；`UiDrawer` 自己处理过的 Esc 会 stopPropagation，不会重复关闭。
-  // 根治仍在组件侧（把 Esc 提到 overlay/document），本轮按停线要求不动 `ui/react-ui`。
+  // 而 `SoDrawer` 的 Esc 通道挂在面板元素（包侧 `SoDrawer.js` 面板节点的 onKeyDown）上 → 键盘通道断。
+  // 这里加文档级监听补通道；`SoDrawer` 自己处理过的 Esc 会 stopPropagation，不会重复关闭。
+  // 根治仍在组件侧（把 Esc 提到 overlay/document）：包侧 `useOverlay` 的 `handleKeyDown` 由面板
+  // 节点的 React `onKeyDown` 承载，本批不碰框架源仓，故文档级监听继续作为 app 侧兜底。
+  // 该缺口记为 `E-09（待 1104 文档面登记）`：五件套本体本棒不改，编号沿用实施方案 §4 的 E 序列。
   useEffect(() => {
     if (!formOpen) return
     const onKey = (event: KeyboardEvent) => {
@@ -171,7 +173,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
   // 此时必须把「自定义」留在选项里，否则下拉值无匹配、显示为空。
   const showCustomOption = kind === 'remote' || draft?.provider === CUSTOM_PROVIDER_ID
 
-  const providerOptions: UiSelectOption[] = useMemo(
+  const providerOptions: SoSelectOption[] = useMemo(
     () => [
       ...presetsOfKind(kind).map((preset) => ({
         value: preset.id,
@@ -295,7 +297,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
     setDraft((current) => (current ? { ...current, ...patch } : current))
   }
 
-  function chooseProvider(next: UiSelectValue) {
+  function chooseProvider(next: SoSelectValue) {
     if (typeof next !== 'string') return
     const preset = MODEL_PROVIDER_PRESETS.find((item) => item.id === next)
     if (!preset) {
@@ -544,7 +546,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
                 </div>
                 {/* 行内四件套（1076b）：可选开关 + 测试/编辑/删除三枚语义图标；「激活」这一动作已退场 */}
                 <div className="settings-field-actions is-model-row">
-                  <UiSwitch
+                  <SoSwitch
                     className="model-enabled-switch"
                     checked={enabled}
                     disabled={busyId === connection.id}
@@ -603,7 +605,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
         </div>
       </div>
 
-      <UiDrawer
+      <SoDrawer
         open={formOpen}
         onOpenChange={(next) => {
           if (!next) closeForm()
@@ -672,7 +674,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
               <label className="settings-field-label" htmlFor="modelProvider">
                 {t('settings.model.provider')}
               </label>
-              <UiSelect
+              <SoSelect
                 id="modelProvider"
                 options={providerOptions}
                 value={draft.provider}
@@ -685,11 +687,11 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
               <label className="settings-field-label" htmlFor="modelName">
                 {t('settings.model.name')}
               </label>
-              <div className="settings-input-shell ui-control">
+              <div className="settings-input-shell so-control">
                 <input
                   id="modelName"
                   value={draft.name}
-                  className="ui-control__input"
+                  className="so-control__input"
                   type="text"
                   maxLength={60}
                   spellCheck={false}
@@ -704,8 +706,8 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
               <label className="settings-field-label" htmlFor="modelBaseUrl">
                 {t('settings.model.baseUrl')}
               </label>
-              <div className="settings-input-shell ui-control">
-                <span className="ui-control__affix" aria-hidden="true">
+              <div className="settings-input-shell so-control">
+                <span className="so-control__affix" aria-hidden="true">
                   <svg className="icon">
                     <use href="#i-link" />
                   </svg>
@@ -713,7 +715,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
                 <input
                   id="modelBaseUrl"
                   value={draft.baseUrl}
-                  className="ui-control__input"
+                  className="so-control__input"
                   type="text"
                   spellCheck={false}
                   autoComplete="off"
@@ -731,11 +733,11 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
               <label className="settings-field-label" htmlFor="modelId">
                 {t('settings.model.modelId')}
               </label>
-              <div className="settings-input-shell ui-control">
+              <div className="settings-input-shell so-control">
                 <input
                   id="modelId"
                   value={draft.model}
-                  className="ui-control__input"
+                  className="so-control__input"
                   type="text"
                   maxLength={200}
                   spellCheck={false}
@@ -752,11 +754,11 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
                 <label className="settings-field-label" htmlFor="modelApiKey">
                   {t('settings.model.apiKey')}
                 </label>
-                <div className="settings-input-shell ui-control">
+                <div className="settings-input-shell so-control">
                   <input
                     id="modelApiKey"
                     value={draft.apiKey}
-                    className="ui-control__input"
+                    className="so-control__input"
                     type="password"
                     spellCheck={false}
                     autoComplete="new-password"
@@ -791,7 +793,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
             )}
           </div>
         )}
-      </UiDrawer>
+      </SoDrawer>
     </section>
   )
 }

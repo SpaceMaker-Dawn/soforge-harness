@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties } from 'react'
-import { UiSwitch } from '@soforge/react-ui'
+import { SoSwitch } from 'soforge-design'
 import {
   WORKSPACE_ICONS,
   type ArchiveStage,
@@ -722,7 +722,7 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
     if (!customDraft) return null
     if (field.kind === 'boolean') {
       return (
-        <UiSwitch
+        <SoSwitch
           checked={Boolean(customDraft.paramDefaults[field.id])}
           onCheckedChange={() => toggleParamDraft(field)}
           label={field.label}
@@ -731,9 +731,9 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
     }
     if (field.kind === 'number') {
       return (
-        <span className="ui-control ui-control--sm skills-param-control">
+        <span className="so-control ui-control--sm skills-param-control">
           <input
-            className="ui-control__input"
+            className="so-control__input"
             type="number"
             min={field.min}
             max={field.max}
@@ -747,9 +747,9 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
     }
     return (
       <>
-        <span className="ui-control ui-control--sm skills-param-control">
+        <span className="so-control ui-control--sm skills-param-control">
           <input
-            className="ui-control__input"
+            className="so-control__input"
             type="text"
             spellCheck={false}
             list={`${listPrefix}-param-${field.id}`}
@@ -788,15 +788,15 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
               </button>
             </div>
             <p className="skills-rail-desc">{t('settings.skills.desc')}</p>
-            <div className="settings-input-shell ui-control skills-search">
-              <span className="ui-control__affix" aria-hidden="true">
+            <div className="settings-input-shell so-control skills-search">
+              <span className="so-control__affix" aria-hidden="true">
                 <svg className="icon">
                   <use href="#i-search" />
                 </svg>
               </span>
               <input
                 value={skillsQuery}
-                className="ui-control__input"
+                className="so-control__input"
                 type="search"
                 spellCheck={false}
                 aria-label={t('settings.skills.searchAria')}
@@ -843,7 +843,7 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
                         <small>{skillEntryDesc(entry)}</small>
                       </span>
                     </button>
-                    <UiSwitch
+                    <SoSwitch
                       className="skills-item-switch"
                       checked={entry.enabled}
                       onClick={(event) => event.stopPropagation()}
@@ -876,7 +876,7 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
                   </div>
                   <p className="skills-detail-desc">{skillEntryDesc(selectedEntry)}</p>
                 </div>
-                <UiSwitch
+                <SoSwitch
                   checked={selectedEntry.enabled}
                   onCheckedChange={() => void toggleSkill(selectedEntry)}
                   label={t('settings.skills.switchAria', { name: skillEntryName(selectedEntry) })}
@@ -922,7 +922,7 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
                   />
                 </div>
                 <div className="skills-detail-actions">
-                  <UiSwitch
+                  <SoSwitch
                     checked={customDraft.enabled}
                     onCheckedChange={() => void toggleSkill(selectedEntry)}
                     label={t('settings.skills.switchAria', {

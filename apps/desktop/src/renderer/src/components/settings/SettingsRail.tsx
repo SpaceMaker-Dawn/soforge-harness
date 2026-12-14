@@ -44,15 +44,15 @@ export function SettingsRail({
         {t('settings.back')}
       </button>
 
-      <label className="settings-search ui-control ui-control--sm">
-        <span className="ui-control__affix" aria-hidden="true">
+      <label className="settings-search so-control ui-control--sm">
+        <span className="so-control__affix" aria-hidden="true">
           <svg className="icon">
             <use href="#i-search" />
           </svg>
         </span>
         <input
           value={search}
-          className="ui-control__input"
+          className="so-control__input"
           type="search"
           placeholder={t('settings.search')}
           autoComplete="off"

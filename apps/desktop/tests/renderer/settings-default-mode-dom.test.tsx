@@ -87,7 +87,7 @@ describe('1094 C-17 ①/C-18：设置页默认会话态下拉由注册表驱动�
     const options = Array.from(listbox.querySelectorAll('[role="option"]'))
     const expected = defaultableComposerModes()
     // 判定对象：下拉里的 `<option>` 枚数与文案。枚数按表复算——C-17 注入假形态时这里自动 +1。
-    // 何时必须变：只有 UiSelect 改了选项 DOM 结构才允许换成别的取法，不得改成点名两项的字面量。
+    // 何时必须变：只有 SoSelect 改了选项 DOM 结构才允许换成别的取法，不得改成点名两项的字面量。
     expect(options).toHaveLength(expected.length)
     const labels = options.map((node) => node.textContent ?? '')
     const expectedLabels = expected.map((row) => termOf(row.labelKey))

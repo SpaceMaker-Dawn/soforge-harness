@@ -12,7 +12,7 @@ import type { AuthTierMenuState } from '@/components/workspace/AuthTierChip'
  * 只叠加 `.auth-tier-*` 的语义色，DOM 同样挂在 `.composer-bar` 之下以免被 `overflow-x:auto` 裁掉。
  *
  * 两处刻意不落模态（Q-05 已签）：
- * ① 高危档选择前的确认在**行内展开**两枚按钮，不叠 `UiModal`；
+ * ① 高危档选择前的确认在**行内展开**两枚按钮，不叠 `SoModal`；
  * ② 在途运行时只给一条「自下一次工具调用起生效」的说明行——档位切换不改本次运行（Q-01 已签）。
  */
 export interface AuthTierMenuProps {
@@ -159,7 +159,7 @@ export function AuthTierMenu({ state, running }: AuthTierMenuProps) {
 }
 
 /**
- * 第 7 轮 F4（V5-01）：菜单内的键盘链——键集与 `ui/react-ui` 的 `UiDropdown`（`MENU_KEYS`）取同一口径，
+ * 第 7 轮 F4（V5-01）：菜单内的键盘链——键集与 `soforge-design` 的 `SoDropdown`（`MENU_KEYS`）取同一口径，
  * 焦点用「真焦点」而非 `aria-activedescendant`（行本来就是 `<button>`，Tab 可达、Enter/Space 原生触发点击）。
  * 定义在组件之后：本文件上方 29-36 行曾被已清理的 `docs/test-report.md` V5-03 钉成区间锚（原文按
  * `git log --oneline -- docs/test-report.md` 回溯），该锚不再存在，但保持「不往常量上方插行」的形制。

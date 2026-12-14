@@ -23,8 +23,8 @@
     "@soforge/harness-skill": "*",
     "@soforge/harness-tool": "*",
     "@soforge/harness-workflow": "*",
-    "@soforge/react-ui": "*",
     "qrcode-generator": "^1.4.4",
+    "soforge-design": "^0.3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "ws": "^8.18.3"

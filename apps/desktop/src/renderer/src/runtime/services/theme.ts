@@ -1,8 +1,8 @@
-import type { UiTheme, UiThemeMode } from '@soforge/react-ui'
+import type { SoTheme, SoThemeMode } from 'soforge-design'
 import { createStore, useStore } from '../store'
 
-export type ThemeStyle = UiTheme
-export type ThemeMode = UiThemeMode
+export type ThemeStyle = SoTheme
+export type ThemeMode = SoThemeMode
 
 export interface ThemeStyleConfig {
   id: ThemeStyle

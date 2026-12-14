@@ -19,7 +19,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const VIEW = 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'
 const LOCK_MODULE = 'packages/harness-domain/src/session-lock.ts'
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']
-const SCAN_ROOTS = ['packages', 'host/src', 'core', 'ui', 'apps/desktop/src']
+// 1104：`ui/` 整包已删（原 `@soforge/react-ui`），扫描根随之收口；其余四根不变。
+const SCAN_ROOTS = ['packages', 'host/src', 'core', 'apps/desktop/src']
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'coverage', '.vite', 'test', 'tests'])
 
 function source(path: string): string {

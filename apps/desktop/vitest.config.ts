@@ -9,7 +9,8 @@ const hostTests = fileURLToPath(new URL('../../host/tests/**/*.test.ts', import.
 const coreTests = fileURLToPath(new URL('../../core/tests/**/*.test.ts', import.meta.url)).split('\\').join('/')
 
 /**
- * 1093 DEF-11：node 项目保持既有逻辑测试；dom 项目按 react-ui 的基线跑 react-ui 组件树。
+ * 1093 DEF-11：node 项目保持既有逻辑测试；dom 项目按 jsdom 环境跑渲染层组件树
+ * （原句里的基线指仓内 `react-ui`，1104 整包删除后改指 `soforge-design` 的组件树）。
  * 两个项目都要各自声明 alias（vitest projects 不继承根级 resolve）。
  */
 const aliases = [

@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { UiSwitch, UiTabs } from '@soforge/react-ui'
+import { SoSwitch, SoTabs } from 'soforge-design'
 import {
   createDefaultComfyEngineConfig,
   normalizeComfyEngineConfig,
@@ -267,7 +267,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
         <p>{t('settings.connection.desc')}</p>
       </header>
 
-      <UiTabs
+      <SoTabs
         className="settings-engine-form-tabs"
         items={[
           { key: 'attach', title: t('settings.connection.attach') },
@@ -288,7 +288,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
             ? t('settings.connection.managedDesc')
             : t('settings.connection.attachDesc')}
         </p>
-      </UiTabs>
+      </SoTabs>
 
       <div className="settings-card settings-engine">
         <span className="settings-engine-icon" aria-hidden="true">
@@ -333,8 +333,8 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
               <label className="settings-field-label" htmlFor="settingsEndpoint">
                 {t('settings.connection.endpointLabel')}
               </label>
-              <div className="settings-input-shell ui-control">
-                <span className="ui-control__affix" aria-hidden="true">
+              <div className="settings-input-shell so-control">
+                <span className="so-control__affix" aria-hidden="true">
                   <svg className="icon">
                     <use href="#i-link" />
                   </svg>
@@ -342,7 +342,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                 <input
                   id="settingsEndpoint"
                   value={draft.attachEndpoint}
-                  className="ui-control__input"
+                  className="so-control__input"
                   type="text"
                   spellCheck={false}
                   autoComplete="off"
@@ -396,8 +396,8 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                 <label className="settings-field-label" htmlFor="engineInstallPath">
                   {t('settings.connection.installPath')}
                 </label>
-                <div className="settings-input-shell ui-control">
-                  <span className="ui-control__affix" aria-hidden="true">
+                <div className="settings-input-shell so-control">
+                  <span className="so-control__affix" aria-hidden="true">
                     <svg className="icon">
                       <use href="#i-folder" />
                     </svg>
@@ -405,7 +405,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                   <input
                     id="engineInstallPath"
                     value={draft.managed.installPath}
-                    className="ui-control__input"
+                    className="so-control__input"
                     type="text"
                     spellCheck={false}
                     placeholder={t('settings.connection.installPathPlaceholder')}
@@ -427,8 +427,8 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                 <label className="settings-field-label" htmlFor="enginePythonPath">
                   {t('settings.connection.pythonPath')}
                 </label>
-                <div className="settings-input-shell ui-control">
-                  <span className="ui-control__affix" aria-hidden="true">
+                <div className="settings-input-shell so-control">
+                  <span className="so-control__affix" aria-hidden="true">
                     <svg className="icon">
                       <use href="#i-cpu" />
                     </svg>
@@ -436,7 +436,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                   <input
                     id="enginePythonPath"
                     value={draft.managed.pythonPath}
-                    className="ui-control__input"
+                    className="so-control__input"
                     type="text"
                     spellCheck={false}
                     placeholder={t('settings.connection.auto')}
@@ -458,8 +458,8 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                 <label className="settings-field-label" htmlFor="engineMainPath">
                   {t('settings.connection.mainPath')}
                 </label>
-                <div className="settings-input-shell ui-control">
-                  <span className="ui-control__affix" aria-hidden="true">
+                <div className="settings-input-shell so-control">
+                  <span className="so-control__affix" aria-hidden="true">
                     <svg className="icon">
                       <use href="#i-file" />
                     </svg>
@@ -467,7 +467,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                   <input
                     id="engineMainPath"
                     value={draft.managed.mainPath}
-                    className="ui-control__input"
+                    className="so-control__input"
                     type="text"
                     spellCheck={false}
                     placeholder={t('settings.connection.auto')}
@@ -489,8 +489,8 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                 <label className="settings-field-label" htmlFor="enginePort">
                   {t('settings.connection.port')}
                 </label>
-                <div className="settings-input-shell ui-control">
-                  <span className="ui-control__affix" aria-hidden="true">
+                <div className="settings-input-shell so-control">
+                  <span className="so-control__affix" aria-hidden="true">
                     <svg className="icon">
                       <use href="#i-link" />
                     </svg>
@@ -498,7 +498,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                   <input
                     id="enginePort"
                     value={draft.managed.port === 0 ? '' : draft.managed.port}
-                    className="ui-control__input"
+                    className="so-control__input"
                     type="number"
                     min={1}
                     max={65535}
@@ -516,7 +516,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                   <b>{t('settings.connection.autoStart')}</b>
                   <small>{t('settings.connection.autoStartDesc')}</small>
                 </div>
-                <UiSwitch
+                <SoSwitch
                   checked={draft.managed.autoStart}
                   onCheckedChange={() => toggleAutoStart()}
                   label={t('settings.connection.autoStart')}
@@ -576,8 +576,8 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                     <label className="settings-field-label" htmlFor={`engine-${field}`}>
                       {t(`settings.connection.${field}`)}
                     </label>
-                    <div className="settings-input-shell ui-control">
-                      <span className="ui-control__affix" aria-hidden="true">
+                    <div className="settings-input-shell so-control">
+                      <span className="so-control__affix" aria-hidden="true">
                         <svg className="icon">
                           <use href="#i-folder" />
                         </svg>
@@ -585,7 +585,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                       <input
                         id={`engine-${field}`}
                         value={draft.managed[field]}
-                        className="ui-control__input"
+                        className="so-control__input"
                         type="text"
                         spellCheck={false}
                         placeholder={t('settings.connection.auto')}
@@ -606,8 +606,8 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                   <label className="settings-field-label" htmlFor="engineCors">
                     {t('settings.connection.corsOrigin')}
                   </label>
-                  <div className="settings-input-shell ui-control">
-                    <span className="ui-control__affix" aria-hidden="true">
+                  <div className="settings-input-shell so-control">
+                    <span className="so-control__affix" aria-hidden="true">
                       <svg className="icon">
                         <use href="#i-link" />
                       </svg>
@@ -615,7 +615,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                     <input
                       id="engineCors"
                       value={draft.managed.corsOrigin}
-                      className="ui-control__input"
+                      className="so-control__input"
                       type="text"
                       spellCheck={false}
                       placeholder={t('settings.connection.corsPlaceholder')}
@@ -631,7 +631,7 @@ export function SettingsConnectionPanel({ style }: SettingsConnectionPanelProps)
                   <textarea
                     id="engineExtraArgs"
                     value={draft.managed.extraArgs}
-                    className="ui-control engine-extra-args"
+                    className="so-control engine-extra-args"
                     rows={3}
                     spellCheck={false}
                     placeholder={t('settings.connection.extraArgsPlaceholder')}

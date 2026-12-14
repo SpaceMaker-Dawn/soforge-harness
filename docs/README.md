@@ -73,7 +73,7 @@ node scripts/smoke-desktop.mjs    # 桌面启动/装配/退出冒烟（先 build
 | --- | --- | --- | --- |
 | 1 | `scripts/check-five-piece.mjs` | 五件套形式：恰好 5 份、命名、H1、文档头、章节序、五路互链、编号闭环、断链、历史规划引用溯源 | `docs/02-需求/**`（2026-12-11 起允许暂时无需求目录）+ `docs/README.md` 与 `docs/REQUIREMENTS.md` 的链接 |
 | 2 | `scripts/check-doc-refs.mjs` | 文档引用与代码是否对齐：区间内确现符号名、书写路径存在、不得只写 basename、弱断言占比 ≤45% | `docs/REQUIREMENTS.md` + `docs/02-需求/**`（现存需求**子目录**内的 md）+ `docs/news/*.md`（目录内平铺 md，2026-12-13 扩围入闸；该目录不写行号，故本轮它贡献的判定引用数＝0） |
-| 3 | `scripts/check-package-boundaries.mjs` | 包边界与渲染层硬编码 | `packages/*`、`ui/*`、`core/`、`host/` |
+| 3 | `scripts/check-package-boundaries.mjs` | 包边界与渲染层硬编码 | `packages/*`、`core/`、`host/` |
 | 4 | `scripts/check-agent-keywords.mjs` | 智能体分派词表：键集、独占归属、溯源下限、夹具零误派 | 渲染层源码 + `packages/harness-agent` |
 | 5 | `scripts/check-news-copy.mjs` | 对外稿禁语闭集：脚本内 `FORBIDDEN` 现文（条数与词形复算 `grep -c "    label:" scripts/check-news-copy.mjs`；营销面一键／必爆／免费额度／svip 解锁／过审／不限张数，计费与权益面按次收费／免费会员／编排深度解锁／词表单卖／全额退款／承诺兑付。2026-12-13 第 7 批只加不依赖语境的硬词形：`必爆` 收 保底效果／保底播放，`按次收费` 收 按次算／按张计费／按张买，`词表单卖` 收 单独售卖／拆开卖，退款条改收短形 全额退／无条件退）全量匹配，命中逐条打印「文件:行 + 规则名 + 命中词形 + 该行片段」；四类豁免照样打印——同行**闭合**引号「」『』“”或 `""`（未闭合不豁免）仅对**口径层** `01-`／`02-`／`10-`／`40-`／`README` 生效，可直发面 `20-`／`21-`／`30-` 引号内命中仍红；三反引号围栏、节级 `<!-- news-copy:section-ignore 原因 -->`（止于下一个标题行）、同行点名 `<!-- news-copy:ignore 原因 -->` 三类两面对用，标记缺原因即判失败。`re` 只认本条列出的词形（口径 `key` 是「为何禁」的出处关键词、不是匹配模式），10 §0.3 里要靠否定词或语境才能判定的条目明确**不机检**（清单见脚本 `MANUAL_FORMS` 现文，项数由输出的口径提示行自报），仍属发布前人工抽查项；无总闸、无目录白名单、无 `--force`，汇总行给命中／判失败／引用豁免／围栏豁免／节级豁免／点名豁免六个数。取数别只 `tail -1`：通过时汇总行走 stdout 且排在通过句上一行，失败时走 stderr 且排在收尾提示之上，统一跑 `node scripts/check-news-copy.mjs 2>&1` 再取含「禁语闭集」的那一行 | `docs/news/*.md`（2026-12-13 接入；含 01／02 与 README 共 8 份） |
 

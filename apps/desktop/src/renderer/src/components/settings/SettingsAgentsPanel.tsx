@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { UiSelect, UiSwitch, type UiSelectOption } from '@soforge/react-ui'
+import { SoSelect, SoSwitch, type SoSelectOption } from 'soforge-design'
 import { useI18n } from '@/i18n'
 import type { AgentPresetDescriptor } from '@desktop/shared/ipc'
 import { listWorkspaces } from '@/services/desktop'
@@ -119,7 +119,7 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
   }
 
   /** 下拉只列注册表 `defaultable` 项：加一行注册表 = 这里自动多一项（帧 20 ① 第 5 步的判据） */
-  const defaultModeOptions: UiSelectOption[] = defaultableComposerModes().map((row) => {
+  const defaultModeOptions: SoSelectOption[] = defaultableComposerModes().map((row) => {
     const mode = agentFormOf(row.id)
     return { label: composerModeName(mode, t), value: mode, description: t(row.hintKey) }
   })
@@ -178,7 +178,7 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
               </div>
               <div className="settings-agents-toggle">
                 <span>{enabled ? t('settings.agents.enabled') : t('settings.agents.disabled')}</span>
-                <UiSwitch
+                <SoSwitch
                   checked={enabled}
                   disabled={!agent.available}
                   onCheckedChange={(next) => toggle(agent.presetId, next)}
@@ -207,7 +207,7 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
                 <small>{t('settings.agents.defaultModeNote')}</small>
               </div>
               <div className="settings-agents-value">
-                <UiSelect
+                <SoSelect
                   className="settings-row-select"
                   size="small"
                   aria-label={t('settings.agents.defaultModeLabel')}

@@ -192,7 +192,7 @@ html[data-theme-style='ironcore'] .sf-site .footer-watermark {
 
 /* 站点弹窗经 Teleport 挂到 body 下，根节点带 .sf-site 才能命中站点样式；
    站点 reset 会清零 ui-kit 弹窗外壳的内边距，这里按弹窗规格补回。 */
-.sf-site.ui-modal {
+.sf-site.so-modal {
   min-height: 0;
   padding: 16px;
   background: transparent;
@@ -210,15 +210,15 @@ html[data-theme-style='ironcore'] .sf-site .footer-watermark {
 }
 
 
-.sf-site.ui-modal .ui-modal__header {
+.sf-site.so-modal .so-modal__header {
   padding: 16px 20px 12px;
 }
 
-.sf-site.ui-modal .ui-modal__body {
+.sf-site.so-modal .so-modal__body {
   padding: 18px 20px;
 }
 
-.sf-site.ui-modal .ui-modal__footer {
+.sf-site.so-modal .so-modal__footer {
   padding: 12px 20px 16px;
 }
 
@@ -1155,17 +1155,17 @@ html[data-theme-style='ironcore'] .sf-site .footer-watermark {
   color: var(--fg);
   font-size: 12px;
 }
-.sf-site .mobile-search .ui-field {
+.sf-site .mobile-search .so-field {
   flex: 1;
   min-width: 0;
 }
-.sf-site .mobile-search .ui-control {
+.sf-site .mobile-search .so-control {
   height: auto;
   padding: 0;
   border: 0;
   background: transparent;
 }
-.sf-site .mobile-search .ui-control input {
+.sf-site .mobile-search .so-control input {
   padding: 0;
   color: var(--fg);
   font-size: 12px;
@@ -1860,22 +1860,22 @@ html[data-theme-style='ironcore'] .sf-site .footer-watermark {
   pointer-events: none;
 }
 /* @soforge/ui 搜索框与下拉沿用筛选栏尺寸 */
-.sf-site .filter-search .ui-control {
+.sf-site .filter-search .so-control {
   height: auto;
   padding: 0;
   border: 0;
   background: transparent;
 }
-.sf-site .filter-search .ui-control__input {
+.sf-site .filter-search .so-control__input {
   padding: 0;
   color: var(--fg);
   font-size: 12px;
 }
-.sf-site .filter-bar .ui-select {
+.sf-site .filter-bar .so-select {
   width: 168px;
   flex: none;
 }
-.sf-site .filter-bar .ui-select__trigger {
+.sf-site .filter-bar .so-select__trigger {
   height: 34px;
   border-radius: 7px;
   background: rgba(var(--ink-2-rgb), 0.55);
@@ -2318,18 +2318,18 @@ html[data-theme-style='ironcore'] .sf-site .footer-watermark {
 .sf-site .footer-news input:focus {
   border-color: rgba(var(--cyan-rgb), 0.5);
 }
-.sf-site .footer-news .ui-field {
+.sf-site .footer-news .so-field {
   flex: 1;
   min-width: 0;
 }
-.sf-site .footer-news .ui-control {
+.sf-site .footer-news .so-control {
   height: 34px;
   padding: 0 11px;
   border-color: var(--line);
   border-radius: 6px;
   background: rgba(var(--ink-2-rgb), 0.6);
 }
-.sf-site .footer-news .ui-control input {
+.sf-site .footer-news .so-control input {
   height: auto;
   padding: 0;
   border: 0;
@@ -3322,14 +3322,14 @@ html[data-theme-style='ironcore'] .sf-site .footer-watermark {
 .sf-site .comment-input::placeholder {
   color: var(--muted-2);
 }
-.sf-site .comment-input .ui-control {
+.sf-site .comment-input .so-control {
   min-height: 68px;
   padding: 12px 14px;
   border-color: var(--line);
   border-radius: 10px;
   background: rgba(var(--bg-rgb), 0.6);
 }
-.sf-site .comment-input .ui-textarea {
+.sf-site .comment-input .so-textarea {
   min-height: 0;
   color: #e8ebfa;
   font-size: 13.5px;
@@ -3508,7 +3508,7 @@ html[data-theme-style='ironcore'] .sf-site .footer-watermark {
 }
 
 /* ---------- 灯箱 / Toast ---------- */
-/* 两者挂到 body 后压过 ui-kit 弹窗栈（UiModal 自 1000 递增），保证遮罩与提示始终在最上层 */
+/* 两者挂到 body 后压过包侧浮层栈（`--so-z-modal` 80 + overlay step、`--so-z-message` 100），保证遮罩与提示始终在最上层 */
 .sf-site .lightbox {
   position: fixed;
   inset: 0;
@@ -6462,12 +6462,12 @@ html[data-theme-style='ironcore'] .sf-site .me-likes b {
   border-color: rgba(255, 110, 110, 0.55);
   background: rgba(255, 90, 90, 0.1);
 }
-.sf-site .ui-modal__footer .me-danger {
+.sf-site .so-modal__footer .me-danger {
   margin-right: auto;
   color: #ff9d9d;
   border-color: rgba(255, 110, 110, 0.3);
 }
-.sf-site .ui-modal__footer .me-danger:hover {
+.sf-site .so-modal__footer .me-danger:hover {
   color: #ffc6c6;
   border-color: rgba(255, 110, 110, 0.55);
   background: rgba(255, 90, 90, 0.1);
@@ -6555,7 +6555,7 @@ html[data-theme-style='ironcore'] .sf-site .me-likes b {
   flex: 1;
   min-width: 0;
 }
-.sf-site .me-redeem-input .ui-field {
+.sf-site .me-redeem-input .so-field {
   flex: 1;
   min-width: 0;
 }
@@ -7655,10 +7655,10 @@ html[data-theme-style='ironcore'] .sf-site .me-name {
   padding: 8px 10px;
   line-height: 1.6;
 }
-.sf-site .field .me-prompt .ui-control {
+.sf-site .field .me-prompt .so-control {
   padding: 8px 10px;
 }
-.sf-site .field .me-prompt .ui-textarea {
+.sf-site .field .me-prompt .so-textarea {
   min-height: 56px;
   line-height: 1.6;
 }
@@ -7707,7 +7707,7 @@ html[data-theme-style='ironcore'] .sf-site .me-name {
   gap: 12px;
 }
 /* @soforge/ui 控件沿用站点表单的尺寸与底色，避免两套边框叠加 */
-.sf-site .field .ui-control {
+.sf-site .field .so-control {
   height: 38px;
   padding: 0 12px;
   border-color: var(--line);
@@ -7718,8 +7718,8 @@ html[data-theme-style='ironcore'] .sf-site .me-name {
   height: auto;
   padding: 10px 12px;
 }
-.sf-site .field .ui-control input,
-.sf-site .field .ui-control textarea {
+.sf-site .field .so-control input,
+.sf-site .field .so-control textarea {
   height: auto;
   padding: 0;
   border: 0;
@@ -7729,7 +7729,7 @@ html[data-theme-style='ironcore'] .sf-site .me-name {
   color: var(--fg);
   font-size: 12px;
 }
-.sf-site .field .ui-select__trigger {
+.sf-site .field .so-select__trigger {
   height: 38px;
   padding: 0 12px;
   border-color: var(--line);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { UiModal } from '@soforge/react-ui'
+import { SoModal } from 'soforge-design'
 import type { LoginResult } from '@core/api/auth'
 import type { QrcodeStatusResult } from '@core/api/qrcode'
 import { useI18n } from '@/i18n'
@@ -689,7 +689,8 @@ export function SignInScreen({ notice, version, onSignedIn, onClose }: SignInScr
         </section>
       </main>
 
-      <UiModal
+      <SoModal
+        classNames={{ overlay: 'sf-modal-hit-safe' }}
         open={legalOpen}
         onOpenChange={(next) => {
           if (!next) setLegalOpen(false)
@@ -734,7 +735,7 @@ export function SignInScreen({ notice, version, onSignedIn, onClose }: SignInScr
             </section>
           ))}
         </div>
-      </UiModal>
+      </SoModal>
     </section>
   )
 }

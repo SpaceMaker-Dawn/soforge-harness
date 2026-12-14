@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { UiSelect, UiSwitch, type UiSelectOption, type UiSelectValue } from '@soforge/react-ui'
+import { SoSelect, SoSwitch, type SoSelectOption, type SoSelectValue } from 'soforge-design'
 import { useI18n } from '@/i18n'
 import {
   notifyService,
@@ -55,14 +55,14 @@ export function PluginsPanel() {
     void run(`toggle:${id}`, () => (enabled ? pluginService.disable(id) : pluginService.enable(id)))
   }
 
-  const shellOptions: UiSelectOption[] = [
+  const shellOptions: SoSelectOption[] = [
     { label: t('settings.plugins.shellDefault'), value: 'default' },
     ...shells.map((shell) => ({ label: shell.name, value: shell.id })),
   ]
 
-  const shellValue: UiSelectValue = shellUnavailable ? 'default' : activeShell
+  const shellValue: SoSelectValue = shellUnavailable ? 'default' : activeShell
 
-  function selectShell(value: UiSelectValue): void {
+  function selectShell(value: SoSelectValue): void {
     if (typeof value !== 'string') return
     try {
       pluginService.setActiveShell(value)
@@ -128,7 +128,7 @@ export function PluginsPanel() {
                 : t('settings.plugins.shellDesc')}
             </small>
           </div>
-          <UiSelect
+          <SoSelect
             className="settings-row-select"
             size="small"
             options={shellOptions}
@@ -190,7 +190,7 @@ export function PluginsPanel() {
                 <span className={`settings-chip is-${summary.status}`}>
                   {statusLabel[summary.status]}
                 </span>
-                <UiSwitch
+                <SoSwitch
                   checked={summary.status === 'active' || summary.status === 'degraded'}
                   disabled={
                     summary.status === 'invalid' ||

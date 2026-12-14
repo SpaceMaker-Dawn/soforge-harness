@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { UiSelect, type UiSelectOption } from '@soforge/react-ui'
+import { SoSelect, type SoSelectOption } from 'soforge-design'
 import { useI18n } from '@/i18n'
 import {
   hasTierScope, hasWorkspaceDefaultTier,
@@ -28,7 +28,7 @@ export function SettingsAuthTierSection() {
   const [resolution, setResolution] = useState(() => resolveEffectiveTier(null))
   const stored = hasWorkspaceDefaultTier(); const scoped = hasTierScope() // 1097 第 34 轮 S-1：无工作区作用域时用户层落不进盘（`writeWorkspaceDefaultTier` 的 `:135` 走进程内标量那一条），界面上的「按工作区存本机」就是假话——那一下不承诺存储，下拉置灰
   // 选项与档位名一律来自注册表：本文件不出现任何档位名字面量
-  const options: UiSelectOption[] = tierDefaultOptions().map((id) => ({
+  const options: SoSelectOption[] = tierDefaultOptions().map((id) => ({
     value: id,
     label: t(authTierView(id).labelKey),
   }))
@@ -51,9 +51,9 @@ export function SettingsAuthTierSection() {
             {scoped ? <small>{t('authTier.settings.desc')}</small> : null} {/* S-1：同一句假话的另一半——无作用域时「（存本机）」不成立 */}
           </div>
           <div className="settings-agents-value">
-            {/* `UiSelect` 的属性是白名单透传（不含 `data-*`），故 testid 落在这枚外层 span 上；`:61` 的 `disabled={!scoped}` 是 S-1（第 34 轮）——无工作区作用域时这一档写不进盘（写侧走 `runtimeDefaultTier` 那条进程内标量腿），置灰而不是让用户以为点了就重启仍生效 */}
+            {/* `SoSelect` 的属性是白名单透传（不含 `data-*`），故 testid 落在这枚外层 span 上；`:61` 的 `disabled={!scoped}` 是 S-1（第 34 轮）——无工作区作用域时这一档写不进盘（写侧走 `runtimeDefaultTier` 那条进程内标量腿），置灰而不是让用户以为点了就重启仍生效 */}
             <span className="settings-tier-select" data-testid="settings-default-tier-select">
-              <UiSelect
+              <SoSelect
                 className="settings-row-select"
                 size="small"
                 aria-label={t('authTier.settings.title')}
