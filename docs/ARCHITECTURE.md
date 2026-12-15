@@ -167,7 +167,7 @@
 
 - **WorkspaceDb**：`:memory:` SQLite + AES-256-GCM 整库加密快照（`workspace.db.enc`，
   密钥经 Electron safeStorage 封装）；~~每次变异即落盘~~ 落盘分两条路径（2026-12-07 · 来源＝1093 第二批评审应修#6，原句划销留此以便追溯）：低频写点走 `persist()` **保持同步语义**（返回即磁盘可见），会话事件走 `markDirty()` 的**置脏 + 微任务合并**（同一 tick 内连续写只 serialize/写盘一次），退出路径由 `close()` → `flushWrites()` 同步补净（不丢事件）；全表 `user_id` 键控、逐请求校验归属；
-  结构版本只增（当前 **v6**，见 `host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION`；2026-12-07 随 1093 首批 `I-01`+`I-09` 由 v5 单向抬到 v6，旧库不逐级迁移、命中即隔离重建，隔离件为 `workspace.db.quarantine-<stamp>[-N].enc` 且密钥复用不轮换）。
+  结构版本只增（当前 **v7**，见 `host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION`；2026-12-15 随 1106 DISPATCH-P 由 v6 单向抬到 v7，新增可空 `agent_runs.parent_run_id` 列与 `idx_agent_runs_parent` 索引、表数量仍 10，此前 2026-12-07 随 1093 首批 `I-01`+`I-09` 由 v5 抬到 v6；旧库不逐级迁移、命中即隔离重建，隔离件为 `workspace.db.quarantine-<stamp>[-N].enc` 且密钥复用不轮换）。
 - **ComfyUI 引擎**：`EngineManager` 托管子进程（managed）或外接（attach）；`ctx.engine` 暴露
   生命周期与 `endpoint()`；探活统一走 `bindings/comfy-probe.ts`。
 - **模型网关**：`ctx.llm` 为委派路由（`createModelRouter`），每次调用解析当前生效来源：

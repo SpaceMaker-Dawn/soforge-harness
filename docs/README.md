@@ -30,11 +30,11 @@
 | L6 需求过程 | `docs/02-需求/{需求号}/`（五件套）＋`docs/test-evidence/` 当批取证件 | 当批需求的施工与验收依据；收口后按 §4 第 1 条出仓 | 第 1、2 段 |
 | L7 对外 | `docs/news/*.md` | 产品身份、变现口径、可直发文案 | 第 2、5 段 |
 
-**逐文档**（当前 checkout 有 53 份 md：根 8＋design-preview 4＋news 9＋02-需求 30＋test-evidence 2；求和自证 8＋4＋9＋30＋2＝53，其中 `02-需求` 是 6 个在册需求目录 × 五件套＝30，`test-evidence` 是 1098 与 1104 两枚当批报告；复算 `find docs -name '*.md' | wc -l` 与逐目录 `find docs/<目录> -name '*.md' | wc -l`）：
+**逐文档**（当前 checkout 有 58 份 md：根 8＋design-preview 4＋news 9＋02-需求 35＋test-evidence 2；求和自证 8＋4＋9＋35＋2＝58，其中 `02-需求` 是 7 个在册需求目录 × 五件套＝35，`test-evidence` 是 1098 与 1104 两枚当批报告；复算 `find docs -name '*.md' | wc -l` 与逐目录 `find docs/<目录> -name '*.md' | wc -l`）：
 
 | 文档 | 内容 | 谁消费 |
 | --- | --- | --- |
-| [REQUIREMENTS.md](REQUIREMENTS.md) | 终极需求（智能体驾驭 ComfyUI 的 Harness）、五层链路真值、13 域需求清单、红线判据映射、10 条缺口（`GAP-01`…`GAP-10`，现读）与 4 项待拍板（未裁的是 `OPEN-01`…`OPEN-04`；`OPEN-05`…`OPEN-08` 已裁定，不计入待拍板）、验收基线 | 所有人；新需求开工前必读 |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | 终极需求（智能体驾驭 ComfyUI 的 Harness）、五层链路真值、13 域需求清单、红线判据映射、10 条缺口（`GAP-01`…`GAP-10`，现读）与 3 项待拍板（未裁的是 `OPEN-01`…`OPEN-03`；`OPEN-04` 已裁定取 B，`OPEN-05`…`OPEN-08` 已裁定，不计入待拍板）、验收基线 | 所有人；新需求开工前必读 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 内核 / 能力包 / 宿主 / 客户端的分层现状与装配事实 | 改代码前先定位层次归属 |
 | [CONTRACTS.md](CONTRACTS.md) | 协议与契约：MCP 四工具形状、`skills.list` 字段集、授权档位生效边界、错误闭集 | 改方法、字段或错误分类前对齐 |
 | [DESIGN.md](DESIGN.md) | UI 设计规范要点：三主题、语义令牌、组件宿主、视口验收基线 | 界面改动 |
@@ -55,6 +55,7 @@
 | [02-需求/1102-身份单源与描述符投影水合/1102-身份单源与描述符投影水合-需求清单.md](02-需求/1102-身份单源与描述符投影水合/1102-身份单源与描述符投影水合-需求清单.md) | 1102 五件套（需求清单／方案评估／实施方案／方案验收／前端对接文档）：身份单源 `identity.ts`、描述符可选投影 `forms`／`sessionShape`／`routingKeywords`、渲染层读投影与水合门禁、词表门禁与夹具迁移；2026-12-14 落码 | 1102 施工与验收对照 |
 | [02-需求/1101a-四身份交互与会话链/1101a-四身份交互与会话链-需求清单.md](02-需求/1101a-四身份交互与会话链/1101a-四身份交互与会话链-需求清单.md) | 1101a（即 1101′）五件套（需求清单／方案评估／实施方案／方案验收／前端对接文档）：Q-01…Q-09 全签样默认、角色③会话链（分析→建议卡→确认门→t2i→可选 edit→archive）、引用两行回填与直通发送、可见反馈与六语键、判据 T3–T6／T8；已落码（2026-12-14 独立复验 AC-01…AC-11、AC-13、AC-14 通过；AC-12 T6 真机走查未执行） | 1101′ 施工与验收对照 |
 | [02-需求/1105-会话模式落地/1105-会话模式落地-需求清单.md](02-需求/1105-会话模式落地/1105-会话模式落地-需求清单.md) | 1105 五件套（需求清单／方案评估／实施方案／方案验收／前端对接文档）：会话模式落地——设置中心只读「会话模式」页（目录派生两层分组：会话模式（角色）／资产子智能体，不写死条数，展示 forms／sessionShape／callablePresets）＋运行期身份记录校验与装配纯函数（`validateRuntimeIdentity`／`extendIdentityRecords`，fail-closed；不落盘不接 IPC）；2026-12-15 落码 | 1105 施工与验收对照 |
+| [02-需求/1106-调度持久化与授权收口/1106-调度持久化与授权收口-需求清单.md](02-需求/1106-调度持久化与授权收口/1106-调度持久化与授权收口-需求清单.md) | 1106 五件套（需求清单／方案评估／实施方案／方案验收／前端对接文档）：调度持久化与授权收口——DISPATCH-P（`agent_runs.parent_run_id` 与 `SCHEMA_VERSION` 6→7、运行链父键透传）／DISPATCH-C（`resolveDeliverableConflicts` 纯函数）／AUTH-1（外部确认策略只读读回、`resetAuthTierMemory` 对账一次重推 `ask`、只读徽标）／AUTH-2（预设粒度 `payloadRequired?` 空载荷同源）／AUTH-3（`SettingsAgentsPanel` 只读可调子智能体段）；2026-12-15 需求分析落文档、编码实现落码、独立验收通过（五卡实现＋新增测试／定向回归／门禁实跑；AC-01…AC-10 逐条实跑全部通过，读数见其方案验收；未执行项：真机两视口走查、ComfyUI 8188 在线、真模型链路、登录态、视觉签样，不计入通过面） | 1106 施工与验收对照 |
 | [test-evidence/1098-acceptance-REPORT.md](test-evidence/1098-acceptance-REPORT.md) | 1098 的验收报告，连同目录内探针脚本 `1098-acceptance-probe.test.ts`（不在任何测试 glob 内，需手工 `node --test` 跑）；这是 `docs/test-evidence/` 目前唯一在场的一批 | 验收取证 |
 
 **本表与盘面的关系**：上表逐枚点名了 `docs/design-preview/` 的 7 件（4 md ＋ 3 html）、`docs/` 根级 8 份现行文档（含 1104 第四轮入库的 `UI-UPSTREAM-BACKLOG.md`；1104 五件套与 `UI-UPSTREAM-BACKLOG.md` 均已跟踪，第五轮（收口轮）的后续修订随同批提交），以及 `docs/02-需求/` 与 `docs/news/` 两个已入闸面；`docs/test-report.md`、`docs/需求设计.md`、`docs/test-evidence/` 的 1076/1088 取证面与 `docs/design-preview/1076-*.html` 已不在盘上。四者的处置分两类——`test-report.md`（库内 8 次提交）与 `docs/test-evidence`（13 次）的**库内版本**按提交回溯（`git log --oneline --stat -- docs/test-report.md`），它们被删的**工作树副本从未入库**，只存在于仓外归档 `D:/code/_docs-archive-2026-12-14/`（515 件、49 MB，逐文件 md5 已核；515 为四类清理面口径，归档目录另含本轮 1099 审查页 1 件，合计 516 件）；`docs/需求设计.md` 与 `1076-*.html` 在库内**零提交**，除归档外无第二副本（复算：`git log --oneline -- docs/需求设计.md | wc -l` 为 0）。§2 首段的总数句（「46 份／根 7」）未体现本次入库的 `UI-UPSTREAM-BACKLOG.md`——该句与 news 批的份数计数在同一物理行，由该句所有者随下一个入档批一起复算。
