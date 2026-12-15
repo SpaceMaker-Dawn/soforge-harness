@@ -192,7 +192,7 @@ $ git diff --numstat 8ce3198 HEAD -- apps/desktop/src/renderer/src/components/se
 | **已入库**（库内跟踪面） | **1 件**（本报告） | 现读 `statSync` | `git ls-files docs/test-evidence` 在本批提交后 = 1098 的 2 件 ＋ 本报告 | 依 `AGENTS.md` §3「逐轮取证台账一律不进仓，只留当批验收报告」，本批只入这一件 |
 | **不入库**（逐轮取证台账，在盘未跟踪） | **48 件** | 254,734 B | `git ls-files --others --exclude-standard -- docs/test-evidence` 再去掉本报告 | **按上述纪律不入库**（非「待授权」）：逐轮台账、探针脚本与中间读数只作本报告判据的复算入口，按名索取；`1104-static-ac05-pinpair.cjs` 硬断言 20/13，摘钉后现读 `RC=2`，重发时另起新名 |
 | ＋本报告本体 | 计入上行「已入库」 | 见首行；自指体积不写死 | 只有**本轮 §十一 改写前**那一次读数 38,658 B 是可稳定引用的历史值 | 改写前的合计 48 ＋ 1 ＝ **49 件 / 254,734 ＋ 38,658 ＝ 293,392 B** 是「在盘未跟踪」口径（用户那一路的读数），与「已入库」口径不同轴 |
-| **仓外不可追溯**（被 `.gitignore` 排除） | **4 件** | 471,666 B | 逐件 `git check-ignore -v docs/test-evidence/<件名>` 均命中规则 | 要入库须 `git add -f` 或改 `.gitignore`，两者都越本棒授权，**不做**；原件留在本机取证目录，按名索取 |
+| **仓外不可追溯**（被 `.gitignore` 排除） | **4 件**（本批口径） | 471,666 B | 逐件 `git check-ignore -v docs/test-evidence/<件名>` 均命中规则；**目录级现读是 6 件**（`git ls-files --others --ignored --exclude-standard -- docs/test-evidence`），另 2 件 PNG 属 1101a 批 | 要入库须 `git add -f` 或改 `.gitignore`，两者都越本棒授权，**不做**；原件留在本机取证目录，按名索取 |
 
 被排除的 4 件逐件点名（件名 ／ 字节 ／ 命中的忽略规则 ／ 该规则出处）：
 
