@@ -1,0 +1,56 @@
+{
+ "at": "2026-12-15T02:20:04.322Z",
+ "sixTables": {
+  "desktop.css": {
+   "data-ui-theme": 0,
+   "data-so-theme": 0,
+   "data-theme-mode": 0,
+   "data-theme-style": 14
+  },
+  "soforge-patch.css": {
+   "data-ui-theme": 0,
+   "data-so-theme": 0,
+   "data-theme-mode": 0,
+   "data-theme-style": 0
+  },
+  "theme.css": {
+   "data-ui-theme": 0,
+   "data-so-theme": 0,
+   "data-theme-mode": 0,
+   "data-theme-style": 48
+  },
+  "ui-kit.css": {
+   "data-ui-theme": 0,
+   "data-so-theme": 0,
+   "data-theme-mode": 0,
+   "data-theme-style": 36
+  },
+  "website.css": {
+   "data-ui-theme": 0,
+   "data-so-theme": 0,
+   "data-theme-mode": 0,
+   "data-theme-style": 59
+  },
+  "workspace.css": {
+   "data-ui-theme": 0,
+   "data-so-theme": 0,
+   "data-theme-mode": 0,
+   "data-theme-style": 4
+  }
+ },
+ "docsUiTheme": [
+  "D:\\code\\github\\soforge-harness\\docs\\02-需求\\1104-UI框架全面适配为soforge-design\\1104-UI框架全面适配为soforge-design-实施方案.md x2",
+  "D:\\code\\github\\soforge-harness\\docs\\02-需求\\1104-UI框架全面适配为soforge-design\\1104-UI框架全面适配为soforge-design-方案评估.md x2",
+  "D:\\code\\github\\soforge-harness\\docs\\02-需求\\1104-UI框架全面适配为soforge-design\\1104-UI框架全面适配为soforge-design-方案验收.md x3",
+  "D:\\code\\github\\soforge-harness\\docs\\02-需求\\1104-UI框架全面适配为soforge-design\\1104-UI框架全面适配为soforge-design-需求清单.md x2"
+ ],
+ "codeUiTheme": [
+  "D:\\code\\github\\soforge-harness\\apps\\desktop\\src\\renderer\\dist\\assets\\index-BjRLQw8B.css x7",
+  "D:\\code\\github\\soforge-harness\\apps\\desktop\\src\\renderer\\dist\\assets\\index-HjhyvVLH.js x3"
+ ],
+ "rendererDistCheck": [
+  "D:\\code\\github\\soforge-harness\\apps\\desktop\\src\\renderer\\dist\\assets\\index-BjRLQw8B.css x198",
+  "D:\\code\\github\\soforge-harness\\apps\\desktop\\src\\renderer\\dist\\assets\\index-HjhyvVLH.js x3",
+  "D:\\code\\github\\soforge-harness\\apps\\desktop\\src\\renderer\\dist\\index.html x1"
+ ]
+}

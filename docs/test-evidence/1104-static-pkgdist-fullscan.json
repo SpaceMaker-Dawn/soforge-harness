@@ -1,0 +1,325 @@
+{
+ "at": "2026-12-15T02:35:00.688Z",
+ "keys": [
+  "data-ui-theme",
+  "data-theme-style",
+  "data-so-theme",
+  "data-theme-mode"
+ ],
+ "pkgDistAllText": {
+  "scanned": 155,
+  "per": {
+   "data-ui-theme": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   },
+   "data-theme-style": {
+    "files": 3,
+    "hits": 32,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/node_modules/soforge-design/dist/styles.css",
+      "n": 25
+     },
+     {
+      "f": "D:/code/github/soforge-harness/node_modules/soforge-design/dist/tokens.css",
+      "n": 4
+     },
+     {
+      "f": "D:/code/github/soforge-harness/node_modules/soforge-design/dist/theme.js",
+      "n": 3
+     }
+    ]
+   },
+   "data-so-theme": {
+    "files": 2,
+    "hits": 11,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/node_modules/soforge-design/dist/styles.css",
+      "n": 8
+     },
+     {
+      "f": "D:/code/github/soforge-harness/node_modules/soforge-design/dist/theme.js",
+      "n": 3
+     }
+    ]
+   },
+   "data-theme-mode": {
+    "files": 2,
+    "hits": 5,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/node_modules/soforge-design/dist/theme.js",
+      "n": 3
+     },
+     {
+      "f": "D:/code/github/soforge-harness/node_modules/soforge-design/dist/tokens.css",
+      "n": 2
+     }
+    ]
+   }
+  }
+ },
+ "pkgDistMapsOnly": {
+  "scanned": 51,
+  "per": {
+   "data-ui-theme": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   },
+   "data-theme-style": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   },
+   "data-so-theme": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   },
+   "data-theme-mode": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   }
+  }
+ },
+ "appSrcSkipIgnoredDirs": {
+  "scanned": 169,
+  "per": {
+   "data-ui-theme": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   },
+   "data-theme-style": {
+    "files": 7,
+    "hits": 164,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/website.css",
+      "n": 59
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/theme.css",
+      "n": 48
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/ui-kit.css",
+      "n": 36
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/desktop.css",
+      "n": 14
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/workspace.css",
+      "n": 4
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts",
+      "n": 2
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/index.html",
+      "n": 1
+     }
+    ]
+   },
+   "data-so-theme": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   },
+   "data-theme-mode": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   }
+  }
+ },
+ "appSrcNoSkip": {
+  "scanned": 172,
+  "per": {
+   "data-ui-theme": {
+    "files": 2,
+    "hits": 10,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/dist/assets/index-BjRLQw8B.css",
+      "n": 7
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/dist/assets/index-HjhyvVLH.js",
+      "n": 3
+     }
+    ]
+   },
+   "data-theme-style": {
+    "files": 10,
+    "hits": 366,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/dist/assets/index-BjRLQw8B.css",
+      "n": 198
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/website.css",
+      "n": 59
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/theme.css",
+      "n": 48
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/ui-kit.css",
+      "n": 36
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/desktop.css",
+      "n": 14
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/styles/workspace.css",
+      "n": 4
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/dist/assets/index-HjhyvVLH.js",
+      "n": 3
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts",
+      "n": 2
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/dist/index.html",
+      "n": 1
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/index.html",
+      "n": 1
+     }
+    ]
+   },
+   "data-so-theme": {
+    "files": 0,
+    "hits": 0,
+    "rows": []
+   },
+   "data-theme-mode": {
+    "files": 2,
+    "hits": 5,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/dist/assets/index-HjhyvVLH.js",
+      "n": 3
+     },
+     {
+      "f": "D:/code/github/soforge-harness/apps/desktop/src/renderer/dist/assets/index-BjRLQw8B.css",
+      "n": 2
+     }
+    ]
+   }
+  }
+ },
+ "docs1104": {
+  "scanned": 5,
+  "per": {
+   "data-ui-theme": {
+    "files": 4,
+    "hits": 9,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案验收.md",
+      "n": 3
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-实施方案.md",
+      "n": 2
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案评估.md",
+      "n": 2
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-需求清单.md",
+      "n": 2
+     }
+    ]
+   },
+   "data-theme-style": {
+    "files": 5,
+    "hits": 48,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-实施方案.md",
+      "n": 19
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案验收.md",
+      "n": 14
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-需求清单.md",
+      "n": 8
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案评估.md",
+      "n": 5
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-前端对接文档.md",
+      "n": 2
+     }
+    ]
+   },
+   "data-so-theme": {
+    "files": 4,
+    "hits": 9,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案验收.md",
+      "n": 5
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案评估.md",
+      "n": 2
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-实施方案.md",
+      "n": 1
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-需求清单.md",
+      "n": 1
+     }
+    ]
+   },
+   "data-theme-mode": {
+    "files": 4,
+    "hits": 8,
+    "rows": [
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案验收.md",
+      "n": 4
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案评估.md",
+      "n": 2
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-实施方案.md",
+      "n": 1
+     },
+     {
+      "f": "D:/code/github/soforge-harness/docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-需求清单.md",
+      "n": 1
+     }
+    ]
+   }
+  }
+ }
+}

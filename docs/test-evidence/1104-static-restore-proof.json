@@ -1,0 +1,31 @@
+{
+ "at": "2026-12-15T02:27:18.190Z",
+ "pairs": [
+  {
+   "live": "apps/desktop/src/renderer/src/styles/soforge-patch.css",
+   "bak": "tmp/acceptance-1104/pre-ac11.bak",
+   "liveBytes": 3624,
+   "bakBytes": 3624,
+   "liveMd5": "7ed1c043017aa3acb50b3582b9b3f607",
+   "bakMd5": "7ed1c043017aa3acb50b3582b9b3f607",
+   "match": true,
+   "eol": {
+    "crlf": 0,
+    "loneLf": 51
+   }
+  },
+  {
+   "live": "apps/desktop/tests/renderer/free-mode-gate.test.ts",
+   "bak": "tmp/acceptance-1104/pre-ac16.bak",
+   "liveBytes": 45977,
+   "bakBytes": 45977,
+   "liveMd5": "34d958d40a84c4ab6759d1ce7758e618",
+   "bakMd5": "34d958d40a84c4ab6759d1ce7758e618",
+   "match": true,
+   "eol": {
+    "crlf": 728,
+    "loneLf": 0
+   }
+  }
+ ]
+}

@@ -1,0 +1,66 @@
+{
+ "A_inject": {
+  "bytes_clean": 2093,
+  "bytes_injected": 2145,
+  "anchorHits": [
+   1,
+   1,
+   1,
+   1
+  ]
+ },
+ "A_peLock": [
+  {
+   "sel": ".so-drawer-overlay[data-state='closed'] > .so-drawer",
+   "clean": true,
+   "injected": false
+  },
+  {
+   "sel": ".so-drawer-overlay[data-state='closed']",
+   "clean": true,
+   "injected": false
+  },
+  {
+   "sel": ".sf-modal-hit-safe[data-state='closed'] > .so-modal",
+   "clean": true,
+   "injected": false
+  },
+  {
+   "sel": ".sf-modal-hit-safe[data-state='closed']",
+   "clean": true,
+   "injected": false
+  }
+ ],
+ "B_uiLock": {
+  "old_raw_on_clean": false,
+  "new_stripped_on_clean": false,
+  "new_stripped_on_body_residue": true,
+  "old_raw_on_body_residue": true,
+  "rawHits_clean": [],
+  "strippedHits_clean": []
+ },
+ "B_injectUi": {
+  "old_raw_on_injected": false,
+  "new_stripped_on_injected": false
+ },
+ "C_scanRoot": {
+  "files_old": 50,
+  "files_new": 132,
+  "sites_old": 10,
+  "sites_new": 10,
+  "hooked_new": 10,
+  "lowerBoundLive": true
+ },
+ "D_ac16": {
+  "readTargets": [
+   "join(ROOT",
+   "file"
+  ],
+  "pkgHits": 3,
+  "pkgHitLines": [
+   "348:// 1104 换判据：本节原先还读 `ui/react-ui` 的 UiSelect 源码（类型白名单含 'aria-label'、",
+   "349:// 解构后只落 `role=\"combobox\"`）与 `ui/react-ui/dist/components/UiSelect.d.ts`。那两条锁的是",
+   "354://    绿与红都不反映现态。照搬形制去指 `node_modules` 内部同样不取（包升级即失效）。"
+  ]
+ }
+}

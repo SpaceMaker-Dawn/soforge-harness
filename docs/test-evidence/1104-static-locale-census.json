@@ -1,0 +1,236 @@
+{
+ "at": "2026-12-15T02:08:40.566Z",
+ "app": {
+  "workspace.json": {
+   "zhKeys": 436,
+   "tiers": {
+    "zh-TW": {
+     "keys": 436,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 46,
+     "sameValueHan": 43,
+     "sameHanSample": [
+      "plan.chip.locked=已批准",
+      "plan.approve=批准",
+      "todo.count={done}/{total} 完",
+      "stages.generate=生成",
+      "rail.running=正在生成",
+      "rail.today=今天",
+      "rail.week=近 7 天",
+      "rail.earlier=更早",
+      "rail.menu.syncing=同步中…",
+      "sessionDelete.cancel=取消",
+      "archiveUpload.accessVip=VIP 及以上",
+      "archiveUpload.accessSvip=SVIP 及以上"
+     ]
+    },
+    "en-US": {
+     "keys": 436,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 3,
+     "sameValueHan": 0,
+     "sameHanSample": []
+    },
+    "ja-JP": {
+     "keys": 436,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 14,
+     "sameValueHan": 12,
+     "sameHanSample": [
+      "plan.saving=保存中…",
+      "plan.save=保存",
+      "stages.generate=生成",
+      "composer.stop=停止",
+      "composer.generate=生成",
+      "composer.addMenu.commandGroup=指令",
+      "generation.generating=生成中",
+      "stageState.generating=生成中",
+      "draft.intent.subject=主体",
+      "draft.quote=引用",
+      "workspaceEdit.save=保存",
+      "workspaceEdit.saving=保存中…"
+     ]
+    },
+    "ko-KR": {
+     "keys": 436,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 3,
+     "sameValueHan": 0,
+     "sameHanSample": []
+    },
+    "de-DE": {
+     "keys": 436,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 3,
+     "sameValueHan": 0,
+     "sameHanSample": []
+    }
+   }
+  },
+  "desktop.json": {
+   "zhKeys": 927,
+   "tiers": {
+    "zh-TW": {
+     "keys": 927,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 199,
+     "sameValueHan": 96,
+     "sameHanSample": [
+      "window.minimize=最小化",
+      "window.maximize=最大化",
+      "window.workspace=工作台",
+      "boot.titleAccent=工作台",
+      "boot.state.waiting=等待",
+      "signin.legalUpdated=LEGAL // 更新 {dat",
+      "signin.return=返回工作台",
+      "account.themes.ironcore.desc=黑金 · 硬切角 · HUD",
+      "account.languages.zh-CN=简体中文",
+      "account.languages.zh-TW=繁體中文",
+      "account.languages.ja-JP=日本語",
+      "settings.groups.preference=偏好 · PREFERENCE"
+     ]
+    },
+    "en-US": {
+     "keys": 927,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 105,
+     "sameValueHan": 3,
+     "sameHanSample": [
+      "account.languages.zh-CN=简体中文",
+      "account.languages.zh-TW=繁體中文",
+      "account.languages.ja-JP=日本語"
+     ]
+    },
+    "ja-JP": {
+     "keys": 927,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 128,
+     "sameValueHan": 27,
+     "sameHanSample": [
+      "window.minimize=最小化",
+      "window.maximize=最大化",
+      "signin.legalUpdated=LEGAL // 更新 {dat",
+      "account.languages.zh-CN=简体中文",
+      "account.languages.zh-TW=繁體中文",
+      "account.languages.ja-JP=日本語",
+      "settings.general.tidyAction=整理",
+      "settings.general.notifications=通知",
+      "settings.appearance.fontSizeSmall=小",
+      "settings.appearance.fontSizeMedium=中",
+      "settings.appearance.fontSizeLarge=大",
+      "settings.skills.untitledDraft=未保存"
+     ]
+    },
+    "ko-KR": {
+     "keys": 927,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 105,
+     "sameValueHan": 3,
+     "sameHanSample": [
+      "account.languages.zh-CN=简体中文",
+      "account.languages.zh-TW=繁體中文",
+      "account.languages.ja-JP=日本語"
+     ]
+    },
+    "de-DE": {
+     "keys": 927,
+     "missing": 0,
+     "extra": 0,
+     "sameValue": 104,
+     "sameValueHan": 3,
+     "sameHanSample": [
+      "account.languages.zh-CN=简体中文",
+      "account.languages.zh-TW=繁體中文",
+      "account.languages.ja-JP=日本語"
+     ]
+    }
+   }
+  }
+ },
+ "pkg": {
+  "locale_js": {
+   "bytes": 4775,
+   "md5": "ac1211c8b68d5840ad02308961710ecd",
+   "tables": [
+    "zhCN",
+    "enUS",
+    "out"
+   ],
+   "keyLineTotal": 126
+  },
+  "distLocaleFaces": [
+   "locale.d.ts",
+   "locale.js",
+   "locale.js.map"
+  ],
+  "tierTokenHits": [
+   {
+    "token": "zh-TW",
+    "hits": 0
+   },
+   {
+    "token": "zhTW",
+    "hits": 0
+   },
+   {
+    "token": "ja-JP",
+    "hits": 0
+   },
+   {
+    "token": "jaJP",
+    "hits": 0
+   },
+   {
+    "token": "ko-KR",
+    "hits": 0
+   },
+   {
+    "token": "koKR",
+    "hits": 0
+   },
+   {
+    "token": "de-DE",
+    "hits": 0
+   },
+   {
+    "token": "deDE",
+    "hits": 0
+   }
+  ]
+ },
+ "bridge": {
+  "bytes": 2074,
+  "md5": "2799fcada3f6f47ece26ff9014c7d2d1",
+  "maps": [
+   "zh-CN->SF_LOCALE_ZH",
+   "zh-TW->SF_LOCALE_ZH",
+   "en-US->SF_LOCALE_EN",
+   "ja-JP->SF_LOCALE_ZH",
+   "ko-KR->SF_LOCALE_ZH",
+   "de-DE->SF_LOCALE_ZH"
+  ],
+  "mainHits": [
+   "2:import { LocaleProvider, ThemeProvider } from 'soforge-design'",
+   "15:import { useSoforgeLocale } from './runtime/services/soforge-locale'",
+   "40:const soLocale = useSoforgeLocale()",
+   "52:<LocaleProvider locale={soLocale}>",
+   "54:</LocaleProvider>"
+  ]
+ },
+ "closeLabel": {
+  "needle": "关闭弹窗",
+  "appSrc": [],
+  "pkgDist": [
+   "D:\\code\\github\\soforge-harness\\node_modules\\soforge-design\\dist\\locale.js x1"
+  ]
+ }
+}

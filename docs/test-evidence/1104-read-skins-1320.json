@@ -1,0 +1,338 @@
+{
+  "meta": {
+    "startedAt": "2026-12-15T01:56:21.324Z",
+    "flow": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\flow2-skins.cjs",
+    "argv": [
+      "<tmp userdata>",
+      "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\probe-main.cjs"
+    ],
+    "appVersion": "45.4.1",
+    "electron": "45.4.1",
+    "chrome": "156.0.8078.100",
+    "node": "24.22.3",
+    "userData": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\userdata\\p-r2skins1320\\userdata",
+    "killedByHardBound": false,
+    "finishedAt": "2026-12-15T01:56:32.781Z",
+    "durationMs": 11457
+  },
+  "steps": {
+    "mount": {
+      "nodes": 113,
+      "polls": 1
+    },
+    "gen_before": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ],
+    "viewport": {
+      "vW": 1320,
+      "vH": 860,
+      "dpr": 1.5,
+      "reqW": 1335,
+      "reqH": 868
+    },
+    "inline_tokens": {
+      "total": 71,
+      "so": 5,
+      "brand": 42,
+      "soSample": [
+        "--so-color-success",
+        "--so-color-danger",
+        "--so-color-on-overlay",
+        "--so-shadow-card-hover",
+        "--so-shadow-button-hover"
+      ],
+      "ring": ""
+    },
+    "ring_cssom": {
+      "defs": 4,
+      "defSample": [
+        {
+          "sel": ":root",
+          "L": "layer:so-tokens"
+        },
+        {
+          "sel": "html[data-theme-style=\"nexus\"]",
+          "L": "layer:so-tokens"
+        },
+        {
+          "sel": "html[data-theme-style=\"daylight\"]",
+          "L": "layer:so-tokens"
+        },
+        {
+          "sel": "html[data-theme-style=\"nexus\"][data-theme-mode=\"light\"",
+          "L": "layer:so-tokens"
+        }
+      ],
+      "uses": 0,
+      "useSample": []
+    },
+    "skins": [
+      {
+        "skin": "ironcore",
+        "card": {
+          "x": 448,
+          "y": 256,
+          "active": true,
+          "checked": "true"
+        },
+        "attrs": {
+          "soTheme": "sf-ironcore",
+          "style": "ironcore",
+          "mode": "dark",
+          "uiTheme": null
+        },
+        "tok": {
+          "--so-color-primary": "#f0a030",
+          "--so-color-primary-hover": "#c07820",
+          "--so-color-primary-active": "#a66316",
+          "--so-color-danger": "#c0392b",
+          "--so-color-warning": "#f39c12",
+          "--so-color-success": "#27ae60",
+          "--so-color-on-overlay": "#fff",
+          "--so-shadow-card-hover": "inset 0 2px 8px rgb(0 0 0 / 40%), 0 0 12px rgb(240 160 48 / 15%)",
+          "--so-shadow-button": "0 2px 6px rgb(0 0 0 / 45%), inset 0 1px 0 rgb(255 255 255 / 22%)",
+          "--so-shadow-button-hover": "0 4px 12px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(255 255 255 / 20%), 0 0 22px rgb(240 160 48 / 30%)",
+          "--so-focus-ring": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030",
+          "--so-color-focus": "#f0a030",
+          "--so-control-height": "34px",
+          "--so-control-height-sm": "",
+          "--so-control-height-lg": "",
+          "--so-z-dropdown": "60",
+          "--so-z-modal": "80",
+          "--so-z-message": "100"
+        },
+        "ctlCls": "LABEL.settings-search.so-control.ui-control--sm",
+        "focusTabs": [
+          {
+            "el": "BUTTON.settings-theme-card",
+            "fv": false,
+            "oColor": "rgb(222, 217, 205)",
+            "oWidth": "2.66667px",
+            "oStyle": "none",
+            "oOffset": "0px",
+            "bShadow": "none",
+            "ring": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030"
+          },
+          {
+            "el": "BUTTON.settings-theme-card",
+            "fv": false,
+            "oColor": "rgb(222, 217, 205)",
+            "oWidth": "2.66667px",
+            "oStyle": "none",
+            "oOffset": "0px",
+            "bShadow": "none",
+            "ring": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030"
+          },
+          {
+            "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+            "fv": false,
+            "oColor": "rgb(240, 160, 48)",
+            "oWidth": "2px",
+            "oStyle": "solid",
+            "oOffset": "-2px",
+            "bShadow": "color(srgb 0.941176 0.627451 0.188235 / 0.08) 0px 0px 0px 3px",
+            "ring": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030"
+          },
+          {
+            "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+            "fv": false,
+            "oColor": "rgb(240, 160, 48)",
+            "oWidth": "2px",
+            "oStyle": "solid",
+            "oOffset": "-2px",
+            "bShadow": "color(srgb 0.941176 0.627451 0.188235 / 0.08) 0px 0px 0px 3px",
+            "ring": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030"
+          }
+        ]
+      },
+      {
+        "skin": "nexus",
+        "card": {
+          "x": 779,
+          "y": 256,
+          "active": false,
+          "checked": "false"
+        },
+        "attrs": {
+          "soTheme": "sf-nexus",
+          "style": "nexus",
+          "mode": "dark",
+          "uiTheme": null
+        },
+        "tok": {
+          "--so-color-primary": "#00f0ff",
+          "--so-color-primary-hover": "#00b8c5",
+          "--so-color-primary-active": "#00929d",
+          "--so-color-danger": "#ef4444",
+          "--so-color-warning": "#f59e0b",
+          "--so-color-success": "#22c55e",
+          "--so-color-on-overlay": "#fff",
+          "--so-shadow-card-hover": "0 0 15px rgb(0 240 255 / 12%)",
+          "--so-shadow-button": "0 0 10px rgb(0 240 255 / 20%)",
+          "--so-shadow-button-hover": "0 0 20px rgb(0 240 255 / 35%), 0 0 40px rgb(0 240 255 / 10%)",
+          "--so-focus-ring": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px rgb(0 240 255 / 25%)",
+          "--so-color-focus": "#00f0ff",
+          "--so-control-height": "34px",
+          "--so-control-height-sm": "",
+          "--so-control-height-lg": "",
+          "--so-z-dropdown": "60",
+          "--so-z-modal": "80",
+          "--so-z-message": "100"
+        },
+        "ctlCls": "LABEL.settings-search.so-control.ui-control--sm",
+        "focusTabs": [
+          {
+            "el": "BUTTON.settings-theme-card",
+            "fv": false,
+            "oColor": "rgb(230, 233, 255)",
+            "oWidth": "2.66667px",
+            "oStyle": "none",
+            "oOffset": "0px",
+            "bShadow": "none",
+            "ring": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px rgb(0 240 255 / 25%)"
+          },
+          {
+            "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+            "fv": false,
+            "oColor": "rgb(0, 240, 255)",
+            "oWidth": "2px",
+            "oStyle": "solid",
+            "oOffset": "-2px",
+            "bShadow": "rgba(0, 240, 255, 0.25) 0px 0px 0px 2px",
+            "ring": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px rgb(0 240 255 / 25%)"
+          },
+          {
+            "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+            "fv": false,
+            "oColor": "rgb(0, 240, 255)",
+            "oWidth": "2px",
+            "oStyle": "solid",
+            "oOffset": "-2px",
+            "bShadow": "rgba(0, 240, 255, 0.25) 0px 0px 0px 2px",
+            "ring": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px rgb(0 240 255 / 25%)"
+          },
+          {
+            "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+            "fv": false,
+            "oColor": "rgb(0, 240, 255)",
+            "oWidth": "2px",
+            "oStyle": "solid",
+            "oOffset": "-2px",
+            "bShadow": "rgba(0, 240, 255, 0.25) 0px 0px 0px 2px",
+            "ring": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px rgb(0 240 255 / 25%)"
+          }
+        ]
+      },
+      {
+        "skin": "daylight",
+        "card": {
+          "x": 1110,
+          "y": 256,
+          "active": false,
+          "checked": "false"
+        },
+        "attrs": {
+          "soTheme": "sf-daylight",
+          "style": "daylight",
+          "mode": "light",
+          "uiTheme": null
+        },
+        "tok": {
+          "--so-color-primary": "#0e7490",
+          "--so-color-primary-hover": "#0b5c73",
+          "--so-color-primary-active": "#084c60",
+          "--so-color-danger": "#dc2626",
+          "--so-color-warning": "#b45309",
+          "--so-color-success": "#15803d",
+          "--so-color-on-overlay": "#fff",
+          "--so-shadow-card-hover": "0 6px 20px rgb(15 23 42 / 10%)",
+          "--so-shadow-button": "0 1px 2px rgb(15 23 42 / 12%)",
+          "--so-shadow-button-hover": "0 6px 16px rgb(14 116 144 / 18%)",
+          "--so-focus-ring": "0 0 0 2px #fff, 0 0 0 4px #0e7490",
+          "--so-color-focus": "#0e7490",
+          "--so-control-height": "34px",
+          "--so-control-height-sm": "",
+          "--so-control-height-lg": "",
+          "--so-z-dropdown": "60",
+          "--so-z-modal": "80",
+          "--so-z-message": "100"
+        },
+        "ctlCls": "LABEL.settings-search.so-control.ui-control--sm",
+        "focusTabs": [
+          {
+            "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+            "fv": false,
+            "oColor": "rgb(14, 116, 144)",
+            "oWidth": "2px",
+            "oStyle": "solid",
+            "oOffset": "-2px",
+            "bShadow": "rgba(14, 116, 144, 0.12) 0px 0px 0px 2px",
+            "ring": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+          },
+          {
+            "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+            "fv": false,
+            "oColor": "rgb(14, 116, 144)",
+            "oWidth": "2px",
+            "oStyle": "solid",
+            "oOffset": "-2px",
+            "bShadow": "rgba(14, 116, 144, 0.12) 0px 0px 0px 2px",
+            "ring": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+          },
+          {
+            "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+            "fv": false,
+            "oColor": "rgb(14, 116, 144)",
+            "oWidth": "2px",
+            "oStyle": "solid",
+            "oOffset": "-2px",
+            "bShadow": "rgba(14, 116, 144, 0.12) 0px 0px 0px 2px",
+            "ring": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+          },
+          {
+            "el": "BUTTON.window-control",
+            "fv": false,
+            "oColor": "rgb(23, 32, 43)",
+            "oWidth": "2.66667px",
+            "oStyle": "none",
+            "oOffset": "0px",
+            "bShadow": "none",
+            "ring": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+          }
+        ]
+      }
+    ],
+    "reset": {
+      "t": "sf-ironcore",
+      "s": "ironcore",
+      "primary": "#f0a030"
+    },
+    "shot": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\r2-skins.png",
+    "gen_after": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ]
+  },
+  "errors": []
+}
