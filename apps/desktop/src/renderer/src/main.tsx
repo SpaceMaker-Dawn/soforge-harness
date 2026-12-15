@@ -43,6 +43,10 @@ function DesktopRoot() {
       theme={soThemeNameOf(style)}
       themes={SF_THEME_DEFINITIONS}
       mode={themeModeOf(style)}
+      // 键名由 app 侧钉着，不是「包会写它」：`theme.js` 在受控挂载（`theme` + `mode` 都给值）下
+      // 首行早退，这把键与它的 `-mode` 变体永不写入；app 自有存储是 `theme-style` / `theme-mode`
+      // （见 `runtime/services/theme.ts`）。删掉本参数只会让包改用自己的缺省旧品牌键，
+      // 而 `tests/renderer/soforge-theme-dom.test.tsx` 的 D-04 腿正以这把键名断言「不产生写入」。
       storageKey="sf-desktop-theme"
     >
       <LocaleProvider locale={soLocale}>

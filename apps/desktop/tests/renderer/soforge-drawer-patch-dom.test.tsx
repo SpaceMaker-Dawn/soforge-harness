@@ -34,9 +34,14 @@ interface Rule {
   body: string
 }
 
+/** 剥块注释：补丁表的文本锁一律跑在**正文**上（表头注释要解释缺陷形制，合法地会提到旧包路径与旧类名）。 */
+function stripComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
 /** 只解析本补丁表：去块注释后按 `selector { body }` 平铺（文件内无嵌套规则）。 */
 function patchRules(text: string): Rule[] {
-  return [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
+  return [...stripComments(text).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
     selector: (match[1] ?? '').replace(/\s+/g, ' ').trim(),
     body: (match[2] ?? '').trim(),
   }))
@@ -67,8 +72,9 @@ describe('soforge-design 抽屉补丁（1104 I-18/D-01）', () => {
     const overlaySelf = rules.filter((rule) => rule.selector === ".so-drawer-overlay[data-state='closed']")
     expect(overlaySelf.length, '缺遮罩放行那一行').toBe(1)
     expect(overlaySelf[0]?.body).toMatch(/pointer-events:\s*auto/)
-    // 表内不得留旧包类名（改名回退即死锁）
-    expect(PATCH_CSS).not.toMatch(/(?<![\w-])ui-[A-Za-z0-9_-]+/)
+    // 表内不得留旧包类名（改名回退即死锁）。谓词跑在剔注正文上——原样跑在含注释的原文上等于
+    // 「往表头加一句解释旧类名的注释就假红」，与 `@layer` 那条锁（见 `soforge-modal-hit-safe-dom.test.tsx` ②）同形制。
+    expect(stripComments(PATCH_CSS), '补丁正文残留旧包 `ui-*` 类名').not.toMatch(/(?<![\w-])ui-[A-Za-z0-9_-]+/)
   })
 
   test('② 导入位置：补丁表排在包样式之后', () => {

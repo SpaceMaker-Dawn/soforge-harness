@@ -17,7 +17,9 @@ import { describe, expect, test } from 'vitest'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
-const SCAN_ROOTS = ['packages', 'host/src', 'core', 'ui', 'apps/desktop/src']
+// 1104：`ui/` 整包已删（原 `@soforge/react-ui`），扫描根随之收口；其余四根不变。
+// 收口只删一项、不动下面的 `existsSync` 兜缺根，判定面因此与旧表逐字一致（旧根不存在时本就不扫）。
+const SCAN_ROOTS = ['packages', 'host/src', 'core', 'apps/desktop/src']
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'coverage', '.vite', 'test', 'tests'])
 
 const RETIRED = [

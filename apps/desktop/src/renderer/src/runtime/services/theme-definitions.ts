@@ -37,6 +37,11 @@ const SF_TOKEN_PINS: Record<ThemeStyle, Record<string, string>> = {
     '--so-shadow-card-hover': '0 0 15px rgb(0 240 255 / 12%)',
     '--so-shadow-button': '0 0 10px rgb(0 240 255 / 20%)',
     '--so-shadow-button-hover': '0 0 20px rgb(0 240 255 / 35%), 0 0 40px rgb(0 240 255 / 10%)',
+    // 死钉候选（第四轮实测，暂按「观感回归比死钉难看」保守保留）：`--so-focus-ring` 在包侧**只有定义、
+    // 无消费**——`dist/tokens.css` 定义 4 处、`dist/preset-tokens.js` 定义 6 处，而 `var(--so-focus-ring`
+    // 在包两张表与 `dist/styles.css`、app 六张样式表、`apps/desktop/src` 全域均 0 命中（包侧焦点环外观
+    // 实际来自 `outline` 规则 + `var(--so-color-focus)`）。删钉不改观感，但这枚在 D-03 的差集清单里，
+    // 回收顺序是先由 `docs/02-需求/1104/**` 收口该枚、再删行。
     '--so-focus-ring':
       '0 0 0 2px var(--so-color-bg-page), 0 0 0 4px var(--so-color-focus), 0 0 12px rgb(0 240 255 / 25%)',
   },
@@ -87,6 +92,15 @@ let themeGuardDone = false
  * 生产不加守卫。`E-05` 由上游补校验面后本函数与调用点一并删除。
  *
  * 形参只为让三条判据的可测性存在（默认值即生产调用面），不是给业务开注册口子。
+ *
+ * 三查在生产口径（不传形参）下的效力并不相同，别把它们都当护栏（第四轮现读，逐条实测）：
+ * - **第一查是唯一的真护栏**：`themeStyles` 新增一枚皮肤而 `SF_TOKEN_PINS` 漏配注册名即红，
+ *   静默回落包内置值正是 `E-05` 描述的失败形制。
+ * - 第二查恒假：注册名一律由 `soThemeNameOf` 生成（`sf-` 前缀），`name === extends` 在默认表下
+ *   不可能成立，只有注进脏表（`tests/renderer/soforge-theme-dom.test.tsx` 的 `fake({name:'nexus'})`）
+ *   才咬得住——它是给「将来有人手写注册名」准备的，不守当前生产路径。
+ * - 第三查恒真：默认表的 `extends` 就是 `SF_TOKEN_PINS` 的键集（表由该键集 `map` 生成），
+ *   自反成立；同样只有注入表能触发。
  */
 export function assertThemeSurface(
   definitions: readonly SoThemeDefinition[] = SF_THEME_DEFINITIONS,
@@ -103,9 +117,11 @@ export function assertThemeSurface(
     )
   }
   for (const definition of definitions) {
+    // 默认表下恒假（见函数头：`name` 由 `soThemeNameOf` 生成，必带 `sf-` 前缀）
     if (definition.name === definition.extends) {
       throw new Error(`[soforge-design] 自定义主题名与包保留名撞车：${definition.name}`)
     }
+    // 默认表下恒真（注册表由 `SF_TOKEN_PINS` 的键集生成，`extends` 必在其中）
     if (!(Object.keys(SF_TOKEN_PINS) as string[]).includes(definition.extends)) {
       throw new Error(`[soforge-design] 主题 ${definition.name} 的 extends 缺少签样令牌表`)
     }

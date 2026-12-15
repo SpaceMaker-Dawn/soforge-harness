@@ -3,8 +3,10 @@
  * 包边界检查（1068 I-02；B12 扩展客户端分层判据）。
  *
  * 规则：
- * 1. packages/* 不得 import electron（`ui/*` 展示库目录在 1104 已整包删除；目录遍历处本就有
- *    `existsSync` 守卫，故 `UI_DIR` 常量与遍历按「只改注释」的口径原样保留）；
+ * 1. packages/* 不得 import electron（`ui/*` 展示库目录在 1104 已整包删除；1104 第四轮把
+ *    `UI_DIR` 常量与两处目录遍历里的死分支一并摘掉——删除前后判定集逐字相同：包目录 9 枚、
+ *    被扫源文件 102 个、`PUBLIC_EXPORTS` 键集 9 枚、违规 0，注入探针后两条违规（electron +
+ *    深路径）也与删除前逐条一致）；
  * 2. 包之间不得深路径引用（`@soforge/<pkg>/<sub>`；
  *    包在自身 `exports` 中公开的子路径除外——如 styles.css、manifest 与 1090 I-03 的 harness-agent/presets）；
  * 3. 每个包必须有 @soforge/ 前缀与 `type: module`，且入口文件存在；`@soforge/harness-*` 另须
@@ -28,7 +30,6 @@ import { join, relative, basename } from 'node:path'
 
 const ROOT = process.cwd()
 const PACKAGES_DIR = join(ROOT, 'packages')
-const UI_DIR = join(ROOT, 'ui')
 const CORE_DIR = join(ROOT, 'core')
 const HOST_SRC_DIR = join(ROOT, 'host', 'src')
 const RENDERER_DIR = join(ROOT, 'apps', 'desktop', 'src', 'renderer')
@@ -75,8 +76,8 @@ function walk(dir, visitor) {
 }
 
 /**
- * 顶层包目录：`packages/*` 是能力包，`ui/*` 曾是跨形态复用的展示库（1104 整包删除，目录已不存在，
- * 调用方靠 `existsSync` 跳过）。`packages/react-ui` 迁移到 `ui/react-ui` 时不再有分组空壳目录。
+ * 顶层包目录：`packages/*` 是能力包（`ui/*` 曾是跨形态复用的展示库，1104 整包删除后调用点已摘掉，
+ * 不再有靠 `existsSync` 跳过的空根）。`packages/react-ui` 迁移到 `ui/react-ui` 时不再有分组空壳目录。
  */
 function packageDirs(dir) {
   const found = []
@@ -131,21 +132,20 @@ function isPublicSubpath(pkgName, subpath) {
 
 /** 扫描前先收集各包自己声明的公开子路径（`exports` 键），避免依赖目录遍历顺序。 */
 function collectPublicExports() {
-  for (const rootDir of [PACKAGES_DIR, UI_DIR]) {
-    if (!existsSync(rootDir)) continue
-    for (const dir of packageDirs(rootDir)) {
-      const manifestPath = join(dir, 'package.json')
-      if (!existsSync(manifestPath)) continue
-      let manifest
-      try {
-        manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-      } catch {
-        continue
-      }
-      const allowed = declaredSubpaths(manifest)
-      for (const name of new Set([basename(dir), String(manifest.name ?? '').replace(/^@[^/]+\//, '')])) {
-        if (name) PUBLIC_EXPORTS.set(name, allowed)
-      }
+  // 根只剩 `packages/`：`ui/` 的死分支已摘（见文件头规则 1），`PACKAGES_DIR` 存在性由调用前的
+  // 显式检查兜（缺目录即 `exit(2)`），此处不再重复 `existsSync`。
+  for (const dir of packageDirs(PACKAGES_DIR)) {
+    const manifestPath = join(dir, 'package.json')
+    if (!existsSync(manifestPath)) continue
+    let manifest
+    try {
+      manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    } catch {
+      continue
+    }
+    const allowed = declaredSubpaths(manifest)
+    for (const name of new Set([basename(dir), String(manifest.name ?? '').replace(/^@[^/]+\//, '')])) {
+      if (name) PUBLIC_EXPORTS.set(name, allowed)
     }
   }
 }
@@ -410,12 +410,9 @@ if (!existsSync(PACKAGES_DIR)) {
 
 collectPublicExports()
 
-for (const dir of [PACKAGES_DIR, UI_DIR]) {
-  if (!existsSync(dir)) continue
-  for (const pkg of packageDirs(dir)) {
-    checkPackage(pkg)
-    walk(pkg, checkSource)
-  }
+for (const pkg of packageDirs(PACKAGES_DIR)) {
+  checkPackage(pkg)
+  walk(pkg, checkSource)
 }
 
 const PROTOCOL_SRC_DIR = join(ROOT, 'packages', 'harness-protocol', 'src')
