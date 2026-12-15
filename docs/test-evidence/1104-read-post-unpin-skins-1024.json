@@ -1,0 +1,238 @@
+{
+  "meta": {
+    "startedAt": "2026-12-15T10:27:01.923Z",
+    "flow": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\1104-probe-post-unpin-skins.cjs",
+    "argv": [
+      "<tmp userdata>",
+      "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\probe-main.cjs"
+    ],
+    "appVersion": "45.4.1",
+    "electron": "45.4.1",
+    "chrome": "156.0.8078.100",
+    "node": "24.22.3",
+    "userData": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\userdata\\p-postunpin1024\\userdata",
+    "killedByHardBound": false,
+    "finishedAt": "2026-12-15T10:27:11.259Z",
+    "durationMs": 9336
+  },
+  "steps": {
+    "mount": {
+      "nodes": 113,
+      "polls": 1
+    },
+    "gen_before": [
+      {
+        "f": "index-B6CKWOcs.js",
+        "bytes": 2395211,
+        "md5": "facff93430f22c1d5c2c7eac6515232f",
+        "mtime": "2026-12-15T10:26:04.005Z"
+      },
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T10:26:04.005Z"
+      }
+    ],
+    "viewport": {
+      "innerWidth": 1024,
+      "innerHeight": 702,
+      "dpr": 1.5,
+      "outerWidth": 1039,
+      "outerHeight": 709,
+      "vW": 1024,
+      "vH": 702,
+      "reqW": 1039,
+      "reqH": 709
+    },
+    "inline_tokens": {
+      "total": 71,
+      "so": 5,
+      "brand": 42,
+      "soSample": [
+        "--so-color-success",
+        "--so-color-danger",
+        "--so-color-on-overlay",
+        "--so-shadow-card-hover",
+        "--so-shadow-button-hover"
+      ],
+      "ringInline": ""
+    },
+    "skins": [
+      {
+        "skin": "ironcore",
+        "card": {
+          "x": 619,
+          "y": 248,
+          "active": true,
+          "checked": "true"
+        },
+        "activeAfterClick": {
+          "isClass": "is-ironcore",
+          "previewCls": "settings-theme-preview is-ironcore",
+          "checked": "true"
+        },
+        "attrs": {
+          "soTheme": "sf-ironcore",
+          "style": "ironcore",
+          "mode": "dark",
+          "uiTheme": null
+        },
+        "tok": {
+          "--so-color-primary": "#f0a030",
+          "--so-color-primary-hover": "#c07820",
+          "--so-color-primary-active": "#a66316",
+          "--so-color-danger": "#c0392b",
+          "--so-color-warning": "#f39c12",
+          "--so-color-success": "#27ae60",
+          "--so-color-info": "#f0a030",
+          "--so-color-on-overlay": "#fff",
+          "--so-color-bg-page": "#1a1a1a",
+          "--so-shadow-card-hover": "inset 0 2px 8px rgb(0 0 0 / 40%), 0 0 12px rgb(240 160 48 / 15%)",
+          "--so-shadow-button": "0 2px 6px rgb(0 0 0 / 45%), inset 0 1px 0 rgb(255 255 255 / 22%)",
+          "--so-shadow-button-hover": "0 4px 12px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(255 255 255 / 20%), 0 0 22px rgb(240 160 48 / 30%)",
+          "--so-focus-ring": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030",
+          "--so-color-focus": "#f0a030",
+          "--so-control-height": "34px",
+          "--so-control-height-sm": "",
+          "--so-control-height-lg": "",
+          "--so-z-dropdown": "60",
+          "--so-z-modal": "80",
+          "--so-z-message": "100"
+        },
+        "inlineSo": [
+          "--so-color-success",
+          "--so-color-danger",
+          "--so-color-on-overlay",
+          "--so-shadow-card-hover",
+          "--so-shadow-button-hover"
+        ],
+        "inlineN": 5
+      },
+      {
+        "skin": "nexus",
+        "card": {
+          "x": 619,
+          "y": 336,
+          "active": false,
+          "checked": "false"
+        },
+        "activeAfterClick": {
+          "isClass": "is-nexus",
+          "previewCls": "settings-theme-preview is-nexus",
+          "checked": "true"
+        },
+        "attrs": {
+          "soTheme": "sf-nexus",
+          "style": "nexus",
+          "mode": "dark",
+          "uiTheme": null
+        },
+        "tok": {
+          "--so-color-primary": "#00f0ff",
+          "--so-color-primary-hover": "#00b8c5",
+          "--so-color-primary-active": "#00929d",
+          "--so-color-danger": "#ef4444",
+          "--so-color-warning": "#f59e0b",
+          "--so-color-success": "#22c55e",
+          "--so-color-info": "#00f0ff",
+          "--so-color-on-overlay": "#fff",
+          "--so-color-bg-page": "#0a0a14",
+          "--so-shadow-card-hover": "0 0 15px rgb(0 240 255 / 12%)",
+          "--so-shadow-button": "0 0 10px rgb(0 240 255 / 20%)",
+          "--so-shadow-button-hover": "0 0 20px rgb(0 240 255 / 35%), 0 0 40px rgb(0 240 255 / 10%)",
+          "--so-focus-ring": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px color-mix(in srgb, #00f0ff 25%, transparent)",
+          "--so-color-focus": "#00f0ff",
+          "--so-control-height": "34px",
+          "--so-control-height-sm": "",
+          "--so-control-height-lg": "",
+          "--so-z-dropdown": "60",
+          "--so-z-modal": "80",
+          "--so-z-message": "100"
+        },
+        "inlineSo": [
+          "--so-color-danger",
+          "--so-color-on-overlay",
+          "--so-shadow-card-hover",
+          "--so-shadow-button",
+          "--so-shadow-button-hover"
+        ],
+        "inlineN": 5
+      },
+      {
+        "skin": "daylight",
+        "card": {
+          "x": 619,
+          "y": 424,
+          "active": false,
+          "checked": "false"
+        },
+        "activeAfterClick": {
+          "isClass": "is-daylight",
+          "previewCls": "settings-theme-preview is-daylight",
+          "checked": "true"
+        },
+        "attrs": {
+          "soTheme": "sf-daylight",
+          "style": "daylight",
+          "mode": "light",
+          "uiTheme": null
+        },
+        "tok": {
+          "--so-color-primary": "#0e7490",
+          "--so-color-primary-hover": "#0b5c73",
+          "--so-color-primary-active": "#084c60",
+          "--so-color-danger": "#dc2626",
+          "--so-color-warning": "#b45309",
+          "--so-color-success": "#15803d",
+          "--so-color-info": "#0e7490",
+          "--so-color-on-overlay": "#fff",
+          "--so-color-bg-page": "#f4f7fa",
+          "--so-shadow-card-hover": "0 6px 20px rgb(15 23 42 / 10%)",
+          "--so-shadow-button": "0 1px 2px rgb(15 23 42 / 12%)",
+          "--so-shadow-button-hover": "0 6px 16px rgb(14 116 144 / 18%)",
+          "--so-focus-ring": "0 0 0 2px #fff, 0 0 0 4px #0e7490",
+          "--so-color-focus": "#0e7490",
+          "--so-control-height": "34px",
+          "--so-control-height-sm": "",
+          "--so-control-height-lg": "",
+          "--so-z-dropdown": "60",
+          "--so-z-modal": "80",
+          "--so-z-message": "100"
+        },
+        "inlineSo": [
+          "--so-color-primary",
+          "--so-color-primary-hover",
+          "--so-color-primary-active",
+          "--so-color-focus",
+          "--so-color-success",
+          "--so-color-warning",
+          "--so-color-danger",
+          "--so-color-info",
+          "--so-shadow-button-hover"
+        ],
+        "inlineN": 9
+      }
+    ],
+    "reset": {
+      "t": "sf-ironcore",
+      "s": "ironcore",
+      "primary": "#f0a030"
+    },
+    "gen_after": [
+      {
+        "f": "index-B6CKWOcs.js",
+        "bytes": 2395211,
+        "md5": "facff93430f22c1d5c2c7eac6515232f",
+        "mtime": "2026-12-15T10:26:04.005Z"
+      },
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T10:26:04.005Z"
+      }
+    ]
+  },
+  "errors": []
+}

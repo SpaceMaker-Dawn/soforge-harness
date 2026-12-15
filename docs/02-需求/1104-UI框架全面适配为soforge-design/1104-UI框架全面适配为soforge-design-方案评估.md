@@ -4,7 +4,7 @@
 | --- | --- |
 | 需求号 | 1104 |
 | 需求名 | UI框架全面适配为soforge-design |
-| 状态 | 已评估，第二轮按实施棒实测复评（结论不变：可实施，带三条硬约束；风险按 §2 静默轴 4 条、§3 行为缺口 8 条、§5 复核项 4 组分面登记。**第二轮新增**：§6.3 落码后复评、`Q-07` 令牌钉回落差、E 项由 8 条增至 10 条；待拍板项见 §7） |
+| 状态 | **已收口（2026-12-15 Leader 范围放行）**：终态 28 条＝通过 25／客观不可执行腿 3／部分通过 0／失败 0／未执行 0（三条腿单列，不计入通过集、不算失败、不得读成已通过，见方案验收 §6）；`AC-20`／`AC-21` 收口文档补偿见 §6.4；§7 Q 项全部收口（`Q-01`／`Q-02`／`Q-06`／`Q-07` 按推荐默认，未另起用户拍板）；v6 仍未冻结（待用户授权改版本行）；OPEN-09 仍待授权。历史：已评估，第二轮按实施棒实测复评（结论不变：可实施，带三条硬约束；风险按 §2 静默轴 4 条、§3 行为缺口 8 条、§5 复核项 4 组分面登记。**第二轮新增**：§6.3 落码后复评、`Q-07` 令牌钉回落差、E 项由 8 条增至 10 条） |
 | 关联文档 | [需求清单](1104-UI框架全面适配为soforge-design-需求清单.md) · [实施方案](1104-UI框架全面适配为soforge-design-实施方案.md) · [方案验收](1104-UI框架全面适配为soforge-design-方案验收.md) · [前端对接文档](1104-UI框架全面适配为soforge-design-前端对接文档.md) |
 | 评估对象 | 实施方案 §3 的决策表（首轮 30 行，第二轮补 `I-31` 成 **31 行**）与 §4 的扩展清单（首轮 8 条，第二轮补 `E-09` / `E-10` 成 **10 条**） |
 
@@ -23,7 +23,7 @@
 | --- | --- |
 | 可行性 | 成立。139 枚导出的硬缺口 0 枚；A 组 66 枚类名朴素改名 66/66 全命中（本轮实证）。第二轮复算：改名已落地且 A 组包类名残留 0 枚 |
 | 规模 | CSS 面主体是「改名 + 状态形制改写」，首轮估 −178 ~ −201 行；第二轮实测五表净 **−109** 物理行、含新增补丁表六表净 **−58** 行（明细与差额成因见 §6.1）；TS 面新增主题注册模块 `theme-definitions.ts` |
-| 可逆性 | 高。基线提交 `8ce3198` 可逐文件 `git show` 还原；每阶段有独立出口判据（实施方案 §6）。**第二轮现状**：批次截至本轮**尚未提交**（`ui/react-ui` 66 个文件在 `git ls-files` 里仍在册、磁盘已无），所以"可逆"目前依赖 `git show 8ce3198:<path>` 逐文件取，而不是 `git revert` 一枚提交 |
+| 可逆性 | 高。基线提交 `8ce3198` 可逐文件 `git show` 还原；每阶段有独立出口判据（实施方案 §6）。**第二轮现状**：批次截至本轮**尚未提交**（`ui/react-ui` 66 个文件在 `git ls-files` 里仍在册、磁盘已无），所以"可逆"目前依赖 `git show 8ce3198:<path>` 逐文件取，而不是 `git revert` 一枚提交。**收口注（2026-12-15）**：批次已提交入库（`e4fd217`／`a4ab55b`／`bc501d9`／`3dfc76c`＋收口提交 `8a2bb94` 等），回滚可按提交 `git revert` 或按基线 `8ce3198` 逐文件还原（见实施方案 §8） |
 | 最大风险 | 静默轴四条（§2）全部表现为「不报错、只是长得不一样」，且都不被 `check:docs` / `typecheck` / `vitest` 拦住 |
 | 对上游的依赖 | 10 条（§4），其中 `E-01` 与 `E-10` 同根（都要求抽屉出 part map，差别见 §4.3）；`E-02` 是唯一"体量级"阻塞 |
 
@@ -47,7 +47,7 @@
 | 实测面 | **首轮基线**：app CSS 命中真包类名 66 枚唯一 / 254 条规则 / **1605 物理行**；app JSX 手写包类名 6 枚 / 81 处；app CSS 的 `--ui-*` 11 枚 / 53 处。分桶细节见实施方案 §2.4。**第二轮落码后复算**（方案验收 §1.2b 同判据，本棒现跑）：A 组包类名在 app CSS 现读 **0 枚 / 0 处**，同集 `so-` 形制 70 枚 / 241 处（类名字面口径）；app 自有 C 组 `.ui-*` 唯一 **87 枚不变**、处数 **200 → 192**；app 源面 `ui-*` 的 A 组手写 **0 枚**，裸 token 留档 4 枚 / 26 处，其中 2 枚命中的是文件名（`import './styles/ui-kit.css'`、`./services/ui-scale`），**真类名残留 = 2 枚 / 22 处**（`ui-control--sm` 19、`ui-modal__close` 3）；`--ui-*` 自定义属性 **11 枚 / 53 处 → 6 枚 / 26 处**（去注释口径） |
 | 为什么静默 | 类名换前缀后选择器不再命中任何节点，浏览器不报错、构建不报错，只有像素变了；而像素差异在测试环境里读不出来（jsdom 拿到的是 null sheet） |
 | 本批处置 | ① 按 A 组 66 枚**白名单**逐枚改名，而不是全局 `ui-`→`so-`（`I-09`）——这一步是本批最容易做过头也最容易被做坏的地方，第二轮复算证明按白名单执行：基线五表 `.ui-*` 全量唯一 152 / 处数 451 → 现态唯一 87 / 处数 192，**消失的恰为 65 枚且全部属 A 组改名集、新增 0 枚**；② C 组 app 自有 `ui-*` **禁改**（`I-10`），其中 85 枚 / 194 处（首轮 200 处口径下的子集，第二轮 −8 处全部落在 business 块、不改这个判定的方向）运行源面无生产者（含 Vue 时代遗留过渡类），全局替换会顺手造出指向不存在类的新死规则——唯一枚数第二轮不变即为该判据的正证据；③ 可达性分桶（1072 行可达 / 533 行不可达）先登记不删，删除与否待 `Q-01` 拍板（§5.1） |
-| 残余风险 | 改名后"命中"不等于"效果等价"：同一条 `--ui-control-height` 换成 `--so-control-height` 会连带影响包内 8 处消费点。本轮已核 app 侧取值（ui-kit 34/28/40 与包内置逐值相同，desktop 29/27 是 app 自己的紧凑覆写）；**desktop 那两条覆写一旦改名，作用域会从 app 自绘控件扩到包控件**，属于"静默但可见"的位移，须在 P2 现读比对（AC-12、AC-13）。**第二轮状态**：改名已发生，AC-12/AC-13 的真机半**仍未执行** ⇒ 这条残余风险目前没有被任何一层证据接住，是本批验收面上最实的未决项 |
+| 残余风险 | 改名后"命中"不等于"效果等价"：同一条 `--ui-control-height` 换成 `--so-control-height` 会连带影响包内 8 处消费点。本轮已核 app 侧取值（ui-kit 34/28/40 与包内置逐值相同，desktop 29/27 是 app 自己的紧凑覆写）；**desktop 那两条覆写一旦改名，作用域会从 app 自绘控件扩到包控件**，属于"静默但可见"的位移，须在 P2 现读比对（AC-12、AC-13）。**第二轮状态**：改名已发生，AC-12/AC-13 的真机半**仍未执行** ⇒ 这条残余风险目前没有被任何一层证据接住，是本批验收面上最实的未决项。**收口注（2026-12-15）**：收口后 AC-12 已通过（`docs/test-evidence/1104-read-skins-1320.json`／`docs/test-evidence/1104-read-skins-1024.json` 在册）；AC-13 可达半通过、无效值半为客观不可执行腿（方案验收 §1.1b）；见方案验收 §6.2 |
 
 ### 2.3 第 10 条 · 主题名静默回落
 
@@ -55,7 +55,7 @@
 | --- | --- |
 | 实测面 | `PRESET_THEMES = readonly ["ironcore","nexus","daylight"]`；`SoThemeName = SoTheme \| (string & {})` 吃任意字符串；`createTheme` 拒绝保留名；`readStoredTheme` 的谓词是 `isTheme(value) \|\| findTheme(themes, value)`；`getPresetVars` 反而**会**抛错 |
 | 为什么静默 | 存量 `localStorage['theme-style']` 里的旧值 `ironcore` **满足 `isTheme`**，于是被原样带回 `currentTheme`；随后 `findTheme(themes, 'ironcore')` 在只注册 `sf-` 名的表里取不到定义 → `themeVars` 为 null → 钉回表**整体不生效**（**原口径写「43 枚钉回」，第二轮复算为 13 枚唯一 / 20 条声明**，成因见 §6.2b 与需求清单 `Q-07`；两者不改变"整体失效"的机制，只改变失效面），界面回到包内置 ironcore 值。不报错、属性值还是对的（`styleTheme = definition?.extends ?? currentTheme` 退到 `currentTheme` 仍是 `ironcore`），所以连"皮肤挂点没命中"这种可见症状都没有 |
-| 本批处置 | ① `I-04` 的旧值映射必须在值进 provider **之前**完成（`ironcore`→`sf-ironcore`…），而不是在 CSS 侧兜——**第二轮已落码**：`apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts` 导出 `soThemeNameOf` / `SF_THEME_BY_STYLE`；② 判据不许只读 `--so-color-primary`（内置值与钉回值可能同色），改成读 `data-so-theme` 是注册名 **且** 一枚只在钉回表里出现的令牌（例如 daylight 主色：包内置 `#155e75` vs 仓内迁出前 `#0e7490`，本棒第二轮用 `getPresetVars('daylight')` 与 `git show 8ce3198:ui/react-ui/src/styles/tokens.css` 两侧现读对撞）——**这条是本轮实测到的唯一可靠探针，且真机半未执行**；③ 开发期加一次性断言（首轮记 `Q-03` 待拍）——**第二轮已落码**为 `assertThemeSurface`（同文件，缺表 / 撞名 / 未注册三查），静默轴因此在本仓内已转成可见失败，`Q-03` 已决 |
+| 本批处置 | ① `I-04` 的旧值映射必须在值进 provider **之前**完成（`ironcore`→`sf-ironcore`…），而不是在 CSS 侧兜——**第二轮已落码**：`apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts` 导出 `soThemeNameOf` / `SF_THEME_BY_STYLE`；② 判据不许只读 `--so-color-primary`（内置值与钉回值可能同色），改成读 `data-so-theme` 是注册名 **且** 一枚只在钉回表里出现的令牌（例如 daylight 主色：包内置 `#155e75` vs 仓内迁出前 `#0e7490`，本棒第二轮用 `getPresetVars('daylight')` 与 `git show 8ce3198:ui/react-ui/src/styles/tokens.css` 两侧现读对撞）——**这条是本轮实测到的唯一可靠探针，且真机半未执行**（**收口注（2026-12-15）**：真机皮肤读数已由独立验收取到——`docs/test-evidence/1104-read-skins-1320.json`／`docs/test-evidence/1104-read-skins-1024.json`；摘钉后 `docs/test-evidence/1104-read-post-unpin-skins-1320.json`／`docs/test-evidence/1104-read-post-unpin-skins-1024.json`，见方案验收 §6.2 的 AC-05／AC-07）；③ 开发期加一次性断言（首轮记 `Q-03` 待拍）——**第二轮已落码**为 `assertThemeSurface`（同文件，缺表 / 撞名 / 未注册三查），静默轴因此在本仓内已转成可见失败，`Q-03` 已决 |
 | 残余风险 | 上游若无 `E-05` 的校验面，任何新消费方都会重踩。已在扩展清单登记回收路径 |
 
 ### 2.4 主题属性双写（评估中新增，任务书未列）
@@ -75,14 +75,14 @@
 | --- | --- | --- | --- | --- |
 | G1 | ThemeProvider 属性写入（三枚 data-* 属性 + 行内 `color-scheme`） | 首轮：无断言。本轮在 `apps/desktop/tests`、`host/tests`、`packages` 全面搜 `applyTheme` / `themeStyleStore` / `themeModeOf`，唯一文件命中是 `apps/desktop/tests/renderer/workspace-view-hydrate-send-dom.test.tsx`，且只在注释里提到 `themeStyles`，**无行为断言**。**第二轮现读**：新增 `apps/desktop/tests/renderer/soforge-theme-dom.test.tsx`（6 条用例），其中「I-03 属性握手」那条读 `data-so-theme` / `data-theme-style` / `data-theme-mode` 三枚属性 | **三枚属性半已接**；`color-scheme` 那半在本轮复扫里仍 0 断言（该文件搜 `color-scheme` 命中 0）| 任务书原写「除 ThemeStore 已有 app 侧覆盖外」——本轮复扫不成立，已点名更正（见 §6.2）。残余：`color-scheme` 半未闭环 |
 | G2 | storageKey 持久化（写回存储的键名与值形制） | 首轮无断言（同 G1）。**第二轮现读**：同文件的「D-04 旧值映射在读取处完成：存储仍写短名，受控 provider 不写自己的键」一条已锁键名与值形制 | 转 app 断言：切皮肤后读 `localStorage` 两枚键；同时锁「app 传 controlled `theme`，provider 的自管读值路径不被触发」——**已落** | app 与包两套 storageKey（`sf-desktop-theme` vs `spaceforge-react-ui-theme`）并存，属既定事实，只登记不合并 |
-| G3 | 跟随系统联动（`prefers-color-scheme` 变化时的响应） | 无断言；jsdom 无媒体查询事件 | 转真机读数：改 OS 明暗档读 `data-theme-mode` | 无自动化锁，属已知裸奔（第二轮不变） |
+| G3 | 跟随系统联动（`prefers-color-scheme` 变化时的响应） | 无断言；jsdom 无媒体查询事件 | 转真机读数：改 OS 明暗档读 `data-theme-mode` | 无自动化锁，属已知裸奔（第二轮不变）。**收口轮（第六轮）**：真机走查记录已由独立验收棒取到，见 `docs/test-evidence/1104-read-legs5.json`／`docs/test-evidence/1104-read-rm.json`／`docs/test-evidence/1104-read-skins-1320.json`／`docs/test-evidence/1104-read-ac28-backdrop.json` 等 legs5／rm／skins／ac28 系列（方案验收 §6）；按 `AC-21` 收口补偿 |
 | G4 | 抽屉生命周期（双 rAF、`transitionDuration` / `EXIT_SETTLE`、退场窗口命中） | 首轮无断言（原锁在仓内包，三枚回归见其 `drawer-lifecycle` 测试）。**第二轮现读**：`apps/desktop/tests/renderer/soforge-drawer-patch-dom.test.tsx`（3 条：补丁表文本形制锁 / `main.tsx` 导入序 / 真 DOM 配对 `getComputedStyle(panel).pointerEvents === 'none'` + 遮罩点击不再重复报关闭）已落 | **转 app 断言**（D-01 明令同批补一枚 app 断言，落 `I-18`）——**已落** | 断言锁的是 app 补丁表的声明存在与生效，不锁包的 JS 时序；时序仍靠真机。该文件头自述「jsdom 证不了层叠名次」 |
-| G5 | SSR 字节不变（未点名 part 不发 `style` 属性） | app 是 Electron 渲染层，无 SSR 消费方 | **明确接受**：本项目不锁；能力本身由上游自证 | 若将来引入 SSR，需回到 `E-02` 的账上重看 |
-| G6 | 受控同值早退（`onChange` 同值不再触发） | 无断言（原锁在仓内 `ui/react-ui` 的 utils，且 `docs/CONTRACTS.md` 有对应根因位） | 转 app 断言（若 app 侧存在受控输入路径）；否则明确接受并登记 | 本棒未逐枚盘 app 受控路径，交由实施棒在 P3 现读（AC-21） |
-| G7 | 键盘 / ARIA 契约（焦点序、`role`、`aria-*` 形制） | 首轮仅剩 `apps/desktop/tests/renderer/free-mode-gate.test.ts` 的源码形状断言，且该断言直读包内部文件（`ui/react-ui/src/components/UiSelect.tsx` 与其 `dist/components/UiSelect.d.ts`，即 `I-26` 要拆的那枚地雷）。**第二轮现读**：两条包内部读取已撤，改指 app 自有源面（同文件现读 `import { … SoSelect … } from 'soforge-design'` 的形状锁），并在注释里明写「照搬形制去指 `node_modules` 内部同样不取（包升级即失效）」 | 拆掉硬依赖后**改指 app 自有可断言物**——**已落**；契约面转真机键盘走查（未执行） | 三枚黄档调用点（§5.3）里含容器属性透传，ARIA 落点可能随之变，须一并走查。**第二轮新增同族锁**：`soforge-esc-fallback-dom.test.tsx` 的第 ④ 条按目录扫「条件化遮罩关闭」的浮层是否都带文档级 Esc 兜底 |
-| G8 | 展示件纯函数（如标签/步骤的类名派生函数） | app 无同名消费方 | **明确接受**：随包退场，不迁 | 若 app 后续要用，按前端对接文档走框架面而非自造 |
+| G5 | SSR 字节不变（未点名 part 不发 `style` 属性） | app 是 Electron 渲染层，无 SSR 消费方 | **明确接受**：本项目不锁；能力本身由上游自证 | 若将来引入 SSR，需回到 `E-02` 的账上重看（**收口轮定稿**：理由见 `AC-21` 收口补偿——app 是 Electron 渲染层，无 SSR 消费方，本批不锁） |
+| G6 | 受控同值早退（`onChange` 同值不再触发） | 无断言（原锁在仓内 `ui/react-ui` 的 utils，且 `docs/CONTRACTS.md` 有对应根因位） | **明确接受并登记（收口轮定稿）**：不转 app 断言；AC-22 已枚举（17 文件／`useState` 111／`value={}` 75／`onChange={}` 67）；旧包受控同值早退是 `docs/CONTRACTS.md` R3 已登记的缺陷根因（设置页原地重选同一档不重新授权宿主位），不是需在 app 侧保留的行为契约，随旧包退场；不为每个受控调用点补断言 | Leader 判「明确接受并登记」；归 `AC-21` 收口补偿 |
+| G7 | 键盘 / ARIA 契约（焦点序、`role`、`aria-*` 形制） | 首轮仅剩 `apps/desktop/tests/renderer/free-mode-gate.test.ts` 的源码形状断言，且该断言直读包内部文件（`ui/react-ui/src/components/UiSelect.tsx` 与其 `dist/components/UiSelect.d.ts`，即 `I-26` 要拆的那枚地雷）。**第二轮现读**：两条包内部读取已撤，改指 app 自有源面（同文件现读 `import { … SoSelect … } from 'soforge-design'` 的形状锁），并在注释里明写「照搬形制去指 `node_modules` 内部同样不取（包升级即失效）」 | 拆掉硬依赖后**改指 app 自有可断言物**——**已落**；契约面转真机键盘走查——**收口轮定稿**：真机键盘走查记录在册（Tab 焦点序 `docs/test-evidence/1104-read-ac28-tab.json` 14 步、文档级/面板内 Esc `docs/test-evidence/1104-read-ac28-backdrop.json`），按 `AC-21` 收口补偿 | 三枚黄档调用点（§5.3）里含容器属性透传，ARIA 落点可能随之变，须一并走查。**第二轮新增同族锁**：`soforge-esc-fallback-dom.test.tsx` 的第 ④ 条按目录扫「条件化遮罩关闭」的浮层是否都带文档级 Esc 兜底 |
+| G8 | 展示件纯函数（如标签/步骤的类名派生函数） | app 无同名消费方 | **明确接受**：随包退场，不迁 | 若 app 后续要用，按前端对接文档走框架面而非自造（**收口轮定稿**：展示件纯函数 app 无同名消费方，随包退场，不迁；`AC-21` 收口补偿登记） |
 
-> 8 条全覆盖，无「待议」。**第一轮的原话是**：本棒只写文档，上表「转 app 断言」的 4 条本棒均未落测试。**第二轮复算的现态**：该 4 条里 G1 / G2 / G4 已由并行实施棒落到 `apps/desktop/tests/renderer/soforge-theme-dom.test.tsx`（6 条）、`soforge-drawer-patch-dom.test.tsx`（3 条），G6 转为「本棒未盘、交 P3 现读」仍开放；另有两条**首轮没有的新面**落了测试：E-09 的文档级兜底（`soforge-esc-fallback-dom.test.tsx`，4 条）与 E-01/I-31 的弹窗注入（`soforge-modal-hit-safe-dom.test.tsx`，3 条）⇒ 新增用例合计 **4 文件 / 16 条**（本棒第二轮原样复跑，RC=0）。真机半仍全部未执行。
+> 8 条全覆盖，无「待议」。**第一轮的原话是**：本棒只写文档，上表「转 app 断言」的 4 条本棒均未落测试。**第二轮复算的现态**：该 4 条里 G1 / G2 / G4 已由并行实施棒落到 `apps/desktop/tests/renderer/soforge-theme-dom.test.tsx`（6 条）、`soforge-drawer-patch-dom.test.tsx`（3 条），G6 转为「本棒未盘、交 P3 现读」仍开放；另有两条**首轮没有的新面**落了测试：E-09 的文档级兜底（`soforge-esc-fallback-dom.test.tsx`，4 条）与 E-01/I-31 的弹窗注入（`soforge-modal-hit-safe-dom.test.tsx`，3 条）⇒ 新增用例合计 **4 文件 / 16 条**（本棒第二轮原样复跑，RC=0）。**收口轮定稿**：8 条全部闭环；G1／G2／G4 转 app 断言已落；G3／G7 真机走查记录由独立验收取到（legs5／rm／skins／ac28 系列读数件）；G5／G6／G8 明确接受（理由见各行与 `AC-21` 收口补偿）；G6 由 `AC-22` 枚举后明确接受并登记。
 
 ## 4. tier③ 与仓内实现的边界
 
@@ -224,13 +224,45 @@ jsdom 25.0.1 不解析 `@layer`（报 `Could not parse CSS stylesheet`、返回 
 
 **本轮新查出、首轮未登记的一面（不新增编号，归 `E-04` / `E-08` / `I-28` 账下）**：包的文案是**内置两档 + 整包替换**——`dist/locale.js` 里有 `zhCN` 与 `enUS` 两枚表（第二轮现读各 63 键、键集逐字相同），缺省 `{locale:"zh-CN", strings: zhCN}`；`LocaleProvider` 接的是整枚 locale 对象而非键名，`defineLocale` 的回落基座是 `zhCN`（自定义档漏键露中文）。**第四轮更正**：本仓 `LocaleProvider` 现读 **1 处挂载**（`apps/desktop/src/renderer/src/main.tsx` 的 `DesktopRoot`，套在 `ThemeProvider` 内层），首轮与第二轮写的「0 处挂载」已过期；locale 由新增桥 `runtime/services/soforge-locale.ts` 的 `useSoforgeLocale()` 供。`i18n.ts` 本批仍未被改动（`git diff --numstat 8ce3198 HEAD` 对该文件为空）。统一口径改成一句：**挂 provider 之前六档界面的包自绘文字全中文；挂上之后只有 `en-US` 转英文，`zh-TW` / `ja-JP` / `ko-KR` / `de-DE` 四档仍中文**（用户裁定本批不补表，四档在桥里显式落 `zhCN`，不是 `default:` 兜的）。app 现在的做法是**逐调用点传 props**（`confirmText` / `cancelText` 各 3 处、`placeholder={t(` 39 处），所以只有 app 显式传了的键跟手换语；没传的一律回落 `zhCN`。可复现实例：`<SoModal` 10 个文件里 **6 个未传 `showClose={false}`**，那 6 处的关闭按钮无障碍名走包内置 `closeModal`（「关闭弹窗」）；抽屉侧同理走 `closeDrawer`。更要紧的是 app 六语里有 **4 档**（`zh-TW`、`ja-JP`、`ko-KR`、`de-DE`）**在包侧没有对应内置档**，即便挂 provider 也得自带全表。⇒ 非中文档位下这是**读屏可见、像素不可见**的缺陷，`check:docs` / `typecheck` / `vitest` 三层全不响。**建议的处置已拍板并部分落码**：接 `LocaleProvider` 只做「先拿包内置两档」这一步（`en-US` 转英文），四档表本批不补 ⇒ 缺口从「六档全中文」收窄为「四档仍中文」，仍属**读屏可见、像素不可见**。app 六语目录本身齐备（`zh-CN`、`zh-TW`、`en-US`、`ja-JP`、`ko-KR`、`de-DE`），补表动作留给包侧 `E-04` 或新一批。**本棒自纠一条**：这段的第一版把包侧写成「只内置一枚 `zh-CN` 表」，成因是拿 `[a-z]{2}-[A-Z]{2}` 的字面正则数 locale 码（常量名是驼峰 `enUS`，不含连字符码，故漏检）；已按 `dist/locale.js` 的 `const` 表直读改写为"两档 63 键"——这条正是 `FE-18` 讲的"探针形制决定读数"。
 
-**批次收尾时必须显式写一次的三件事**（承接 §4.3）：① `E-03` / `E-06` / `E-08` 若上游拒绝形制，要当场改判为 §4.2 长期面；② 未提交的 66 枚删除 + 4 张新测试 + 1 张补丁表要落一次提交——**第四轮已落**：`e4fd217`（整包替换，含 `ui/` 下 66 枚删除）与 `a4ab55b`（`I-28` 文案档位），可逆基线是 `8ce3198`；工作树剩 `theme-definitions.ts` 与两枚测试的注释/断言增补未提交；③ 真机半（AC-07 / AC-12 / AC-13 / AC-17 / AC-28 等）一条都没跑，验收面目前只有静态半。**收口轮（第五轮）把这三句的现态写清**：① 之后又落了 `bc501d9`（第四轮卫生项）与 `3dfc76c`（第四轮文档面），本句列的两枚提交不是全数；② 本棒 1104 侧工作树恰 **2 枚 `M`**（复算须按路径限定：`git status --porcelain -- apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts apps/desktop/tests/renderer/soforge-theme-dom.test.tsx`）——前者摘掉 `Q-09` 那枚钉，后者补 `EXPECTED_PIN_NAMES` 名单锁与新增那条「钉值名单锁」用例，两枚均已随本批第五轮提交入库（取数时点尚未提交）。**收口轮收尾再读时整目录口径已变**：`git status --porcelain -- apps/desktop` 现读 **10 枚 `M` ＋ 4 枚未跟踪**，多出的 8 枚属并发的 1105「会话模式落地」批（`apps/desktop/src/renderer/src/components/SettingsScreen.tsx` 11/0、六语 `apps/desktop/src/renderer/src/locales/<locale>/desktop.json` 各 25/0、`apps/desktop/tests/renderer/settings-modes-retired.test.tsx` 27/0；未跟踪 4 枚为 `apps/desktop/src/shared/sessionModes.ts`、`apps/desktop/src/renderer/src/components/settings/SettingsSessionModesPanel.tsx`、`apps/desktop/tests/domain/session-modes-groups.test.ts`、`apps/desktop/tests/renderer/settings-session-modes-dom.test.tsx`）⇒ 凡拿整目录 `--porcelain`／`--numstat` 当本批增量的判据都失效，须改成按路径限定后现读；③ 真机半后续已由独立验收棒起机逐条判定（读数在其报告里在册），本句记的是本棒自身边界，**不得读成整批未执行**；其中三条腿（`AC-13` 无效值半、`AC-17` 迁出前比对半、`AC-26` 的 `I-15` 行）自收口轮起标 **客观不可执行**，既不待补跑、也不已验，见方案验收 §1.1b。
+**批次收尾时必须显式写一次的三件事**（承接 §4.3）：① `E-03` / `E-06` / `E-08` 若上游拒绝形制，要当场改判为 §4.2 长期面；② 未提交的 66 枚删除 + 4 张新测试 + 1 张补丁表要落一次提交——**第四轮已落**：`e4fd217`（整包替换，含 `ui/` 下 66 枚删除）与 `a4ab55b`（`I-28` 文案档位），可逆基线是 `8ce3198`；工作树剩 `theme-definitions.ts` 与两枚测试的注释/断言增补未提交；③ 真机半（AC-07 / AC-12 / AC-13 / AC-17 / AC-28 等）一条都没跑，验收面目前只有静态半。**收口轮（第五轮）把这三句的现态写清**：① 之后又落了 `bc501d9`（第四轮卫生项）与 `3dfc76c`（第四轮文档面），本句列的两枚提交不是全数；② 本棒 1104 侧工作树恰 **2 枚 `M`**（复算须按路径限定：`git status --porcelain -- apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts apps/desktop/tests/renderer/soforge-theme-dom.test.tsx`）——前者摘掉 `Q-09` 那枚钉，后者补 `EXPECTED_PIN_NAMES` 名单锁与新增那条「钉值名单锁」用例，两枚均已随本批第五轮提交入库（取数时点尚未提交）。**收口轮收尾再读时整目录口径已变**：`git status --porcelain -- apps/desktop` 现读 **10 枚 `M` ＋ 4 枚未跟踪**，多出的 8 枚属并发的 1105「会话模式落地」批（`apps/desktop/src/renderer/src/components/SettingsScreen.tsx` 11/0、六语 `apps/desktop/src/renderer/src/locales/<locale>/desktop.json` 各 25/0、`apps/desktop/tests/renderer/settings-modes-retired.test.tsx` 27/0；未跟踪 4 枚为 `apps/desktop/src/shared/sessionModes.ts`、`apps/desktop/src/renderer/src/components/settings/SettingsSessionModesPanel.tsx`、`apps/desktop/tests/domain/session-modes-groups.test.ts`、`apps/desktop/tests/renderer/settings-session-modes-dom.test.tsx`）⇒ 凡拿整目录 `--porcelain`／`--numstat` 当本批增量的判据都失效，须改成按路径限定后现读；③ 真机半后续已由独立验收棒起机逐条判定（读数在其报告里在册），本句记的是本棒自身边界，**不得读成整批未执行**；其中三条腿（`AC-13` 无效值半、`AC-17` 迁出前比对半、`AC-26` 的 `I-15` 行）自收口轮起标 **客观不可执行**，既不待补跑、也不已验，见方案验收 §1.1b。**收口轮定稿**：批次已收口（2026-12-15 Leader 范围放行）；除本次收口轮修改的 6 份文档（1104 五件套与 `docs/news/03-项目全新规划与需求版本迭代.md`，待入库）与未入库取证文件外，1104 代码／测试侧无未提交改动；未入库取证件含 unpin 复验第六轮 5 件（`docs/test-evidence/1104-probe-post-unpin-skins.cjs`、`docs/test-evidence/1104-read-post-unpin-skins-1320.json`、`docs/test-evidence/1104-read-post-unpin-skins-1024.json`、`docs/test-evidence/1104-static-ac07-post-unpin.cjs`、`docs/test-evidence/1104-static-ac07-post-unpin.json`）与独立验收第六轮 5 件（`docs/test-evidence/1104-closure-gate-rc.tsv`、`docs/test-evidence/1104-closure-gate-detail.json`、`docs/test-evidence/1104-closure-gate-run.cjs`、`docs/test-evidence/1104-closure-doc-verify.cjs`、`docs/test-evidence/1104-closure-doc-verify.json`），均未入库、只读不改（以盘面现读为准）；`E-01`~`E-10` 回收触发维持 §4。
+
+### 6.4 收口轮（第六轮）补偿：AC-20 提交拆分与净减、AC-21 接受理由
+
+> 本节为 2026-12-15 收口轮（第六轮）落盘的补偿说明，供方案验收 §6 与 `AC-20`／`AC-21` 引用；不重写已推送历史、不 force push。
+
+**AC-20（提交拆分与净减说明）**
+
+| 面（均 `apps/desktop/src/renderer/src/styles`） | 对基线 `8ce3198` 的 numstat | 备注 |
+| --- | --- | --- |
+| `desktop.css` | 58+ / 58− | 五表之一 |
+| `theme.css` | 0+ / 27− | 五表之一（整文件清退） |
+| `ui-kit.css` | 126+ / 208− | 五表之一 |
+| `website.css` | 26+ / 26− | 五表之一 |
+| `workspace.css` | 68+ / 68− | 五表之一 |
+| 五表合计 | **278+ / 387−** | 净 **−109** |
+| `soforge-patch.css`（新表） | 51+ / 0− | 51 行（3,624 字节、md5 `7ed1c043017aa3acb50b3582b9b3f607`、4 条规则块） |
+| 六表合计 | **329+ / 387−** | 净 **−58** |
+
+- 复算命令：`git diff --numstat 8ce3198 HEAD -- apps/desktop/src/renderer/src/styles`（读数如上）；替代口径 `git show --numstat e4fd217 -- apps/desktop/src/renderer/src/styles` = 同一组 6 文件（＋329／−387，净 −58）。
+- 与本文 §6.1 区间估算（口径见实施方案 §2.3；净 −178~−201）之差为估算口径：区间估算按整包删除的体量外推，未按本批实际仅删除 `business` 整块与挂点改写后的实测记账；实测以本表为准（方案验收 `AC-25` 同数）。
+- 提交拆分（实际形态）：`e4fd217`（整包替换，含五表迁移与 `business` 删除）／`a4ab55b`（文案）／`bc501d9`（卫生项）／`3dfc76c`（文档面）＋收口提交 `8a2bb94`（`Q-09` 摘钉与 `EXPECTED_PIN_NAMES` 名单锁）等；styles 面全部落在 `e4fd217`。
+- 偏差登记：`P5` 原字面「单独一次提交、不与其他改动混写」未逐字成立；该拆分已推送，重写历史不成比例，**登记为已接受的提交形态偏差**（补偿随本文与方案验收 §6 写入）。
+- `AC-20` 判定：**通过（收口文档补偿）**。
+
+**AC-21（G5／G6／G8 接受理由与 G3／G7 真机走查记录引用）**
+
+- **G5**：app 是 Electron 渲染层，无 SSR 消费方，本批不锁，明确接受。
+- **G6**：`AC-22` 已枚举（17 文件／`useState` 111／`value={}` 75／`onChange={}` 67）；Leader 判「明确接受并登记」——旧包的受控同值早退是 `docs/CONTRACTS.md` R3 已登记的缺陷根因（设置页原地重选同一档不重新授权宿主位），不是需在 app 侧保留的行为契约，随旧包退场；不为每个受控调用点补断言。
+- **G8**：展示件纯函数 app 无同名消费方，随包退场，不迁。
+- **G3**：转真机走查；走查记录见独立验收读数（legs5／rm／skins／ac28 系列：`docs/test-evidence/1104-read-legs5.json`、`docs/test-evidence/1104-read-rm.json`、`docs/test-evidence/1104-read-rm3.json`、`docs/test-evidence/1104-read-skins-1320.json`、`docs/test-evidence/1104-read-skins-1024.json`、`docs/test-evidence/1104-read-ac28-backdrop.json`、`docs/test-evidence/1104-read-ac28-tab.json`）。
+- **G7**：转真机键盘走查；走查记录见独立验收读数 `docs/test-evidence/1104-read-ac28-tab.json`（Tab 焦点序 14 步、`atBody:false`）与 `docs/test-evidence/1104-read-ac28-backdrop.json`（文档级 Esc 与面板内 Esc 关闭）。
+- `AC-21` 判定：**通过（收口文档补偿）**。
 
 ## 7. 待拍板与结论
 
 | 项 | 内容 |
 | --- | --- |
-| 必须由用户拍板 | **第二轮收敛后剩三条，第四轮再补两条曾为五条；收口轮 `Q-09` 已由用户裁定（删钉）⇒ 现读四条**（新增项的定义与推荐默认见需求清单 §8.2：`Q-08` 脏态 `Esc` 直接丢弃要不要补确认、`Q-09` nexus 档死钉 `--so-focus-ring` 删钉还是保留——**收口轮已裁定删钉**：该枚声明行已自 nexus 档删除（本棒现读声明 0 处，`SF_TOKEN_PINS` 由 20 条 / 13 枚变 **19 条 / 12 枚**，nexus 6 → 5），`EXPECTED_PIN_NAMES` 同步去掉该枚，该改动已随本批第五轮提交入库 ⇒ 不再待拍板，收口进度记在需求清单 `Q-09`／`D-03` 两行）：`Q-01`（不可达 533 行删不删）、`Q-02`（令牌双轨是否合轨，本棒建议不合）、`Q-07`（观感差令牌未钉回的 23 枚，接受 app 覆写接管还是补齐）。`Q-03`、`Q-04` 已按推荐默认**落码**，`Q-05` 的文档面同步**已做**（本棒第二轮现读 diff 为证），`Q-06` 首轮只被本文档与前端对接文档引用、未在需求清单登记（本棒悬空引用缺陷），第二轮已在需求清单 §8.2 补定义并按推荐默认记「本批不抬」 |
+| 必须由用户拍板 | **收口轮（第六轮）已全部收口，无待拍板项**。逐条去向（逐条见需求清单 §8.2 各行末注与表后结论，不删旧文）：`Q-01`（不可达 533 行删不删）、`Q-02`（令牌双轨是否合轨）、`Q-06`（三条 z-index 覆写抬不抬）、`Q-07`（观感差令牌未钉回的 23 枚）**按推荐默认收口（未另起用户拍板，如需回改另批）** —— `Q-01` 本批不删只登记（533 行不可达覆写面保留）；`Q-02` 不合轨、双轨并存；`Q-06` 本批不抬（三条 z-index 覆写保留）；`Q-07` 接受现态（app 覆写接管）＋真机闭环已由独立验收与第六轮复读完成（未接管消费点 0 存续）。`Q-03`／`Q-04` 已按默认落码（DEV 门控 `assertThemeSurface`／`^0.3.0`）；`Q-05` 已做（P7 文档面同步）；`Q-08` 用户已裁定只登记不改码；`Q-09` 用户已裁定删钉并落码（`8a2bb94`：nexus 档死钉 `--so-focus-ring` 删除，`SF_TOKEN_PINS` 现读 19 条 / 12 枚，`EXPECTED_PIN_NAMES` 同步去该枚）。另：v6 仍未冻结（待用户授权改版本行）；OPEN-09（`AGENTS.md`／`docs/CONTRACTS.md` 行号锚漂移）仍待用户授权，本次不动 `AGENTS.md` 与 `docs/CONTRACTS.md` |
 | 本棒已自决 | `I-03` 的属性零改动路线（由 `extends` 实测导出，非拍板项）；§2.4 双写面取推荐 (a)（若用户改选 (b)，只需回改 `I-04` 一处）。**第二轮复算**：(a) 路线已按预测落地——挂点属性停在 160 处（属性选择器形制）且逐值等于短名，未出现 `sf-*` 双写 |
 | 评估结论 | 方案可实施，首版取 P0~P4（含 `I-18` 补丁与表格族样板），P5~P7 紧随。验收面必须以真浏览器为主、机检为辅（见方案验收 §2.0） |
 | 互链 | 阶梯定义与裁定见 [需求清单](1104-UI框架全面适配为soforge-design-需求清单.md)；逐行归级与扩展清单见 [实施方案](1104-UI框架全面适配为soforge-design-实施方案.md)；判据形制见 [方案验收](1104-UI框架全面适配为soforge-design-方案验收.md)；后续书写规范见 [前端对接文档](1104-UI框架全面适配为soforge-design-前端对接文档.md) |
