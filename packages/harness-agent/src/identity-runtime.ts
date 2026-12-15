@@ -162,7 +162,7 @@ export function validateRuntimeIdentity(
     if (problem) return { ok: false, reason: `身份 ${id} 的${problem}` }
   }
 
-  return { ok: true, record: candidate as AgentIdentityRecord }
+  return { ok: true, record: candidate as unknown as AgentIdentityRecord }
 }
 
 /**
