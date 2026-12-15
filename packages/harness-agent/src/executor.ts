@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { runAgentLoop } from './executor-deps.ts'
 import { runFreeCreateChain } from './free-create-chain.ts'
 import type {
+  AgentPresetDescriptor,
   AgentRunInput, AgentRunPolicy,
   AgentRunSnapshot,
   AgentStepSnapshot,
@@ -60,8 +61,8 @@ export class AgentExecutor {
 
   /**
    * 运行入口（桌面 IPC 与 1098 I-09 的调度支共用）。
-   * `params.dispatchedByRunId` 是**子运行**的父运行 id：只落内存记录位，不进 `persistRun` 的三元组，
-   * 因此父子关系不写库（用户裁定）；其余入队／持久化／步骤事件／审计／取消口径与顶层运行逐字相同（R-10）。
+   * `params.dispatchedByRunId` 是**子运行**的父运行 id：自 1106 DISPATCH-P 起随快照落 `parentRunId` 进
+   * `agent_runs.parent_run_id`（内存记录位保留作深度判据）；其余入队／持久化／步骤事件／审计／取消口径与顶层运行逐字相同（R-10）。
    */
   run(
     params: { presetId: string; input: AgentRunInput; dispatchedByRunId?: string },
@@ -72,7 +73,7 @@ export class AgentExecutor {
     const preset = this.#registry.get(params.presetId)
     const userId = this.#gateway.currentUser()
     if (!userId) throw new AgentError('forbidden', '未登录，无法运行智能体')
-    validateInput(params.input)
+    validateInput(params.input, preset.descriptor)
     this.#policy.assertCanRun(userId, preset)
     // 2026-12-02：同账号改为排队执行——有在途时就排队，队列满才拒绝
     const waiting = this.#queuedCount(userId)
@@ -86,11 +87,12 @@ export class AgentExecutor {
         presetId: preset.descriptor.presetId,
         status: 'queued',
         steps: [],
+        ...(params.dispatchedByRunId ? { parentRunId: params.dispatchedByRunId } : {}), // 1106 DISPATCH-P：父子关系落库（缺省不出键）
       },
       userId,
       client,
       input: params.input, ...(policy?.policyOverride ? { policy } : {}), // 1097 L2-②：缺省不落字段，队列里的运行按记录态携带
-      ...(params.dispatchedByRunId ? { dispatchedByRunId: params.dispatchedByRunId } : {}), // 1098 I-08：子运行归因，仅内存
+      ...(params.dispatchedByRunId ? { dispatchedByRunId: params.dispatchedByRunId } : {}), // 1098 I-08：子运行归因，兼深度判据
       controller: new AbortController(),
     }
     this.#runs.set(record.snapshot.agentRunId, record)
@@ -440,7 +442,14 @@ function snapshotOf(record: AgentRunRecord): AgentRunSnapshot {
  * 唯一事实源，任何已注册预设都接受表内形态；代价（「某个智能体只吃创作指令」自此无处表达）与行为变更原登记在
  * 2026-12-08 的会话态纠偏变更说明，该批文档已清理出仓（`git log --oneline --stat -- docs/` 回溯）。不经 IPC 白名单的包 API 直调仍在此 fail closed。
  */
-function validateInput(input: AgentRunInput): void {
+/** 1106 AUTH-2：描述符声明 `payloadRequired` 时的空载荷拒因（不点名角色 id、不建第二份名单） */
+const PAYLOAD_REQUIRED_ERROR = '该预设需要先提供输入内容'
+
+/**
+ * 运行输入校验：形态声明表（唯一表）+ 预设级 `payloadRequired` 规则。
+ * 不传 `descriptor` 时行为与 1106 前一致；`payloadRequired === true` 时按当前形态的载荷字段判空。
+ */
+export function validateInput(input: AgentRunInput, descriptor?: AgentPresetDescriptor): void {
   const spec = agentRunModeSpecOf(input.mode)
   if (!spec) {
     // 1095 A1（方案 ②）：拒绝来自声明表，不是某个智能体的偏好，措辞不得指责预设
@@ -449,6 +458,9 @@ function validateInput(input: AgentRunInput): void {
   if (spec.requiresPayload && !String(input[spec.payloadField] ?? '').trim()) {
     // 1084：分析形态已不限于小说章节（电商智能体分析商品资料），措辞保持形态中立
     throw new AgentError('invalid_arguments', spec.emptyPayloadError ?? '输入内容不能为空')
+  }
+  if (descriptor?.payloadRequired === true && !String(input[spec.payloadField] ?? '').trim()) {
+    throw new AgentError('invalid_arguments', PAYLOAD_REQUIRED_ERROR)
   }
 }
 

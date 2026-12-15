@@ -159,6 +159,7 @@ const bridge: DesktopBridge = {
   // 1097 第 18a 轮：外部技能链的确认形态位。仍写在桥面对象末尾——`preload/index.ts:95-96` 一带
   // 有文档行锚（见设计预览 E-04 行），在上方插行会把锚搬红。
   setExternalConfirmPolicy: (value) => ipcRenderer.invoke(IPC.externalConfirmPolicySet, value),
+  getExternalConfirmPolicy: () => ipcRenderer.invoke(IPC.externalConfirmPolicyGet),
 }
 
 contextBridge.exposeInMainWorld('soforgeDesktop', bridge)

@@ -330,6 +330,8 @@ export interface AgentRunRecord {
     error?: { code: HarnessErrorCode; message: string }
     /** 排队位次（1 起，仅 queued 时赋值） */
     queuePosition?: number
+    /** 1106 DISPATCH-P：父运行 id（取自派发入参 `dispatchedByRunId`；顶层运行缺省不出键） */
+    parentRunId?: string
   }
   userId: string
   client: string
@@ -337,9 +339,8 @@ export interface AgentRunRecord {
   /** 1097 L2-②：本次运行的策略覆盖（宿主 IPC 白名单收口后的值；缺省＝不注入） */
   policy?: AgentRunPolicy
   /**
-   * 1098 I-08：本运行由哪一枚父运行点名调起（宿主内存链）。
-   * 用户裁定「父子关系不落库」：持久化入口只取 `snapshot`/`userId`/`input` 三位（见 `AgentGateway.persistRun`），
-   * 本字段因此永不进 `agent_runs` 行；它同时是子运行再调起时的深度判据来源。
+   * 1098 I-08：本运行由哪一枚父运行点名调起（宿主内存链），同时是子运行再调起时的深度判据来源。
+   * 1106 DISPATCH-P：父子关系改随快照 `parentRunId` 落库（`agent_runs.parent_run_id`）；本字段保留作内存判据。
    */
   dispatchedByRunId?: string
   controller: AbortController

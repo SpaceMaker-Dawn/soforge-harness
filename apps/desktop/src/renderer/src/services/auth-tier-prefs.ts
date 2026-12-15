@@ -1,4 +1,4 @@
-import type { ExternalConfirmPolicy } from '@desktop/shared/ipc'
+import { EXTERNAL_CONFIRM_POLICIES, type ExternalConfirmPolicy } from '@desktop/shared/ipc'
 import { desktopBridge } from '@/runtime/adapters/electron/bridge'; import { prefsService, readLastWorkspace } from '@/services/prefs'; import { authStore } from '@/services/auth'
 import {
   AUTH_TIER_IDS,
@@ -74,13 +74,47 @@ export function hasSessionTier(sessionId: string | null | undefined): boolean {
  * ② **只 `allow` 有意义**：非 `allow` 一律推 `ask`（= 逐次确认 = 现状），宿主位在 `ask` 时不注入
  *    任何覆盖值，判定核原链一字不动——`auto-approve` 那枚内置默认档因此**不会**静默外部框；
  * ③ **推送失败不记账**（第 29 轮 A2；原句「失败不改变本模块状态」在 `pushedTier` 上并不成立）：桥面缺失
- *    （非桌面环境、单测）在函数开头早退，IPC 落空则赋值不执行 ⇒ prune 按最后一次**成功**推送判镜像源。失败方向分两头（第 30 轮精确化）：**抬档**落空＝多问一次（保守，可被下一次成功推送自纠）；**回收**（推 `ask`）落空＝少问一次的 fail-open——宿主还停在 `allow`，而本模块内存与界面已回默认档，且协议面只开写侧通道（`host/src/main/bindings/ipc/app-ipc.ts:122` 的 `handle`）、无重试无读回，只能靠下一次成功推送纠正。
+ *    （非桌面环境、单测）在函数开头早退，IPC 落空则赋值不执行 ⇒ prune 按最后一次**成功**推送判镜像源。失败方向分两头（第 30 轮精确化）：**抬档**落空＝多问一次（保守，可被下一次成功推送自纠）；**回收**（推 `ask`）落空＝少问一次的 fail-open——宿主还停在 `allow`，而本模块内存与界面已回默认档；1106 AUTH-1 起协议面开了只读读回通道（`IPC.externalConfirmPolicyGet`，主进程 `app-ipc.ts` 的只读 handler 返回宿主位快照），复位/切账号重推路径（`verify = true`）在读成功结算后读回对账，失配或读回异常时只重推 `ask` 一次并清 `pushedTier`，不再只靠下一次成功推送纠正。
  *
  * 收在写侧而不在组件里推（芯片 / 设置页两处各写一次会造出第二真相源）。设置页那层也推：
  * `full-access` 的六语文案写的是「外部 AI 技能调用同样免应答」，而运行期默认层对**未单独选档的
  * 既有会话**同样生效（生效链会话层未命中即下探）——只认芯片当场会把那句文案写成假话。
  */
-function pushExternalConfirmPolicy(tier: AuthTierId): void {
+/** 1106 AUTH-1：读回与期望策略值对账；一致返回 `null`，否则返回非空说明串（只供判定与日志，不充作界面文案） */
+export function policyMismatchOf(pushed: ExternalConfirmPolicy, readback: ExternalConfirmPolicy): string | null {
+  if (pushed.policyOverride !== readback.policyOverride) {
+    return `policyOverride 不一致：期望 ${pushed.policyOverride}，读回 ${readback.policyOverride}`
+  }
+  const expectedReason = pushed.policyReason ?? ''
+  const actualReason = readback.policyReason ?? ''
+  if (expectedReason !== actualReason) {
+    return `policyReason 不一致：期望 ${expectedReason || '(空)'}，读回 ${actualReason || '(空)'}`
+  }
+  return null
+}
+
+/** 读回信封归一化：仅 `ok === true` 且 `policyOverride` 在既有值集内才算合法读回，其余一律按读回失败处理 */
+function readbackPolicyOf(result: unknown): ExternalConfirmPolicy | null {
+  if (!result || typeof result !== 'object') return null
+  const envelope = result as { ok?: unknown; data?: unknown }
+  if (envelope.ok !== true || !envelope.data || typeof envelope.data !== 'object' || Array.isArray(envelope.data)) {
+    return null
+  }
+  const raw = envelope.data as { policyOverride?: unknown; policyReason?: unknown }
+  if (
+    typeof raw.policyOverride !== 'string' ||
+    !(EXTERNAL_CONFIRM_POLICIES as readonly string[]).includes(raw.policyOverride)
+  ) {
+    return null
+  }
+  if (raw.policyReason !== undefined && typeof raw.policyReason !== 'string') return null
+  const policyOverride = raw.policyOverride as ExternalConfirmPolicy['policyOverride']
+  return raw.policyReason === undefined
+    ? { policyOverride }
+    : { policyOverride, policyReason: raw.policyReason }
+}
+
+function pushExternalConfirmPolicy(tier: AuthTierId, verify = false): void {
   const bridge = desktopBridge()
   if (!bridge) return
   const product = authTierPolicyOverride(tier)
@@ -88,7 +122,27 @@ function pushExternalConfirmPolicy(tier: AuthTierId): void {
     product.policyOverride === 'allow'
       ? { policyOverride: 'allow', ...(product.policyReason ? { policyReason: product.policyReason } : {}) }
       : { policyOverride: 'ask' }
-  void bridge.setExternalConfirmPolicy(value).then(() => { pushedTier = tier }, () => undefined) // 1097 第 29 轮 A2：记账搬进成功分支——落空的那次推送不得冒充「宿主已经是这一档」，否则 prune 的镜像源判定会比出不等、把永久免应答留在宿主里
+  // 1097 第 29 轮 A2：记账搬进成功分支——落空的那次推送不得冒充「宿主已经是这一档」，否则 prune 的镜像源判定会比出不等、把永久免应答留在宿主里
+  void bridge.setExternalConfirmPolicy(value).then(
+    async () => {
+      pushedTier = tier
+      // 1106 AUTH-1：仅复位/切账号重推路径做读回对账；旧桥桩缺读方法时直接跳过，不额外重推
+      if (!verify || typeof bridge.getExternalConfirmPolicy !== 'function') return
+      let mismatch: string | null
+      try {
+        const readback = readbackPolicyOf(await bridge.getExternalConfirmPolicy())
+        mismatch = readback ? policyMismatchOf(value, readback) : '读回值形状非法'
+      } catch (error) {
+        mismatch = `读回失败：${error instanceof Error ? error.message : String(error)}`
+      }
+      if (mismatch === null) return
+      pushedTier = null
+      console.warn(`[auth-tier] 外部确认策略读回对账失败，已重推逐次确认：${mismatch}`)
+      // 只重推 `ask` 一次，不递归读回（避免循环重推）
+      void bridge.setExternalConfirmPolicy({ policyOverride: 'ask' }).catch(() => undefined)
+    },
+    () => undefined,
+  )
 }
 
 /** 传 null = 「恢复默认」：删键而非写 `null`，读侧与「从未改过」一致；同值重写**照旧镜像宿主**（理由见函数体内 R-1 那条） */
@@ -148,8 +202,8 @@ export function pruneSessionTiers(validSessionIds: Iterable<string>): void {
 /** 清空气味：登出/切账号与单测复位用（运行期层一并清掉；第 33 轮起这里还是**载盘点**——`hydrateAuthTierMemory()` 按当下 uid 把盘上行读回内存，uid 为空时什么都不载，于是登出腿仍然只剩「清空 + 重镜像」这一种效果） */
 export function resetAuthTierMemory(): void {
   sessionTiers.clear()
-  runtimeDefaultTier = null; hydrateAuthTierMemory() // 顺序要紧：先清内存、再载盘（只认当下归属），最后才按**默认链**推镜像（:152）——工作区默认档落盘后重启会照原样抬宿主位，而只配了会话档的框不会自动抬（宿主位是进程级单值，无会话作用域），那条档走运行载荷 `authTierRunPolicy(sessionId)`
-  pushExternalConfirmPolicy(resolveEffectiveTier(null).tier)
+  runtimeDefaultTier = null; hydrateAuthTierMemory() // 顺序要紧：先清内存、再载盘（只认当下归属），最后才按**默认链**推镜像——工作区默认档落盘后重启会照原样抬宿主位，而只配了会话档的框不会自动抬（宿主位是进程级单值，无会话作用域），那条档走运行载荷 `authTierRunPolicy(sessionId)`
+  pushExternalConfirmPolicy(resolveEffectiveTier(null).tier, true)
 }
 
 /** 内存态规模（只在单测与取证里读，不参与判定） */

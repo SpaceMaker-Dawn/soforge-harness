@@ -804,7 +804,11 @@
       "defaultModeSourceBuiltin": "來源：內建預設",
       "defaultModeSourceRegistry": "來源：註冊表首項",
       "defaultModeStale": "儲存的「{value}」已失效，依註冊表降為{name}",
-      "defaultModeBuiltin": "內建：{name}"
+      "defaultModeBuiltin": "內建：{name}",
+      "callableTitle": "可呼叫的子智慧代理",
+      "callableEmpty": "未宣告可呼叫的子智慧代理",
+      "callableUnknown": "目錄中找不到該智慧代理",
+      "callableHint": "唯讀顯示：可在此檢視目前預設可呼叫的子智慧代理，無法在設定頁修改。"
     },
     "promptPresets": {
       "aria": "預設提示詞管理",
@@ -1087,6 +1091,11 @@
     "waitDesc": "MCP 等外部來源發起的技能確認會在系統彈窗裡等你應答。選「一直等待」時，未應答期間宿主佇列會一直被佔住，直到你應答或退出應用。",
     "waitNever": "一直等待",
     "wait5m": "等待 5 分鐘後取消",
-    "wait2m": "等待 2 分鐘後取消"
+    "wait2m": "等待 2 分鐘後取消",
+    "policyTitle": "外部呼叫免應答狀態",
+    "policyAsk": "目前為逐次確認",
+    "policyAllow": "目前為免應答放行",
+    "policyMismatch": "與目前授權檔位不一致",
+    "policyUnknown": "暫時無法確認宿主狀態"
   }
 }

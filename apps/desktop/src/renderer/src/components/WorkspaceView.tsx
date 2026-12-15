@@ -733,7 +733,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         return
       }
       const input = text.trim()
-      if (!input) return
+      // 1106 AUTH-2：描述符 `payloadRequired === true` 并入既有空值判据；既有空文本拦截不放松
+      if (!input || (descriptor.payloadRequired === true && !input)) return
       const resolved = resolvePromptPresets(input, loadPromptPresets(userIdRef.current))
       const presetInput = resolved.prompt
         ? {

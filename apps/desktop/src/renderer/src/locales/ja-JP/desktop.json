@@ -804,7 +804,11 @@
       "defaultModeSourceBuiltin": "由来：内蔵の既定値",
       "defaultModeSourceRegistry": "由来：登録リストの先頭",
       "defaultModeStale": "保存済みの「{value}」は無効のため{name}に降格しました",
-      "defaultModeBuiltin": "内蔵：{name}"
+      "defaultModeBuiltin": "内蔵：{name}",
+      "callableTitle": "呼び出し可能なサブエージェント",
+      "callableEmpty": "呼び出し可能なサブエージェントは未宣言です",
+      "callableUnknown": "カタログに見つかりません",
+      "callableHint": "読み取り専用：このプリセットが呼び出せるサブエージェントの一覧です。設定画面からは変更できません。"
     },
     "promptPresets": {
       "aria": "プリセットプロンプト管理",
@@ -1087,6 +1091,11 @@
     "waitDesc": "MCP など外部由来の実行確認はシステムダイアログで応答を待ちます。「無制限に待つ」を選ぶと、応答するかアプリを終了するまでホストのキューがブロックされたままになります。",
     "waitNever": "無制限に待つ",
     "wait5m": "5 分待ってからキャンセル",
-    "wait2m": "2 分待ってからキャンセル"
+    "wait2m": "2 分待ってからキャンセル",
+    "policyTitle": "外部呼び出しの確認状態",
+    "policyAsk": "毎回確認中",
+    "policyAllow": "確認なしで許可中",
+    "policyMismatch": "現在の認可レベルと一致しません",
+    "policyUnknown": "ホストの状態を確認できません"
   }
 }

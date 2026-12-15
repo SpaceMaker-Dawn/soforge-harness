@@ -304,8 +304,8 @@ export function createAgentGateway(
             ...(token.policyReason ? { policyReason: token.policyReason } : {}),
           },
         )
-        // 父子关系不落库：这一行审计 + 执行器的内存记录位是仅有的两处归因（子运行自身的 `agents.run`
-        // 那行由运行入口写）。`HarnessAuditEntry` 是八字段闭集（time/client/tool/skillId/runId/confirmation/status/errorCode），本批禁改协议，故父 id 不进审计行。
+        // 1106 DISPATCH-P：父子关系已落库（`agent_runs.parent_run_id`，随快照 `parentRunId` 写入）；审计行仍不含父位。
+        // `HarnessAuditEntry` 是八字段闭集（time/client/tool/skillId/runId/confirmation/status/errorCode），本批禁改协议，故父 id 不进审计行。
         audit.write({
           time: new Date().toISOString(),
           client: 'agent',
@@ -376,6 +376,7 @@ export function createAgentGateway(
         ...(snapshot.error ? { errorJson: JSON.stringify(snapshot.error) } : {}),
         createdAt: createdAtByRun.get(snapshot.agentRunId)!,
         updatedAt: Date.now(),
+        ...(snapshot.parentRunId ? { parentRunId: snapshot.parentRunId } : {}),
       })
       const steps = stepsByRun.get(snapshot.agentRunId)
       if (steps) deps.db.putAgentSteps(userId, snapshot.agentRunId, steps)

@@ -12,7 +12,7 @@ import type {
 } from '@soforge/harness-protocol'
 import { defaultNotificationPrefs, isSystemNotificationCategory } from '../../notifications'
 // 1097 第 14 轮：外部确认等待形态偏好（落 `confirm-prefs.json`，与通知/托盘偏好同族、各自一份文件）
-import { confirmPrefsSnapshot, setConfirmPrefs } from '../../confirm-prefs'; import { setExternalConfirmPolicy } from '../../external-confirm-policy'
+import { confirmPrefsSnapshot, setConfirmPrefs } from '../../confirm-prefs'; import { externalConfirmPolicySnapshot, setExternalConfirmPolicy } from '../../external-confirm-policy'
 import type { IpcHandle, IpcServices } from './transport'
 
 const SAFE_MODE = process.argv.includes('--safe-mode')
@@ -116,11 +116,12 @@ export function registerAppIpc(handle: IpcHandle, services: IpcServices): void {
   handle(IPC.confirmPrefs, () => confirmPrefsSnapshot())
   handle(IPC.confirmSetPrefs, (_event, patch) => setConfirmPrefs(patch as Partial<ConfirmPrefs> | null))
   // 1097 第 18a 轮：外部技能链的确认形态位（宿主**进程内**位，不落盘、不进 DB、不抬 schema 版本）。
-  // 只开写侧一枚通道：读侧不经协议（宿主在调用边界现取，见 `harness-plugins.ts` 的装饰器）。
   // 非法载荷与 `null` 一律经 `setExternalConfirmPolicy` 整对丢回缺省 `ask` ⇒ 冷启动、推送失败、
   // 复位三处同一形态（逐次确认），界面上不存在「半个覆盖」。追加在本函数末尾是为不动 `:84` 的行锚。
   handle(IPC.externalConfirmPolicySet, (_event, value) => {
     setExternalConfirmPolicy(value as { policyOverride?: unknown; policyReason?: unknown } | null)
     return null
   })
+  // 1106 AUTH-1：只读读回通道（渲染层对账用；返回宿主位快照副本，判定核仍现取）。
+  handle(IPC.externalConfirmPolicyGet, () => externalConfirmPolicySnapshot())
 }

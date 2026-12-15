@@ -905,7 +905,8 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       // 1101a I-05：草稿整句指令与直通态都不进智能体分支——前者交给草稿卡分流，后者走直通发送。
       if (runsAgent && activeAgent && !draftCommand && !passThroughArmed) {
         const agentText = value.trim()
-        if (!agentText) {
+        // 1106 AUTH-2：描述符 `payloadRequired === true` 并入既有空值判据；非范围智能体的既有空文本拦截不放松
+        if (!agentText || (activeAgent.payloadRequired === true && !agentText)) {
           shakeComposer()
           // 形态轴无用户面控件（Q-05=A），空值提示仍按当前形态取预设自带文案
           showToast(composerModeEmptyError(agentFormOf(agentMode), activeAgent.inputHints, t))

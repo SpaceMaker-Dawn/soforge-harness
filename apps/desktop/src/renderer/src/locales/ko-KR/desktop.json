@@ -804,7 +804,11 @@
       "defaultModeSourceBuiltin": "출처: 내장 기본값",
       "defaultModeSourceRegistry": "출처: 등록표 첫 항목",
       "defaultModeStale": "저장된 \"{value}\" 은(는) 폐지되어 {name}(으)로 대체했습니다",
-      "defaultModeBuiltin": "내장: {name}"
+      "defaultModeBuiltin": "내장: {name}",
+      "callableTitle": "호출 가능한 하위 에이전트",
+      "callableEmpty": "선언된 호출 가능한 하위 에이전트가 없습니다",
+      "callableUnknown": "목록에서 찾을 수 없음",
+      "callableHint": "읽기 전용: 이 프리셋이 호출할 수 있는 하위 에이전트를 보여 주며 설정 화면에서는 변경할 수 없습니다."
     },
     "promptPresets": {
       "aria": "프리셋 프롬프트 관리",
@@ -1087,6 +1091,11 @@
     "waitDesc": "MCP 등 외부 출처가 요청한 실행 확인은 시스템 대화 상자에서 응답을 기다립니다. 무제한 대기를 선택하면 응답하거나 앱을 종료할 때까지 호스트 대기열이 계속 막혀 있습니다.",
     "waitNever": "무제한 대기",
     "wait5m": "5분 대기 후 취소",
-    "wait2m": "2분 대기 후 취소"
+    "wait2m": "2분 대기 후 취소",
+    "policyTitle": "외부 호출 확인 상태",
+    "policyAsk": "매번 확인 중",
+    "policyAllow": "확인 없이 허용됨",
+    "policyMismatch": "현재 권한 등급과 일치하지 않음",
+    "policyUnknown": "호스트 상태를 확인할 수 없음"
   }
 }

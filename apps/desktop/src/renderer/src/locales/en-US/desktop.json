@@ -804,7 +804,11 @@
       "defaultModeSourceBuiltin": "Source: built-in default",
       "defaultModeSourceRegistry": "Source: first registry entry",
       "defaultModeStale": "Stored \"{value}\" is retired; falling back to {name}",
-      "defaultModeBuiltin": "Built-in: {name}"
+      "defaultModeBuiltin": "Built-in: {name}",
+      "callableTitle": "Callable sub-agents",
+      "callableEmpty": "No callable sub-agents declared",
+      "callableUnknown": "Not found in the catalog",
+      "callableHint": "Read-only summary of which sub-agents this preset can call; change it in the preset definition."
     },
     "promptPresets": {
       "aria": "Prompt preset management",
@@ -1087,6 +1091,11 @@
     "waitDesc": "Confirmations from external sources such as MCP wait for your answer in a system dialog. Waiting indefinitely keeps the host queue blocked until you answer or quit the app.",
     "waitNever": "Wait indefinitely",
     "wait5m": "Cancel after 5 minutes",
-    "wait2m": "Cancel after 2 minutes"
+    "wait2m": "Cancel after 2 minutes",
+    "policyTitle": "External call confirmation status",
+    "policyAsk": "Asking every time",
+    "policyAllow": "Approved without asking",
+    "policyMismatch": "Does not match the current authorization level",
+    "policyUnknown": "Host status unavailable"
   }
 }

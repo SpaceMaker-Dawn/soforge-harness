@@ -62,7 +62,11 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
     const owner = workspaceUser(userId)
     const runs = db.listAgentRuns(owner)
     const filtered = typeof agentId === 'string' && agentId ? runs.filter((run) => run.agentId === agentId) : runs
-    return filtered as never
+    // 1106 DISPATCH-P：父运行 id 只对有值的行透出（无父记录不出键）
+    return filtered.map((run) => ({
+      ...run,
+      ...(typeof run.parentRunId === 'string' && run.parentRunId ? { parentRunId: run.parentRunId } : {}),
+    })) as never
   })
 }
 

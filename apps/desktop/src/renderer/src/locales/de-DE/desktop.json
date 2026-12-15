@@ -804,7 +804,11 @@
       "defaultModeSourceBuiltin": "Quelle: eingebetteter Standard",
       "defaultModeSourceRegistry": "Quelle: erster Registry-Eintrag",
       "defaultModeStale": "Gespeicherter Wert \"{value}\" ist außer Dienst – Ersatz: {name}",
-      "defaultModeBuiltin": "Eingebettet: {name}"
+      "defaultModeBuiltin": "Eingebettet: {name}",
+      "callableTitle": "Aufrufbare Unteragenten",
+      "callableEmpty": "Keine aufrufbaren Unteragenten deklariert",
+      "callableUnknown": "Nicht im Katalog gefunden",
+      "callableHint": "Schreibgeschützte Übersicht, welche Unteragenten dieses Preset aufrufen kann; änderbar nur in der Preset-Definition."
     },
     "promptPresets": {
       "aria": "Prompt-Preset-Verwaltung",
@@ -1087,6 +1091,11 @@
     "waitDesc": "Bestätigungen externer Quellen wie MCP warten im Systemdialog auf deine Antwort. Unbegrenztes Warten blockiert die Host-Warteschlange, bis du antwortest oder die App beendest.",
     "waitNever": "Unbegrenzt warten",
     "wait5m": "Nach 5 Minuten abbrechen",
-    "wait2m": "Nach 2 Minuten abbrechen"
+    "wait2m": "Nach 2 Minuten abbrechen",
+    "policyTitle": "Bestätigungsstatus externer Aufrufe",
+    "policyAsk": "Jedes Mal nachfragen",
+    "policyAllow": "Ohne Nachfrage freigegeben",
+    "policyMismatch": "Passt nicht zur aktuellen Berechtigungsstufe",
+    "policyUnknown": "Host-Status nicht verfügbar"
   }
 }

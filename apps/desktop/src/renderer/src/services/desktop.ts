@@ -8,6 +8,7 @@ import type {
   ComfyImageRef,
   ComfyProbeResult,
   DataExportResult,
+  ExternalConfirmPolicy,
   DataImportResult,
   DataTidyResult,
   IpcResult,
@@ -361,4 +362,11 @@ export function confirmPrefs() {
 
 export function setConfirmPrefs(patch: Parameters<typeof platformService.setConfirmPrefs>[0]) {
   return platformService.setConfirmPrefs(patch)
+}
+
+/**
+ * 1106 AUTH-1：外部链免应答档位的只读读回（渲染层对账与只读徽标共用；不引策略值运行时枚举）。
+ */
+export function getExternalConfirmPolicy(): Promise<ExternalConfirmPolicy> {
+  return callBridge((bridge) => bridge.getExternalConfirmPolicy())
 }

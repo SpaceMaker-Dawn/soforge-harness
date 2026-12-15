@@ -31,6 +31,7 @@ import {
 import { updatePrefs } from '@/services/prefs'
 import { showToast } from '@/services/toast'
 import { SlotHost } from '@/ui'
+import { ExternalConfirmPolicyBadge } from './ExternalConfirmPolicyBadge'
 
 type DataBusy = 'export' | 'import' | 'tidy' | null
 
@@ -361,6 +362,11 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
               disabled={confirmSaving}
               onValueChange={(value) => void changeExternalWait(value)}
             />
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <ExternalConfirmPolicyBadge />
+            </div>
           </div>
         </div>
       </div>

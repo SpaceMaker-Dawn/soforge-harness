@@ -804,7 +804,11 @@
       "defaultModeSourceBuiltin": "来源：内置默认",
       "defaultModeSourceRegistry": "来源：注册表首项",
       "defaultModeStale": "存着的“{value}”已失效，按注册表降级为{name}",
-      "defaultModeBuiltin": "内置：{name}"
+      "defaultModeBuiltin": "内置：{name}",
+      "callableTitle": "可调用的子智能体",
+      "callableEmpty": "未声明可调用的子智能体",
+      "callableUnknown": "目录中未找到该智能体",
+      "callableHint": "只读展示：可在此核对当前预设可调用的子智能体，不可在设置页修改。"
     },
     "promptPresets": {
       "aria": "预设提示词管理",
@@ -1087,6 +1091,11 @@
     "waitDesc": "MCP 等外部来源发起的技能确认会在系统弹窗里等你应答。选「一直等待」时，未应答期间宿主队列会一直被占住，直到你应答或退出应用。",
     "waitNever": "一直等待",
     "wait5m": "等待 5 分钟后取消",
-    "wait2m": "等待 2 分钟后取消"
+    "wait2m": "等待 2 分钟后取消",
+    "policyTitle": "外部调用免应答状态",
+    "policyAsk": "当前为逐次确认",
+    "policyAllow": "当前为免应答放行",
+    "policyMismatch": "与当前授权档位不一致",
+    "policyUnknown": "暂时无法确认宿主状态"
   }
 }

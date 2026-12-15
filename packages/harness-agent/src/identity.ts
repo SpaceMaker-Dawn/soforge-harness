@@ -170,6 +170,8 @@ interface AgentIdentityRecordBase {
   readonly banFamilies: readonly AgentIdentityFamily[]
   /** 族别默认集之外的显式可调集；`null` = 本记录不声明可调集。 */
   readonly callableOverride: readonly string[] | null
+  /** 1106 AUTH-2：该预设运行前必须有非空用户输入载荷；仅声明该规则的记录写 `true`，其余缺省。 */
+  readonly payloadRequired?: boolean
   readonly routingKeywords: AgentPresetRoutingKeywords
   /** 该身份的静态镜像文档（`AGENT.md`）路径。 */
   readonly docAnchor: string
@@ -599,6 +601,7 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
       '按创作指令给出设定要点与分镜表，逐镜产出镜头提示词与拍摄理由，供可点名的子智能体接手成图；不产出图片。',
     family: 'orchestration',
     forms: ['create'],
+    payloadRequired: true,
     sessionShape: 'plan',
     skeleton: 'createOrchestrationPreset',
     spec: {
@@ -664,6 +667,7 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
       '先分析用户的一句糙词，给出含正向、反向提示词与成图说明的建议卡，确认后出一张能直接用的单张成图；有改图要求时再按说明改图。',
     family: 'artist',
     forms: ['create'],
+    payloadRequired: true,
     sessionShape: 'free-create',
     skeleton: 'createArtistPreset',
     spec: {
@@ -829,6 +833,7 @@ function withDescriptorProjection(preset: AgentPreset, record: AgentIdentityReco
       forms: record.forms,
       sessionShape: record.sessionShape,
       routingKeywords: record.routingKeywords,
+      ...(record.payloadRequired === true ? { payloadRequired: true } : {}),
     },
   }
 }
