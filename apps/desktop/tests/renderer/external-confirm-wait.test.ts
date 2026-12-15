@@ -26,8 +26,21 @@ import {
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'] as const
-/** 与 `EXTERNAL_CONFIRM_WAITS` 同序：新增一档必须同时补 `wait<档>` 词条，否则这里当场红 */
-const COPY_KEYS = ['title', 'mono', 'waitTitle', 'waitDesc', 'waitNever', 'wait5m', 'wait2m'] as const
+/** 与 `EXTERNAL_CONFIRM_WAITS` 同序：新增一档必须同时补 `wait<档>` 词条；1106 AUTH-1 起再加只读徽标五键（`policy*`） */
+const COPY_KEYS = [
+  'title',
+  'mono',
+  'waitTitle',
+  'waitDesc',
+  'waitNever',
+  'wait5m',
+  'wait2m',
+  'policyTitle',
+  'policyAsk',
+  'policyAllow',
+  'policyMismatch',
+  'policyUnknown',
+] as const
 
 /** 各语种的「永等会占住宿主队列」定稿短语（红：文案必须让用户知情选择，不许只说「一直等待」） */
 const RISK_MARK: Record<string, string> = {
@@ -94,7 +107,7 @@ describe('1097 第 14 轮 · externalConfirm 六语词条', () => {
     }
   })
 
-  test('六语种键集逐字相同、恰 COPY_KEYS 七枚，且无空串（漏一门语言当场红，不靠肉眼比对）', () => {
+  test('六语种键集逐字相同、恰 COPY_KEYS 十二枚，且无空串（漏一门语言当场红，不靠肉眼比对）', () => {
     const reference = [...COPY_KEYS].sort()
     for (const locale of LOCALES) {
       expect(Object.keys(GROUPS[locale]).sort(), locale).toEqual(reference)

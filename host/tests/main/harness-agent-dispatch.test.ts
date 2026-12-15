@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
@@ -15,9 +18,12 @@ import {
   type AgentPreset,
 } from '@soforge/harness-agent'
 import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
-import type { AgentRunInput, AgentRunPolicy, AgentRunSnapshot } from '@soforge/harness-protocol'
+import { IPC, type AgentRunInput, type AgentRunPolicy, type AgentRunSnapshot } from '@soforge/harness-protocol'
 import type { HarnessAuditEntry } from '@soforge/harness-runtime'
 import { createAgentGateway, type AgentDispatchDeps } from '@host/main/harness-agent-host'
+import { registerAgentIpc } from '@host/main/bindings/ipc/agent-ipc'
+import type { WorkspaceKeyProtector } from '@host/main/workspace-snapshot'
+import { WorkspaceDb } from '@host/main/workspace-db'
 
 /**
  * 1098 I-09／I-10（AC-11…AC-14）：宿主调度支的三层拒止与异步语义。
@@ -67,6 +73,7 @@ function callerFixture(name: string, presetId: string, callable: readonly string
 function makeGateway(options: {
   dispatch?: AgentDispatchDeps
   llm?: (options: { messages: unknown[]; signal?: AbortSignal }) => Promise<{ text: string }>
+  db?: unknown
 } = {}) {
   const auditSink: HarnessAuditEntry[] = []
   const gateway = createAgentGateway(
@@ -75,7 +82,7 @@ function makeGateway(options: {
     { configured: true, model: 'test-model', complete: options.llm ?? (async () => ({ text: '{"calls":[]}' })) } as never,
     { currentUserId: () => USER } as never,
     { write: (entry: HarnessAuditEntry) => void auditSink.push(entry) },
-    { db: { listAgentSettings: () => [] } as never, license: { requireAccess: () => ({ userId: USER }) }, broadcastStep: vi.fn() },
+    { db: (options.db ?? { listAgentSettings: () => [] }) as never, license: { requireAccess: () => ({ userId: USER }) }, broadcastStep: vi.fn() },
     undefined,
     options.dispatch,
   )
@@ -381,5 +388,118 @@ describe('1098 I-09/I-10 效力层：生产路径的异步调起（AC-14）', ()
     await new Promise((resolve) => setTimeout(resolve, 40))
     expect(executor.getRun(childIds[0]!).status).toBe('succeeded')
     await executor.dispose()
+  })
+})
+
+describe('1106 DISPATCH-P C3：父子运行落盘与列表透出', () => {
+  const roots: string[] = []
+  const tempRoot = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sf-dispatch-parent-'))
+    roots.push(dir)
+    return dir
+  }
+  const sealedProtector: WorkspaceKeyProtector = {
+    available: () => true,
+    seal: (value) => Buffer.from(value, 'utf8').toString('base64'),
+    open: (value) => Buffer.from(value, 'base64').toString('utf8'),
+  }
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+  })
+
+  it('带父派发的子运行落盘后 getAgentRun／agentRunsList 读到 parentRunId；父运行与顶层行不出键', async () => {
+    const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
+    const registry = productionRegistry()
+    const childIds: string[] = []
+    let llmCalls = 0
+    let executorRef: AgentExecutor | undefined
+    const { gateway } = makeGateway({
+      db,
+      llm: async () => {
+        llmCalls += 1
+        if (llmCalls === 1) {
+          return { text: '{"calls":[{"tool":"dispatch_agent","args":{"presetId":"agent-ecommerce","text":"给新品做主图"}}]}' }
+        }
+        return { text: '{"calls":[]}' }
+      },
+      dispatch: {
+        run: (params, client, policy) => {
+          const snapshot = executorRef!.run(params, client, policy)
+          childIds.push(snapshot.agentRunId)
+          return snapshot
+        },
+        registry: () => registry,
+      },
+    })
+    const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun: () => {} } })
+    executorRef = executor
+    const parent = executor.run({ presetId: 'agent-retail-ops', input: { mode: 'create', instruction: '整理今日上新' } }, 'desktop')
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(executor.getRun(parent.agentRunId).status).toBe('succeeded')
+    expect(executor.getRun(childIds[0]!).status).toBe('succeeded')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+
+    // 执行器对外快照带父键；父运行快照不带
+    expect(executor.getRun(childIds[0]!).parentRunId).toBe(parent.agentRunId)
+    expect('parentRunId' in executor.getRun(parent.agentRunId)).toBe(false)
+
+    // 落盘读回：getAgentRun 与 listAgentRunsByParent 均按账号读到父键
+    const childRow = db.getAgentRun(USER, childIds[0]!)!.run as Record<string, unknown>
+    expect(childRow.parentRunId).toBe(parent.agentRunId)
+    const parentRow = db.getAgentRun(USER, parent.agentRunId)!.run as Record<string, unknown>
+    expect('parentRunId' in parentRow).toBe(false)
+    expect(db.listAgentRunsByParent(USER, parent.agentRunId).map((row) => row.agentRunId)).toEqual([childIds[0]!])
+
+    // agents:runs-list 映射：有父行透出 parentRunId，无父行不出键
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    registerAgentIpc(
+      ((channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
+        handlers.set(channel, fn)
+      }) as never,
+      {
+        db,
+        authStore: { currentUserId: () => USER },
+        license: { requireAccess: () => ({ userId: USER }) },
+        agents: () => executor,
+      } as never,
+    )
+    const listAll = handlers.get(IPC.agentRunsList)!({} as never, USER, undefined) as Array<Record<string, unknown>>
+    const listedChild = listAll.find((row) => row.agentRunId === childIds[0])!
+    const listedParent = listAll.find((row) => row.agentRunId === parent.agentRunId)!
+    expect(listedChild.parentRunId).toBe(parent.agentRunId)
+    expect('parentRunId' in listedParent).toBe(false)
+    const listByAgent = handlers.get(IPC.agentRunsList)!({} as never, USER, 'agent-ecommerce') as Array<Record<string, unknown>>
+    expect(listByAgent).toHaveLength(1)
+    expect(listByAgent[0]!.parentRunId).toBe(parent.agentRunId)
+    await executor.dispose()
+    db.close()
+  })
+
+  it('不派发子运行的顶层运行落盘与 agentRunsList 都不出现 parentRunId 键', async () => {
+    const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
+    const { gateway } = makeGateway({ db })
+    const executor = new AgentExecutor({ gateway, registry: productionRegistry(), policy: { assertCanRun: () => {} } })
+    const top = executor.run({ presetId: 'agent-retail-ops', input: { mode: 'create', instruction: '只跑顶层' } }, 'desktop')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(executor.getRun(top.agentRunId).status).toBe('succeeded')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect('parentRunId' in (db.getAgentRun(USER, top.agentRunId)!.run as Record<string, unknown>)).toBe(false)
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    registerAgentIpc(
+      ((channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
+        handlers.set(channel, fn)
+      }) as never,
+      {
+        db,
+        authStore: { currentUserId: () => USER },
+        license: { requireAccess: () => ({ userId: USER }) },
+        agents: () => executor,
+      } as never,
+    )
+    const rows = handlers.get(IPC.agentRunsList)!({} as never, USER) as Array<Record<string, unknown>>
+    expect(rows).toHaveLength(1)
+    expect('parentRunId' in rows[0]!).toBe(false)
+    await executor.dispose()
+    db.close()
   })
 })

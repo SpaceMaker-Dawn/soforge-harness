@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { AgentExecutor, isActive, renderTemplate, resolvePath } from '../src/executor.ts'
 import { AgentRegistry } from '../src/registry.ts'
 import { AgentError, type AgentGateway, type AgentPreset } from '../src/preset.ts'
@@ -264,4 +265,35 @@ test('模板兜底：?? 文案在缺值与空串时生效，无兜底的旧写�
   assert.equal(renderTemplate('{{input.empty ?? 未填写}}', context), '未填写')
   assert.equal(renderTemplate('{{input.chapterText ?? 未填写}}', context), '章节')
   assert.equal(renderTemplate('[{{input.empty}}]', context), '[]')
+})
+
+/** 1106 DISPATCH-P C3：父子关系经快照 `parentRunId` 进持久化三元组；内存归因位与深度判据仍在 */
+test('1106 DISPATCH-P C3：带父调起的快照写 parentRunId，顶层运行不出键；persistRun 三元组签名未变', async () => {
+  const { gateway } = makeGateway()
+  const persisted: Array<{ snapshot: { agentRunId: string; parentRunId?: string } }> = []
+  gateway.persistRun = async (record) => {
+    persisted.push({ snapshot: { ...record.snapshot } })
+  }
+  const executor = executorOf(gateway)
+  const top = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: '顶层' } }, 'desktop')
+  assert.equal('parentRunId' in top, false)
+  const child = executor.run(
+    { presetId: 'agent-test', input: { mode: 'create', instruction: '子' }, dispatchedByRunId: top.agentRunId },
+    'agent',
+  )
+  assert.equal(child.parentRunId, top.agentRunId)
+  assert.equal('dispatchedByRunId' in child, false)
+  const persistedTop = persisted.find((item) => item.snapshot.agentRunId === top.agentRunId)
+  assert.equal('parentRunId' in persistedTop!.snapshot, false)
+  const persistedChild = persisted.find((item) => item.snapshot.agentRunId === child.agentRunId)
+  assert.equal(persistedChild?.snapshot.parentRunId, top.agentRunId)
+  await waitFor(() => executor.getRun(child.agentRunId).status === 'succeeded', '子运行完成')
+  await executor.dispose()
+
+  const presetSource = readFileSync(new URL('../src/preset.ts', import.meta.url), 'utf8')
+  assert.ok(
+    presetSource.includes("persistRun(record: Pick<AgentRunRecord, 'snapshot' | 'userId' | 'input'>): Promise<void>"),
+  )
+  const executorSource = readFileSync(new URL('../src/executor.ts', import.meta.url), 'utf8')
+  assert.ok(executorSource.includes('...(params.dispatchedByRunId ? { dispatchedByRunId: params.dispatchedByRunId } : {})'))
 })

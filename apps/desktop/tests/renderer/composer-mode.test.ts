@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import {
   COMPOSER_INPUT_FORMS,
@@ -255,5 +258,39 @@ describe('1094 C-17：注册表自检与派生面全跟随', () => {
     expect(chainableComposerModeIds()).toEqual(
       COMPOSER_MODES.filter((row) => row.selectable || !row.runsAgent).map((row) => row.id),
     )
+  })
+})
+
+describe('1106 AUTH-2：渲染层提交前读描述符 payloadRequired（同源字段、不写角色名单）', () => {
+  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+  const sourceOf = (name: string) =>
+    readFileSync(resolve(ROOT, `src/renderer/src/components/${name}`), 'utf8')
+
+  test('WorkspaceComposer 智能体分支与 WorkspaceView.startAgentFromComposer 均读 payloadRequired 并入空值判据', () => {
+    const composer = sourceOf('WorkspaceComposer.tsx')
+    // 智能体分支：描述符字段读取与既有空文本拦截（shakeComposer + toast）并列保留
+    expect(composer).toContain('activeAgent.payloadRequired === true')
+    expect(composer).toMatch(/if \(!agentText \|\| \(activeAgent\.payloadRequired === true && !agentText\)\)/)
+    expect(composer).toContain('shakeComposer()')
+    expect(composer).toContain('composerModeEmptyError(agentFormOf(agentMode), activeAgent.inputHints, t)')
+
+    const view = sourceOf('WorkspaceView.tsx')
+    expect(view).toContain('descriptor.payloadRequired === true')
+    expect(view).toMatch(/if \(!input \|\| \(descriptor\.payloadRequired === true && !input\)\) return/)
+    // 既有空文本直接返回仍在（不放松非范围智能体的空文本拦截）
+    expect(view).toContain('const input = text.trim()')
+  })
+
+  test('两组件不出现角色 id 白名单；COMPOSER_MODES 的 create 行 requiresPayload 保持 true', () => {
+    for (const name of ['WorkspaceComposer.tsx', 'WorkspaceView.tsx']) {
+      const source = sourceOf(name)
+      for (const id of ['agent-storyboard', 'agent-artist']) {
+        expect(source.includes(id), `${name} 不应写角色 id 白名单 ${id}`).toBe(false)
+      }
+    }
+    const create = COMPOSER_MODES.find((row) => row.id === 'create')!
+    const free = COMPOSER_MODES.find((row) => row.id === 'free')!
+    expect(create.requiresPayload).toBe(true)
+    expect(free.requiresPayload).toBe(false)
   })
 })
