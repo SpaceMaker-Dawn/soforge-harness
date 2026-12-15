@@ -15,7 +15,10 @@ import { themeModeOf, themeStyles, type ThemeStyle } from './theme'
  * - `I-05`/D-03 `soforge-design@0.3.0` 相对仓内签样改值的令牌全部经 `tokens` 钉回。
  *   差集由迁出前的仓内包 tokens.css（`ui/react-ui`，本批已删）与 `soforge-design/dist/tokens.css`
  *   按皮肤档位合成后逐枚比对得到，并用包自己的 `getPresetVars()` 运行时读数交叉验证。
- *   只列「观感差异」，不含纯 `var(--ui-*)` → `var(--so-*)` 的前缀替换项。
+ *   只列「观感差异」，不含纯 `var(--ui-*)` → `var(--so-*)` 的前缀替换项。**取值有差但无人消费的令牌
+ *   不钉**：`--so-focus-ring` 在差集内、包侧 0 消费点，1104 第五轮起摘钉（见 `nexus` 档那条）。
+ *   名单的测试侧对照在 `apps/desktop/tests/renderer/soforge-theme-dom.test.tsx` 的
+ *   `EXPECTED_PIN_NAMES`（摘错一枚即红），枚数口径以该表现读为准，不写进文档当固定数。
  */
 export const SF_THEME_PREFIX = 'sf-'
 
@@ -37,13 +40,11 @@ const SF_TOKEN_PINS: Record<ThemeStyle, Record<string, string>> = {
     '--so-shadow-card-hover': '0 0 15px rgb(0 240 255 / 12%)',
     '--so-shadow-button': '0 0 10px rgb(0 240 255 / 20%)',
     '--so-shadow-button-hover': '0 0 20px rgb(0 240 255 / 35%), 0 0 40px rgb(0 240 255 / 10%)',
-    // 死钉候选（第四轮实测，暂按「观感回归比死钉难看」保守保留）：`--so-focus-ring` 在包侧**只有定义、
-    // 无消费**——`dist/tokens.css` 定义 4 处、`dist/preset-tokens.js` 定义 6 处，而 `var(--so-focus-ring`
-    // 在包两张表与 `dist/styles.css`、app 六张样式表、`apps/desktop/src` 全域均 0 命中（包侧焦点环外观
-    // 实际来自 `outline` 规则 + `var(--so-color-focus)`）。删钉不改观感，但这枚在 D-03 的差集清单里，
-    // 回收顺序是先由 `docs/02-需求/1104/**` 收口该枚、再删行。
-    '--so-focus-ring':
-      '0 0 0 2px var(--so-color-bg-page), 0 0 0 4px var(--so-color-focus), 0 0 12px rgb(0 240 255 / 25%)',
+    // `--so-focus-ring` 已摘钉（1104 第五轮）：包侧只有定义、没有消费点——`dist/tokens.css` 定义 4 处、
+    // `dist/preset-tokens.js` 定义 6 处都不算消费，把该令牌的取用形制（`var(` 加令牌名）在包两张表、
+    // `dist/styles.css`、app 六张样式表与 `apps/desktop/src` 全域去注释后数得 **0 命中**（复算口径：
+    // `var\(\s*--so-focus-ring` 的字面命中数，包侧与 app 侧同为 0）；真机焦点环外观由包侧
+    // `outline: 2px solid var(--so-color-focus)` 承担。钉一个没人读的令牌等于留一条假签样。
   },
   // 档位 daylight（包侧 daylight 恒 light，与 themeModeOf('daylight') 一致）
   daylight: {

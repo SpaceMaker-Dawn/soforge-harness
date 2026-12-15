@@ -21,11 +21,53 @@ import type { ThemeStyle } from '@/services/theme'
  * ① 注册名带 `sf-` 前缀、`extends` 落回短名，故包写进 `data-theme-style` 的仍是 app 五张样式表
  *    现有的 `[data-theme-style='ironcore'|'nexus'|'daylight']` 挂点值（`I-03`）；
  * ② 钉回令牌确实以**行内样式**落在 `:root`（`resolveThemeVars` 只写 `tokens`），
- *    值等于迁出前的签样值，皮肤不回退到包内置值（`D-03` 判据）；
+ *    值等于迁出前的签样值，皮肤不回退到包内置值（`D-03` 判据）；名单本身由 `EXPECTED_PIN_NAMES`
+ *    逐档钉住——D-03 那条是 enumerate-driven，源码摘错一枚它照样绿（第五轮实测：从 daylight 摘
+ *    `--so-color-primary` 后本文件仍全绿），故补一条名单锁，且**不写成「等于文档声明的枚数」**；
  * ③ app 仍是存储的唯一所有者：`localStorage['theme-style']` 继续存短名（`D-04` 不抬版本），
  *    受控挂载下 provider 不写自己的 `storageKey`；
  * ④ `Q-03` 的开发期守卫对现表通过，且是一次性的（重复调用不再判定）。
  */
+
+/**
+ * 钉值名单（1104 第五轮补的锁）。逐档写出**令牌名集合**，而不是写「合计 N 枚」：
+ * 计数会随差集变动漂移，而这条锁要做的正是「谁被摘掉/谁被加上都必须在本批被看见」。
+ * 回收口径：新增或摘除一枚签样令牌时，同批改这张表并同步 `docs/02-需求/1104/**` 的 D-03 差集面。
+ */
+const EXPECTED_PIN_NAMES: Record<ThemeStyle, readonly string[]> = {
+  ironcore: [
+    '--so-color-success',
+    '--so-color-danger',
+    '--so-color-on-overlay',
+    '--so-shadow-card-hover',
+    '--so-shadow-button-hover',
+  ],
+  // `--so-focus-ring` 已摘（包侧 0 消费点），末位曾是它
+  nexus: [
+    '--so-color-danger',
+    '--so-color-on-overlay',
+    '--so-shadow-card-hover',
+    '--so-shadow-button',
+    '--so-shadow-button-hover',
+  ],
+  daylight: [
+    '--so-color-primary',
+    '--so-color-primary-hover',
+    '--so-color-primary-active',
+    '--so-color-focus',
+    '--so-color-success',
+    '--so-color-warning',
+    '--so-color-danger',
+    '--so-color-info',
+    '--so-shadow-button-hover',
+  ],
+}
+
+/** 行内集真读：jsdom 不保证把自定义属性列进 `style.item()`，故按 `style` 属性原文取数。 */
+function inlineSoVars(): string[] {
+  const raw = String(document.documentElement.getAttribute('style') ?? '')
+  return [...raw.matchAll(/(--so-[a-z0-9-]+)\s*:/g)].map((match) => match[1] ?? '').sort()
+}
 
 describe('soforge-design 主题注册面（1104 D-02/D-03/Q-03）', () => {
   beforeEach(() => {
@@ -63,6 +105,37 @@ describe('soforge-design 主题注册面（1104 D-02/D-03/Q-03）', () => {
       }
       view.unmount()
     }
+  })
+
+  test('钉值名单锁：逐档名单确定，行内 --so-* 集与声明集双向相等', () => {
+    const styles = themeStyles.map((item) => item.id)
+    expect([...styles].sort()).toEqual([...Object.keys(EXPECTED_PIN_NAMES)].sort())
+    for (const style of styles) {
+      const definition = SF_THEME_DEFINITIONS.find((item) => item.extends === style)
+      const declared = Object.keys(definition?.tokens ?? {}).sort()
+      expect(
+        declared,
+        `${style} 档钉值名单与 EXPECTED_PIN_NAMES 不符 ⇒ 本批有人摘钉或加钉，须同批改这张表`,
+      ).toEqual([...EXPECTED_PIN_NAMES[style]].sort())
+      const view = render(
+        <ThemeProvider
+          theme={soThemeNameOf(style)}
+          themes={SF_THEME_DEFINITIONS}
+          mode={themeModeOf(style)}
+        >
+          <span />
+        </ThemeProvider>,
+      )
+      // 双向相等：声明了却没落行内（包侧形制变了）与行内多出来（包自己写了令牌）都拦
+      expect(inlineSoVars(), `${style} 档行内 --so-* 集 ≠ 声明集`).toEqual(declared)
+      view.unmount()
+    }
+    // 已摘钉的负锁必须跑在**源表**上（只查自己这张名单就是恒真断言）：包侧一旦开始消费
+    // `--so-focus-ring`，就按 D-03 口径钉回、并同批删掉这一条
+    const declaredAll = styles.flatMap(
+      (style) => Object.keys(SF_THEME_DEFINITIONS.find((item) => item.extends === style)?.tokens ?? {}),
+    )
+    expect(declaredAll, '源表里又出现了已摘的 `--so-focus-ring` 钉').not.toContain('--so-focus-ring')
   })
 
   test('I-03 属性握手：data-so-theme 是注册名、data-theme-style 是短名、mode 随皮肤', () => {
