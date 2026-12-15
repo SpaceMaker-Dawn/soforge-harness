@@ -169,6 +169,8 @@ export interface AgentRunRecordSummary {
   error?: { code: string; message: string }
   createdAt: number
   updatedAt: number
+  /** 1106 DISPATCH-P 只增：父运行 id（宿主行有值才透出） */
+  parentRunId?: string
 }
 
 export type {
@@ -736,9 +738,11 @@ export const IPC = {
   // 2026-12-11 已清理出仓，`git log --oneline -- docs/test-report.md` 可回溯），现保持形制不插行。
   confirmPrefs: 'confirm:prefs',
   confirmSetPrefs: 'confirm:set-prefs',
-  // 1097 第 18a 轮：外部技能链的确认形态镜像位（宿主进程内位，写侧单通道）。
+  // 1097 第 18a 轮：外部技能链的确认形态镜像位（宿主进程内位）。
+  // 1106 AUTH-1：只增只读读回通道（对账用），写入通道与签名不变。
   // 同样写在字面量末尾：上方几枚通道键曾被文档行锚钉住（台账已清理出仓），保持形制不插行。
   externalConfirmPolicySet: 'confirm:set-external-policy',
+  externalConfirmPolicyGet: 'confirm:get-external-policy',
 } as const
 
 /**
@@ -809,8 +813,9 @@ export function isExternalConfirmPolicyValue(value: unknown): value is ExternalC
   return typeof value === 'string' && (EXTERNAL_CONFIRM_POLICIES as readonly string[]).includes(value)
 }
 
-/** 桥面第二增补块：外部链免应答位只有写侧一枚方法（读侧不经协议，宿主现取） */
+/** 桥面第二增补块：外部链免应答位读写两枚方法（1106 AUTH-1 起增只读读回；宿主判定仍现取） */
 export interface DesktopBridge {
   setExternalConfirmPolicy(value: ExternalConfirmPolicy | null): Promise<IpcResult<null>>
+  getExternalConfirmPolicy(): Promise<IpcResult<ExternalConfirmPolicy>>
 }
 

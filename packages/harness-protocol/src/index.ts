@@ -255,10 +255,19 @@ export interface AgentPresetDescriptor {
    *
    * 只表达「可以点名调起谁」，不构成授权。执行面已随 1098 I-06…I-10 落码：模型可见工具
    * `dispatch_agent`（`packages/harness-agent/src/tools/dispatch-tools.ts`）仅在集合非空时并入能力面，
-   * 宿主调度支按**本字段回读**复算集合／深度／可用性拒止（父子关系不落库，只进审计与宿主内存链）。
-   * 缺省或空数组 ⇒ 该角色没有任何调起能力（fail closed）。渲染层当前**不读取**该字段（FE-06 未接线：预设详情面无「可调子智能体」行），故本字段只作用于运行期能力面与编译期判据。
+   * 宿主调度支按**本字段回读**复算集合／深度／可用性拒止；父子运行关系自 1106 DISPATCH-P 起随快照
+   * `parentRunId` 落库到 `agent_runs.parent_run_id`（不再只进审计与宿主内存链）。
+   * 缺省或空数组 ⇒ 该角色没有任何调起能力（fail closed）。渲染层自 1106 AUTH-3 起在设置页智能体行
+   * 只读展示该集合（`SettingsAgentsPanel.tsx` 的 `callableSummaryOf()`），不提供编辑入口；运行期能力面与
+   * 编译期判据仍按本字段执行。
    */
   callablePresets?: readonly string[]
+  /**
+   * 1106 AUTH-2 只增：该预设运行前是否必须有非空用户输入载荷。
+   * 缺省／`false` 表示不额外拦截；`true` 时执行器 `validateInput()` 对空串／纯空白输入按
+   * `invalid_arguments` 拒绝（角色 2／3 声明该值，其余预设缺省）；渲染层按同一字段并入空值判据。
+   */
+  payloadRequired?: boolean
   /**
    * 1102（1099 D-19）只增：可用运行形态，有序且首项即默认形态。
    * 记录是唯一声明点，本字段由 `identity.ts` 在装配描述符时直取，渲染层不持有第二份形态表。
@@ -397,6 +406,8 @@ export interface AgentRunSnapshot {
   error?: RunError
   /** 2026-12-02 只增：排队位次（1 起，仅 status=queued 时有值） */
   queuePosition?: number
+  /** 1106 DISPATCH-P 只增：由哪一枚父运行点名调起（取自 `dispatchedByRunId`；缺省不出现键） */
+  parentRunId?: string
 }
 
 export interface SessionListParams {
