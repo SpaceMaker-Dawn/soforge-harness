@@ -2,15 +2,15 @@ import { AGENT_IDENTITY_PRESETS, AGENT_IDENTITY_RECORDS, type AgentIdentityId } 
 import type { AgentPreset } from '../preset.ts'
 
 /**
- * 1090 I-03 / 1092 I-06：内置智能体清单（编译期常量，Q-11=A 的 8 条 + 1098 R-01 的 4 条 = 12 条）。
+ * 1090 I-03 / 1092 I-06：内置智能体清单（编译期常量，Q-11=A 的 8 条 + 1098 R-01 的 4 条 + 1107 的 3 条 = 15 条）。
  *
  * 1102（1099 D-19）：清单不再手抄字面量，由 `identity.ts` 的 `AGENT_IDENTITY_RECORDS` 顺序装配——
  * 记录顺序＝清单顺序＝界面顺序，`pluginId` 就是记录 `id`；新增身份只改记录一处。
  * 本清单是宿主内置表的单一数据源，检查脚本按清单断言能力面不变量（`npm run check:ai`）。
  *
  * 清单保留在子路径 `@soforge/harness-agent/presets`、不进 barrel（`src/index.ts`）：
- * 只需要 executor / registry 的消费方（宿主、测试）不应被强制加载 12 份预设数据与
- * 12 份辅助词表。1092 I-06 起 preset 与词表都是包内相对导入，文件加载顺序不再构成环。
+ * 只需要 executor / registry 的消费方（宿主、测试）不应被强制加载 15 份预设数据与
+ * 15 份辅助词表。1092 I-06 起 preset 与词表都是包内相对导入，文件加载顺序不再构成环。
  *
  * 顺序即界面顺序（等式由 `packages/harness-agent/scripts/check.mjs` 与
  * `apps/desktop/tests/domain/agent-preset-manifest.test.ts` 复算）。
@@ -26,7 +26,7 @@ export interface AgentPresetManifestEntry {
 /** 内置智能体的插件表键（自清单记录派生，与 `harness-core` 的 `HarnessPluginId` 同集，等式由 `check:ai` 断言）。 */
 export type AgentPluginId = AgentIdentityId
 
-// 12 份 preset 与 12 份辅助词表经公开子路径 `@soforge/harness-agent/presets` 具名转出，
+// 15 份 preset 与 15 份辅助词表经公开子路径 `@soforge/harness-agent/presets` 具名转出，
 // 供宿主测试与装配侧消费；不新增其他 exports 子路径。预设常量本身由记录装配（identity.ts），
 // 同目录 `presets/*.ts` 只保留语料出处注释与薄转发。
 export { characterPreset } from './character.ts'
@@ -42,6 +42,10 @@ export { scriptPreset } from './script.ts'
 export { storyboardPreset } from './storyboard.ts'
 export { artistPreset } from './artist.ts'
 export { retailOpsPreset } from './retail-ops.ts'
+// 1107 R-01：三枚新增用户面模式角色走同一子路径，具名形制与既有 12 份一致（清单尾序 13–15）。
+export { videoBloggerPreset } from './video-blogger.ts'
+export { adCreativePreset } from './ad-creative.ts'
+export { novelistPreset } from './novelist.ts'
 export { ECOMMERCE_CATEGORIES } from './data/ecommerce/taxonomy.ts'
 export { ECOMMERCE_PLATFORMS } from './data/ecommerce/platforms.ts'
 export {

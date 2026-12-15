@@ -134,9 +134,18 @@ describe('1102 C-09a/C-09e：投影快照与身份记录/清单对齐', () => {
     expect(manifestSource).not.toMatch(/pluginId:\s*'agent-[a-z-]+'/)
   })
 
-  test('记录恰为 12 条（8 枚既有 + script/storyboard/artist/retail-ops）', () => {
-    expect(manifestIds).toHaveLength(12)
-    expect(manifestIds.slice(-4)).toEqual(['agent-script', 'agent-storyboard', 'agent-artist', 'agent-retail-ops'])
+  test('记录恰为 15 条（8 枚既有 + script/storyboard/artist/retail-ops + video-blogger/ad-creative/novelist）', () => {
+    expect(manifestIds).toHaveLength(15)
+    // 尾七枚即用户面会话模式角色；1107 的三枚追加在 `agent-retail-ops` 之后。
+    expect(manifestIds.slice(-7)).toEqual([
+      'agent-script',
+      'agent-storyboard',
+      'agent-artist',
+      'agent-retail-ops',
+      'agent-video-blogger',
+      'agent-ad-creative',
+      'agent-novelist',
+    ])
   })
 
   test('投影构造器只收描述符自带的词面，未带词面的条目不入表', () => {
@@ -208,7 +217,7 @@ describe('1095 C-09b/C-09c：c+ 的词表登记与溯源下限', () => {
       expect(counts[presetId], `${presetId} 的可溯源独占词只有 ${counts[presetId]} 条（<3）`).toBeGreaterThanOrEqual(3)
     }
     // 复算：node scripts/check-agent-keywords.mjs 会打印逐档读数
-    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(12 * 3)
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(15 * 3)
   })
 
   test('c+ 黑名单：7 条属性类共享词在表内出现数 = 0（按整词等值，不按子串）', () => {
@@ -219,12 +228,12 @@ describe('1095 C-09b/C-09c：c+ 的词表登记与溯源下限', () => {
     }
   })
 
-  test('入库规模：一级 168 + 二级 14 = 182 条表内词位', () => {
-    // 推导（1098 R-01 增员后重算，取代 1095 c+ 签字稿的「一级 144 + 二级 14 = 158」）：
-    //   表内词位 = Σ(每 preset 的 object + context 条数)。既有 8 员未改一词＝158；
-    //   四枚新角色各 6 条（3 object + 3 context），且都不是 14 条弱词之一 ⇒ 全部计入一级：
-    //   158 + 4 × 6 = 182，其中一级 144 + 24 = 168（≥ 闸门下限 144）、二级仍 14。
-    expect(tableWords.length).toBe(182)
+  test('入库规模：一级 186 + 二级 14 = 200 条表内词位', () => {
+    // 推导（1107 增员后重算，取代 1098 R-01 的「一级 168 + 二级 14 = 182」，再上溯 1095 c+ 签字稿的 158）：
+    //   表内词位 = Σ(每 preset 的 object + context 条数)。1098 末态 12 员未改一词＝182；
+    //   三枚新角色各 6 条（3 object + 3 context），且都不是 14 条弱词之一 ⇒ 全部计入一级：
+    //   182 + 3 × 6 = 200，其中一级 168 + 18 = 186（≥ 闸门下限 168，见 check-agent-keywords.mjs 的 TIER1_SLOT_FLOOR）、二级仍 14。
+    expect(tableWords.length).toBe(200)
     expect(tableWords.filter((item) => AGENT_ROUTING_SHARED_WEAK_WORDS.includes(item.word)).length).toBe(14)
   })
 })

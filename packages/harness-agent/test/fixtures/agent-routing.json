@@ -47,6 +47,18 @@
     "agent-retail-ops": {
       "object": ["图规范", "运营结论", "类目换位"],
       "context": ["归属三选一", "留白位", "换位判定"]
+    },
+    "agent-video-blogger": {
+      "object": ["起号路线", "选题排期", "更新节奏"],
+      "context": ["账号现状", "开场抓手", "长线选题"]
+    },
+    "agent-ad-creative": {
+      "object": ["创意概念", "主视觉方向", "广告脚本"],
+      "context": ["广告创意", "产品视觉广告", "卖点提炼"]
+    },
+    "agent-novelist": {
+      "object": ["开篇样章", "故事线", "章节结构"],
+      "context": ["人物弧线", "爆火小说", "长短篇"]
     }
   },
   "positive": {
@@ -61,7 +73,10 @@
     "agent-script": "把这一章做爆款拆解并给出候选清单",
     "agent-storyboard": "先出分镜表，再逐镜标镜号",
     "agent-artist": "这句糙词改写成单张成图，并附成图说明",
-    "agent-retail-ops": "按类目换位给这套图出图规范与运营结论"
+    "agent-retail-ops": "按类目换位给这套图出图规范与运营结论",
+    "agent-video-blogger": "给这个新号定一条起号路线和选题排期",
+    "agent-ad-creative": "为这款新品写一条广告脚本并定主视觉方向",
+    "agent-novelist": "开一部长篇连载，先给人物弧线和开篇样章"
   },
   "fixtures": [
     { "id": "S1", "text": "给这位女性角色出一张定妆图", "want": "agent-character", "expect": { "state": "hit", "presetId": "agent-character", "tier": 1, "score": 4 } },

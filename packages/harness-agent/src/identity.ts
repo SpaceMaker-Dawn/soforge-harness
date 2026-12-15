@@ -46,7 +46,7 @@ import { FURNITURE_STYLES } from './presets/data/furniture/styles.ts'
  * `AGENT.md` 镜像锚。`AGENT_PRESET_MANIFEST`、`CALLABLE_PRESET_BANS`、`VISUAL_FAMILY_PRESET_IDS`
  * 与各预设常量全部由本数组派生；`presets/*.ts` 只保留语料出处注释与指向本文件的薄转发。
  *
- * 顺序即清单顺序即界面顺序（前 8 枚既有子智能体、尾 4 枚 1098 新增角色）。
+ * 顺序即清单顺序即界面顺序（前 8 枚既有子智能体、尾 7 枚用户面模式角色：1098 的 4 枚 + 1107 的 3 枚）。
  * `forms` 非空有序、**首项为默认形态**；`sessionShape` 只给 `agent-artist` 自由创作链。
  * `routingKeywords` 的 `object`／`context` 两档权重由渲染层规则常量持有（2／1），这里只承载词面。
  */
@@ -203,7 +203,7 @@ export type AgentIdentityRecord =
       readonly spec: SpecBody<ArtistPresetSpec>
     })
 
-// ---------------------------------------------------------------- 12 条身份记录
+// ---------------------------------------------------------------- 15 条身份记录
 
 export const AGENT_IDENTITY_RECORDS = [
   {
@@ -764,6 +764,206 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     },
     docAnchor: 'packages/harness-agent/agents/retail-ops/AGENT.md',
   },
+  {
+    id: 'agent-video-blogger',
+    name: '视频博主智能体',
+    description:
+      '读账号现状与热点素材，给出起号路线、选题排期、开场抓手与更新节奏，并把封面与画面口径交给可点名的子智能体接手；不产出图片。',
+    family: 'orchestration',
+    forms: ['analyze'],
+    sessionShape: 'plan',
+    skeleton: 'createOrchestrationPreset',
+    spec: {
+      first: {
+        key: 'audit',
+        title: '起号诊断',
+        system: '你是资深的视频平台起号操盘手与长线选题策划。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
+        instruction: `请读下面的账号现状与热点素材，做一次起号诊断，严格输出 JSON 对象，字段约定：
+{
+  "accountStage": "账号阶段：冷启动 / 涨粉期 / 瓶颈期，各附一句依据",
+  "routePlan": "起号路线：主打赛道、差异化位置与前三个月里程碑",
+  "topicBoard": ["选题排期条目：选题、可跟的热点窗口与可复用角度"],
+  "openingGuards": ["开场抓手：前几秒凭什么留人，逐条"],
+  "cadence": "更新节奏：频次、时段与单条时长口径",
+  "coverNotes": ["封面与画面口径，逐条写给接手的那一员"],
+  "assets": { "character": [], "scene": [], "monster": [], "weapon": [], "vehicle": [], "ecommerce": [], "food": [], "furniture": [] }
+}
+assets 只填候选名与一句话识别点，不写画面成品描述；识别不出来的类别给空数组，不要编造。
+除该 JSON 外不要输出任何其他文本。
+
+账号现状与热点素材：
+{{input.chapterText}}`,
+      },
+      firstOnPayload: true,
+      firstExpectJson: true,
+      confirmTitle: '起号路线确认',
+      confirmText: '确认起号路线与选题排期后再出长线方案；不确认可终止运行。',
+      last: {
+        key: 'roadmap',
+        title: '长线选题方案',
+        system: '你是资深的长线账号运营策划，只给路线、排期与画面口径，不要前言、客套与出图承诺。',
+        instruction: `请把起号诊断整理成长线运营方案，逐条给出：
+1. 起号路线与前三个月里程碑，每项附一句依据；
+2. 选题排期：热点窗口、条数与可复用角度，按周排列；
+3. 开场抓手与更新节奏的落地口径；
+4. 封面与画面口径的建议点名顺序——顺序只是建议，不是执行步骤，调起须逐次点名。
+
+起号诊断：
+{{steps.audit.parsed}}`,
+      },
+      inputHints: {
+        analyzeLabel: '粘贴账号现状与热点素材',
+        analyzePlaceholder: '粘贴账号数据、对标片段与在跟的热点素材：素材越具体，起号路线与选题排期越稳。',
+        analyzeEmptyError: '粘贴账号现状与热点素材后才能开始起号诊断',
+      },
+    },
+    banFamilies: [],
+    // 1107：本角色只作调用方，可调集取八员资产子智能体（按本文件的记录声明序，不挂回既有角色）。
+    callableOverride: [
+      'agent-character',
+      'agent-scene',
+      'agent-monster',
+      'agent-weapon',
+      'agent-vehicle',
+      'agent-ecommerce',
+      'agent-food',
+      'agent-furniture',
+    ],
+    /**
+     * 可溯源（video-blogger 独占）：起号路线 / 选题排期 / 更新节奏 / 账号现状 / 开场抓手 / 长线选题
+     *   出处：packages/harness-agent/src/presets/video-blogger.ts、agents/video-blogger/AGENT.md
+     *   （复算结论：「热点」「运营」单字形制跨多份语料 → 只取复合形制；「钩子」按帧 10 归属 script，
+     *   本角色语料一律说「开场抓手」，不写「钩子」，否则撞 C-09b 的跨职责词判据）
+     */
+    routingKeywords: {
+      object: ['起号路线', '选题排期', '更新节奏'],
+      context: ['账号现状', '开场抓手', '长线选题'],
+    },
+    docAnchor: 'packages/harness-agent/agents/video-blogger/AGENT.md',
+  },
+  {
+    id: 'agent-ad-creative',
+    name: '广告创意智能体',
+    description:
+      '按广告创作指令先定创意概念与主视觉方向，给出广告脚本骨架与逐条画面口径建议，供可点名的子智能体接手成图；不产出图片。',
+    family: 'orchestration',
+    forms: ['create'],
+    payloadRequired: true,
+    sessionShape: 'plan',
+    skeleton: 'createOrchestrationPreset',
+    spec: {
+      first: {
+        key: 'concept',
+        title: '创意概念',
+        system: '你是资深的广告创意总监与产品视觉广告策划。先补齐缺失的三要素，再谈主视觉；不要写成品文案。',
+        instruction: `请把下面的广告创作指令整理成创意概念与主视觉方向：
+1. 指令信息不足时先补三要素——产品与卖点提炼边界、目标人群与广告位、品牌调性与尺寸比例，缺什么就明确写「待用户确认」；
+2. 给创意概念一句话与三个可选切入角度，每个角度附一句创意理由；
+3. 定主视觉方向：主体、色调、构图与文字避让区，供下一员接手。
+
+广告创作指令：
+{{input.instruction}}`,
+      },
+      confirmTitle: '创意确认',
+      confirmText: '确认创意概念与主视觉方向后再出广告脚本；不确认可终止运行。',
+      last: {
+        key: 'board',
+        title: '广告脚本与画面口径',
+        system: '你是资深的广告脚本作者。逐条给画面口径与承接建议，不做买量、资质与合规判定。',
+        instruction: `请按创意概念逐条产出交付内容，每条一段：
+- 广告脚本条目与时长或尺寸口径；
+- 该条的画面口径建议（主体、视角、底色与文字避让区）；
+- 一句创意理由；
+- 该条建议点名哪一位子智能体——只是建议顺序，不构成执行步骤。
+
+创意概念：
+{{steps.concept.text}}`,
+      },
+      inputHints: {
+        createLabel: '描述这一支广告要说什么',
+        instructionPlaceholder:
+          '指令：新款便携榨汁杯；主打一人食；尺寸 9:16 与 1:1；先立产品本体，再给使用瞬间。',
+      },
+    },
+    banFamilies: ['visual'],
+    // 1107：照 `agent-retail-ops` 的商业族同级写法——三员同级、无优先级；视觉族五员按族别禁集硬禁。
+    callableOverride: ['agent-ecommerce', 'agent-food', 'agent-furniture'],
+    /**
+     * 可溯源（ad-creative 独占）：创意概念 / 主视觉方向 / 广告脚本 / 广告创意 / 产品视觉广告 / 卖点提炼
+     *   出处：packages/harness-agent/src/presets/ad-creative.ts、agents/ad-creative/AGENT.md
+     *   （复算结论：「卖点」与「商品资料」已在 agent-retail-ops 的占位文案同现、单字形制进不了一级 →
+     *   只取「卖点提炼」；「投放」「转化」归 ecommerce，本角色语料一律写「广告位」「买量」；
+     *   「分镜脚本」「画幅」归 storyboard，本角色改说「广告脚本」「尺寸比例」）
+     */
+    routingKeywords: {
+      object: ['创意概念', '主视觉方向', '广告脚本'],
+      context: ['广告创意', '产品视觉广告', '卖点提炼'],
+    },
+    docAnchor: 'packages/harness-agent/agents/ad-creative/AGENT.md',
+  },
+  {
+    id: 'agent-novelist',
+    name: '小说创作智能体',
+    description:
+      '按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，给出开篇样章与设定要点清单，供可点名的子智能体接手设定图；不产出图片。',
+    family: 'orchestration',
+    forms: ['create'],
+    payloadRequired: true,
+    sessionShape: 'plan',
+    skeleton: 'createOrchestrationPreset',
+    spec: {
+      first: {
+        key: 'outline',
+        title: '故事骨架',
+        system: '你是资深的爆火小说创作师与故事结构策划。先补齐缺失的三要素，再给篇幅骨架；不要写成品章节正文。',
+        instruction: `请把下面的小说创作指令整理成故事骨架：
+1. 指令信息不足时先补三要素——题材与世界观基调、主角的初始处境与欲望、篇幅规模（短篇一次讲完还是长篇连载），缺什么就明确写「待用户确认」；
+2. 按卷或按阶段给出故事线与人物弧线，结构拐点标到「第几章」，只作结构位、不做评估结论；
+3. 给章节结构：每章一句功能定位与追更位，并标注可拆的爽点密度。
+
+小说创作指令：
+{{input.instruction}}`,
+      },
+      confirmTitle: '骨架确认',
+      confirmText: '确认故事线、人物弧线与章节结构后再出开篇样章；不确认可终止运行。',
+      last: {
+        key: 'sample',
+        title: '开篇样章与设定要点',
+        system: '你是资深的网文开篇作者与设定要点整理者。给样章与要点清单，逐条建议点名接手方。',
+        instruction: `请按故事骨架产出两份内容：
+一、开篇样章：第一章正文片段（800 字以内），结尾留追更位；
+二、设定要点清单：世界观要点、人物弧线落点、地点与器物条目，逐条建议点名哪一位子智能体出设定图——只是建议顺序，不构成执行步骤。
+
+故事骨架：
+{{steps.outline.text}}`,
+      },
+      inputHints: {
+        createLabel: '写下你要开的那本书',
+        instructionPlaceholder: '指令：都市异能长篇连载；主角是失忆的调解员；前三章要立住金手指与对手。',
+      },
+    },
+    banFamilies: ['ecommerce'],
+    // 1107：本角色的交付面是文本与设定，可调集取视觉族五员（与 agent-script 的默认五员同序）；ecommerce 按族别禁集硬禁。
+    callableOverride: [
+      'agent-character',
+      'agent-scene',
+      'agent-monster',
+      'agent-weapon',
+      'agent-vehicle',
+    ],
+    /**
+     * 可溯源（novelist 独占）：开篇样章 / 故事线 / 章节结构 / 人物弧线 / 爆火小说 / 长短篇
+     *   出处：packages/harness-agent/src/presets/novelist.ts、agents/novelist/AGENT.md
+     *   （复算结论：「小说」「章节」「角色」「场景」跨多份同现，单字形制进不了一级 → 全部取复合形制；
+     *   「世界观设定」归 scene，本角色只写「世界观基调」；「转折点」「悬念」归 script，
+     *   本角色改说「结构拐点」「追更位」；「人物设定」归 character，本角色改说「人物弧线落点」）
+     */
+    routingKeywords: {
+      object: ['开篇样章', '故事线', '章节结构'],
+      context: ['人物弧线', '爆火小说', '长短篇'],
+    },
+    docAnchor: 'packages/harness-agent/agents/novelist/AGENT.md',
+  },
 ] as const satisfies readonly AgentIdentityRecord[]
 
 export type AgentIdentityId = (typeof AGENT_IDENTITY_RECORDS)[number]['id']
@@ -847,7 +1047,7 @@ export function agentPresetById(id: AgentIdentityId): AgentPreset {
   return AGENT_IDENTITY_PRESETS[id]
 }
 
-// 12 份具名预设（薄转发文件的唯一去向；顺序与记录一致，实例与清单条目同一份）。
+// 15 份具名预设（薄转发文件的唯一去向；顺序与记录一致，实例与清单条目同一份）。
 export const characterPreset = agentPresetById('agent-character')
 export const scenePreset = agentPresetById('agent-scene')
 export const monsterPreset = agentPresetById('agent-monster')
@@ -860,3 +1060,7 @@ export const scriptPreset = agentPresetById('agent-script')
 export const storyboardPreset = agentPresetById('agent-storyboard')
 export const artistPreset = agentPresetById('agent-artist')
 export const retailOpsPreset = agentPresetById('agent-retail-ops')
+// 1107：三枚新增用户面模式角色走同一份记录装配，具名形制与既有 12 份一致（清单尾序 13–15）。
+export const videoBloggerPreset = agentPresetById('agent-video-blogger')
+export const adCreativePreset = agentPresetById('agent-ad-creative')
+export const novelistPreset = agentPresetById('agent-novelist')

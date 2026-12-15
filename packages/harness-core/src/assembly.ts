@@ -39,6 +39,10 @@ export const HARNESS_PLUGIN_IDS = [
   'agent-storyboard',
   'agent-artist',
   'agent-retail-ops',
+  // 1107：三枚新增用户面模式角色预设插件（视频博主／广告创意／小说创作），与 `AGENT_PRESET_MANIFEST` 尾序同集
+  'agent-video-blogger',
+  'agent-ad-creative',
+  'agent-novelist',
   'transport-mcp',
   'transport-ipc',
   'policy-approval',

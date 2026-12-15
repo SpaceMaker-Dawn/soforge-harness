@@ -26,9 +26,24 @@ import { AGENT_PRESET_MANIFEST } from '../src/presets/index.ts'
 const presetOf = (pluginId: string) => AGENT_PRESET_MANIFEST.find((e) => e.pluginId === pluginId)!.preset
 const stepOf = (pluginId: string, key: string) => presetOf(pluginId).steps.find((s) => s.key === key)!
 const knownIds = AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)
-/** 1098 的四员（清单尾序）：前三枚编排型无技能步，`agent-artist` 走原画五步骨架。 */
-const NEW_IDS = ['agent-script', 'agent-storyboard', 'agent-artist', 'agent-retail-ops']
-const ORCHESTRATION_IDS = ['agent-script', 'agent-storyboard', 'agent-retail-ops']
+/** 声明可调集的后七员（清单尾序）：1098 的四员 + 1107 的三员；其中六枚编排型无技能步，`agent-artist` 走原画五步骨架。 */
+const NEW_IDS = [
+  'agent-script',
+  'agent-storyboard',
+  'agent-artist',
+  'agent-retail-ops',
+  'agent-video-blogger',
+  'agent-ad-creative',
+  'agent-novelist',
+]
+const ORCHESTRATION_IDS = [
+  'agent-script',
+  'agent-storyboard',
+  'agent-retail-ops',
+  'agent-video-blogger',
+  'agent-ad-creative',
+  'agent-novelist',
+]
 
 test('可调集判据：四类问题各返回一条串，无问题返回 undefined（I-02）', () => {
   const base = { knownPresetIds: ['agent-character', 'agent-scene', 'agent-ecommerce'] }
@@ -96,8 +111,8 @@ test('缺省与空数组都短路：不写集合的既有八员行为不变（fa
   )
 })
 
-test('清单 12 条复算零问题；声明 4 条 / 成员 24 枚（7+7+7+3）', () => {
-  assert.equal(knownIds.length, 12)
+test('清单 15 条复算零问题；声明 7 条 / 成员 40 枚（7+7+7+3+8+3+5）', () => {
+  assert.equal(knownIds.length, 15)
   const declared: Array<[string, readonly string[]]> = []
   for (const { pluginId, preset } of AGENT_PRESET_MANIFEST) {
     const problem = callablePresetProblem({
@@ -110,7 +125,7 @@ test('清单 12 条复算零问题；声明 4 条 / 成员 24 枚（7+7+7+3）',
     if (preset.descriptor.callablePresets?.length) declared.push([pluginId, preset.descriptor.callablePresets])
   }
   assert.deepEqual(declared.map(([pluginId]) => pluginId), NEW_IDS)
-  assert.equal(declared.reduce((sum, [, ids]) => sum + ids.length, 0), 24)
+  assert.equal(declared.reduce((sum, [, ids]) => sum + ids.length, 0), 40)
 })
 
 test('集合成员按 DESIGN §5.16 转写表逐格锁定（含顺序：默认 5 员在前、点名 2 员在后）', () => {
@@ -146,13 +161,41 @@ test('集合成员按 DESIGN §5.16 转写表逐格锁定（含顺序：默认 5
     'agent-furniture',
     'agent-ecommerce',
   ])
+  // 1107：视频博主取八员资产子智能体（记录声明序）；广告创意照 retail-ops 的商业族同级写法；
+  // 小说创作取视觉族五员（与 agent-script 的默认五员同序）。
+  assert.deepEqual(presetOf('agent-video-blogger').descriptor.callablePresets, [
+    'agent-character',
+    'agent-scene',
+    'agent-monster',
+    'agent-weapon',
+    'agent-vehicle',
+    'agent-ecommerce',
+    'agent-food',
+    'agent-furniture',
+  ])
+  assert.deepEqual(presetOf('agent-ad-creative').descriptor.callablePresets, [
+    'agent-ecommerce',
+    'agent-food',
+    'agent-furniture',
+  ])
+  assert.deepEqual(presetOf('agent-novelist').descriptor.callablePresets, [
+    'agent-character',
+    'agent-scene',
+    'agent-monster',
+    'agent-weapon',
+    'agent-vehicle',
+  ])
   // 禁集与集合互斥：ecommerce 不入角色 1／2／3，视觉族五员不入角色 4
   for (const id of ['agent-script', 'agent-storyboard', 'agent-artist']) {
     assert.equal(presetOf(id).descriptor.callablePresets!.includes('agent-ecommerce'), false, id)
   }
   for (const banned of VISUAL_FAMILY_PRESET_IDS) {
     assert.equal(presetOf('agent-retail-ops').descriptor.callablePresets!.includes(banned), false, banned)
+    assert.equal(presetOf('agent-ad-creative').descriptor.callablePresets!.includes(banned), false, banned)
   }
+  // 1107：小说创作禁电商族；视频博主族别禁集为空（八员全可调）。
+  assert.equal(presetOf('agent-novelist').descriptor.callablePresets!.includes('agent-ecommerce'), false)
+  assert.equal(CALLABLE_PRESET_BANS['agent-video-blogger'], undefined)
 })
 
 const ORCH_SPEC: OrchestrationPresetSpec = {
@@ -203,7 +246,7 @@ test('集合只在骨架工厂的 spec 入参声明一次：声明即投影，�
   }
 })
 
-test('V-14 无技能步正向：编排三员能力面只有 skill_load + 两枚计划工具 + 调度工具，不含任何 image.*', () => {
+test('V-14 无技能步正向：编排六员能力面只有 skill_load + 两枚计划工具 + 调度工具，不含任何 image.*', () => {
   for (const pluginId of ORCHESTRATION_IDS) {
     const preset = presetOf(pluginId)
     assert.equal(preset.steps.some((step) => step.kind === 'skill'), false, `${pluginId} 声明了技能步`)
@@ -217,7 +260,7 @@ test('V-14 无技能步正向：编排三员能力面只有 skill_load + 两枚�
       pluginId,
     )
   }
-  // 对照臂（防"恒真断言"）：其余 9 员的能力面确实含 image.* 工具——同一表达式在它们身上为假
+  // 对照臂（防"恒真断言"）：其余 9 员（八员出图 + 原画）的能力面确实含 image.* 工具——同一表达式在它们身上为假
   const control = AGENT_PRESET_MANIFEST.filter((entry) => !ORCHESTRATION_IDS.includes(entry.pluginId))
   assert.equal(control.length, 9)
   for (const { pluginId, preset } of control) {
@@ -226,12 +269,15 @@ test('V-14 无技能步正向：编排三员能力面只有 skill_load + 两枚�
   }
 })
 
-test('四员描述符面（§13.1 第 6 条）：名称/描述/作用域/绑定/白名单/inputHints/plan 逐项可读', () => {
+test('后七员描述符面（§13.1 第 6 条）：名称/描述/作用域/绑定/白名单/inputHints/plan 逐项可读', () => {
   const expectNames: Record<string, string> = {
     'agent-script': '剧本统筹智能体',
     'agent-storyboard': '分镜统筹智能体',
     'agent-artist': '原画智能体',
     'agent-retail-ops': '网店运营智能体',
+    'agent-video-blogger': '视频博主智能体',
+    'agent-ad-creative': '广告创意智能体',
+    'agent-novelist': '小说创作智能体',
   }
   for (const pluginId of NEW_IDS) {
     const descriptor = presetOf(pluginId).descriptor
@@ -252,7 +298,7 @@ test('四员描述符面（§13.1 第 6 条）：名称/描述/作用域/绑定/
       assert.ok(step.title, `${pluginId}/${step.key} 缺标题`)
     }
   }
-  // 编排三员：4 步、1 门、无技能步、能力面不含出图工具
+  // 编排六员：4 步、1 门、无技能步、能力面不含出图工具
   for (const pluginId of ORCHESTRATION_IDS) {
     const { descriptor, steps } = presetOf(pluginId)
     assert.equal(steps.length, 4, pluginId)
@@ -294,7 +340,7 @@ test('条件步一致性：`revise` 的 when 与 optional 同指 revisePrompt，
     assert.equal('optional' in step, false, step.key)
   }
   // 分析形态的首步只在有载荷时执行：when 存在即展示面可跳过，且不得同时写 optional:false
-  for (const pluginId of ['agent-script', 'agent-retail-ops']) {
+  for (const pluginId of ['agent-script', 'agent-retail-ops', 'agent-video-blogger']) {
     const first = presetOf(pluginId).steps[0]
     assert.equal(first.kind === 'llm' && first.when, 'input.chapterText', pluginId)
     const firstShown = presetOf(pluginId).descriptor.plan ?? []
@@ -305,8 +351,14 @@ test('条件步一致性：`revise` 的 when 与 optional 同指 revisePrompt，
       `${pluginId} 的首步未在展示面标记可跳过`,
     )
   }
-  // storyboard 是创作形态：首步必做（无 when、无 optional）
-  const brief = stepOf('agent-storyboard', 'brief')
-  assert.equal('when' in brief, false)
-  assert.equal('optional' in brief, false)
+  // storyboard 与 1107 的广告创意／小说创作是创作形态：首步必做（无 when、无 optional）
+  for (const [pluginId, key] of [
+    ['agent-storyboard', 'brief'],
+    ['agent-ad-creative', 'concept'],
+    ['agent-novelist', 'outline'],
+  ] as const) {
+    const first = stepOf(pluginId, key)
+    assert.equal('when' in first, false, pluginId)
+    assert.equal('optional' in first, false, pluginId)
+  }
 })

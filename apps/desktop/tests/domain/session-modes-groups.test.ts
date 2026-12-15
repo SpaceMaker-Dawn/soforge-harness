@@ -19,9 +19,16 @@ function descriptor(overrides: Partial<AgentPresetDescriptor> & { presetId: stri
   }
 }
 
-const MODES = ['agent-script', 'agent-storyboard', 'agent-artist', 'agent-retail-ops'].map((presetId) =>
-  descriptor({ presetId, callablePresets: ['agent-character'] }),
-)
+// 1107：会话模式由 4 员增至 7 员，三枚新增角色按身份记录尾序排在 `agent-retail-ops` 之后。
+const MODES = [
+  'agent-script',
+  'agent-storyboard',
+  'agent-artist',
+  'agent-retail-ops',
+  'agent-video-blogger',
+  'agent-ad-creative',
+  'agent-novelist',
+].map((presetId) => descriptor({ presetId, callablePresets: ['agent-character'] }))
 const ASSETS = [
   'agent-character',
   'agent-scene',
@@ -35,18 +42,18 @@ const ASSETS = [
 const CATALOG = [...ASSETS.slice(0, 8), ...MODES]
 
 describe('1105 会话模式分层纯函数', () => {
-  test('12 条现读形制目录拆为 4 会话模式＋8 资产子智能体，且保持各自次序', () => {
+  test('15 条现读形制目录拆为 7 会话模式＋8 资产子智能体，且保持各自次序', () => {
     const groups = sessionModeGroupsOf(CATALOG)
     expect(groups.map((group) => group.id)).toEqual(['sessionMode', 'assetAgent'])
     expect(groups[0]!.items.map((item) => item.presetId)).toEqual(MODES.map((item) => item.presetId))
     expect(groups[1]!.items.map((item) => item.presetId)).toEqual(ASSETS.map((item) => item.presetId))
   })
 
-  test('不写死条数：增补一条带 callablePresets 的记录后会话模式 4→5，不修改入参', () => {
+  test('不写死条数：增补一条带 callablePresets 的记录后会话模式 7→8，不修改入参', () => {
     const before = CATALOG.length
     const probe = descriptor({ presetId: 'agent-probe', callablePresets: ['agent-scene'] })
     const groups = sessionModeGroupsOf([...CATALOG, probe])
-    expect(groups[0]!.items).toHaveLength(5)
+    expect(groups[0]!.items).toHaveLength(8)
     expect(groups[0]!.items.at(-1)?.presetId).toBe('agent-probe')
     expect(groups[1]!.items).toHaveLength(8)
     expect(CATALOG.length).toBe(before)

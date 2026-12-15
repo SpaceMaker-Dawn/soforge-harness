@@ -498,7 +498,7 @@ function presetSource(presets: readonly AgentPreset[]): { list(): AgentPreset[] 
  * 1090 I-03：内置智能体表不再逐条手写「表键 → 预设」的八行映射，改由编译期清单
  * `AGENT_PRESET_MANIFEST`（`@soforge/harness-agent/presets`）展开——一个智能体一个预设贡献插件，
  * 表键即 `pluginId`（与 `descriptor.presetId` 同值，等式由 `npm run check:ai` 断言）。
- * 新增智能体只改清单；`agent-runtime` 表键是运行时插件、不属这 12 条，保持手写。
+ * 新增智能体只改清单；`agent-runtime` 表键是运行时插件、不属这 15 条，保持手写。
  */
 
 export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable {
@@ -521,7 +521,7 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
             deps,
             // 1076b：会话模型解析面（与 `ctx.llm` 同源，`llm-gateway` 同一次 apply 里 provide）。
             // 上面的 `inject` 必须声明 `'models'`：cordis 未声明即不注入，漏声明不是「取到 undefined 走全局」，
-            // 而是整枚插件 `plugin_failed: agent-runtime` 并连带 13 枚 agent-* PENDING（POOL-1；1098 增 4 员后复算：`HARNESS_BUNDLES.agents` 组 = agent-runtime + 12 份预设）。
+            // 而是整枚插件 `plugin_failed: agent-runtime` 并连带 16 枚 agent-* PENDING（POOL-1；1107 增 3 员后复算：`HARNESS_BUNDLES.agents` 组 = agent-runtime + 15 份预设）。
             // 装配锁：host/tests/main/harness-plugin-cascade.test.ts（真内核 state==ACTIVE）+ 仓根 npm run smoke:desktop。
             ctx.models,
             // 1098 I-10：调度支的晚绑定句柄。`registry` 取本文件装配闭包里那份共享注册表（与

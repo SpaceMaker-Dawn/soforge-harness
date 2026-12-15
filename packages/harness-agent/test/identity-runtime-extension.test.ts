@@ -100,10 +100,10 @@ test('extendIdentityRecords：只追加合法且不重名记录，不改入参�
   const inherited = candidate({ id: 'agent-script' }) as unknown as AgentIdentityRecord
 
   const extended = extendIdentityRecords(base, [invalid, validA, duplicate, inherited, validB])
-  assert.equal(base.length, 12)
-  assert.equal(AGENT_IDENTITY_RECORDS.length, 12)
-  assert.equal(extended.length, 14)
-  assert.deepEqual(extended.map((record) => record.id).slice(12), ['agent-probe-a', 'agent-probe-b'])
-  assert.equal(extendIdentityRecords(base, []).length, 12)
+  assert.equal(base.length, 15)
+  assert.equal(AGENT_IDENTITY_RECORDS.length, 15)
+  assert.equal(extended.length, 17)
+  assert.deepEqual(extended.map((record) => record.id).slice(15), ['agent-probe-a', 'agent-probe-b'])
+  assert.equal(extendIdentityRecords(base, []).length, 15)
   assert.notEqual(extendIdentityRecords(base, []), base)
 })

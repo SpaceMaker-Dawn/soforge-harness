@@ -7,7 +7,7 @@
  *    `pluginId` 与预设身份同源、计划非空且键唯一、`descriptor.plan/skillScope/toolWhitelist/
  *    skillBindings/suggestedCalls` 与 `composePreset` 的派生结果逐项相等、长任务计划恰含 1 个确认门、
  *    `descriptor.callablePresets` 在册且不含自身与本角色族别禁集成员；
- * 2. 校验 12 份 `agents/<short>/AGENT.md` 与各自 preset 一致，并断言清单与目录一一配对。
+ * 2. 校验 15 份 `agents/<short>/AGENT.md` 与各自 preset 一致，并断言清单与目录一一配对。
  *
  * 根门禁 `scripts/check-ai-constraints.mjs` 只做聚合与覆盖检查，不 import 产品包；
  * 本入口按清单顺序逐份调用 `checkAgentPackage`，任一失败即非 0 退出。

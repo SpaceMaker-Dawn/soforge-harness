@@ -5,6 +5,7 @@ import {
   AGENT_IDENTITY_RECORDS,
   CALLABLE_PRESET_BANS,
   VISUAL_FAMILY_PRESET_IDS,
+  type AgentIdentityRecord,
 } from '../src/identity.ts'
 import { AGENT_PRESET_MANIFEST } from '../src/presets/index.ts'
 
@@ -12,7 +13,7 @@ import { AGENT_PRESET_MANIFEST } from '../src/presets/index.ts'
  * 1102（1099 D-19）：身份单源记录的结构判据。
  *
  * 记录同时承载清单条目、骨架/spec、族别禁集、可调集、分派词与描述符投影；
- * 这里钉住「12 条、顺序、四个新身份的形态/链形态、投影三字段直取」四条，
+ * 这里钉住「15 条、顺序、七个用户面模式的形态/链形态、投影三字段直取」四条，
  * 词面溯源与投影快照的权威对账仍在 `scripts/check-agent-keywords.mjs`（C-09a–e）。
  */
 
@@ -29,10 +30,14 @@ const ORDER = [
   'agent-storyboard',
   'agent-artist',
   'agent-retail-ops',
+  // 1107：三枚新增用户面模式角色追加在尾序，前 12 条逐字不动。
+  'agent-video-blogger',
+  'agent-ad-creative',
+  'agent-novelist',
 ]
 
-test('身份记录恰 12 条，顺序＝清单顺序＝界面顺序（尾四枚为 1098 新角色）', () => {
-  assert.equal(AGENT_IDENTITY_RECORDS.length, 12)
+test('身份记录恰 15 条，顺序＝清单顺序＝界面顺序（尾七枚为用户面模式角色）', () => {
+  assert.equal(AGENT_IDENTITY_RECORDS.length, 15)
   assert.deepEqual(AGENT_IDENTITY_RECORDS.map((record) => record.id), ORDER)
   assert.deepEqual(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId), ORDER)
 })
@@ -60,13 +65,23 @@ test('每条记录字段齐备：骨架只能是六份工厂之一，spec/docAnc
   }
 })
 
-test('四身份 forms 首项即默认；sessionShape 仅 agent-artist 为 free-create', () => {
+test('七个用户面模式 forms 首项即默认；sessionShape 仅 agent-artist 为 free-create', () => {
   const formsOf = (id: string) => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!.forms
   const shapeOf = (id: string) => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!.sessionShape
+  // `payloadRequired` 只在声明它的记录上出现（缺省即不写键），先按记录基型收窄再读可选位。
+  const recordOf = (id: string): AgentIdentityRecord => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!
+  const payloadFlagOf = (id: string) => recordOf(id).payloadRequired
   assert.deepEqual(formsOf('agent-script'), ['analyze'])
   assert.deepEqual(formsOf('agent-storyboard'), ['create'])
   assert.deepEqual(formsOf('agent-artist'), ['create'])
   assert.deepEqual(formsOf('agent-retail-ops'), ['analyze'])
+  // 1107：视频博主走分析腿（首步 `when: input.chapterText`），广告创意与小说创作走创作腿（载荷必填）。
+  assert.deepEqual(formsOf('agent-video-blogger'), ['analyze'])
+  assert.deepEqual(formsOf('agent-ad-creative'), ['create'])
+  assert.deepEqual(formsOf('agent-novelist'), ['create'])
+  assert.equal(payloadFlagOf('agent-ad-creative'), true)
+  assert.equal(payloadFlagOf('agent-novelist'), true)
+  assert.equal(payloadFlagOf('agent-video-blogger'), undefined)
   for (const record of AGENT_IDENTITY_RECORDS) {
     assert.equal(record.sessionShape, record.id === 'agent-artist' ? 'free-create' : 'plan', record.id)
   }
@@ -97,7 +112,20 @@ test('族别禁集由 banFamilies 派生：新 id 归族即自动受禁，不再
     assert.deepEqual(CALLABLE_PRESET_BANS[id], ['agent-ecommerce'], id)
   }
   assert.deepEqual(CALLABLE_PRESET_BANS['agent-retail-ops'], visual)
-  assert.equal(Object.keys(CALLABLE_PRESET_BANS).length, 4)
+  // 1107：三枚新角色里只有广告创意与小说创作声明族别禁集；视频博主 `banFamilies: []` ⇒ 不入表。
+  assert.deepEqual(CALLABLE_PRESET_BANS['agent-ad-creative'], visual)
+  assert.deepEqual(CALLABLE_PRESET_BANS['agent-novelist'], ['agent-ecommerce'])
+  assert.equal(CALLABLE_PRESET_BANS['agent-video-blogger'], undefined)
+  // 键集＝声明了非空族别禁集的角色：1098 的三员编排 + retail-ops + 1107 的广告创意／小说创作。
+  assert.deepEqual(Object.keys(CALLABLE_PRESET_BANS), [
+    'agent-script',
+    'agent-storyboard',
+    'agent-artist',
+    'agent-retail-ops',
+    'agent-ad-creative',
+    'agent-novelist',
+  ])
+  assert.equal(Object.keys(CALLABLE_PRESET_BANS).length, 6)
   for (const record of AGENT_IDENTITY_RECORDS) {
     const banned = CALLABLE_PRESET_BANS[record.id]
     if (!banned) continue

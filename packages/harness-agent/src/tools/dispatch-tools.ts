@@ -71,8 +71,8 @@ function stepTextsOf(step: AgentPlanStep): string[] {
  * 实施方案 §4.1 的「目标预设的默认形态」在仓内**没有现成声明位**（渲染层的载荷字段位挂在形态行上、
  * 由「此刻是否挂着正文」决定，`BUILTIN_DEFAULT_MODE` 是全局值而非按预设的映射），因此这里按
  * **目标预设首步实际消费的载荷位**现算：首步引用 `input.chapterText` ⇒ 该角色以资料分析开场，
- * 父任务文本落 `chapterText`；否则落 `instruction`。现读 12 员的分布（10 analyze / 2 create：
- * `agent-storyboard`、`agent-artist`）由 `packages/harness-agent/test/dispatch-tools.test.ts` 锁定。
+ * 父任务文本落 `chapterText`；否则落 `instruction`。现读 15 员的分布（11 analyze / 4 create：
+ * `agent-storyboard`、`agent-artist`、`agent-ad-creative`、`agent-novelist`）由 `packages/harness-agent/test/dispatch-tools.test.ts` 锁定。
  * 字段名不在本文件写字面量：取 `run-modes.ts` 声明表的 `payloadField`（闭集唯一事实源）。
  */
 export function dispatchRunInputOf(preset: AgentPreset, text: string): AgentRunInput {

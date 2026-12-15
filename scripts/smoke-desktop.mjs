@@ -119,7 +119,8 @@ if (log.includes('[smoke] window did-fail-load')) failures.push('窗口加载失
 if (log.includes('[smoke] render-process-gone')) failures.push('渲染进程退出')
 if (log.includes('[console.error]')) failures.push('主进程出现 console.error')
 // 1098 R-01：12 条预设 = 8 员 + 4 员，`HARNESS_PLUGIN_IDS` 30→34，活跃数随之 +4（DESIGN §13.4 第 7 条 / V-17）。
-if (!log.includes('"active":29')) failures.push('内核活跃插件数不是 29（desktop 28 插件 + dev-hmr；原 25 = 24 + dev-hmr，1098 增 4 枚角色预设）')
+// 1107：15 条预设 = 8 员 + 7 员，`HARNESS_PLUGIN_IDS` 34→37（每枚预设就是一枚宿主插件），活跃数再 +3。
+if (!log.includes('"active":32')) failures.push('内核活跃插件数不是 32（desktop 31 插件 + dev-hmr；原 25 = 24 + dev-hmr，1098 增 4 枚角色预设、1107 再增 3 枚）')
 for (const service of ['store', 'auth', 'audit', 'confirm', 'skills', 'harness', 'tools', 'llm', 'comfy', 'engine', 'mcp', 'agents']) {
   if (!log.includes(`"${service}":true`)) failures.push(`服务 ${service} 不可用`)
 }

@@ -22,7 +22,7 @@
  *   本闸**只点数不判红**，交词表维护轮 Q-12 复核。
  * - **C-09d** 实测：18 句夹具（`packages/harness-agent/test/fixtures/agent-routing.json`，单一事实源）
  *   经本脚本自己实现的 R-a/R-b/R-c + 两级判据复算，必须 **误派 = 0、误回落 = 0、正确命中 = 12**，
- *   且逐句结论与夹具登记的 `expect` 四元组一致；12 条正例句逐条唯一一级命中。
+ *   且逐句结论与夹具登记的 `expect` 四元组一致；正例句逐条唯一一级命中（条数 == 身份记录条数）。
  * - **C-09e** 投影：夹具里的 `projection` 必须与身份记录的 `routingKeywords` 逐词/逐序深等；
  *   协议描述符保留 `forms`／`sessionShape`／`routingKeywords` 三个可选投影字段，
  *   渲染层从描述符取词面且不得再持有本地 `AGENT_ROUTING_KEYWORDS`。
@@ -575,7 +575,7 @@ if (correct !== EXPECTED.correct) fail(shortName(IDENTITY_SRC), 'C-09d', `正确
 
 const positive = fixture.positive && typeof fixture.positive === 'object' ? fixture.positive : {}
 if (JSON.stringify(Object.keys(positive)) !== JSON.stringify(manifestIds)) {
-  fail(shortName(FIXTURE_SRC), 'C-09d', '正例句键序与身份记录顺序不一致（12 个 preset 各需一句）')
+  fail(shortName(FIXTURE_SRC), 'C-09d', '正例句键序与身份记录顺序不一致（每个 preset 各需一句）')
 }
 for (const [presetId, text] of Object.entries(positive)) {
   const result = resolveMirror(text)
@@ -602,7 +602,7 @@ console.log(
     + `C-09b 词条槽 ${slotTotal}（一级 ${slotTotal - weakSlots} + 二级 ${weakSlots}，弱词登记 ${weakWords.size} 条），黑名单 ${forbiddenWords.size} 条未回表；`
     + `C-09c 签字补齐 ${signedCandidates}/60 条逐条可溯源独占；一级词条槽 ${slotTotal - weakSlots}（下限 ${TIER1_SLOT_FLOOR}）；`
     + `严格可溯源独占 ${traceableTotal} 条 / 自家语料命中 ${ownCorpusTotal} 条（${[...traceableByPreset].map(([id, n]) => `${id.replace(/^agent-/, '')} ${n}`).join(' / ')}）；`
-    + `C-09d ${fixtures.length} 句夹具正确命中 ${correct}（一级 ${tier1} / 二级 ${tier2}）、误派 ${misroute}、误回落 ${misfall}；12 条正例唯一一级命中；`
+    + `C-09d ${fixtures.length} 句夹具正确命中 ${correct}（一级 ${tier1} / 二级 ${tier2}）、误派 ${misroute}、误回落 ${misfall}；${Object.keys(positive).length} 条正例唯一一级命中；`
     + 'C-09e 投影快照 == 身份记录（逐词/逐序），协议三字段在位、渲染层无本地词表。',
 )
 if (advisories.length > 0) {

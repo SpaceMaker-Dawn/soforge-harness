@@ -31,7 +31,7 @@ import { WorkspaceDb } from '@host/main/workspace-db'
  * 分层照同目录 `agent-load-skill-tier.test.ts`：
  * - **形制层**（前两个 describe）：`dispatch.run` 是记账假件——只证判定顺序、§4.2 每一行的错误串、
  *   载荷落位与档位透传，并断「被拒的臂一次都没有触达运行入口」（防先起后拒的半成品运行）。
- * - **效力层**（最后一个用例）：`dispatch.run` 交给真 `AgentExecutor`＋真注册表（12 员生产描述符），
+ * - **效力层**（最后一个用例）：`dispatch.run` 交给真 `AgentExecutor`＋真注册表（15 员生产描述符），
  *   由模型回复经自主循环真实发起调起，证子运行入队、审计落子运行 id、父运行不等终态。
  *
  * 集合与深度按 `registry()` 回读，token 自报的 `callerPresetId` 只作键使用——所以「谎报集合」

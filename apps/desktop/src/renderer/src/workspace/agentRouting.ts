@@ -72,17 +72,17 @@ export function agentRoutingPresetIds(projection: AgentRoutingProjection): reado
  * 只在一级零命中时按各自的 object/context 权重（R-a）再扫一遍；两处都没登记的跨职责词由
  * `scripts/check-agent-keywords.mjs` 判红（C-09b）。
  *
- * 括号内为实测命中的 preset 语料数（1098 R-01 增员后按 12 份语料复算），`grep` 复算口径见脚本头。
+ * 括号内为实测命中的 preset 语料数（1098 R-01 增员后按 12 份语料复算；1107 增 3 份语料后现读「角色」15 份、「主角」4 份，其余 12 词命中数不变——新三员的语料只在这两词上与既有角色同现）。
  */
 export const AGENT_ROUTING_SHARED_WEAK_WORDS: readonly string[] = [
-  '角色', // 12 份（全员）：每个智能体的数据模型都有「角色」字段，结构上不可能做 character 的判别词
-  '主角', // 3 份
+  '角色', // 15 份（全员）：每个智能体的数据模型都有「角色」字段，结构上不可能做 character 的判别词
+  '主角', // 4 份
   '场景', // 6 份
   '怪物', // 2 份
   '武器', // 3 份
   '剑', // 2 份
   '载具', // 2 份
-  '主图', // 9 份：除三员编排型外每份 AGENT.md 都提及，base 里却独占给了 ecommerce
+  '主图', // 9 份：除六员编排型外每份 AGENT.md 都提及，base 里却独占给了 ecommerce
   '京东', // 2 份：与 food 渠道词相撞
   '亚马逊', // 2 份：同上
   '菜品', // 2 份：与 furniture 语料相撞

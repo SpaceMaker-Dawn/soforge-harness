@@ -123,6 +123,40 @@ const MODES: FixtureDescriptor[] = [
     sessionShape: 'plan',
     callablePresets: ['agent-food', 'agent-furniture'],
   },
+  // 1107 三枚新增用户面模式角色：名称与描述取自描述符数据（非本地化词条），此处只锁渲染管线。
+  {
+    presetId: 'agent-video-blogger',
+    name: '视频博主智能体',
+    description: '起号路线与选题排期',
+    version: '1',
+    capabilities: ['llm.complete'],
+    available: true,
+    forms: ['analyze'],
+    sessionShape: 'plan',
+    callablePresets: ['agent-character', 'agent-scene', 'agent-ecommerce'],
+  },
+  {
+    presetId: 'agent-ad-creative',
+    name: '广告创意智能体',
+    description: '创意概念与主视觉方向',
+    version: '1',
+    capabilities: ['llm.complete'],
+    available: true,
+    forms: ['create'],
+    sessionShape: 'plan',
+    callablePresets: ['agent-ecommerce', 'agent-food', 'agent-furniture'],
+  },
+  {
+    presetId: 'agent-novelist',
+    name: '小说创作智能体',
+    description: '故事骨架与开篇样章',
+    version: '1',
+    capabilities: ['llm.complete'],
+    available: true,
+    forms: ['create'],
+    sessionShape: 'plan',
+    callablePresets: ['agent-character', 'agent-scene', 'agent-monster'],
+  },
 ]
 
 const FIXTURE: FixtureDescriptor[] = [...ASSETS, ...MODES]
@@ -158,7 +192,7 @@ describe('1105 会话模式设置页（WP-PANEL）', () => {
 
     const modes = screen.getByTestId('session-modes-group-sessionMode')
     const assets = screen.getByTestId('session-modes-group-assetAgent')
-    expect(within(modes).getAllByTestId(/^session-mode-row-/)).toHaveLength(4)
+    expect(within(modes).getAllByTestId(/^session-mode-row-/)).toHaveLength(7)
     expect(within(assets).getAllByTestId(/^session-mode-row-/)).toHaveLength(8)
 
     const scriptRow = screen.getByTestId('session-mode-row-agent-script')
@@ -174,6 +208,20 @@ describe('1105 会话模式设置页（WP-PANEL）', () => {
 
     const retailRow = screen.getByTestId('session-mode-row-agent-retail-ops')
     expect(retailRow.textContent).toContain('会话模式预设')
+
+    // 1107 三枚新角色按目录顺序排在 retail-ops 之后，forms 首项决定模式文案。
+    const bloggerRow = screen.getByTestId('session-mode-row-agent-video-blogger')
+    expect(bloggerRow.textContent).toContain('视频博主智能体')
+    expect(bloggerRow.textContent).toContain('起号路线与选题排期')
+    expect(bloggerRow.textContent).toContain('分析模式')
+    expect(bloggerRow.textContent).toContain('计划链')
+    const adRow = screen.getByTestId('session-mode-row-agent-ad-creative')
+    expect(adRow.textContent).toContain('广告创意智能体')
+    expect(adRow.textContent).toContain('创作模式')
+    expect(adRow.textContent).toContain('agent-ecommerce')
+    const novelistRow = screen.getByTestId('session-mode-row-agent-novelist')
+    expect(novelistRow.textContent).toContain('小说创作智能体')
+    expect(novelistRow.textContent).toContain('创作模式')
 
     const characterRow = screen.getByTestId('session-mode-row-agent-character')
     expect(characterRow.textContent).toContain('无')

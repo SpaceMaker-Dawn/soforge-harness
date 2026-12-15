@@ -36,9 +36,9 @@ const kindCount = (steps: readonly { kind: string }[], kind: string) => steps.fi
 const knownSkills = new Set(BUILTIN_SKILL_SPECS.map((spec) => spec.skillId))
 
 describe('1093 I-06 内置智能体清单：单计划', () => {
-  test('清单恰 12 条，表键与 descriptor.presetId 同值同序（Q-11=A + 1098 R-11 尾序）', () => {
-    // 1098 R-11（DESIGN §5.17 唯一裁定）：四枚新预设追加在尾部，既有 8 员位置逐字不动。
-    expect(AGENT_PRESET_MANIFEST).toHaveLength(12)
+  test('清单恰 15 条，表键与 descriptor.presetId 同值同序（Q-11=A + 1098 R-11 + 1107 尾序）', () => {
+    // 1098 R-11（DESIGN §5.17 唯一裁定）与 1107：新预设追加在尾部，既有 12 员位置逐字不动。
+    expect(AGENT_PRESET_MANIFEST).toHaveLength(15)
     expect(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).toEqual([
       'agent-character',
       'agent-scene',
@@ -52,11 +52,14 @@ describe('1093 I-06 内置智能体清单：单计划', () => {
       'agent-storyboard',
       'agent-artist',
       'agent-retail-ops',
+      'agent-video-blogger',
+      'agent-ad-creative',
+      'agent-novelist',
     ])
     for (const entry of AGENT_PRESET_MANIFEST) {
       expect(entry.preset.descriptor.presetId).toBe(entry.pluginId)
     }
-    expect(new Set(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).size).toBe(12)
+    expect(new Set(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).size).toBe(15)
   })
 
   test('每条预设的计划非空且步骤键唯一——控制流唯一真值是一份 steps', () => {
@@ -112,9 +115,11 @@ describe('1093 I-06 能力面由 composePreset 派生（不手写第二份）', 
     }
   })
 
-  test('技能步分布按 1098 裁定收口：9 员有技能步、3 员编排型无技能步', () => {
+  test('技能步分布按 1098／1107 裁定收口：9 员有技能步、6 员编排型无技能步', () => {
     // 推导：既有 8 员全带 t2i+edit（1078／1084／1085／1086）+ 原画角色走五步骨架也带两枚技能步 = 9；
-    // 剧本统筹（分析／创作）与网店运营三员是编排型（DESIGN §5.12／§5.13／§5.15 均写「4 步，无技能步」）。
+    // 剧本统筹（分析／创作）与网店运营三员是编排型（DESIGN §5.12／§5.13／§5.15 均写「4 步，无技能步」），
+    // 1107 的三员（视频博主／广告创意／小说创作）同取 `createOrchestrationPreset` 四步骨架、零技能步
+    // ⇒ 无技能步侧 3 → 6（`host/tests/main/harness-agent-catalog.test.ts` 的 PLAN_LENGTH 同批改钉为 4／4／4）。
     const withSkills = AGENT_PRESET_MANIFEST.filter((entry) => kindCount(entry.preset.steps, 'skill') > 0)
     expect(withSkills.map((entry) => entry.pluginId)).toEqual([
       'agent-character',
@@ -127,7 +132,7 @@ describe('1093 I-06 能力面由 composePreset 派生（不手写第二份）', 
       'agent-furniture',
       'agent-artist',
     ])
-    expect(AGENT_PRESET_MANIFEST.length - withSkills.length).toBe(3)
+    expect(AGENT_PRESET_MANIFEST.length - withSkills.length).toBe(6)
   })
 
   test('suggestedCalls 只由技能步派生（进提示词，不构成控制流）', () => {

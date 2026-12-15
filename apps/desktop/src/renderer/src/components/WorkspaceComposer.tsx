@@ -382,7 +382,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
      * 两处硬约束：
      * - `SoSelect` 对不在 options 内的值会直显原始值（`renderValue` 失效），所以受控值
      *   必须恒为表内项——`resolveAgentSeat` 的 `value` 即按此约束给出；
-     * - preset 行**不显图标**（12 条 preset 的 `descriptor.icon` 恒未赋值；1098 增员后复算：`grep -rn "icon" packages/harness-agent/src/` 零命中），行内说明取
+     * - preset 行**不显图标**（15 条 preset 的 `descriptor.icon` 恒未赋值；1107 增员后复算：`grep -rn "icon" packages/harness-agent/src/` 零命中），行内说明取
      *   「手动」，避免与自动项的说明混成两句。
      */
     const seatSelectOptions: SoSelectOption[] = useMemo(() => {

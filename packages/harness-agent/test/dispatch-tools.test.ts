@@ -24,8 +24,16 @@ import { AGENT_PRESET_MANIFEST } from '../src/presets/index.ts'
 
 const presetOf = (pluginId: string) => AGENT_PRESET_MANIFEST.find((entry) => entry.pluginId === pluginId)!.preset
 const surfaceIdsOf = (pluginId: string) => capabilitySurfaceOf(presetOf(pluginId)).map((tool) => tool.id)
-/** 1098 声明了非空可调集的四员（清单尾序）。 */
-const DECLARING_IDS = ['agent-script', 'agent-storyboard', 'agent-artist', 'agent-retail-ops']
+/** 声明了非空可调集的七员（清单尾序）：1098 的四员 + 1107 的三员。 */
+const DECLARING_IDS = [
+  'agent-script',
+  'agent-storyboard',
+  'agent-artist',
+  'agent-retail-ops',
+  'agent-video-blogger',
+  'agent-ad-creative',
+  'agent-novelist',
+]
 
 test('调度工具声明形状照 §4.1：id／名称／两枚必填参数／闭集 additionalProperties／allow／available', () => {
   assert.deepEqual([...DISPATCH_TOOL_IDS], [AGENT_DISPATCH_TOOL_ID])
@@ -46,7 +54,7 @@ test('调度工具声明形状照 §4.1：id／名称／两枚必填参数／闭
   assert.match(DISPATCH_AGENT_TOOL.description, /调度深度上限 1/)
 })
 
-test('AC-09 能力面判据：清单 12 员里恰是那 4 员并入 dispatch_agent，位置在常驻工具之后、白名单之前', () => {
+test('AC-09 能力面判据：清单 15 员里恰是那 7 员并入 dispatch_agent，位置在常驻工具之后、白名单之前', () => {
   for (const pluginId of DECLARING_IDS) {
     assert.equal(surfaceIdsOf(pluginId).includes(AGENT_DISPATCH_TOOL_ID), true, pluginId)
   }
@@ -58,8 +66,8 @@ test('AC-09 能力面判据：清单 12 员里恰是那 4 员并入 dispatch_age
       `${pluginId} 的面集并入判据与声明不一致`,
     )
   }
-  assert.equal(DECLARING_IDS.length, 4)
-  assert.equal(AGENT_PRESET_MANIFEST.length, 12)
+  assert.equal(DECLARING_IDS.length, 7)
+  assert.equal(AGENT_PRESET_MANIFEST.length, 15)
   // 编排三员（无技能步）的新面：常驻三枚 + 调度一枚，仍不含任何 image.*
   assert.deepEqual(surfaceIdsOf('agent-script'), [
     SKILL_LOAD_TOOL.id,
@@ -92,7 +100,8 @@ test('集合缺省与空数组都不并入（fail closed 的面层形态）', ()
 
 /**
  * §4.1 的载荷位规则现算：目标预设首步引用 `input.chapterText` ⇒ `analyze`（写 `chapterText`），
- * 否则 ⇒ `create`（写 `instruction`）。现读分布是 10／2，`agent-storyboard` 与 `agent-artist` 走创作形态。
+ * 否则 ⇒ `create`（写 `instruction`）。现读分布是 11／4（1107 增 1 analyze + 2 create），
+ * 创作形态是 `agent-storyboard`／`agent-artist`／`agent-ad-creative`／`agent-novelist`。
  */
 test('dispatchRunInputOf：按目标首步消费的载荷位落位，字段名取 run-modes 声明表', () => {
   const EXPECTED_MODE: Readonly<Record<string, 'analyze' | 'create'>> = {
@@ -108,6 +117,10 @@ test('dispatchRunInputOf：按目标首步消费的载荷位落位，字段名�
     'agent-storyboard': 'create',
     'agent-artist': 'create',
     'agent-retail-ops': 'analyze',
+    // 1107：视频博主的分析腿带 `when: input.chapterText`，广告创意与小说创作走创作腿。
+    'agent-video-blogger': 'analyze',
+    'agent-ad-creative': 'create',
+    'agent-novelist': 'create',
   }
   for (const { pluginId } of AGENT_PRESET_MANIFEST) {
     const input = dispatchRunInputOf(presetOf(pluginId), '任务文本')
@@ -119,7 +132,7 @@ test('dispatchRunInputOf：按目标首步消费的载荷位落位，字段名�
   }
   assert.deepEqual(
     Object.values(EXPECTED_MODE).filter((mode) => mode === 'analyze').length,
-    10,
+    11,
     '分布改动要连同意图重算，不接受顺手加员',
   )
 })

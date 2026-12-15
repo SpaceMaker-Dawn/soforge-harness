@@ -40,6 +40,10 @@ export const HARNESS_BUNDLES: readonly HarnessBundle[] = [
       'agent-storyboard',
       'agent-artist',
       'agent-retail-ops',
+      // 1107：三枚新增用户面模式角色预设插件（与 `AGENT_PRESET_MANIFEST` 尾序同集）
+      'agent-video-blogger',
+      'agent-ad-creative',
+      'agent-novelist',
     ]),
   },
   // 桌面宿主同时提供 IPC 与 MCP 传输；保留既有 MCP 启动行为。
