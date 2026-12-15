@@ -7,7 +7,7 @@
 | 包版本 | `soforge-design@0.3.0`（`CHANGELOG.md` 记发布日 2026-12-13） |
 | 上游编号 | `U-01` ～ `U-18`（本清单自造，与 1104 的 `E-xx` 映射见 §6） |
 | 写作纪律 | 每条给：缺口一句话 + 包内证据（`文件:符号` 或定义体原文）、本仓兜底与代价、建议 API 形制、为何是框架债、是否破坏现有 API 与迁移路径。**不写 `路径:行` 形制锚点**；凡枚数一律标口径与算式 |
-| 入库面 | `docs/UI-UPSTREAM-BACKLOG.md`。本文件由 1104 第四轮（文档面同步轮）从取证稿定稿入库；此后包侧读数的更新只落本文档，`tmp/` 那份取证稿不再维护 |
+| 入库面 | `docs/UI-UPSTREAM-BACKLOG.md`。本文件由 1104 第四轮（文档面同步轮）从取证稿定稿入库；此后包侧读数的更新只落本文档，`tmp/` 那份取证稿不再维护。**1104 第五轮（收口轮）只动本仓侧读数**：U-12／U-13 里 `SF_TOKEN_PINS` 的枚数、§8 剔除表首行的枚数，以及 §7 新增的一处更正；包侧（`node_modules/soforge-design/dist` 与其发布件）本轮未复取，因依赖版本未变 |
 | 复算约定 | 文中 `<pack>` = `npm pack soforge-design@0.3.0` 解包后的包根（本仓安装副本 `node_modules/soforge-design` 与之逐文件 md5 全同，见 §0）。形如 `tmp/sfd-*` 的脚本名只标注取数方式——`tmp/` 已列入 `.gitignore`、**不入库**，包侧读数一律可对 `<pack>/dist/**` 直读复算 |
 
 ---
@@ -129,7 +129,7 @@ diff /tmp/pack.md5 /tmp/installed.md5 && echo "dist 等价"   # 本棒实测：f
 - `tokens.css` 的主题块只有四枚属性选择器：`html[data-theme-style="nexus"]`、`html[data-theme-style="daylight"]`、`html[data-theme-style="ironcore"][data-theme-mode="light"]`、`html[data-theme-style="nexus"][data-theme-mode="light"]`；缺省皮肤挂在 `:root` 块（`:root` 与 `preset-tokens.js` 的 `"ironcore:dark"` 前四枚值逐字相同：`#f0a030` `#f5be6a` `#c07820` `#a66316`）。⇒ 未注册名匹配不到任何属性选择器块，视觉上等于 `:root`（ironcore 暗档），**没有任何信号**。
 - 对比：存储回落这一侧是有守卫的（`readStoredTheme` 里 `return isTheme(value) || findTheme(themes, value) ? value : null`），说明「校验」这件事包已经会做，只是没应用到受控 `theme` prop 上。
 
-**本仓兜底与代价**：本仓在 `apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts` 自出 `assertThemeSurface`（三判据：皮肤全注册 / `name !== extends` / `extends` 必有签样表），由 `apps/desktop/src/renderer/src/main.tsx` 以 `import.meta.env.DEV` 门控只跑一次（`resetThemeSurfaceGuard` 供测试复位），并配 `apps/desktop/tests/renderer/soforge-theme-dom.test.tsx`（6 条）。**代价规模**：本仓六张表里 `[data-theme-style=...]` 属性选择器形制 **157 处**（口径：去注释后按 `\[data-theme-style=` 命中；同批字面口径 160 处，裸 `data-theme-style` 字面 161 处；逐表分布 theme 48 / website 57 / ui-kit 34 / desktop 14 / workspace 4 / soforge-patch 0），全部挂在这个属性的值域上——名字写错时，包令牌回落 **＋** 本仓 157 处挂点失配，两重静默。
+**本仓兜底与代价**：本仓在 `apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts` 自出 `assertThemeSurface`（三判据：皮肤全注册 / `name !== extends` / `extends` 必有签样表），由 `apps/desktop/src/renderer/src/main.tsx` 以 `import.meta.env.DEV` 门控只跑一次（`resetThemeSurfaceGuard` 供测试复位），并配 `apps/desktop/tests/renderer/soforge-theme-dom.test.tsx`（第四轮 6 条，**收口轮 7 条**——新增那条是钉值名单锁）。**代价规模**：本仓六张表里 `[data-theme-style=...]` 属性选择器形制 **157 处**（口径：去注释后按 `\[data-theme-style=` 命中；同批字面口径 160 处，裸 `data-theme-style` 字面 161 处；逐表分布 theme 48 / website 57 / ui-kit 34 / desktop 14 / workspace 4 / soforge-patch 0），全部挂在这个属性的值域上——名字写错时，包令牌回落 **＋** 本仓 157 处挂点失配，两重静默。
 
 **建议上游 API 形制**：任一即可，不必全做：
 
@@ -137,7 +137,7 @@ diff /tmp/pack.md5 /tmp/installed.md5 && echo "dist 等价"   # 本棒实测：f
 2. 或在 `ThemeProviderProps` 上区分两套解析：受控 `theme` 必须是「预设名 ∪ `themes` 注册名」，越界即抛（与 `createTheme` 现有抛错风格一致）；
 3. 或把 `SoThemeName` 收紧成 `SoTheme | RegisteredName`（需配合 `themes` 的泛型回推），彻底让 TS 拦住。
 
-**为何是框架债而非本仓定制**：包里已经有校验面并且在越界时**抛错**——`theme-config.js` 现读 `throw new Error` 共 **7 处**（口径：字面命中；含 `NAME_RE = /^[a-z][a-z0-9-]{1,31}$/i`、`TOKEN_RE`、`UNSAFE_VALUE_RE` 三枚守卫），消息形制如 `` `createTheme: name "${name}" is reserved by a bundled preset` ``、`` `createTheme: extends "${String(input.extends)}" must be one of ${PRESET_THEMES.join(", ")}` ``、`` `createTheme: tokens key "${key}" must be a custom property name such as --so-color-primary` ``。说明「配置写错就抛」是包自己的设计取向；`theme` prop 是唯一一条写错不抛、只静默换脸的路径。任何做多皮肤（尤其把皮肤名持久化到 localStorage 或设置面）的项目都会撞到。
+**为何是框架债而非本仓定制**：包里已经有校验面并且在越界时**抛错**——`theme-config.js` 现读 `throw new Error` 共 **9 处**（口径：字面命中；含 `NAME_RE = /^[a-z][a-z0-9-]{1,31}$/i`、`TOKEN_RE`、`UNSAFE_VALUE_RE` 三枚守卫；**收口轮（第五轮）点名更正**：此句第四轮记作「共 **7 处**」，本轮同口径字面重扫 `tmp/sfd/dist/theme-config.js` 得 **9 处**（该文件 20／30／35／39／42／53／56／64／69 行），差 2 处——落点分别是 20 行的 `colors.${field}` 值形校验与 56 行的 `tokens["${key}"]` 值形校验，即「越界即抛」的面比原记更宽，本条「包已有校验设计取向」的结论不变。三枚守卫 `NAME_RE`／`TOKEN_RE`／`UNSAFE_VALUE_RE` 现读在该文件 9／10／11 行，逐字吻合），消息形制如 `` `createTheme: name "${name}" is reserved by a bundled preset` ``、`` `createTheme: extends "${String(input.extends)}" must be one of ${PRESET_THEMES.join(", ")}` ``、`` `createTheme: tokens key "${key}" must be a custom property name such as --so-color-primary` ``。说明「配置写错就抛」是包自己的设计取向；`theme` prop 是唯一一条写错不抛、只静默换脸的路径。任何做多皮肤（尤其把皮肤名持久化到 localStorage 或设置面）的项目都会撞到。
 
 **破坏现有 API**：方案 1 否（纯加导出）。方案 2 是行为变更（现能静默跑通的错名会开始抛），需 dev-only 先行、生产一个版本后再抬。方案 3 是 breaking（对动态拼名的调用方）。
 
@@ -312,7 +312,7 @@ diff /tmp/pack.md5 /tmp/installed.md5 && echo "dist 等价"   # 本棒实测：f
 
 **证据**：`theme-config.d.ts` 里 `SoThemeInput.extends?: SoTheme`，其自带注释把语义写成继承（原文 *"Preset whose surfaces, radii, typography and decorations the theme inherits."*），而 `SoTheme` 是 `'ironcore' | 'nexus' | 'daylight'` 三元联合（`theme.d.ts`；`PRESET_THEMES: readonly ["ironcore", "nexus", "daylight"]`）；守卫原文 `throw new Error(\`createTheme: extends "${String(input.extends)}" must be one of ${PRESET_THEMES.join(", ")}\`)`。**解析没有链**：`resolveThemeVars(input, mode)` 的函数体里，`typeof input === "string"` 直接转 `getPresetVars(input, mode)`（非预设名抛 `getPresetVars: "${String(theme)}" is not a bundled preset (…)`），否则逐字段从 `input.colors` 造 `vars`、末尾 `return { ...vars, ...input.tokens }`——既不并入父档的 `vars`，也不读 `input.extends`。父档效果完全由 `theme.js` 那一跳 `styleTheme = (definition == null ? void 0 : definition.extends) ?? currentTheme` 写进 `data-theme-style` 实现（见 U-04），**因此只能跳一次**：`A extends 'nexus'` 时挂点是真实选择器 `html[data-theme-style="nexus"]`；`B extends A` 时挂点被写成 `"A"`——一个不在任何 CSS 里的名字，第二跳既拿不到 A 的钉表、也拿不到 nexus 的预设块。
 
-**本仓兜底与代价**：本仓三枚皮肤各自从 `createTheme` 起步，差异全部写进 `SF_TOKEN_PINS`——现读 **20 处声明 / 13 枚唯一令牌名**（口径：`theme-definitions.ts` 里 `'--so-…':` 字面命中；算式 `(td.match(/'--so-[a-z0-9-]+':/g) || []).length` ＋ 去重集合大小）。代价：同一处观感修正要在多枚皮肤各写一遍（例：`--so-shadow-button-hover` 在三枚皮肤里各写一次），而令牌轴一旦在上游改名，本仓要逐枚改。
+**本仓兜底与代价**：本仓三枚皮肤各自从 `createTheme` 起步，差异全部写进 `SF_TOKEN_PINS`——第四轮现读 **20 处声明 / 13 枚唯一令牌名**，**1104 收口轮（第五轮）现读 19 处 / 12 枚**（ironcore 5 / nexus 5 / daylight 9；nexus 档摘掉了 U-13 记的那枚 `--so-focus-ring` 死钉，该改动随 1104 第五轮提交入库）（口径：`theme-definitions.ts` 里 `'--so-…':` 字面命中；算式 `(td.match(/'--so-[a-z0-9-]+':/g) || []).length` ＋ 去重集合大小）。代价：同一处观感修正要在多枚皮肤各写一遍（例：`--so-shadow-button-hover` 在三枚皮肤里各写一次），而令牌轴一旦在上游改名，本仓要逐枚改。
 
 **建议上游 API 形制**：`SoThemeInput.extends?: SoTheme | string`，解析时按 `themes` 注册表逐跳合并（限定链深，例如 ≤3，并检出环），`getPresetVars` 同步支持「注册名的完整解析表」（现在它对非预设名直接抛：`getPresetVars: "%s" is not a bundled preset …`）。
 
@@ -331,7 +331,7 @@ diff /tmp/pack.md5 /tmp/installed.md5 && echo "dist 等价"   # 本棒实测：f
 - 声明 52 枚，消费 58 枚；**声明而从未被消费 3 枚**：`--so-color-secondary`、`--so-color-on-secondary`、`--so-focus-ring`。
 - 这 3 枚都是公共 API 面：`SoThemeColors` 里有 `secondary` / `onSecondary`（可选 `string`），且 `theme-config.js` 会为它们写行内值（原文 `vars["--so-color-secondary"] = toCssColor(secondary);`）；README 承认（原文）：*"colors.secondary writes `--so-color-secondary` and `--so-color-on-secondary` the same way, but no shipped component reads them yet — they exist for application-side custom surfaces, so changing `secondary` alone will not move the preset look."* `--so-focus-ring` 同样被 README 写明已无消费者（*"no library focus rule reads it any more"*），但它仍在 `tokens.css` 里声明 **4 处**、在 `preset-tokens.js` 里出现 **6 处**（口径：字面命中次数）。⇒ 三枚的共同点是「类型面 + 解析面 + 文档面都承认，样式面不消费」，差别只在 README 有没有把话说明白：`secondary` 族说明了用途（供宿主自建面用），`--so-focus-ring` 只说了没人用、没说自己该不该继续被设。
 - **消费而未声明 9 枚**：`--so-avatar-size`、`--so-badge-offset-x`、`--so-badge-offset-y`、`--so-description-span`、`--so-descriptions-columns`、`--so-overlay-step`、`--so-skeleton-size`、`--so-table-max-height`、`--so-table-min-width`。其中除 `--so-overlay-step`（由 `overlayStyle` 行内写入）外都是「宿主可直接设的活旋钮」，带行内回落（例：`grid-template-columns: repeat(var(--so-descriptions-columns, 3), minmax(0, 1fr))`）。除 `--so-overlay-step` 外，其余 **8 枚在 README 里 0 次出现**（口径：`grep -oE -- "--so-[a-z0-9-]+" tmp/sfd/README.md | sort -u` → 20 枚名字，含 `--so-overlay-step`，不含那 8 枚）。
-- 本仓已因此踩坑：`theme-definitions.ts` 的 nexus 档钉了 `'--so-focus-ring'`（1 处声明，见 U-12 的 20 处之中），而本仓六张表内 `var(--so-focus-ring` 命中 **0 处**——这是一枚**纯死配置**。
+- 本仓已因此踩坑：`theme-definitions.ts` 的 nexus 档钉了 `'--so-focus-ring'`（第四轮是 1 处声明，计入 U-12 当时的 20 处之中；**收口轮已摘**——nexus 档该枚声明 0 处，枚数见 U-12），而本仓六张表内 `var(--so-focus-ring` 命中 **0 处**——这是一枚**纯死配置**。**收口轮（第五轮）复算并追记**：包侧的「声明无消费者」面不变（本棒现读 `var(--so-focus-ring)` 在整个 dist **0 处**、camelCase `focusRing` **0 处**），所以 U-13 这条包债继续成立；变的是本仓——用户已裁定**删钉**，该枚声明行已从 nexus 档移除，`SF_TOKEN_PINS` 现为 19 条 / 12 枚，名单锁在 `apps/desktop/tests/renderer/soforge-theme-dom.test.tsx` 的 `EXPECTED_PIN_NAMES`（摘错一枚即红），该改动已随 1104 第五轮提交入库。另登记一条复算精度：本行「定义侧」计数在 `dist/tokens.css` 用「令牌名跟 `:` 或 `=`」得 4 处，在 `dist/preset-tokens.js` 只能用**全字面**得 6 处（那里键名带引号，跟 `:` 的形制命中 0）——两数不可共用同一谓词复算。
 
 **建议上游 API 形制**：把令牌面变成可自检的契约：
 
@@ -464,7 +464,7 @@ diff /tmp/pack.md5 /tmp/installed.md5 && echo "dist 等价"   # 本棒实测：f
 | U-10 | `E-04` | 换成第三轮现态（本仓已挂 `LocaleProvider` ＋ 四档显式落中文） |
 | U-11 | `E-06` | 补 README 自认的「exactly one exit」与其全局副作用 |
 | U-12 | `Q-02` / `I-03` 衍生 | 新增（`E` 系列未记继承链缺失） |
-| U-13 | `E-05` 同族的令牌面 | 新增：3 枚死令牌 / 9 枚未声明旋钮 / 本仓 nexus 一枚死钉 |
+| U-13 | `E-05` 同族的令牌面 | 新增：3 枚死令牌 / 9 枚未声明旋钮 / 本仓 nexus 一枚死钉（**收口轮已摘钉并入库**） |
 | U-14 | `E-08` | **定性更正**：包确有 `onRowClick` 与键盘语义，缺口收窄为「无视觉钩子」 |
 | U-15 | （新） | 本轮对 `label` 槽 17:1 枚数普查得出 |
 | U-16 | `E-02` 之外的依赖面 | 新增（默认图标实现的依赖形态） |
@@ -473,10 +473,11 @@ diff /tmp/pack.md5 /tmp/installed.md5 && echo "dist 等价"   # 本棒实测：f
 
 ---
 
-## 7. 本仓侧的两处更正（1104 第四轮 · 文档面同步轮已落地）
+## 7. 本仓侧的三处更正（前两条 1104 第四轮 · 文档面同步轮落地，第三条第五轮收口轮落地）
 
 1. **`E-08` 定性错误——已改写并点名更正**：1104 实施方案曾把「表格无行点击语义」列为包缺陷，按定义体直读**不成立**（`SoTable.d.ts` 的 `onRowClick`、`SoTable.js` 的 `tabIndex: onRowClick ? 0 : void 0` 与 Enter／空格分支、`dist/styles.css` 的 `.so-table__row:focus-visible` 三处逐条在场）。落点：1104 实施方案 §4 的 `E-08` 行改判为「有语义、无钩子」，方案评估 §4.3 同步点名该改判；`E` 系列条目数不变（仍十条，需求清单的条数行无需改写）。真实缺口收窄为本清单 U-14。
 2. **`FE-23` / `E-04` 落点已过期——已按现读改写**：1104 前端对接文档与方案评估曾写「现读 0 处挂载 `LocaleProvider`」；现读 `apps/desktop/src/renderer/src/main.tsx` 的 `DesktopRoot` 已挂 `LocaleProvider`（套在 `ThemeProvider` 内层，全仓 1 处），档位由新增桥 `apps/desktop/src/renderer/src/runtime/services/soforge-locale.ts` 的 `useSoforgeLocale()` 供（`Record<DesktopLocale, SoLocale>` 六档闭集、无 `default` 分支，`zh-TW`／`ja-JP`／`ko-KR`／`de-DE` 四档显式落中文），用例在 `apps/desktop/tests/renderer/soforge-locale-dom.test.tsx`。该批改动已随提交 `a4ab55b` 入库（本清单初稿记为「未提交工作树改动」，此处按提交后的现态更正，不追溯抹除当时的读数）。统一口径：挂 provider 之前六档的包自绘文字全中文；挂上之后只有 `en-US` 转英文，另四档仍中文。
+3. **「当时已造成假红」这句动机不成立——第五轮收口轮点名更正**：提交 `bc501d9` 的说明逐字写着「旧包类名谓词原先跑在含注释的补丁原文上，表头注释合法提到旧包路径即造成假红」，据此把谓词改成对剔注后的正文取形制。收口轮复算两点：① 该补丁表 `apps/desktop/src/renderer/src/styles/soforge-patch.css` 在 `a4ab55b`／`bc501d9`／HEAD（即 `3dfc76c`）／工作树**四处逐字节相同**（3,624 字节 / 51 个换行 / md5 `7ed1c043017aa3acb50b3582b9b3f607`），文件自那枚提交起没动过；② **旧谓词对这张干净表命中 null**（用户实测）——即从未红过。表内唯一一处旧包路径字面在该文件 21–26 行那条规则的注释里（24 行的 `ui/react-ui`），而真正的表头注释（1–19 行）里旧形制字面 **0 处**，所以连「表头注释」这个位置也不准。⇒ 定性应是**脆弱性**（谓词一旦放宽就会误报）而非**已发生的假红**；改写方向不变（窄化谓词 + 名单锁式断言）。提交说明按仓规不改历史，更正登记在此处与 1104 方案评估 §6.2c 第 1 行，并在下一枚提交说明里点名。
 
 ---
 
@@ -486,8 +487,8 @@ diff /tmp/pack.md5 /tmp/installed.md5 && echo "dist 等价"   # 本棒实测：f
 
 | 候选 | 剔除理由 |
 | --- | --- |
-| 23 枚观感差异令牌未钉回（`Q-07`） | 差异基准是**本仓旧包的签样观感**，包无义务复刻；本仓已用官方 `createTheme({tokens})` 通道钉 13 枚，属正确使用而非缺陷 |
-| `--so-control-height` 需要逐皮肤覆盖 | 这正是包推荐的令牌杠杆（本仓 7 处声明即走该通道），不是缺口 |
+| 观感差异令牌未钉回（`Q-07`；第四轮记作「23 枚」，该减法收口轮复算不成立——见 1104 方案评估 §6.2c 第 3 行） | 差异基准是**本仓旧包的签样观感**，包无义务复刻；本仓已用官方 `createTheme({tokens})` 通道钉 13 枚（第四轮读数，收口轮 12 枚），属正确使用而非缺陷 |
+| `--so-control-height` 需要逐皮肤覆盖 | 这正是包推荐的令牌杠杆（本仓 **7 处**声明即走该通道——**收口轮补口径**：这是前缀口径，`--so-control-height` 精确名 5 处（`desktop.css:1322`／`3832`、`ui-kit.css:288`／`303`／`308`）＋ `--so-control-height-small` 2 处（`desktop.css:1323`／`3833`）；只算精确名则为 5 处，`ui-kit.css:293` 的 `var()` 读取不算声明），不是缺口 |
 | 包自绘文字不写 `lang` | README 明确「`lang` is left to the host application」，本仓 `runtime/services/i18n.ts` 自行落 `document.documentElement.lang`，契约成立 |
 | 浮层焦点管理（autofocus / Tab 陷阱 / 焦点归还） | 包已实现（`focusPanel`、`getFocusableElements`、归还 `trigger.focus()`），本仓无补；真正的问题只在挂点层级（并入 U-09） |
 | 表单需要外接 react-hook-form | 包以 `useSoField` 显式声明该取舍（`use-so-field.d.ts` 整段是理由），是设计选择而非缺能力 |
