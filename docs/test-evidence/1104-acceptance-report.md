@@ -149,6 +149,13 @@ $ git diff --numstat 8ce3198 HEAD -- apps/desktop/src/renderer/src/components/se
 - `test` 日志里有一行 `[workspace-storage] Error: 本机写盘失败`，来自 `workspace-view-hydrate-send-dom.test.tsx:211` 的**故意失败分支**，不是失败用例（RC=0）。
 - 确定性构建自证：链前 md5 与 `npm run build` 后 md5 **逐字相同**、mtime 前进（01:01:40.944 → 01:42:30.458）⇒ 同源码同产物，无隐藏注入。
 
+**第五轮收口提交（`8a2bb94`／`c45b4e5`）之后的终态补读**（上行 `typecheck 0` 与 `137 文件 / 1285` 是 `3dfc76c` 时刻的历史读数，不覆写）：
+
+- `npm run typecheck -w @soforge/desktop` **RC=0**（本批代码面全在 `apps/desktop`）；`npm run check:docs` 终态 **RC=0**。
+- 仓根 `npm run typecheck` 现读 **RC=2**，唯一错误是 `packages/harness-agent/src/identity-runtime.ts(165,30)` 的 TS2352——该件在工作树是 **未跟踪**（`git status --porcelain -- packages/harness-agent` 返回 `??`，`git log --` 该文件零提交），属并发的身份面批次，**不属 1104**。本批不代改、也不据此判本批失败；复算 `npm run typecheck -w @soforge/harness-agent` 单独 RC=2。
+- `npm test` 终态 `Test Files 139 passed (139)` / `Tests 1297 passed | 1 skipped (1298)`，较 `3dfc76c` 时刻多的 **2 文件 / 13 用例**来自并发批（1105 会话模式面与身份面各一枚新测试），本批用例数仍是 5 文件 / 23 条。
+- 整目录口径在本批收尾时已不可用：`git status --porcelain` 现读 78 行、未跟踪 56 件，跨 1104／1105／身份面／news 批四个批次 —— 任何拿 `--porcelain` 或 `--numstat` 整目录当本批增量的判据都必须改成按路径限定后现读。
+
 ## 九、我本轮的自纠与探针缺陷（点名，免得下轮照抄）
 
 1. **`.so-drawer__close` 死选择器**（上轮沿用）：本轮改用 `[data-sf28]` 标记 + 逐元素枚举，抽屉关闭钮在真机是 `.so-icon-button.so-drawer__close`，上轮部分腿按错形制取数。
