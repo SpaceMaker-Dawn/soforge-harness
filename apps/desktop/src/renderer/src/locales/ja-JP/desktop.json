@@ -223,10 +223,35 @@
       "about": "情報",
       "plugins": "拡張機能",
       "agents": "エージェント管理",
+      "sessionModes": "セッションモード",
       "prompts": "プリセットプロンプト",
       "tools": "ツール管理",
       "workflows": "ワークフローテンプレート"
     },
+    "sessionModes": {
+      "aria": "セッションモード",
+      "eyebrow": "WORKSPACE // SESSION MODES",
+      "title": "セッションモード",
+      "desc": "現在利用できるセッションモード（エキスパートロール）とアセットサブエージェント。項目はプリセットカタログから生成され、このページは読み取り専用です。",
+      "descFallback": "セッションモードプリセット",
+      "loading": "セッションモードを読み込み中…",
+      "loadFailed": "セッションモードのカタログの読み込みに失敗しました。しばらくしてから再試行してください。",
+      "empty": "表示できるセッションモードはありません。",
+      "note": "有効化とデフォルトのセッションモードは「エージェント管理」ページで設定します。このページは読み取り専用で、編集はできません。",
+      "count": "{count} 件",
+      "metaForms": "利用可能な形態",
+      "metaSessionShape": "セッション連鎖",
+      "metaCallable": "呼び出し可能なサブエージェント",
+      "callableNone": "なし",
+      "valueUnknown": "未指定",
+      "groups": {
+        "sessionMode": "セッションモード（ロール）",
+        "assetAgent": "アセットサブエージェント"
+      },
+      "shapePlan": "計画チェーン",
+      "shapeFreeCreate": "自由創作チェーン"
+    },
+
     "plugins": {
       "aria": "拡張機能",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",

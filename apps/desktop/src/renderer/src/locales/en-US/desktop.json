@@ -223,10 +223,35 @@
       "about": "About",
       "plugins": "Extensions",
       "agents": "Agents",
+      "sessionModes": "Session modes",
       "prompts": "Prompt presets",
       "tools": "Tools",
       "workflows": "Workflows"
     },
+    "sessionModes": {
+      "aria": "Session modes",
+      "eyebrow": "WORKSPACE // SESSION MODES",
+      "title": "Session modes",
+      "desc": "The session modes (expert roles) and asset sub-agents currently available; entries are derived from the preset catalog, and this page is read-only.",
+      "descFallback": "Session mode preset",
+      "loading": "Loading session modes…",
+      "loadFailed": "Failed to load the session mode catalog. Please try again later.",
+      "empty": "No session modes to show yet.",
+      "note": "Enablement and the default session mode are still configured on the Agent management page; this page is read-only and offers no editing.",
+      "count": "{count} items",
+      "metaForms": "Forms",
+      "metaSessionShape": "Session shape",
+      "metaCallable": "Callable sub-agents",
+      "callableNone": "None",
+      "valueUnknown": "Not specified",
+      "groups": {
+        "sessionMode": "Session modes (roles)",
+        "assetAgent": "Asset sub-agents"
+      },
+      "shapePlan": "Plan chain",
+      "shapeFreeCreate": "Free-create chain"
+    },
+
     "plugins": {
       "aria": "Extensions",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",

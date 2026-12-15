@@ -223,10 +223,35 @@
       "about": "关于",
       "plugins": "扩展与插件",
       "agents": "智能体管理",
+      "sessionModes": "会话模式",
       "prompts": "预设提示词",
       "tools": "工具管理",
       "workflows": "工作流模板"
     },
+    "sessionModes": {
+      "aria": "会话模式",
+      "eyebrow": "WORKSPACE // SESSION MODES",
+      "title": "会话模式",
+      "desc": "当前可用的会话模式（专家角色）与资产子智能体；条目由预设目录派生，本页只读。",
+      "descFallback": "会话模式预设",
+      "loading": "正在加载会话模式…",
+      "loadFailed": "会话模式目录加载失败，请稍后重试。",
+      "empty": "当前没有可展示的会话模式。",
+      "note": "会话模式的启停与默认会话态仍在「智能体管理」页设置；本页只读，不提供编辑入口。",
+      "count": "{count} 项",
+      "metaForms": "可用形态",
+      "metaSessionShape": "会话链",
+      "metaCallable": "可调用的子智能体",
+      "callableNone": "无",
+      "valueUnknown": "未标注",
+      "groups": {
+        "sessionMode": "会话模式（角色）",
+        "assetAgent": "资产子智能体"
+      },
+      "shapePlan": "计划链",
+      "shapeFreeCreate": "自由创作链"
+    },
+
     "plugins": {
       "aria": "扩展与插件",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",

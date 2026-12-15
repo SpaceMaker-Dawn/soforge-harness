@@ -223,10 +223,35 @@
       "about": "Über",
       "plugins": "Erweiterungen",
       "agents": "Agenten",
+      "sessionModes": "Sitzungsmodi",
       "prompts": "Prompt-Presets",
       "tools": "Werkzeuge",
       "workflows": "Workflows"
     },
+    "sessionModes": {
+      "aria": "Sitzungsmodi",
+      "eyebrow": "WORKSPACE // SESSION MODES",
+      "title": "Sitzungsmodi",
+      "desc": "Die aktuell verfügbaren Sitzungsmodi (Expertenrollen) und Asset-Subagenten; Einträge werden aus dem Preset-Katalog abgeleitet, diese Seite ist schreibgeschützt.",
+      "descFallback": "Sitzungsmodus-Preset",
+      "loading": "Sitzungsmodi werden geladen…",
+      "loadFailed": "Der Sitzungsmodus-Katalog konnte nicht geladen werden. Bitte später erneut versuchen.",
+      "empty": "Noch keine Sitzungsmodi vorhanden.",
+      "note": "Aktivierung und Standard-Sitzungsmodus werden weiterhin auf der Seite „Agentenverwaltung“ eingestellt; diese Seite ist schreibgeschützt und bietet keine Bearbeitung.",
+      "count": "{count} Einträge",
+      "metaForms": "Verfügbare Formen",
+      "metaSessionShape": "Sitzungskette",
+      "metaCallable": "Aufrufbare Subagenten",
+      "callableNone": "Keine",
+      "valueUnknown": "Nicht angegeben",
+      "groups": {
+        "sessionMode": "Sitzungsmodi (Rollen)",
+        "assetAgent": "Asset-Subagenten"
+      },
+      "shapePlan": "Plankette",
+      "shapeFreeCreate": "Freie-Kreation-Kette"
+    },
+
     "plugins": {
       "aria": "Erweiterungen",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",

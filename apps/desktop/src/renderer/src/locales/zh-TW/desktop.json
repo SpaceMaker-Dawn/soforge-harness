@@ -223,10 +223,35 @@
       "about": "關於",
       "plugins": "擴充與外掛",
       "agents": "智慧代理管理",
+      "sessionModes": "會話模式",
       "prompts": "預設提示詞",
       "tools": "工具管理",
       "workflows": "工作流模板"
     },
+    "sessionModes": {
+      "aria": "會話模式",
+      "eyebrow": "WORKSPACE // SESSION MODES",
+      "title": "會話模式",
+      "desc": "目前可用的會話模式（專家角色）與資產子智慧代理；條目由預設目錄派生，本頁唯讀。",
+      "descFallback": "會話模式預設",
+      "loading": "正在載入會話模式…",
+      "loadFailed": "會話模式目錄載入失敗，請稍後重試。",
+      "empty": "目前沒有可顯示的會話模式。",
+      "note": "會話模式的啟停與預設會話狀態仍在「智慧代理管理」頁設定；本頁唯讀，不提供編輯入口。",
+      "count": "{count} 項",
+      "metaForms": "可用形態",
+      "metaSessionShape": "會話鏈",
+      "metaCallable": "可呼叫的子智慧代理",
+      "callableNone": "無",
+      "valueUnknown": "未標註",
+      "groups": {
+        "sessionMode": "會話模式（角色）",
+        "assetAgent": "資產子智慧代理"
+      },
+      "shapePlan": "計畫鏈",
+      "shapeFreeCreate": "自由創作鏈"
+    },
+
     "plugins": {
       "aria": "擴充與外掛",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",

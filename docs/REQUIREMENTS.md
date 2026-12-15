@@ -219,7 +219,7 @@
 
 | 编号 | 需求 | 状态 | 落地位置 | 复算 |
 | --- | --- | --- | --- | --- |
-| REQ-U-01 | 设置左侧导航按五层链路补条目：智能体 / 技能 / 工具 / 工作流模板四条在场 | 部分实现 | `apps/desktop/src/renderer/src/components/SettingsScreen.tsx` 的导航分组 | **模式层无独立设置页**（见 GAP-03） |
+| REQ-U-01 | 设置左侧导航按五层链路补条目：智能体 / 技能 / 工具 / 工作流模板四条在场 | 部分实现 | `apps/desktop/src/renderer/src/components/SettingsScreen.tsx` 的导航分组 | 模式层只读「会话模式」页已落（1105，2026-12-15；`SettingsScreen.tsx` 的 `session-modes` 项与 `SettingsSessionModesPanel.tsx`）；可管理／自定义模式未做（见 GAP-03／GAP-05） |
 | REQ-U-02 | 授权档位以设置内区块形态存在，无作用域时禁用 | 已实现 | `SettingsAuthTierSection`（挂在智能体面板内） | DOM 用例 |
 | REQ-U-03 | 工具页默认参数只读回显；`image.archive` / `image.custom` 标注不在单段取键域 | 部分实现 | `SettingsToolsPanel.tsx`（路由骨架 + 来源徽标） | 真机复点未做 |
 | REQ-U-04 | `comfy.*` 原语不在渲染层枚举（按「显式未接入」渲染） | 已实现（有意为之） | `docs/CONTRACTS.md` 与设置页取数面 | 原语计数断言 |
@@ -257,9 +257,9 @@
 | --- | --- | --- | --- |
 | GAP-01 | `HARNESS_PLUGIN_IDS` 有 34 枚（1098 增 4 枚角色预设后复算），但 5 枚不在任何 bundle 且无实现：`policy-approval`、`policy-quota`、`policy-egress`、`tool-llm-text`、`skill-provider-extension` | 声明面与装配面不一致，读者易误以为策略面已存在 | 要么补实现，要么从编译期清单删除并同步本文计数；不要长期留空位 |
 | GAP-02 | 分辨率阶梯 `RESOLUTION_TIERS` 已定义未接入生成链路 | 出图尺寸仍按 1 MP 基准，档位语义只在文档里 | 接线需先对齐 `docs/CONTRACTS.md` 入参面；`packages/harness-domain/RESOLUTION.md` 须持续标 experimental |
-| GAP-03 | 五层链路里「模式」层没有设置页（原 1091 计划的模式管理未落码，`SettingsModesPanel` 零命中，六语无 `productModes` 段） | 用户无法查看/管理模式的说明与自定义模式占位 | 属新需求，走 `docs/02-需求/` 五件套再排批 |
+| GAP-03 | 五层链路里「模式」层没有设置页（原 1091 计划的模式管理未落码，`SettingsModesPanel` 零命中，六语无 `productModes` 段） | 用户无法查看/管理模式的说明与自定义模式占位 | 属新需求，走 `docs/02-需求/` 五件套再排批。**1105 部分收口（2026-12-15）**：设置中心只读「会话模式」页已落（`apps/desktop/src/renderer/src/components/settings/SettingsSessionModesPanel.tsx`；`apps/desktop/src/shared/sessionModes.ts` 按 `callablePresets` 非空分「会话模式（角色）」／「资产子智能体」，目录派生、不写死条数）；可管理／自定义模式（GAP-05）仍未做 |
 | GAP-04 | 外部确认策略推送只有写侧通道，无重试、无读回 | 回收（推 `ask`）落空 = 少问一次的 fail-open | 补一次读回对账或在宿主启动/切账号时强制重推并校验返回值 |
-| GAP-05 | 自定义模式（用户新增模式）未实现，模式表是编译期常量 | 模式轴不可扩展 | 与 GAP-03 同批裁决 |
+| GAP-05 | 自定义模式（用户新增模式）未实现，模式表是编译期常量 | 模式轴不可扩展 | 与 GAP-03 同批裁决。**1105 部分收口（2026-12-15）**：运行期身份校验／装配纯函数已落（`packages/harness-agent/src/identity-runtime.ts` 的 `validateRuntimeIdentity`／`extendIdentityRecords`，fail-closed）；持久化落点、IPC、目录化加载与用户编辑未落（OPEN-03 与持久化落点未拍板） |
 | GAP-06 | `app:startup-notice` 通道宿主已实现但渲染层零消费方 | 死通道，占协议面 | 补消费或删除；保留需在 `docs/CONTRACTS.md` 说明用途 |
 | GAP-07 | 真实 LLM + ComfyUI 出图、两视口人工实点未在本批复现 | 「代码全绿」不等于「出图正确」 | 发布前按 §9 的未执行面补做 |
 | GAP-08 | 移动 / Web / CLI 形态未落地（`apps/mobile/` 与 `backend/` 为空） | §2 的多形态承诺未兑现 | 排期决策，不静默扩面 |

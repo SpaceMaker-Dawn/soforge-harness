@@ -68,3 +68,30 @@ describe('1093 I-06 设置页：模式管理导航与面板退场', () => {
     expect(existsSync(join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsModesPanel.tsx'))).toBe(false)
   })
 })
+
+/**
+ * 1105 会话模式落地：原锁→新锁对照。
+ *
+ * 旧锁（上）原样保留：`SettingsModesPanel` 名、`modes` id、`settings.modes` 词条段仍属 1093 退场面。
+ * 新锁只认避让后的新名（`SettingsSessionModesPanel`／`session-modes`／`settings.sessionModes`），
+ * 两者同时成立才说明「旧面未复活、新面已落地」。
+ */
+describe('1105 会话模式落地：新面板在场（原锁→新锁对照）', () => {
+  test('SettingsScreen 挂载 SettingsSessionModesPanel 且含 session-modes 导航项', () => {
+    const screenSource = readFileSync(
+      join(ROOT, 'apps/desktop/src/renderer/src/components/SettingsScreen.tsx'),
+      'utf8',
+    )
+    expect(screenSource).toContain('SettingsSessionModesPanel')
+    expect(screenSource).toMatch(/id:\s*'session-modes'/)
+    expect(existsSync(join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsSessionModesPanel.tsx'))).toBe(
+      true,
+    )
+  })
+
+  test('设置导航出现「会话模式」项，且旧「模式管理」项仍不在', () => {
+    renderSettings()
+    expect(screen.getByRole('button', { name: /会话模式/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /模式管理|Mode management/ })).toBeNull()
+  })
+})

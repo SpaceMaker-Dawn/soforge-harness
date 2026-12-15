@@ -17,6 +17,7 @@ import { SettingsPromptPresetsPanel } from './settings/SettingsPromptPresetsPane
 import { SettingsRail, type SettingsRailGroup, type SettingsRailNavItem } from './settings/SettingsRail'
 import { SettingsShortcutsPanel } from './settings/SettingsShortcutsPanel'
 import { SettingsSkillsPanel } from './settings/SettingsSkillsPanel'
+import { SettingsSessionModesPanel } from './settings/SettingsSessionModesPanel'
 import { SettingsToolsPanel } from './settings/SettingsToolsPanel'
 import { SettingsWorkflowsPanel } from './settings/SettingsWorkflowsPanel'
 
@@ -65,6 +66,13 @@ export function SettingsScreen({
           icon: 'i-sparkles',
           label: t('settings.nav.agents'),
           keywords: 'agents 智能体管理 智能体 agent 角色智能体 场景 怪物 武器 载具 电商 食品 家具 启用 停用',
+        },
+        {
+          // 1105：模式层只读「会话模式」页（条目由预设目录派生，不写死条数；启停仍在「智能体管理」）
+          id: 'session-modes',
+          icon: 'i-sparkles',
+          label: t('settings.nav.sessionModes'),
+          keywords: 'session modes 会话模式 模式 角色 专家 资产 子智能体 subagent',
         },
         {
           id: 'skills',
@@ -203,6 +211,7 @@ export function SettingsScreen({
       skills={
         active === 'skills' ||
         active === 'agents' ||
+        active === 'session-modes' ||
         active === 'prompts' ||
         active === 'tools' ||
         active === 'workflows'
@@ -238,6 +247,8 @@ export function SettingsScreen({
       <SettingsSkillsPanel style={visibility('skills')} />
 
       <SettingsAgentsPanel style={visibility('agents')} />
+
+      <SettingsSessionModesPanel style={visibility('session-modes')} />
 
       <SettingsToolsPanel style={visibility('tools')} />
 
