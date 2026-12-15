@@ -25,7 +25,7 @@
 | L1 入口 | `README.md`（仓根） | 项目定位、多形态接入、工程命令 | 否 |
 | L2 索引 | `docs/README.md`（本文） | 文档链路总图、各文档一句话、门禁五段射程 | 第 1 段复算本文 `.md` 链接存在性与五件套链接重复度 ≤2 |
 | L3 需求台账 | `docs/REQUIREMENTS.md` | `REQ-*`／`GAP-*`／`OPEN-*` 与验收基线 | 第 1、2 段 |
-| L4 现行专项 | `docs/ARCHITECTURE.md`／`CONTRACTS.md`／`DESIGN.md`／`AI-CONSTRAINTS.md`／`DESIGN-AGENTS-SKILLS.md` | 依次：分层与装配现状／协议与错误闭集／UI 规范／约束文档规范／能力归属判定 | 否（`check:docs` 五段都不扫它们；`AI-CONSTRAINTS.md` 描述的 `AGENT.md`／`SKILL.md` 由**段外**的 `npm run check:ai` 复算。这些面的行锚多为历史快照，见 §3 末段） |
+| L4 现行专项 | `docs/ARCHITECTURE.md`／`CONTRACTS.md`／`DESIGN.md`／`AI-CONSTRAINTS.md`／`DESIGN-AGENTS-SKILLS.md`／`UI-UPSTREAM-BACKLOG.md` | 依次：分层与装配现状／协议与错误闭集／UI 规范／约束文档规范／能力归属判定／对 `soforge-design` 的上游扩展清单 | 否（`check:docs` 五段都不扫它们；新增的 `UI-UPSTREAM-BACKLOG.md` 按自身写作纪律只写 `文件:符号` 锚、无行号；`AI-CONSTRAINTS.md` 描述的 `AGENT.md`／`SKILL.md` 由**段外**的 `npm run check:ai` 复算。这些面的行锚多为历史快照，见 §3 末段） |
 | L5 裁定与设计 | `docs/design-preview/*.md`＋签样件 `*.html` | 决策与交互形制的**当批定稿**；被取代的一枚随批删除或改写 | 否（`1094` 线框是第 4 段词表 C-09a–d 的口径出处文本） |
 | L6 需求过程 | `docs/02-需求/{需求号}/`（五件套）＋`docs/test-evidence/` 当批取证件 | 当批需求的施工与验收依据；收口后按 §4 第 1 条出仓 | 第 1、2 段 |
 | L7 对外 | `docs/news/*.md` | 产品身份、变现口径、可直发文案 | 第 2、5 段 |
@@ -40,6 +40,7 @@
 | [DESIGN.md](DESIGN.md) | UI 设计规范要点：三主题、语义令牌、组件宿主、视口验收基线 | 界面改动 |
 | [AI-CONSTRAINTS.md](AI-CONSTRAINTS.md) | `AGENT.md` / `SKILL.md` 的位置、frontmatter、固定章节、写作规则与门禁 | 新增或修改智能体、技能 |
 | [DESIGN-AGENTS-SKILLS.md](DESIGN-AGENTS-SKILLS.md) | 十二个内置智能体与技能职责划分、横切关注点归属、新增能力判定规则 | 决定「这个能力放哪一层」 |
+| [UI-UPSTREAM-BACKLOG.md](UI-UPSTREAM-BACKLOG.md) | 1104 交付的 tier③ 上游扩展清单：`soforge-design@0.3.0` 的 18 条框架债 `U-01`…`U-18`（阻塞 4／观感 4／无障碍 3／能力缺口 7），逐条给包内证据、本仓兜底与代价、建议 API 形制、破坏面与迁移路径；§6 是与 1104 `E-xx` 的映射，§8 点名被剔除的五个候选；1104 第四轮（文档面同步轮）从取证稿定稿入库，包侧读数以 `npm pack soforge-design@0.3.0` 解包件为事实源 | 向上游提需求的人；本仓判定「这条缺口等包还是自己补」时回查 |
 | [../packages/harness-domain/RESOLUTION.md](../packages/harness-domain/RESOLUTION.md) | 分辨率阶梯：按短边定级、横竖屏尺寸、设备映射；**已定义未接线**（experimental） | 出图尺寸相关改动 |
 | [design-preview/1076b-enabled-可选池与每会话模型-语义裁定.md](design-preview/1076b-enabled-可选池与每会话模型-语义裁定.md) | 1076 批的模型可选池与每会话模型裁定；`docs/CONTRACTS.md` 现读 7 处把它当契约条款引用（复算 `grep -c 1076 docs/CONTRACTS.md`），条款落码态逐条核对**未开始** | 改模型可选池／会话模型轴前必读 |
 | [design-preview/1094-会话输入区交互重构-设计预览.html](design-preview/1094-会话输入区交互重构-设计预览.html) | 会话输入区重构的可打开灰阶线框（无对应五件套）；同时是第 4 段 `check-agent-keywords.mjs` 里 C-09a–d 的判据出处文本，删它需先给那四条找新口径落点 | 界面批对照；词表门禁溯源 |
@@ -55,7 +56,7 @@
 | [02-需求/1101a-四身份交互与会话链/1101a-四身份交互与会话链-需求清单.md](02-需求/1101a-四身份交互与会话链/1101a-四身份交互与会话链-需求清单.md) | 1101a（即 1101′）五件套（需求清单／方案评估／实施方案／方案验收／前端对接文档）：Q-01…Q-09 全签样默认、角色③会话链（分析→建议卡→确认门→t2i→可选 edit→archive）、引用两行回填与直通发送、可见反馈与六语键、判据 T3–T6／T8；已落码（2026-12-14 独立复验 AC-01…AC-11、AC-13、AC-14 通过；AC-12 T6 真机走查未执行） | 1101′ 施工与验收对照 |
 | [test-evidence/1098-acceptance-REPORT.md](test-evidence/1098-acceptance-REPORT.md) | 1098 的验收报告，连同目录内探针脚本 `1098-acceptance-probe.test.ts`（不在任何测试 glob 内，需手工 `node --test` 跑）；这是 `docs/test-evidence/` 目前唯一在场的一批 | 验收取证 |
 
-**本表与盘面的关系**：上表逐枚点名了 `docs/design-preview/` 的 7 件（4 md ＋ 3 html）、`docs/` 根级 7 份现行文档，以及 `docs/02-需求/` 与 `docs/news/` 两个已入闸面；`docs/test-report.md`、`docs/需求设计.md`、`docs/test-evidence/` 的 1076/1088 取证面与 `docs/design-preview/1076-*.html` 已不在盘上。四者的处置分两类——`test-report.md`（库内 8 次提交）与 `docs/test-evidence`（13 次）的**库内版本**按提交回溯（`git log --oneline --stat -- docs/test-report.md`），它们被删的**工作树副本从未入库**，只存在于仓外归档 `D:/code/_docs-archive-2026-12-14/`（515 件、49 MB，逐文件 md5 已核；515 为四类清理面口径，归档目录另含本轮 1099 审查页 1 件，合计 516 件）；`docs/需求设计.md` 与 `1076-*.html` 在库内**零提交**，除归档外无第二副本（复算：`git log --oneline -- docs/需求设计.md | wc -l` 为 0）。
+**本表与盘面的关系**：上表逐枚点名了 `docs/design-preview/` 的 7 件（4 md ＋ 3 html）、`docs/` 根级 8 份现行文档（含 1104 第四轮入库的 `UI-UPSTREAM-BACKLOG.md`），以及 `docs/02-需求/` 与 `docs/news/` 两个已入闸面；`docs/test-report.md`、`docs/需求设计.md`、`docs/test-evidence/` 的 1076/1088 取证面与 `docs/design-preview/1076-*.html` 已不在盘上。四者的处置分两类——`test-report.md`（库内 8 次提交）与 `docs/test-evidence`（13 次）的**库内版本**按提交回溯（`git log --oneline --stat -- docs/test-report.md`），它们被删的**工作树副本从未入库**，只存在于仓外归档 `D:/code/_docs-archive-2026-12-14/`（515 件、49 MB，逐文件 md5 已核；515 为四类清理面口径，归档目录另含本轮 1099 审查页 1 件，合计 516 件）；`docs/需求设计.md` 与 `1076-*.html` 在库内**零提交**，除归档外无第二副本（复算：`git log --oneline -- docs/需求设计.md | wc -l` 为 0）。§2 首段的总数句（「46 份／根 7」）未体现本次入库的 `UI-UPSTREAM-BACKLOG.md`——该句与 news 批的份数计数在同一物理行，由该句所有者随下一个入档批一起复算。
 
 ## 3. 工程门禁
 ```bash
@@ -77,7 +78,7 @@ node scripts/smoke-desktop.mjs    # 桌面启动/装配/退出冒烟（先 build
 | 4 | `scripts/check-agent-keywords.mjs` | 智能体分派词表：键集、独占归属、溯源下限、夹具零误派 | 渲染层源码 + `packages/harness-agent` |
 | 5 | `scripts/check-news-copy.mjs` | 对外稿禁语闭集：脚本内 `FORBIDDEN` 现文（条数与词形复算 `grep -c "    label:" scripts/check-news-copy.mjs`；营销面一键／必爆／免费额度／svip 解锁／过审／不限张数，计费与权益面按次收费／免费会员／编排深度解锁／词表单卖／全额退款／承诺兑付。2026-12-13 第 7 批只加不依赖语境的硬词形：`必爆` 收 保底效果／保底播放，`按次收费` 收 按次算／按张计费／按张买，`词表单卖` 收 单独售卖／拆开卖，退款条改收短形 全额退／无条件退）全量匹配，命中逐条打印「文件:行 + 规则名 + 命中词形 + 该行片段」；四类豁免照样打印——同行**闭合**引号「」『』“”或 `""`（未闭合不豁免）仅对**口径层** `01-`／`02-`／`10-`／`40-`／`README` 生效，可直发面 `20-`／`21-`／`30-` 引号内命中仍红；三反引号围栏、节级 `<!-- news-copy:section-ignore 原因 -->`（止于下一个标题行）、同行点名 `<!-- news-copy:ignore 原因 -->` 三类两面对用，标记缺原因即判失败。`re` 只认本条列出的词形（口径 `key` 是「为何禁」的出处关键词、不是匹配模式），10 §0.3 里要靠否定词或语境才能判定的条目明确**不机检**（清单见脚本 `MANUAL_FORMS` 现文，项数由输出的口径提示行自报），仍属发布前人工抽查项；无总闸、无目录白名单、无 `--force`，汇总行给命中／判失败／引用豁免／围栏豁免／节级豁免／点名豁免六个数。取数别只 `tail -1`：通过时汇总行走 stdout 且排在通过句上一行，失败时走 stderr 且排在收尾提示之上，统一跑 `node scripts/check-news-copy.mjs 2>&1` 再取含「禁语闭集」的那一行 | `docs/news/*.md`（2026-12-13 接入；含 01／02 与 README 共 8 份） |
 
-仍不入闸的现存面（已知局限，不是遗漏）：`docs/ARCHITECTURE.md`、`docs/CONTRACTS.md`、`docs/DESIGN-AGENTS-SKILLS.md`、`docs/AI-CONSTRAINTS.md`、`docs/design-preview/**`（L5 裁定与设计页，含本页索引引用的 7 件）与 `AGENTS.md` 里的行锚——它们的锚密度高且多为历史取证快照，纳入即需整批转符号锚。**后果**：design-preview 的引用准确性只由写它的那一批自行 `grep` 复核，闸门不会替你把死路径变红。
+仍不入闸的现存面（已知局限，不是遗漏）：`docs/ARCHITECTURE.md`、`docs/CONTRACTS.md`、`docs/DESIGN-AGENTS-SKILLS.md`、`docs/AI-CONSTRAINTS.md`、`docs/UI-UPSTREAM-BACKLOG.md`（该文只写 `文件:符号` 锚、无行号）、`docs/design-preview/**`（L5 裁定与设计页，含本页索引引用的 7 件）与 `AGENTS.md` 里的行锚——它们的锚密度高且多为历史取证快照，纳入即需整批转符号锚。**后果**：design-preview 的引用准确性只由写它的那一批自行 `grep` 复核，闸门不会替你把死路径变红。
 
 ## 4. 文档纪律
 
