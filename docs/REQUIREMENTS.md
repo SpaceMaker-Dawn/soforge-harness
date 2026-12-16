@@ -170,9 +170,10 @@
 | 编号 | 需求 | 状态 | 落地位置 | 复算 |
 | --- | --- | --- | --- | --- |
 | REQ-L-01 | 凭据只进模型网关的隔离子上下文，不进执行面/协议/日志/审计/快照 | 已实现 | `llm-gateway` 插件与 `secrets` 端口 | 隔离断言 + 人工评审 |
-| REQ-L-02 | 模型目录、手动添加与持久化；品牌图标与友好名称；接入方式（remote/local）随连接落库，未落库时按地址形状反推且不覆盖已落库值；可选池（`enabled`）只让启用行进会话区、会话选择只作用本会话并与连接同落 `models.bin` | 已实现 | `models:*` 通道组与 `packages/harness-llm` | 设置页模型面板 + `tests/renderer/model-pool-dom.test.tsx` |
+| REQ-L-02 | 模型目录、手动添加与持久化；品牌图标与友好名称；接入方式（remote/local）随连接落库，未落库时按地址形状反推且不覆盖已落库值；可选池（`enabled`）只让启用行进会话区、会话选择只作用本会话并与连接同落 `models.bin`；「新会话」草稿态也列可选池，选的那一行只活在本进程内存、会话诞生时转成该会话的会话选择（随第一条消息带走，不改全局默认）；行名等于型号原串时展示层改按友好名（主行友好名＋副行原始 id），用户自己填过的行名照原样 | 已实现（草稿层与友好名行 2026-12-16 收口，1111 收口批） | `models:*` 通道组与 `packages/harness-llm` | 设置页模型面板 + `tests/renderer/model-pool-dom.test.tsx`（MP1…MP3 池与会话腿；MP4 草稿写侧只落内存；MP9/MP10 转交与被拒不阻断；MP11 友好名行；MP12 装配锁校转交点与发送链等待） |
 | REQ-L-03 | `llm-text` 默认不对 MCP 暴露；`agents.*` 默认不注册到 MCP | 已实现 | `packages/harness-runtime/src/mcp.ts` | `node tools/…` 不适用；以契约快照 4 工具为准 |
 | REQ-L-04 | 运行时配置收口 `config/`：内置默认 → `config.yaml` → `config.local.yaml` → 环境变量 | 已实现 | `apps/desktop/src/shared/config.ts` 的 schema | 字段只增不改 |
+| REQ-L-05 | 模型设置面板收敛为单层卡：不再把某条连接当「全局默认」独立展示、也没有独立的连接检测按钮；远程连接填好接口地址与密钥后自动拉取远端型号列表，勾选后批量落库，手填型号并入同一批保存；拉取失败时明示原因并在候选区为空时用厂商预设的已知型号兜底（自定义端点不编 id）；页脚「本次添加」按真要落库那一集计数；抽屉遮罩从自定义标题栏下沿起算、不压右上角窗口控件，页脚计数串独占一行；密钥仍只单向进宿主 | 已实现（1111 落码，2026-12-16；同日补排版与失败可见性收口；真机两视口读数见当批方案验收） | `host/src/main/model-connection-service.ts` 的 `listRemote`、`apps/desktop/src/renderer/src/components/settings/SettingsModelPanel.tsx`、`apps/desktop/src/shared/model-presets.ts` 的 `knownModelsOfPreset` | `apps/desktop/tests/renderer/settings-model-panel-dom.test.tsx`（候选区自动拉取／批量入参／手填同批／限高滚动与 CSS 源码锁；P1…P5 校预设兜底候选、失败原因可见、本机方式页脚计数、遮罩栏高 token 与页脚换行） |
 
 ### 5.8 会话、计划与事件（REQ-H）
 
@@ -213,7 +214,7 @@
 | REQ-K-01 | 单一协议：`harness-protocol` 是事实源，Electron IPC 与 MCP 都只是投影 | 已实现 | `packages/harness-protocol/src/index.ts` 与 `desktop-ipc.ts` | 契约快照 |
 | REQ-K-02 | MCP 恰好四工具：`skills.list` / `skills.invoke` / `runs.get` / `runs.cancel`，形状不变；`skills.list` 返回体 11 字段冻结 | 已实现 | `packages/harness-runtime/src/mcp.ts` | `node scripts/contract-snapshot.mjs --check` |
 | REQ-K-03 | 新能力只走桌面 IPC，不留兼容投影、不做过渡期双读 | 已实现（纪律） | `AGENTS.md` §「单一协议」；`docs/CONTRACTS.md` | 快照零 diff |
-| REQ-K-04 | 桌面 IPC 通道按域分组（`app:` `window:` `auth:` `comfy:` `engine:` `harness:` `llm:` `models:` `agents:` `tool:` `workspace:` `session:` `asset:` `data:` `skill:` `plugins:` `confirm:` 等） | 已实现 | `packages/harness-protocol/src/desktop-ipc.ts` 的 `IPC` | 复算：`grep -oE "'[a-z][a-zA-Z]*(:[a-zA-Z0-9-]+)+'" packages/harness-protocol/src/desktop-ipc.ts \| sort -u \| wc -l`（现读 100 枚通道字面量；宿主侧 `handle`/`on` 注册点 80 处） |
+| REQ-K-04 | 桌面 IPC 通道按域分组（`app:` `window:` `auth:` `comfy:` `engine:` `harness:` `llm:` `models:` `agents:` `tool:` `workspace:` `session:` `asset:` `data:` `skill:` `plugins:` `confirm:` 等） | 已实现 | `packages/harness-protocol/src/desktop-ipc.ts` 的 `IPC` | 复算：`grep -oE "'[a-z][a-zA-Z]*(:[a-zA-Z0-9-]+)+'" packages/harness-protocol/src/desktop-ipc.ts \| sort -u \| wc -l`（现读 102 枚通道字面量、宿主侧 `handle`/`on` 注册点 82 处，均为 2026-12-16 手工读数，较 1111 落码前的 101/81 各 +1；复算注册面：`grep -rhoE "\b(handle\|on)\(IPC\.[A-Za-z0-9_]+" host/src/main/bindings/ipc/*.ts \| wc -l`） |
 | REQ-K-05 | 字段只增不删、枚举只增不改义；改契约同批更新协议、桌面类型与 `docs/CONTRACTS.md` | 已实现（纪律） | `docs/CONTRACTS.md` | 快照 + 评审 |
 | REQ-K-06 | `harness:*` 通道是 MCP 四工具的镜像投影，不引入第五种语义 | 已实现 | `desktop-ipc.ts` 与 `host/src/main/bindings/ipc/` | 快照 |
 

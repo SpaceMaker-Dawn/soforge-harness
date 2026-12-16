@@ -297,6 +297,34 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
     ctx 看不见这条守卫）。装配锁：`host/tests/main/harness-plugin-cascade.test.ts` 断真内核 `state === ACTIVE`，
     终态判据是仓根 `npm run smoke:desktop` 退出码 0；`packages/harness-agent` 只把运行载荷里已有的 `sessionId` 转交给 `AgentGateway.completeText`
     的可选 `options`（不解析、不传端点与密钥）。`packages/harness-llm` 与 `LlmRequest` 未改，会话解析整体留在宿主。
+- 1111 远端型号列表与批量落库投影（只增不改：新增 1 条 channel 与 1 个可选写侧字段）：
+  - `models:list-remote`（`IPC.modelsListRemote`，`packages/harness-protocol/src/desktop-ipc.ts`；桥方法
+    `DesktopBridge.modelsListRemote(request)`）：DTO `ModelRemoteListRequest {id?, draft?}` /
+    `ModelRemoteListResult {models: string[], truncated: boolean}` 定义于
+    `packages/harness-protocol/src/desktop-models.ts`，与 `models:probe` 的 `ModelProbeRequest` 同形制——
+    `draft` 服务「正在填的表单」，`id` 服务「已存连接重新拉取」。宿主腿
+    `host/src/main/bindings/ipc/models-ipc.ts` 的 handler 直接把 `event.signal` 交给
+    `host/src/main/model-connection-service.ts` 的 `listRemote`，渲染层取消/防抖重发即中止上一次请求。
+    **与探测的两处口径差**：不要求型号 id（用户正是先列再挑），也不回落全局默认链（列表要的是「这一家有什么」，
+    拿别的地址去敲只会列出无关型号）；地址非法/缺席统一抛 `LlmError('not_configured', '请先填写合法的接口地址')`。
+    出参只有型号 id 字符串、顺序沿用远端返回，条数在宿主投影处截到 `MODEL_REMOTE_LIST_LIMITS.maxModels`（60），
+    超出置 `truncated: true` 并由界面明示——截断不能对用户隐身。逐条长度沿用 `MODEL_CONNECTION_LIMITS.model`
+    （列出来却存不下是缺陷）。无计费、无缓存、不落任何凭据：`GET /models` 每次现敲。
+  - 密钥单向口径随之扩围：`apiKey` 允许出现的请求体由 `models:save` / `models:probe` 增至三处（加
+    `models:list-remote`），仍是**只写不读**——任何响应、事件与公共投影只含 `hasKey`，`ModelRemoteListResult`
+    里没有密钥位。`draft.apiKey` 留空且带 `draft.id` 时沿用该行已存密钥（编辑态不必重填），`clearKey: true`
+    则按空处理。
+  - 批量落库**不另开通道**：`ModelConnectionInput.models?: string[]`（1111）是 `models:save` 入参的一个可选位。
+    非空即「一次添加多枚型号」，`host/src/main/model-connection-store.ts` 的 `saveBatch` 按 `[model, ...models]`
+    去重展开成 N 条单型号连接（同一 `baseUrl`；未送密钥且同地址已有带密钥的行时新行沿用该行密文，送了或要求清除则
+    按同地址逐行覆写，使一次勾选只对应一份凭据）。额度按**去重后的新增数**判（已存在的行不占额度），
+    超出 `maxConnections` 整批拒并回报还能添加几条——悄悄截掉一半比拒绝更糟。命名：未填名称时每行取自己的型号，
+    填了名称且为多枚勾选才追加 `· 型号` 后缀让同名兄弟行可辨。本位**不回读**、不进 `ModelConnectionPublic`
+    （落库后每行仍是一枚型号），缺席即单条保存、与改造前逐字一致。批量校验只认字符串数组：形制非法当场抛中文消息，
+    空串条目丢这一条，空数组与缺省同义。
+  - 模型设置面板的「全局默认」独立层与逐行检测按钮退场属界面收敛，**不减协议字段**：`ModelState.effective`、
+    `models:probe` 与 `models:activate` 通道原样保留（`models:activate` 的无会话那一腿仍供既有调用面与首条自动置位），
+    只是渲染层不再把它做成独立卡；面板改由候选区驱动，`models:list-remote` 的读回不进任何快照/日志/审计。
 - 1077 桌面桥同步方法：`DesktopBridge.setUiScale(factor)` 由沙箱 preload 经
   `webFrame.setZoomFactor` 直接应用界面缩放（0.9 / 1 / 1.1），不新增 IPC channel；非法值保持当前缩放。
   渲染层偏好 `sf.desktop.prefs.uiFontSize` 只增枚举字段（默认 `medium` = 100%），根节点 `--ui-zoom`
@@ -425,8 +453,8 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
 - 传输层内核服务解析（1070 修复）：IPC 请求期一律经内核宿主 `getService`（内核根上下文）解析，
   不在插件作用域 ctx 上惰性读取其他插件的服务（cordis 以 without inject 拒绝）。
 - MCP 传输安全：Bearer token `timingSafeEqual`、Host/Origin 校验、72MB body 上限。
-- 密钥：API Key/令牌/加密密钥不进协议消息（唯一例外：1076 `models:save`/`models:probe` 请求体，
-  只写不读）、日志、审计与任务快照；本地密钥走 `config/config.local.yaml`（已忽略）；
+- 密钥：API Key/令牌/加密密钥不进协议消息（唯一例外：1076 `models:save`/`models:probe` 与 1111
+  `models:list-remote` 请求体，均只写不读）、日志、审计与任务快照；本地密钥走 `config/config.local.yaml`（已忽略）；
   用户添加的模型连接密钥只存于 safeStorage 加密的 `userData/models.bin`，界面仅显示 `hasKey`。
 
 ## 授权档位与确认面（1097 第 18a/18b/18d 轮、第 20 轮与第 23a/23b/25/29 轮已落码，2026-12-10 登记）

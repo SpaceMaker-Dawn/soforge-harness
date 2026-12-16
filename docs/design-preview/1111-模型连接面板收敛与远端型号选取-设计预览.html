@@ -136,11 +136,11 @@ th{background:var(--p-panel2);font:600 11px var(--p-mono);color:var(--p-muted);w
 .fld{display:flex;flex-direction:column;gap:6px}
 .fld>label{font:600 9.5px var(--font-mono);letter-spacing:.12em;color:var(--muted-2)}
 .fld .ctl{height:32px;border:1px solid var(--line);background:var(--elevated);border-radius:7px;color:var(--fg);font:11.5px var(--p-sans);padding:0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.kind-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.kind-card{border:1px solid var(--line);background:var(--elevated);border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:3px;text-align:left;cursor:pointer}
-.kind-card b{color:var(--fg);font-size:11px;font-weight:600}
-.kind-card small{color:var(--muted-2);font-size:9.5px;line-height:1.5}
-.kind-card[aria-pressed="true"]{border-color:rgba(var(--cyan-rgb),.4);background:var(--cyan-soft)}
+.model-kind-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.model-kind-card{border:1px solid var(--line);background:var(--elevated);border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:3px;text-align:left;cursor:pointer}
+.model-kind-card b{color:var(--fg);font-size:11px;font-weight:600}
+.model-kind-card small{color:var(--muted-2);font-size:9.5px;line-height:1.5}
+.model-kind-card[aria-pressed="true"]{border-color:rgba(var(--cyan-rgb),.4);background:var(--cyan-soft)}
 .models{border:1px solid var(--line);border-radius:8px;background:var(--elevated);overflow:hidden}
 .models-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 11px;border-bottom:1px solid var(--line-soft);background:var(--surface-2)}
 .models-h span{font:600 9px var(--font-mono);letter-spacing:.12em;color:var(--muted-2)}
@@ -186,7 +186,7 @@ th{background:var(--p-panel2);font:600 11px var(--p-mono);color:var(--p-muted);w
 <div class="wrap">
   <header class="top">
     <div>
-      <div class="kicker">DESIGN PREVIEW · 1111 · 待签样</div>
+      <div class="kicker">DESIGN PREVIEW · 1111 · 签样按「尽快实施」授权视为认可 · 已落码待收口</div>
       <h1>模型连接面板收敛与远端型号选取</h1>
       <p class="lead">诉求：设置页不再给「全局默认」独立展示位与专属检测按钮，远端连接降到与普通行同级；填好远程密钥后自动取得可用型号列表，一次可落多枚型号；会话输入框的模型选择形制对齐参照图。本件是**落码前的形制签样**，不是实现事实。</p>
     </div>
@@ -201,7 +201,7 @@ th{background:var(--p-panel2);font:600 11px var(--p-mono);color:var(--p-muted);w
   <div class="banner">
     <b>签样范围与红线</b>：本件只裁「形制」，不裁未拍板的契约。<b>D-02（多型号落库形状）</b>、<b>D-03（是否新增桌面 IPC 通道）</b>与 <b>D-05（图二的倍率／上新／经济）</b>三条见
     <a href="../02-需求/1111-模型连接面板收敛与远端型号选取/1111-模型连接面板收敛与远端型号选取-方案评估.md">方案评估 §3</a>，未答复前 I-03…I-06 不排。样张 C 里<b>没有</b>倍率数字与「经济」档位，是有意不做（无数据源 + 属对外价格承诺面），不是漏画。
-    <br>类名诚实性：样张所用 <code>.settings-row</code>／<code>.model-row-actions</code>／<code>.kind-card</code>／<code>.composer-model-shell</code> 等均在 HEAD 样式表里真有规则（逐字来源已在 <code>&lt;style&gt;</code> 注释标注）；新增的 <code>.models</code>／<code>.mrow</code>／<code>.cbx</code> 三族是**待落码类名**，落码时须同批在 <code>desktop.css</code> 写规则并加产物层锁，避免重演「JSX 有类名、CSS 0 规则」。
+    <br>类名诚实性：样张所用 <code>.settings-row</code>／<code>.model-row-actions</code>／<code>.model-kind-card</code>／<code>.composer-model-shell</code> 等均在 HEAD 样式表里真有规则（逐字来源已在 <code>&lt;style&gt;</code> 注释标注；本件首版把接入方式双卡写成 <code>.kind-grid</code>／<code>.kind-card</code>，盘上从无该裸名，2026-12-16 落码批已改回真名 <code>.model-kind-grid</code>／<code>.model-kind-card</code>——生产选择器另以 <code>.model-form </code> 前缀抬特异性）。<code>.models</code>／<code>.mrow</code>／<code>.cbx</code> 三族原为**待落码类名**，2026-12-16 已随 1111 在 <code>desktop.css</code> 末尾同批落规则并加源码层锁；落码时又新增两族样张未画的 <code>.model-manual-row</code>（手填兜底行）与 <code>.model-form-tally</code>（页脚计数位，把「本次添加 N 条」推到行首以替掉右侧留白）。样张里的样式仍是示意，生效值以 <code>desktop.css</code> 与产物层为准。
   </div>
 
   <nav class="toc">
@@ -317,9 +317,9 @@ th{background:var(--p-panel2);font:600 11px var(--p-mono);color:var(--p-muted);w
               </div>
               <div class="fld">
                 <label>接入方式 · 2/3</label>
-                <div class="kind-grid">
-                  <button class="kind-card" aria-pressed="true"><b>远端服务</b><small>OpenAI 兼容地址 + API Key，可拉取型号列表</small></button>
-                  <button class="kind-card" aria-pressed="false"><b>本机服务</b><small>Ollama／llama.cpp 等本机端点，不拉列表</small></button>
+                <div class="model-kind-grid">
+                  <button class="model-kind-card" aria-pressed="true"><b>远端服务</b><small>OpenAI 兼容地址 + API Key，可拉取型号列表</small></button>
+                  <button class="model-kind-card" aria-pressed="false"><b>本机服务</b><small>Ollama／llama.cpp 等本机端点，不拉列表</small></button>
                 </div>
               </div>
               <div class="fld">
