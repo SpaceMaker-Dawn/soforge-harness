@@ -496,12 +496,12 @@ describe('1094 C-20 ②：modeSource 的存储形状（只增、缺字段读作 
 })
 
 /**
- * 1107 第二批 WP-DEFAULT：默认**会话模式（座位）**的用户层。
+ * 1107 第二批 WP-DEFAULT：默认**Agent 预设（座位）**的用户层（概念原称「会话模式」）。
  * 判定对象同样是落库形状 + 链的取数结果，不是源码字符串。四层链在座位轴只剩三层
  * （内置层是「自动分派」，任何目录状态下都成立，故不存在形态轴那种「内置值被删光」的入口）——
  * 本节的①②即把这条差异钉住：默认只作用无会话记录的那一段。
  */
-describe('1107 第二批：默认会话模式的用户层与取数链', () => {
+describe('1107 第二批：默认 Agent 预设的用户层与取数链', () => {
   const row = (workspaceId: string): Record<string, unknown> | undefined =>
     fakes.prefsService.pluginValues(NAMESPACE)[`ws.${workspaceId}`] as Record<string, unknown> | undefined
 

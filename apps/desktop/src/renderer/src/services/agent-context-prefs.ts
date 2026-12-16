@@ -325,7 +325,7 @@ export function readAgentModeSource(sessionId: string | null | undefined): Agent
 
 
 /**
- * 1107 第二批 WP-DEFAULT：默认**会话模式（座位）**的用户层。
+ * 1107 第二批 WP-DEFAULT：默认**Agent 预设（座位）**的用户层（概念原称「会话模式」）。
  *
  * 形状：`ws.<workspaceId>.defaultSeat` = preset id 串，与 `defaultMode` 同一行的「只增」字段。
  * 取数链与 `resolveEffectiveMode` 同形，但**只到三层**：会话记忆 > 工作区层 > 内置层。

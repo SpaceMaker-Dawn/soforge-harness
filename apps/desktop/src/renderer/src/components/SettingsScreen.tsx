@@ -16,7 +16,7 @@ import { SettingsProfilePanel } from './settings/SettingsProfilePanel'
 import { SettingsPromptPresetsPanel } from './settings/SettingsPromptPresetsPanel'
 import { SettingsRail, type SettingsRailGroup, type SettingsRailNavItem } from './settings/SettingsRail'
 import { SettingsShortcutsPanel } from './settings/SettingsShortcutsPanel'
-import { SettingsSessionModesPanel } from './settings/SettingsSessionModesPanel'
+import { SettingsAgentPresetsPanel } from './settings/SettingsAgentPresetsPanel'
 import { SettingsSubagentsPanel } from './settings/SettingsSubagentsPanel'
 import { SettingsToolsPanel } from './settings/SettingsToolsPanel'
 import { SettingsWorkflowsPanel } from './settings/SettingsWorkflowsPanel'
@@ -69,11 +69,11 @@ export function SettingsScreen({
             'agents 智能体管理 智能体 agent 角色智能体 场景 怪物 武器 载具 电商 食品 家具 视频博主 广告创意 小说创作 启用 停用 可调用的子智能体',
         },
         {
-          // 1105：模式层只读「会话模式」页（条目由预设目录派生，不写死条数；启停仍在「智能体管理」）
-          id: 'session-modes',
+          // 1105 落地、更名批：只读「Agent 预设」页（原称「会话模式」；条目由预设目录派生，不写死条数；启停仍在「智能体管理」）
+          id: 'agent-presets',
           icon: 'i-sparkles',
-          label: t('settings.nav.sessionModes'),
-          keywords: 'session modes 会话模式 模式 角色 专家 会话链 形态 子智能体 subagent',
+          label: t('settings.nav.agentPresets'),
+          keywords: 'agent presets 预设 Agent 预设 会话模式 session modes 模式 角色 专家 专项能力 会话链 形态 子智能体 subagent',
         },
         {
           // 1109：导航名与词条不变，槽位内容已由技能管理换成子智能体只读页（移动非复制）
@@ -214,7 +214,7 @@ export function SettingsScreen({
       skills={
         active === 'skills' ||
         active === 'agents' ||
-        active === 'session-modes' ||
+        active === 'agent-presets' ||
         active === 'prompts' ||
         active === 'tools' ||
         active === 'workflows'
@@ -253,7 +253,7 @@ export function SettingsScreen({
 
       <SettingsAgentsPanel style={visibility('agents')} />
 
-      <SettingsSessionModesPanel style={visibility('session-modes')} />
+      <SettingsAgentPresetsPanel style={visibility('agent-presets')} />
 
       <SettingsToolsPanel style={visibility('tools')} />
 

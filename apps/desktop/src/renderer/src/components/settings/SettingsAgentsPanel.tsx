@@ -350,7 +350,7 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
         </div>
       )}
 
-      {/* 1107 第二批 WP-DEFAULT：默认会话模式（座位）——与会话态那节同形，读同一条链的工作区层以下 */}
+      {/* 1107 第二批 WP-DEFAULT：默认 Agent 预设（座位）——与会话态那节同形，读同一条链的工作区层以下 */}
       {defaultLayer?.workspaceId && (
         <div className="settings-section">
           <div className="settings-section-head">

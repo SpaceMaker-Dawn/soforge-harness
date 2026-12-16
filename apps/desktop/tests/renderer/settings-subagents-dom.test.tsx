@@ -7,7 +7,7 @@ import { SettingsScreen } from '@/components/SettingsScreen'
 import { SettingsSubagentsPanel } from '@/components/settings/SettingsSubagentsPanel'
 import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { fallbackModelState } from '@/services/models'
-import { sessionModeGroupsOf } from '@desktop/shared/sessionModes'
+import { agentPresetGroupsOf } from '@desktop/shared/agentPresets'
 import type { AgentPresetDescriptor } from '@desktop/shared/ipc'
 
 /**
@@ -17,7 +17,7 @@ import type { AgentPresetDescriptor } from '@desktop/shared/ipc'
  * 1. **槽位**——`SettingsScreen` 渲染后，`skills` 段可见的那一节是本页面（含 `subagents-groups`），
  *    技能管理器（`.settings-page-skills`）只在 `tools` 段可见；这一层用 inline style 的 `display` 判定，
  *    因为设置中心把所有面板同时挂载（DOM 在场 ≠ 可见，1107 验收已记过这个陷阱）。
- * 2. **内容**——资产子智能体组按整份目录派生，条数由 `sessionModeGroupsOf` 复算不写死；
+ * 2. **内容**——资产子智能体组按整份目录派生，条数由 `agentPresetGroupsOf` 复算不写死；
  *    行内含 id、描述与形态／会话链标签，缺 `description` 的那员走回退文案臂。
  * 3. **只读**——整页零控件（启停仍在「智能体管理」）。
  * 4. **词条**——六语新增三键齐备、`paramsMoved*` 三键不回场、页面头三枚词条按新承载面对调。
@@ -146,7 +146,7 @@ beforeEach(() => {
 })
 
 function assetIds(): string[] {
-  return sessionModeGroupsOf(FIXTURE as unknown as AgentPresetDescriptor[])
+  return agentPresetGroupsOf(FIXTURE as unknown as AgentPresetDescriptor[])
     .find((group) => group.id === 'assetAgent')!
     .items.map((item) => item.presetId)
 }
@@ -204,14 +204,14 @@ describe('1109「技能管理」页承载子智能体', () => {
       assetIds().map((id) => `subagents-asset-row-${id}`).sort(),
     )
     expect(rows.length).toBe(3)
-    expect(within(group).getByText(ZH.sessionModes.groups.assetAgent)).toBeTruthy()
+    expect(within(group).getByText(ZH.agentPresets.groups.assetAgent)).toBeTruthy()
 
     const character = screen.getByTestId('subagents-asset-row-agent-character')
     expect(character.textContent).toContain('角色智能体')
     expect(character.textContent).toContain('agent-character')
     expect(character.textContent).toContain('角色设定')
-    expect(character.textContent).toContain(ZH.sessionModes.metaForms)
-    expect(character.textContent).toContain(ZH.sessionModes.metaSessionShape)
+    expect(character.textContent).toContain(ZH.agentPresets.metaForms)
+    expect(character.textContent).toContain(ZH.agentPresets.metaSessionShape)
 
     // 缺 description 的那员走描述符回退文案，不留一行假说明
     const furniture = screen.getByTestId('subagents-asset-row-agent-furniture')
@@ -283,10 +283,10 @@ describe('1109「技能管理」页承载子智能体', () => {
     expect(agentsPanel).toContain('loadAgentSettings(currentUserId())')
 
     const modesPanel = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsSessionModesPanel.tsx'),
+      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx'),
       'utf8',
     )
-    expect(modesPanel).toContain("group.id === 'sessionMode'")
+    expect(modesPanel).toContain("group.id === 'rolePreset'")
     expect(modesPanel).toContain('const callableLabel =')
 
     const host = readFileSync(
@@ -298,24 +298,24 @@ describe('1109「技能管理」页承载子智能体', () => {
     expect(host).not.toContain("<SettingsSkillsPanel style={visibility('skills')}")
 
     // 1109 差额（验收 O-2）：搜索关键词面随内容面走——本批三次改动都动过这三行，
-    // 且全仓没有任何判据覆盖过 settings 导航关键词，故在此钉住：会话模式页仍渲染行内「可调用的子智能体」
+    // 且全仓没有任何判据覆盖过 settings 导航关键词，故在此钉住：Agent 预设页（原「会话模式」）仍渲染行内「可调用的子智能体」
     // 元信息 ⇒「子智能体／subagent」不得从该页词面消失；「资产」组已改在技能管理页渲染，不回加。
     const kw = (prefix) => {
       const m = new RegExp(`'(${prefix}[^']*)'`).exec(host)
       if (!m) throw new Error(`SettingsScreen 缺 ${prefix} 的 keywords 串`)
       return m[1]
     }
-    const modesKw = kw('session modes ')
+    const modesKw = kw('agent presets ')
     const skillsKw = kw('skills subagents ')
     const agentsKw = kw('agents ')
-    expect(modesKw, '会话模式页搜索词丢了「子智能体」').toMatch(/子智能体/)
-    expect(modesKw, '会话模式页搜索词丢了 subagent').toMatch(/subagent/)
+    expect(modesKw, 'Agent 预设页搜索词丢了「子智能体」').toMatch(/子智能体/)
+    expect(modesKw, 'Agent 预设页搜索词丢了 subagent').toMatch(/subagent/)
     expect(modesKw, '资产子智能体已不在本页渲染，搜索词不得留它').not.toMatch(/资产/)
     expect(skillsKw, '技能管理槽搜索词丢了资产子智能体').toMatch(/资产子智能体/)
     expect(skillsKw, '可调段不在本页，技能管理搜索词不得留它').not.toMatch(/可调用的子智能体/)
     expect(agentsKw, '可调段已回「智能体管理」页，搜索词须在场').toMatch(/可调用的子智能体/)
 
-    const pure = readFileSync(join(ROOT, 'apps/desktop/src/shared/sessionModes.ts'), 'utf8')
+    const pure = readFileSync(join(ROOT, 'apps/desktop/src/shared/agentPresets.ts'), 'utf8')
     expect(pure).toContain("id: 'assetAgent'")
   })
 
@@ -331,17 +331,17 @@ describe('1109 子智能体页词条六语齐备', () => {
         expect(value, `${locale} 的 ${key} 含内部标识/路径`).not.toMatch(/[\\/]|settings\.skills\./)
       }
       for (const key of ['metaCallable', 'callableNone']) {
-        const value = String(copy.sessionModes?.[key] ?? '').trim()
-        expect(value, `${locale} 缺仍在消费的 settings.sessionModes.${key}`).not.toBe('')
+        const value = String(copy.agentPresets?.[key] ?? '').trim()
+        expect(value, `${locale} 缺仍在消费的 settings.agentPresets.${key}`).not.toBe('')
       }
       for (const key of ['paramsMovedTitle', 'paramsMovedBody', 'paramsMovedCta']) {
         expect(copy.skills?.[key], `${locale} 仍有无消费者的 settings.skills.${key}`).toBeUndefined()
       }
-      // 同一概念两面一名：agents 页可调段标题与会话模式页行内元信息同语同词（旧译名不再并存）
+      // 同一概念两面一名：agents 页可调段标题与 Agent 预设页行内元信息同语同词（旧译名不再并存）
       expect(String(copy.agents?.callableTitle ?? ''), `${locale} 可调段标题术语未归一`).not.toMatch(
         /하위 에이전트|Unteragenten/,
       )
-      expect(copy.sessionModes?.metaCallable, `${locale} metaCallable 与 agents.callableTitle 不同词`).toBe(
+      expect(copy.agentPresets?.metaCallable, `${locale} metaCallable 与 agents.callableTitle 不同词`).toBe(
         copy.agents?.callableTitle,
       )
     }
@@ -374,7 +374,7 @@ describe('1109 子智能体页词条六语齐备', () => {
       expect(copy.skills.desc, `${locale} skills.desc 仍承诺逐员标注可调用的子智能体`).not.toMatch(claim)
       expect((copy.skills?.desc ?? '').trim(), `${locale} skills.desc 为空`).not.toBe('')
       expect(copy.skills.desc.trim().length, `${locale} skills.desc 短到不再是说明`).toBeGreaterThan(20)
-      expect(copy.sessionModes.desc, `${locale} sessionModes.desc 少了去向指引`).toMatch(
+      expect(copy.agentPresets.desc, `${locale} agentPresets.desc 少了去向指引`).toMatch(
         /技能管理|Skills|スキル|스킬/,
       )
     }

@@ -255,7 +255,7 @@ describe('1106 AUTH-3 I-09：只读可调子智能体摘要段', () => {
 })
 
 /**
- * 1107 第二批 WP-DEFAULT：设置页「本工作区默认会话模式（座位）」那半张卡。
+ * 1107 第二批 WP-DEFAULT：设置页「本工作区默认 Agent 预设（座位）」那半张卡（概念原称「会话模式」）。
  * 复用上面的桥夹具（目录四员、启停全默认）——判据按注册表复算行数，期望值不在本文件手抄条数；
  * 另一半判据是**落库形状**：默认座位与默认形态共用 `ws.<id>` 一行，两轴各写各的字段。
  */
@@ -271,7 +271,7 @@ const SEAT_KEYS = [
   'defaultSeatBuiltin',
 ] as const
 
-describe('1107 第二批 WP-DEFAULT：默认会话模式下拉由目录驱动，且与工作区层的默认形态共行', () => {
+describe('1107 第二批 WP-DEFAULT：默认 Agent 预设下拉由目录驱动，且与工作区层的默认形态共行', () => {
   test('行数＝「自动」一枚 + 目录里可落座的 preset；preset 行说明取描述符现文', async () => {
     const user = userEvent.setup()
     render(<SettingsAgentsPanel />)
@@ -360,9 +360,9 @@ describe('1107 第二批 WP-DEFAULT：默认会话模式下拉由目录驱动，
 
   /**
    * 1107 第二批收口 X5：座位轴失效行的两条判据。**改前六语全红**（现文写的是「座位／seat／シート／좌석／
-   * Sitzplatz」那一套，与本节标题的「会话模式／session role／セッション役割」断裂；插值位是 `{value}` =
+   * Sitzplatz」那一套，与本节标题的「Agent 预设（原「会话模式」）／session role／セッション役割」断裂；插值位是 `{value}` =
    * 面板直接把裸 presetId 投给用户）。词面判据只能逐语取本语现词：en 的 "session mode" 指形态轴、zh 的
-   * 「会话模式」指座位轴，轴名跨语倒置 ⇒ 六语同词反而是错的。插值位判据与 `SettingsAgentsPanel.tsx` 的
+   * 「Agent 预设」（原「会话模式」）指座位轴，轴名跨语倒置 ⇒ 六语同词反而是错的。插值位判据与 `SettingsAgentsPanel.tsx` 的
    * `t('settings.agents.defaultSeatStale', { name: knownNames.get(...) ?? 原值 })` 同名，改一侧必红另一侧。
    */
   test('六语 defaultSeatStale：与本语座位轴词面同轴，插值位是 `{name}` 而非裸 id 的 `{value}`', () => {

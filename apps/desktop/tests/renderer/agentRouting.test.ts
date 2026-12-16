@@ -136,7 +136,7 @@ describe('1102 C-09a/C-09e：投影快照与身份记录/清单对齐', () => {
 
   test('记录恰为 15 条（8 枚既有 + script/storyboard/artist/retail-ops + video-blogger/ad-creative/novelist）', () => {
     expect(manifestIds).toHaveLength(15)
-    // 尾七枚即用户面会话模式角色；1107 的三枚追加在 `agent-retail-ops` 之后。
+    // 尾七枚即专项能力预设（原「会话模式」）角色；1107 的三枚追加在 `agent-retail-ops` 之后。
     expect(manifestIds.slice(-7)).toEqual([
       'agent-script',
       'agent-storyboard',
