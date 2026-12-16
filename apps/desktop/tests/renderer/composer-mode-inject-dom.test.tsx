@@ -25,6 +25,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
  *   `locale-mode-terms.test.ts`「注册表每行的 labelKey / hintKey 六语齐备」；
  * - 三处 UI（`WorkspaceComposer.tsx` / `WorkspaceView.tsx` / `SettingsAgentsPanel.tsx`）与用例面：
  *   注入期间**一行不改**，各面多一项由真挂载证明。
+ *   1112（用户：会话态那节是理解偏差弄出来的）：第 3 面的「本工作区默认会话态」整节退场，
+ *   注入对默认值面的影响只剩**表侧**读数（`defaultableComposerModes()`），界面侧改为退场锁，见末节。
  *
  * 已知边界（不装成已覆盖）：写点 2（`packages/harness-agent` 的 `AGENT_RUN_MODES_SPECS` 声明表）与
  * 写点 3（`packages/harness-domain/src/types/workspace.ts` 的 `mode` 联合，纯类型无运行面）在渲染层
@@ -52,7 +54,7 @@ vi.mock('@desktop/shared/ipc', async (importOriginal) => {
   }
 })
 
-/** 设置面板的默认值链要读本机偏好：与 `settings-default-mode-dom.test.tsx` 同一口径的内存替身 */
+/** 设置面板的默认值链要读本机偏好：与 `agent-context-prefs.test.ts` 同一口径的内存替身（`settings-default-mode-dom` 已随 1112 删） */
 vi.mock('@/services/prefs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/prefs')>()
   const values = new Map<string, Record<string, unknown>>()
@@ -371,20 +373,19 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
     expect(textarea.placeholder).toBe(`agents.input.${PROBE}Placeholder`)
   })
 
-  test('设置页「默认会话态」下拉自动多两项', async () => {
-    const user = userEvent.setup()
+  /**
+   * 1112：「本工作区默认会话态」整节从设置页退场，原判据「注入后该下拉自动多两项」已无界面面可挂。
+   * 表驱动半边仍由「自检转绿；可选集/可默认集/链值域按表自动多两枚」那条服务级断言承担（本 describe 的
+   * `baseline.defaultable` 读数即在此），本条因此只剩退场锁：注入两枚也不该把那节复活。
+   */
+  test('设置页不再挂「默认会话态」下拉；注入两枚也不复活那节', () => {
     render(<SettingsAgentsPanel />)
-    const trigger = await screen.findByRole('combobox', { name: '默认会话态' })
-    await user.click(trigger)
-    const listbox = await screen.findByRole('listbox')
-    const options = Array.from(listbox.querySelectorAll('[role="option"]'))
-    const expected = defaultableComposerModes()
-    expect(options).toHaveLength(expected.length)
-    expect(options.length).toBe(baseline.defaultable + 2)
-    const labels = options.map((node) => node.textContent ?? '')
-    for (const [index, row] of expected.entries()) {
-      expect(labels[index]).toContain(termOf(row.labelKey) || row.labelKey)
-    }
+    expect(screen.queryByRole('combobox', { name: '默认会话态' })).toBeNull()
+    expect(screen.queryByTestId('settings-default-mode-effective')).toBeNull()
+    expect(screen.queryByTestId('settings-default-seat-effective')).toBeNull()
+    const panel = readFileSync(UI_FACES[2], 'utf8')
+    expect(panel).not.toContain('defaultableComposerModes')
+    expect(panel).not.toContain('writeWorkspaceDefaultMode')
   })
 
   test('三处 UI 与用例面在注入期间零改动；组件不读门面里的加载期快照', () => {
@@ -399,7 +400,8 @@ describe('1095 C-17 注入夹具 · 注入后：各面多一项（三处 UI 一�
     expect(composer).toContain('selectableComposerModes()')
     expect(composer).not.toContain('COMPOSER_INPUT_FORMS')
     const panel = readFileSync(UI_FACES[2], 'utf8')
-    expect(panel).toContain('defaultableComposerModes()')
+    // 1112：本页不再消费 `defaultableComposerModes()`——该函数在界面上已无读点，只剩表内自检与服务层链
+    expect(panel).not.toContain('defaultableComposerModes')
     // 用例面半边：门禁测试没有一个把探针写死，也没有把可选集枚数写死
     const menuTest = readFileSync(
       join(ROOT, 'apps/desktop/tests/renderer/composer-mode-menu-dom.test.tsx'),

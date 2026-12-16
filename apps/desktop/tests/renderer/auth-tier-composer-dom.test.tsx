@@ -38,7 +38,7 @@ vi.mock('@/services/desktop', async (importOriginal) => ({
 
 import { WorkspaceComposer } from '@/components/WorkspaceComposer'; import { prefsService } from '@/services/prefs'
 import type { ComposerEnvironment } from '@/components/WorkspaceComposer'
-import { SettingsAgentsPanel } from '@/components/settings/SettingsAgentsPanel'
+import { SettingsAuthTierSection } from '@/components/settings/SettingsAuthTierSection'
 import { agentCatalogStore, agentRunStore } from '@/services/agents'
 import type { AgentRunSnapshot, AgentRunStatus } from '@desktop/shared/ipc'
 import {
@@ -441,7 +441,7 @@ describe('1097 第 7 轮 F4 · 弹层键盘链', () => {
 
 describe('1097 L1-7 设置页镜像段（F-12）', () => {
   test('选项来自 `defaultableAuthTiers()`，未配置时恢复键置灰、生效徽章读内置层', async () => {
-    render(<SettingsAgentsPanel />)
+    render(<SettingsAuthTierSection />)
     const section = screen.getByTestId('settings-default-tier')
     const trigger = section.querySelector('[data-testid="settings-default-tier-select"] [role="combobox"]') as HTMLElement
     expect(trigger).toBeDefined()
@@ -459,7 +459,7 @@ describe('1097 L1-7 设置页镜像段（F-12）', () => {
   })
 
   test('改默认值后即时复读生效链；恢复键解禁并回到内置层', async () => {
-    render(<SettingsAgentsPanel />)
+    render(<SettingsAuthTierSection />)
     const section = screen.getByTestId('settings-default-tier')
     const trigger = section.querySelector('[data-testid="settings-default-tier-select"] [role="combobox"]') as HTMLElement
     await userEvent.click(trigger)
@@ -474,6 +474,18 @@ describe('1097 L1-7 设置页镜像段（F-12）', () => {
     await userEvent.click(reset)
     expect(hasWorkspaceDefaultTier()).toBe(false)
     expect(resolveEffectiveTier(null).source).toBe('builtin')
+  })
+
+  /** 1112（用户：授权档位不放智能体界面，移至通用界面）：装配锁——挂载点只认一处，旧页不留残引用 */
+  test('`settings-default-tier` 只由「通用」页挂载，「智能体管理」页三节全退场', () => {
+    const general = readFileSync(join(RENDERER, 'components/settings/SettingsGeneralPanel.tsx'), 'utf8')
+    const agents = readFileSync(join(RENDERER, 'components/settings/SettingsAgentsPanel.tsx'), 'utf8')
+    expect(general).toContain("import { SettingsAuthTierSection } from './SettingsAuthTierSection'")
+    expect(general).toContain('<SettingsAuthTierSection />')
+    expect(agents).not.toContain('SettingsAuthTierSection')
+    expect(agents).not.toContain('settings-default-mode-effective')
+    expect(agents).not.toContain('settings-default-seat-effective')
+    expect(agents).not.toContain('defaultableComposerModes')
   })
 })
 
@@ -600,7 +612,7 @@ describe('1097 第 18c 轮 D-16-01 弹层说明行两行折行与 title 兜底',
    */
   test('设置页档位下拉每行都带说明位，文案取注册表 descKey 现文', async () => {
     const user = userEvent.setup()
-    render(<SettingsAgentsPanel />)
+    render(<SettingsAuthTierSection />)
     const trigger = screen
       .getByTestId('settings-default-tier-select')
       .querySelector('[role="combobox"]') as HTMLButtonElement
@@ -624,7 +636,7 @@ describe('1097 第 18c 轮 D-16-01 弹层说明行两行折行与 title 兜底',
 /**
  * 1097 第 33 轮 · 落盘装配锁（硬约束「只测函数自身不算，必须证明写侧真的挂上调用点」的 dom 那一半）。
  *
- * 前三例走的是**真入口**：渲染 `WorkspaceComposer` / `SettingsAgentsPanel`，用 `userEvent` 点芯片行与
+ * 前三例走的是**真入口**：渲染 `WorkspaceComposer` / `SettingsAuthTierSection`（档位段自 1112 起挂在「通用」页，本组按段挂载），用 `userEvent` 点芯片行与
  * 设置页下拉，然后直接读 prefs 假件里 `soforge.authRunTier` 命名空间的键——不是先调
  * `writeSessionTier()` 再夸口「它会落盘」。反向注入：把 `storeSessionTier` / `storeWorkspaceTier` 的调用
  * 从 `writeSessionTier` / `writeWorkspaceDefaultTier` 里删掉，本组第一、二例当场红（P2 / P4 两条读数原记在
@@ -650,7 +662,7 @@ describe('1097 第 33 轮 · 芯片与设置页真的写进本机偏好', () => 
   })
 
   test('点设置页下拉 ⇒ 盘上出现 `ws.<工作区>` 行；「恢复内置默认」删键而不是写 null', async () => {
-    render(<SettingsAgentsPanel />)
+    render(<SettingsAuthTierSection />)
     const trigger = screen
       .getByTestId('settings-default-tier')
       .querySelector('[data-testid="settings-default-tier-select"] [role="combobox"]') as HTMLElement
@@ -669,7 +681,7 @@ describe('1097 第 33 轮 · 芯片与设置页真的写进本机偏好', () => 
   })
 
   test('复位那条腿之后（挂载同步 / 同机换账号都会走）工作区档仍从盘上读回，界面与生效链一致', async () => {
-    const first = render(<SettingsAgentsPanel />)
+    const first = render(<SettingsAuthTierSection />)
     const trigger = first.getByTestId('settings-default-tier').querySelector('[role="combobox"]') as HTMLElement
     await userEvent.click(trigger)
     const target = (await screen.findAllByRole('option')).find((node) =>
@@ -683,7 +695,7 @@ describe('1097 第 33 轮 · 芯片与设置页真的写进本机偏好', () => 
       source: 'workspace',
       stale: false,
     })
-    const again = render(<SettingsAgentsPanel />)
+    const again = render(<SettingsAuthTierSection />)
     expect(
       again.getByTestId('settings-default-tier-effective').textContent,
     ).toContain(tierCopy['ask-every-time.label'])
@@ -722,7 +734,7 @@ describe('1097 第 34 轮 S-1 · 无作用域态：落盘承诺与下拉可用�
   })
 
   test('有作用域：下拉可用，「按工作区存本机」与行内「（存本机）」两句承诺都在位', () => {
-    render(<SettingsAgentsPanel />)
+    render(<SettingsAuthTierSection />)
     expect(trigger().disabled, '有作用域时不该置灰').toBe(false)
     expect(section().textContent ?? '').toContain(tierCopy['settings.scope'])
     expect(section().textContent ?? '').toContain(tierCopy['settings.desc'])
@@ -731,7 +743,7 @@ describe('1097 第 34 轮 S-1 · 无作用域态：落盘承诺与下拉可用�
 
   test('无作用域：下拉置灰且两句落盘承诺都不出现，生效行仍可见（置灰不是把档位藏掉）', () => {
     domScopeId = null
-    render(<SettingsAgentsPanel />)
+    render(<SettingsAuthTierSection />)
     expect(trigger().disabled, 'S-1 反向注入靶：`disabled={!scoped}` 摘掉即红').toBe(true)
     const copy = section().textContent ?? ''
     expect(copy).not.toContain(tierCopy['settings.scope'])

@@ -297,7 +297,7 @@ function currentUid(): string {
   return authStore.get().session?.user.id ?? ''
 }
 
-/** 用户层作用域指针：与模式轴设置页同一枚 `readLastWorkspace`（`SettingsAgentsPanel.tsx:96`），取不到即「无作用域」 */
+/** 用户层作用域指针：仍取 `apps/desktop/src/renderer/src/runtime/services/prefs.ts` 的 `readLastWorkspace`（1112 起本段挂在「通用」页，指针来源与被参照的模式轴设置节同日退场），取不到即「无作用域」 */
 function tierScopeId(): string | null {
   return readLastWorkspace(currentUid())
 }

@@ -15,8 +15,11 @@ import {
 
 /**
  * 1097 授权档位 L1-7（F-12）+ 第 33 轮落盘：设置页「默认授权档位」= **工作区用户层**，写侧即落本机偏好。
+ * 1112（用户：档位不放智能体界面，移至通用界面）：挂载点由 `SettingsAgentsPanel` 改为 `SettingsGeneralPanel`，
+ * 组件本体一字未改——段内控件、`hasTierScope()` 置灰门与写侧的宿主镜像推送都不随迁页变化。
  *
- * 三条照抄口径（对着 `SettingsAgentsPanel.tsx:193-249` 的模式轴写）：
+ * 三条照抄口径（1097 当时对着「智能体管理」页的默认会话态节写；该节与默认预设节自 1112 起已从那页
+ * 退场，见 `docs/02-需求/1112-智能体管理页默认值面收敛/`，本段的写法判据不随之改）：
  * ① 存的那层 / 生效的那层分列两行；② 选项由 `defaultableAuthTiers()` 生成（注册表加档位 = 这里自动多一项），
  * 单选型一律紧凑下拉不用 chips；③ 写后即时复读同一解析函数，不缓存派生态；未配置时「恢复内置默认」置灰。
  *
@@ -28,8 +31,9 @@ export function SettingsAuthTierSection() {
   const [resolution, setResolution] = useState(() => resolveEffectiveTier(null))
   const stored = hasWorkspaceDefaultTier(); const scoped = hasTierScope() // 1097 第 34 轮 S-1：无工作区作用域时用户层落不进盘（`writeWorkspaceDefaultTier` 的 `:135` 走进程内标量那一条），界面上的「按工作区存本机」就是假话——那一下不承诺存储，下拉置灰
   // 选项与档位名一律来自注册表：本文件不出现任何档位名字面量
-  // 1107 第二批 WP-SEC-FORM A2：说明位取注册表 `descKey` 现文——档位下拉与模式轴（`defaultModeOptions`）
-  // 同形制后，库侧 `.so-option__body` 自动走「名在上、说明在下」的堆叠；零新键、零新 CSS。
+  // 1107 第二批 WP-SEC-FORM A2：说明位取注册表 `descKey` 现文——档位下拉与模式轴同形制后，库侧
+  // `.so-option__body` 自动走「名在上、说明在下」的堆叠；零新键、零新 CSS。（1112：被参照的
+  // `defaultModeOptions` 已随「智能体管理」页那节退场，本段是设置面唯一保留的默认值下拉）
   const options: SoSelectOption[] = tierDefaultOptions().map((id) => ({
     value: id,
     label: t(authTierView(id).labelKey),

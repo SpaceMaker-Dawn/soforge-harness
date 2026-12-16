@@ -32,6 +32,7 @@ import { updatePrefs } from '@/services/prefs'
 import { showToast } from '@/services/toast'
 import { SlotHost } from '@/ui'
 import { ExternalConfirmPolicyBadge } from './ExternalConfirmPolicyBadge'
+import { SettingsAuthTierSection } from './SettingsAuthTierSection'
 
 type DataBusy = 'export' | 'import' | 'tidy' | null
 
@@ -370,6 +371,9 @@ export function SettingsGeneralPanel({ style }: SettingsGeneralPanelProps) {
           </div>
         </div>
       </div>
+
+      {/* 1097 F-12 · 1112 起从「智能体管理」页搬来：授权档位是全局默认偏好，与预设/启停不同轴 */}
+      <SettingsAuthTierSection />
 
       <div className="settings-section">
         <div className="settings-section-head">
