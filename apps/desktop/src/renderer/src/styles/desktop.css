@@ -6234,7 +6234,7 @@ button.agent-preset-set-default:disabled {
   opacity: 0.55;
 }
 
-/* ── 1110 连带：SoSelect 选项族的内衬补回（2026-12-16 真机取证件）───────────────
+/* ── 1110 连带：包侧间距被宿主无层 reset 压掉的补回（2026-12-16 真机取证件）─────
  * `styles/theme.css` 的 `* { margin: 0; padding: 0 }` 是**无层**规则，稳压 `soforge-design@0.3.0`
  * 样式表首行声明的级联链（`@layer so-tokens, so-base, so-components`）⇒ 库侧 `.so-popover{padding:5px}`
  * 与 `.so-option{padding:6px 8px}` 在本仓真机上恒为 0：档名贴面板左边、✓ 贴右边、两行说明的第二行
@@ -6259,4 +6259,18 @@ button.agent-preset-set-default:disabled {
  * ⇒ 默认 `flex-shrink: 1`，长档名会把 ✓ 压扁；钉成不参与收缩。 */
 .so-select__menu .so-option__check {
   flex: none;
+}
+
+/* 可搜索下拉（`SettingsModelPanel.tsx` 的 `#modelProvider`）的搜索位：包侧原文 `margin: 6px` 同被无层
+ * reset 压成 0，而 `width: calc(100% - 12px)` 仍生效 ⇒ 输入框贴面板左上、右侧空出 12px 的不对称。
+ * 只补外边距，宽度式不动。 */
+.so-select__menu .so-select__search {
+  margin: 6px;
+}
+
+/* 同一失效机制的邻位读数（真机 `document.querySelector('.so-tab__badge')` computed padding 四边均 0）：
+ * 「连接」页 tab 上的状态胶囊（`SettingsConnectionPanel.tsx` 的 `badge`）丢了 `1px 5px` 内衬，
+ * 底色贴着文字。按包侧原值补回，零色值改动。 */
+.so-tab__badge {
+  padding: 1px 5px;
 }

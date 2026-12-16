@@ -1,11 +1,13 @@
 /**
- * 1110 连带 · SoSelect 选项族内衬锁（缺陷形制：类名/结构在包侧齐全，宿主里却读不到间距）。
+ * 1110 连带 · 包侧间距补回锁（缺陷形制：类名/结构在包侧齐全，宿主里却读不到间距）。
  *
  * 真机取证件（2026-12-16，仓外探针，daylight／ironcore 两档同形）：`styles/theme.css` 的
  * `* { margin: 0; padding: 0 }` 是**未分层**声明，压过 `soforge-design` 全表的分层规则
  * （该表首行 `@layer so-tokens, so-base, so-components`）⇒ 包侧 `.so-popover{padding:5px}` 与
  * `.so-option{padding:6px 8px}` 在本仓 computed 值恒为 `0px`，档名贴面板左边、✓ 贴右边、
- * 两行说明的第二行贴面板下沿、选中档底纹整块铺到边。修复按包侧原值在未分层的 `desktop.css` 末尾补回。
+ * 两行说明的第二行贴面板下沿、选中档底纹整块铺到边。修复＝在同一张未分层的 `desktop.css` 末尾按包侧
+ * 原值补回：下拉两处内衬＋行距＋✓ 位、可搜索位外边距（`margin: 6px` 被压掉而 `width: calc(100% - 12px)`
+ * 仍在，输入框贴左上、右侧空 12px）、「连接」页 tab 状态胶囊内衬（真机 `.so-tab__badge` 四边 computed 0）。
  *
  * 判据分三层，缺任一层都不算修好（对应 1109 `.settings-agents-callable*` 那条「类名有、规则 0」教训）：
  * ① 选择器有规则；② 规则里有该属性；③ 值为非零 px（「保留规则但把内衬清零」必须红）。
@@ -44,7 +46,7 @@ function declaredPx(source: string, selector: string, prop: string): number[] {
   return [...hit[2].matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]))
 }
 
-describe('1110 连带：select 选项族内衬已补回', () => {
+describe('1110 连带：包侧间距已按原值补回', () => {
   test('四条选择器各有规则，且内衬为非零 px（下限锁住包侧原值）', () => {
     const source = css()
     expect(declaredPx(source, '.so-select__menu', 'padding')).toEqual([5])
@@ -58,6 +60,14 @@ describe('1110 连带：select 选项族内衬已补回', () => {
   test('✓ 位钉成不参与收缩（包侧对 `.so-option__check` 零规则）', () => {
     const body = ruleBody(css(), '.so-select__menu .so-option__check')
     expect(/(^|;|\n)\s*flex\s*:\s*none/.test(body), '缺少 flex: none').toBe(true)
+  })
+
+  test('可搜索位与 tab 胶囊的内衬/外边距同为非零 px', () => {
+    const source = css()
+    expect(declaredPx(source, '.so-select__menu .so-select__search', 'margin')).toEqual([6])
+    const badge = declaredPx(source, '.so-tab__badge', 'padding')
+    expect(badge.length).toBeGreaterThanOrEqual(2)
+    expect(Math.min(...badge)).toBeGreaterThanOrEqual(1)
   })
 
   test('取胜前提：本仓自有样式表未改用 @layer 包裹，补丁仍压得住包侧', () => {
