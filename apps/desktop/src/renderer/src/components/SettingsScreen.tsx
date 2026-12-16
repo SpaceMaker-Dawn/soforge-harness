@@ -16,8 +16,8 @@ import { SettingsProfilePanel } from './settings/SettingsProfilePanel'
 import { SettingsPromptPresetsPanel } from './settings/SettingsPromptPresetsPanel'
 import { SettingsRail, type SettingsRailGroup, type SettingsRailNavItem } from './settings/SettingsRail'
 import { SettingsShortcutsPanel } from './settings/SettingsShortcutsPanel'
-import { SettingsSkillsPanel } from './settings/SettingsSkillsPanel'
 import { SettingsSessionModesPanel } from './settings/SettingsSessionModesPanel'
+import { SettingsSubagentsPanel } from './settings/SettingsSubagentsPanel'
 import { SettingsToolsPanel } from './settings/SettingsToolsPanel'
 import { SettingsWorkflowsPanel } from './settings/SettingsWorkflowsPanel'
 
@@ -66,26 +66,28 @@ export function SettingsScreen({
           icon: 'i-sparkles',
           label: t('settings.nav.agents'),
           keywords:
-            'agents 智能体管理 智能体 agent 角色智能体 场景 怪物 武器 载具 电商 食品 家具 视频博主 广告创意 小说创作 启用 停用',
+            'agents 智能体管理 智能体 agent 角色智能体 场景 怪物 武器 载具 电商 食品 家具 视频博主 广告创意 小说创作 启用 停用 可调用的子智能体',
         },
         {
           // 1105：模式层只读「会话模式」页（条目由预设目录派生，不写死条数；启停仍在「智能体管理」）
           id: 'session-modes',
           icon: 'i-sparkles',
           label: t('settings.nav.sessionModes'),
-          keywords: 'session modes 会话模式 模式 角色 专家 资产 子智能体 subagent',
+          keywords: 'session modes 会话模式 模式 角色 专家 会话链 形态 子智能体 subagent',
         },
         {
+          // 1109：导航名与词条不变，槽位内容已由技能管理换成子智能体只读页（移动非复制）
           id: 'skills',
           icon: 'i-sparkles',
           label: t('settings.nav.skills'),
-          keywords: 'skills 技能管理 技能 提示词 默认 prompt 启用 停用',
+          keywords: 'skills subagents 技能管理 子智能体 资产子智能体 预设目录 只读',
         },
         {
           id: 'tools',
           icon: 'i-ws-gear',
           label: t('settings.nav.tools'),
-          keywords: 'tools tool 工具管理 工具 能力工具 宿主原语 默认参数 绑定 模板 image comfy t2i edit archive custom',
+          keywords:
+            'tools tool 工具管理 工具 技能管理 内置技能 自定义技能 技能包 提示词 默认 prompt 默认参数 启用 停用 绑定 模板 image comfy t2i edit archive custom',
         },
         {
           id: 'workflows',
@@ -245,7 +247,9 @@ export function SettingsScreen({
 
       <SettingsPromptPresetsPanel style={visibility('prompts')} />
 
-      <SettingsSkillsPanel style={visibility('skills')} />
+      {/* 1109（用户裁定）：技能页整页内容并入「工具管理」——`tools` 槽仍挂 `SettingsToolsPanel`，
+          该组件现转挂 `SettingsSkillsPanel`；腾空后的 `skills` 槽（导航名不变）改承载子智能体只读页。 */}
+      <SettingsSubagentsPanel style={visibility('skills')} />
 
       <SettingsAgentsPanel style={visibility('agents')} />
 

@@ -11,10 +11,13 @@ export interface SettingsSessionModesPanelProps {
 /**
  * 1105 会话模式落地：设置中心只读「会话模式」页（WP-PANEL）。
  *
- * 数据全部来自预设目录（`useAgentCatalog`），按 `sessionModeGroupsOf` 分两层展示：
- * 用户面会话模式（角色）与资产子智能体，条数不写死。只读：无保存、编辑、启停控件
+ * 数据全部来自预设目录（`useAgentCatalog`），条数不写死。只读：无保存、编辑、启停控件
  * （启停仍在「智能体管理」页）。状态按 `useAgentCatalogStatus()` 分支：`error` 只显示
  * 告警，不渲染空态或分组，避免把加载失败画成「0 个模式」。
+ *
+ * 1109（用户裁定「搬家深度＝只搬 `assetAgent` 分组」）：本面不再渲染「资产子智能体」那组，
+ * 该组改由 `SettingsSubagentsPanel.tsx` 挂在「技能管理」槽。每行行尾「可调用的子智能体」元信息
+ * 按裁定留在本页。分层判据仍在 `@desktop/shared/sessionModes.ts`，本面只在消费处过滤。
  */
 export function SettingsSessionModesPanel({ style }: SettingsSessionModesPanelProps) {
   const { t } = useI18n()
@@ -25,7 +28,8 @@ export function SettingsSessionModesPanel({ style }: SettingsSessionModesPanelPr
     if (status === 'idle') void loadAgentCatalog().catch(() => undefined)
   }, [status])
 
-  const groups = sessionModeGroupsOf(agents)
+  // 1109：只取角色组——资产子智能体组改在「技能管理」页渲染，分组函数本身不改
+  const groups = sessionModeGroupsOf(agents).filter((group) => group.id === 'sessionMode')
   const formLabel = (agent: AgentPresetDescriptor): string => {
     if (!agent.forms || agent.forms.length === 0) return t('settings.sessionModes.valueUnknown')
     return agent.forms.map((mode) => t(`agents.form.${mode}`)).join(' · ')

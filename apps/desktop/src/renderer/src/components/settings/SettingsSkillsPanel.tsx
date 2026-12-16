@@ -99,6 +99,12 @@ interface CustomConfigSection {
   params: SkillParamField[]
 }
 
+/**
+ * 1109：本组件是「工具管理」分区现在承载的**技能管理器**（原「技能管理」页整页搬过去）。
+ * 页面头三枚词条读 `settings.tools.*`——导航名与页面标题都仍是「工具管理」；分区内的技能词条
+ * （列表／默认参数／阶段草稿／技能包／保存与脏态确认）键位与语义不动，只换挂载槽位。
+ * 挂载点：`SettingsScreen.tsx` 的 tools 槽（经 `SettingsToolsPanel.tsx` 转挂），skills 槽改挂 `SettingsSubagentsPanel.tsx`。
+ */
 export interface SettingsSkillsPanelProps {
   style?: CSSProperties
 }
@@ -768,13 +774,13 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
   }
 
   return (
-    <section className="settings-page settings-page-skills" aria-label={t('settings.skills.aria')} style={style}>
+    <section className="settings-page settings-page-skills" aria-label={t('settings.tools.title')} style={style}>
       <div className="skills-layout">
         <aside className="skills-rail">
           <header className="skills-rail-head">
-            <span className="settings-eyebrow">{t('settings.skills.eyebrow')}</span>
+            <span className="settings-eyebrow">{t('settings.tools.eyebrow')}</span>
             <div className="skills-rail-title">
-              <h1 tabIndex={-1}>{t('settings.skills.title')}</h1>
+              <h1 tabIndex={-1}>{t('settings.tools.title')}</h1>
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
@@ -787,7 +793,7 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
                 {t('settings.skills.add')}
               </button>
             </div>
-            <p className="skills-rail-desc">{t('settings.skills.desc')}</p>
+            <p className="skills-rail-desc">{t('settings.tools.lead')}</p>
             <div className="settings-input-shell so-control skills-search">
               <span className="so-control__affix" aria-hidden="true">
                 <svg className="icon">

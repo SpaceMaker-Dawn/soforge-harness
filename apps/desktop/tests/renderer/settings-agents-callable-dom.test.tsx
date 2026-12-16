@@ -20,6 +20,10 @@ import {
  * 空集与缺省行显示 `callableEmpty` 文案，未知 id 原样出现且不抛错；每行 `.settings-agents-callable`
  * 容器内控件计数为 0；既有启停 `SoSwitch`、字段与默认会话态区仍在；六语 `settings.agents.callable*`
  * 四键非空且不含内部标识／路径。
+ *
+ * 1109（用户裁定 3）：这一段**不搬**——它仍留在「智能体管理」页，本文件即其正靶，1106 的判据
+ * 与夹具逐字沿用。同批只补样式：`.settings-agents-callable*` 在 `desktop.css` 此前零规则
+ * （验收报为「零间距连排」），新落本节末尾的样式锁，类名集合由面板源码现读。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -372,6 +376,60 @@ describe('1107 第二批 WP-DEFAULT：默认会话模式下拉由目录驱动，
       expect(stale, `${locale} 失效行没带 {name} 位`).toContain('{name}')
       expect(stale, `${locale} 失效行仍投 {value} = 界面打裸 presetId`).not.toContain('{value}')
       expect(lower, `${locale} 失效行串到了形态轴词面`).not.toContain(String(agents.defaultModeLabel).toLowerCase())
+    }
+  })
+})
+
+/**
+ * 1106 遗留缺陷（1109 补样式）：可调段只有类名、样式表零规则 ⇒ 零间距连排。
+ * 判据不写死类名清单：从面板源码现读集合，改一侧（类名换掉／规则删掉）都红。
+ */
+describe('1106 遗留缺陷已修：可调段每枚类名在 desktop.css 都有规则', () => {
+  test('面板实际用到的 settings-agents-callable* 类名逐枚有样式规则', () => {
+    const panel = readFileSync(
+      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsAgentsPanel.tsx'),
+      'utf8',
+    )
+    const css = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/styles/desktop.css'), 'utf8')
+    const used = [...new Set([...panel.matchAll(/settings-agents-callable[-a-z]*/g)].map((m) => m[0]))].sort()
+    // 下限锁集合规模：面板被改写只剩一两枚时，本判据不得静默失去意义
+    expect(used.length).toBeGreaterThanOrEqual(8)
+    expect(used).toContain('settings-agents-callable-title') // 集合读的是类名本体（不含选择器点号）
+    for (const cls of used) {
+      expect(css, `desktop.css 缺 .${cls} 规则`).toContain(`.${cls}`)
+    }
+  })
+
+  test('可调段四枚容器类的间距属性有非零下限', () => {
+    // 上一判据只断「类名有规则」——「保留规则但把间距清零」不响，而 1106 的原缺陷恰是零间距连排。
+    // 故按「选择器 → 声明 → px 值」三层各钉一枚：规则整条删掉、属性删掉、值改成 0 都要红。
+    const css = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/styles/desktop.css'), 'utf8')
+    const SPACING = [
+      ['.settings-agents-callable', 'gap'],
+      ['.settings-agents-callable', 'margin-top'],
+      ['.settings-agents-callable-title', 'margin-bottom'],
+      ['.settings-agents-callable-list', 'gap'],
+    ]
+    const ruleBody = (selector) => {
+      const at = css.indexOf(`\n${selector} {`)
+      if (at < 0) throw new Error(`desktop.css 没有以 ${selector} 开头的规则行`)
+      const close = css.indexOf('}', at)
+      if (close < at) throw new Error(`${selector} 规则未闭合`)
+      return css.slice(at + 1, close)
+    }
+    const pxValues = (selector, prop) => {
+      const body = ruleBody(selector)
+      const decl = new RegExp(`(?:^|[;\\s])${prop}:([^;}]*)`).exec(body)
+      if (!decl) throw new Error(`${selector} 缺 ${prop} 声明`)
+      return [...decl[1].matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]))
+    }
+    for (const [selector, prop] of SPACING) {
+      const values = pxValues(selector, prop)
+      // 下限：声明存在但无 px 值（gap: 0 / gap: normal）同样判红
+      expect(values.length, `${selector} 的 ${prop} 没有 px 值＝零间距连排回退`).toBeGreaterThan(0)
+      for (const v of values) {
+        expect(v, `${selector} { ${prop}: ${v}px } 未大于 0`).toBeGreaterThan(0)
+      }
     }
   })
 })

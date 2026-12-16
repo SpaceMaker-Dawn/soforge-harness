@@ -15,6 +15,11 @@ import { fallbackModelState } from '@/services/models'
  * `loadAgentCatalog` 的 `idle → loading → ready／error` 状态机走真代码。
  * 面板命名避让退役锁（`SettingsModesPanel`／`id: 'modes'`／`settings.modes` 属 1093 退场面，
  * 其旧锁在 `settings-modes-retired.test.tsx` 保留）；本条只锁新面在场与只读。
+ *
+ * 1109（用户裁定 1「搬家深度＝只搬 `assetAgent` 分组」）：分组仍由 `sessionModeGroupsOf` 一次返回，
+ * 面板在消费处过滤 ⇒ 本文件只把「资产组在场」的两条断言翻成残留锁；行尾「可调用的子智能体」
+ * 元信息按裁定 3 留在本页，`metaCallable`／`callableNone` 的六语锁与行内读数不动。
+ * 资产子智能体的新归属由 `settings-subagents-dom.test.tsx` 判定。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -185,15 +190,16 @@ function renderSettings(initialSection: string) {
 }
 
 describe('1105 会话模式设置页（WP-PANEL）', () => {
-  test('设置导航出现「会话模式」，面板按目录派生两层分组并只读展示条目', async () => {
+  test('设置导航出现「会话模式」，面板只列会话模式一层并只读展示条目', async () => {
     renderSettings('session-modes')
     expect(screen.getByRole('button', { name: /会话模式/ })).toBeTruthy()
     await waitFor(() => expect(screen.getByTestId('session-modes-groups')).toBeTruthy())
 
     const modes = screen.getByTestId('session-modes-group-sessionMode')
-    const assets = screen.getByTestId('session-modes-group-assetAgent')
-    expect(within(modes).getAllByTestId(/^session-mode-row-/)).toHaveLength(7)
-    expect(within(assets).getAllByTestId(/^session-mode-row-/)).toHaveLength(8)
+    expect(within(modes).getAllByTestId(/^session-mode-row-/)).toHaveLength(MODES.length)
+    // 1109 裁定 1：资产子智能体组整组搬到「技能管理」页——本页不再出现第二组，也不出现其任何一行
+    expect(screen.queryByTestId('session-modes-group-assetAgent')).toBeNull()
+    expect(screen.queryAllByTestId(/^session-mode-row-/)).toHaveLength(MODES.length)
 
     const scriptRow = screen.getByTestId('session-mode-row-agent-script')
     expect(scriptRow.textContent).toContain('剧本统筹智能体')
@@ -201,6 +207,8 @@ describe('1105 会话模式设置页（WP-PANEL）', () => {
     expect(scriptRow.textContent).toContain('分析模式')
     expect(scriptRow.textContent).toContain('计划链')
     expect(scriptRow.textContent).toContain('agent-character')
+    // 1109 裁定 3：行内元信息「可调用的子智能体」标签留在本页——只锁读数会放过标签退场，标签与读数两头各钉一枚
+    expect(scriptRow.textContent).toContain('可调用的子智能体: agent-character')
 
     const artistRow = screen.getByTestId('session-mode-row-agent-artist')
     expect(artistRow.textContent).toContain('创作模式')
@@ -223,8 +231,10 @@ describe('1105 会话模式设置页（WP-PANEL）', () => {
     expect(novelistRow.textContent).toContain('小说创作智能体')
     expect(novelistRow.textContent).toContain('创作模式')
 
-    const characterRow = screen.getByTestId('session-mode-row-agent-character')
-    expect(characterRow.textContent).toContain('无')
+    // 1109 原断言：资产行 `agent-character` 在本页、行内可调元信息显「无」（空集臂）
+    // → 该行不再属于本页（资产组已搬走）；行内空集臂由 `settings-agents-callable-dom.test.tsx`
+    //   在「智能体管理」页覆盖，本页角色行的可调读数（上面两条 toContain）不变
+    expect(screen.queryByTestId('session-mode-row-agent-character')).toBeNull()
 
     // 只读：面板内无按钮／输入／开关
     const panel = screen.getByTestId('session-modes-groups').closest('section')
