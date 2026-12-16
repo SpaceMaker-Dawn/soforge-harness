@@ -183,7 +183,7 @@ describe('1097 L1-2 门面 · 转发清单与注册表一一对应', () => {
     }
   })
 
-  test('芯片箭头沿用既有 sprite，档位图标只读表（1091 FE-04 零新增图标）', () => {
+  test('芯片箭头沿用既有 sprite，档位图标只读表（盾牌族三枚见下一条用例）', () => {
     expect(AUTH_TIER_CHIP_ICON).toBe('i-chevron-down')
     const sprites = new Set(
       readFileSync(join(ROOT, 'apps/desktop/src/renderer/index.html'), 'utf8').match(/id="i-[\w-]+"/g) ?? [],
@@ -194,5 +194,20 @@ describe('1097 L1-2 门面 · 转发清单与注册表一一对应', () => {
       expect(authTierView(row.id).labelKey).toBe(row.labelKey)
     }
     expect(authTierView('nope').tone).toBe(authTierView(BUILTIN_DEFAULT_TIER).tone)
+  })
+
+  test('三档图标同族：共用盾牌轮廓、逐档内字形互不相同', () => {
+    const sprite = readFileSync(join(ROOT, 'apps/desktop/src/renderer/index.html'), 'utf8')
+    const firstPathOf = (symbol: string): string => {
+      const body = new RegExp(`<symbol id="${symbol}"[^>]*>([\\S\\s]*?)</symbol>`).exec(sprite)?.[1] ?? ''
+      return /<path[^>]*\sd="([^"]+)"/.exec(body)?.[1] ?? ''
+    }
+    const rows = selectableAuthTiers()
+    const icons = rows.map((row) => row.icon ?? '')
+    expect(new Set(icons).size, '两档共用同一枚内字形').toBe(rows.length)
+    for (const icon of icons) expect(`${icon}`, `${icon} 不在盾牌族里`).toMatch(/^i-shield/)
+    const outlines = new Set(icons.map((icon) => firstPathOf(icon)))
+    expect(outlines.size, '盾牌族各档的外框路径不一致').toBe(1)
+    expect([...outlines][0], '外框不是盾牌路径').toContain('4.3-1.5 7.5-4.5')
   })
 })

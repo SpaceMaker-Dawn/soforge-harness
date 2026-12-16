@@ -72,7 +72,12 @@ export interface AuthTierDescriptor {
   policy: AuthTierPolicy | null
   /** 注入 `policyReason` 的机器原因码（只在 `policy` 非空时有意义；判定核仅在 deny 分支消费它） */
   policyReason?: string
-  /** sprite 名（1091 FE-04 口径：零新增 sprite） */
+  /**
+   * sprite 名：三档共用**同一枚盾牌轮廓 + 不同内部字形**（`i-shield` 勾／`i-shield-auto` A／`i-shield-alert` 叹号）。
+   * 2026-12-16 用户参照 Qoder 权限菜单改判：原 `i-play`／`i-alert` 是两种外框，并排读不出「同一族档位」。
+   * 新增的两枚 symbol 只换盾牌内的字形（`apps/desktop/src/renderer/index.html` 的盾牌族三枚共用同一条轮廓路径），
+   * `auth-tier-registry.test.ts` 锁住「三档同族 + 逐档字形不同」。
+   */
   icon?: string
   /** 芯片/菜单行的色彩语义档 */
   tone: AuthTierTone
@@ -128,7 +133,7 @@ export const AUTH_TIERS: readonly AuthTierDescriptor[] = [
     descKey: 'authTier.auto-approve.desc',
     announceKey: 'authTier.auto-approve.announce',
     policy: null,
-    icon: 'i-play',
+    icon: 'i-shield-auto',
     tone: 'neutral',
     suppresses: [],
     redLineKeys: ALL_RED_LINES,
@@ -145,7 +150,7 @@ export const AUTH_TIERS: readonly AuthTierDescriptor[] = [
     announceKey: 'authTier.full-access.announce',
     policy: 'allow',
     policyReason: 'auth.tier.full-access',
-    icon: 'i-alert',
+    icon: 'i-shield-alert',
     tone: 'danger',
     suppresses: ['tool.approval'],
     redLineKeys: ALL_RED_LINES,
