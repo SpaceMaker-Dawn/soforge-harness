@@ -192,19 +192,23 @@ nav.toc{font-size:12px;color:var(--muted);margin-top:8px}
         <td><b class="warn">目标=每次弹</b> · 现状：<span class="mono">engineStart/Stop</span> 直连 <span class="mono">spawn</span>/<span class="mono">taskkill</span>，<b class="t">一次都不弹</b>（E-15a）</td>
         <td><b class="yes">弹</b> · 已由 <span class="mono">showSaveDialog/showOpenDialog</span> 逐次承担（E-15b），档位<b class="t">无需改动</b></td>
         <td><b class="warn">目标=按发起方分</b> · 智能体发起才弹；应用自身许可出网（<span class="mono">:143/:241</span>）不应被档位拦，否则断产品功能</td></tr>
-    <tr><td><b class="t">自动审批</b> <span class="mono">auto-approve</span><br><span class="wire">图标 i-check；帧内说明为参考图原句，落码定稿句见 §4 Q-03 表（<b class="yes">Q-08 已签 2026-12-09：风险 = 工具自身声明的 <span class="mono">policy:'ask'</span></b>）</span></td>
+    <tr><td><b class="t">自动审批</b> <span class="mono">auto-approve</span><br><span class="wire">图标 i-check<span class="red">（2026-12-16 改判 <span class="mono">i-shield-auto</span>，见表下注）</span>；帧内说明为参考图原句，落码定稿句见 §4 Q-03 表（<b class="yes">Q-08 已签 2026-12-09：风险 = 工具自身声明的 <span class="mono">policy:'ask'</span></b>）</span></td>
         <td><b class="warn">仅风险弹</b> · 声明 <span class="mono">'allow'</span> 的不弹；声明 <span class="mono">'ask'</span> 的仍弹 —— 「风险」= 工具自身 <span class="mono">policy</span>，本仓<b class="t">无风险评分器</b>，故不承诺「智能识别」</td>
         <td><b class="yes">弹</b> · <b class="yes">Q-02 已签 12-09：不短路</b>——门由 <span class="mono">AgentGateStep</span> 声明，要跳过得先抬 preset 语义与四份 preset-kit ⇒ <b class="t">未授权</b>（原句「不弹」作废，见页末 C-1）</td><td><b class="warn">仅风险弹</b> · hash 变化才弹，同 hash 复用已确认</td>
         <td><b class="warn">目标=首次弹+会话记住</b> · 复用 <span class="mono">ToolSessionGrants</span> 同形语义（<span class="mono">packages/harness-tool/src/tool-policy.ts:44</span>），键为 <span class="mono">engine.start</span> 一类宿主键</td>
         <td><b class="yes">弹</b> · 原生对话框<b class="t">不受档位影响</b>（用户当场选路径即授权，档位无权代答）</td>
         <td><b class="warn">目标=首次弹+会话记住</b> · 仅智能体发起的新端点；ComfyUI 本地 <span class="mono">/view</span> 属既有功能直连</td></tr>
-    <tr><td class="red"><b class="t">完全访问</b> <span class="mono">full-access</span><br><span class="wire">图标 i-alert，芯片与弹层行转 danger 色</span></td>
+    <tr><td class="red"><b class="t">完全访问</b> <span class="mono">full-access</span><br><span class="wire">图标 i-alert<span class="red">（2026-12-16 改判 <span class="mono">i-shield-alert</span>）</span>，芯片与弹层行转 danger 色</span></td>
         <td><b class="no">不弹</b> · <span class="mono">policyOverride:'allow'</span>（E-07 seam 的反向用法）</td>
         <td><b class="yes">弹</b> · 同上（<b class="yes">Q-02 已签不短路</b>；跳过需先抬 preset 语义，属未授权）</td><td><b class="yes">弹</b> · <b class="yes">Q-04 已签 2026-12-09：保留</b>（首次 / hash 变化必弹，见 §7）——<b class="t">本格原句「不弹」按 C-3 裁定作废，此句留作溯源注</b></td>
         <td><b class="warn">目标=不弹</b> · <b class="yes">Q-09 已签 12-09</b>：<span class="mono">taskkill /T /F</span>（<span class="mono">host/src/main/engine-manager.ts:50</span>）列为<b class="t">例外——任何档位都放行、不弹</b>，故本档下命令面全通；门本身仍待 §8 L2-① 授权落码</td>
         <td><b class="yes">弹</b> · 原生对话框仍在（档位不能替用户点保存路径）</td>
         <td><b class="warn">目标=不弹（仅智能体发起）</b> · 应用许可出网照旧</td></tr>
   </table>
+  <p class="note"><b class="t">2026-12-16 档位图标改判（覆盖本表与 §4 骨架里的 sprite 名标注）</b>：用户参照 Qoder 权限菜单要求「三档同一族小盾牌」⇒ 注册表 <span class="mono">icon</span> 现为
+    <span class="mono">i-shield</span>（每次询问 · 勾）／<span class="mono">i-shield-auto</span>（自动审批 · A）／<span class="mono">i-shield-alert</span>（完全访问 · 叹号）——三枚共用同一条盾牌轮廓路径，只换盾牌内的字形；
+    落码曾用的 <span class="mono">i-play</span> 与本表原写的 <span class="mono">i-check</span>／<span class="mono">i-alert</span>（两种外框）作废，上方三处标注留作签样溯源。
+    复算判据：<span class="mono">apps/desktop/tests/renderer/auth-tier-registry.test.ts</span> 的「三档图标同族」用例（同族前缀 + 外框路径逐字全等 + 逐档字形不重复）。</p>
   <h3>任何档位都关不掉的红线（硬编码在判定核，注册表无法覆盖）</h3>
   <table>
     <tr><th>#</th><th>红线</th><th>现树依据</th><th>档位影响</th></tr>
@@ -233,7 +237,7 @@ export interface AuthTierDescriptor {
   wireTier: string           // 过契约的稳定线上值（对齐 composerModes 的 wireMode）
   labelKey: string           // authTier.&lt;id&gt;.label
   descKey: string            // authTier.&lt;id&gt;.desc —— 弹层那一行说明（参考图第 2 行文字）
-  icon: string              // sprite id：i-shield / i-check / i-alert（仓内已有，不新增图形）
+  icon: string              // sprite id：i-shield / i-shield-auto / i-shield-alert（2026-12-16 改判：同一枚盾牌轮廓 + 三种内字形，原「i-shield / i-check / i-alert」作废）
   tone: 'neutral' | 'warning' | 'danger'   // 芯片与行文字色，全部走 --ui-color-* 语义 token
   suppresses: readonly string[]            // 被短路的面 id：tool.approval / plan.gate / skill.trust
                                            // Q-09 已签后可追加 engine.start / engine.stop，但须先落 §8 L2-①
