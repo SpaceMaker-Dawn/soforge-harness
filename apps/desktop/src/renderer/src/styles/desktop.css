@@ -6233,3 +6233,30 @@ button.agent-preset-set-default:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
+
+/* ── 1110 连带：SoSelect 选项族的内衬补回（2026-12-16 真机取证件）───────────────
+ * `styles/theme.css` 的 `* { margin: 0; padding: 0 }` 是**无层**规则，稳压 `soforge-design@0.3.0`
+ * 样式表首行声明的级联链（`@layer so-tokens, so-base, so-components`）⇒ 库侧 `.so-popover{padding:5px}`
+ * 与 `.so-option{padding:6px 8px}` 在本仓真机上恒为 0：档名贴面板左边、✓ 贴右边、两行说明的第二行
+ * 贴面板下沿，选中档的底纹整块铺到边。实测两档皮肤同形（daylight／ironcore 的 `.so-select__menu`
+ * 与 `.so-option` computed padding 均为 0px、label 距行左 0px、✓ 距行右 0px）。
+ * 这里按库原值补回：零新增色值、零字号改动。浮层 Portal 到 body，故与 `.composer-seat-menu`（1107）
+ * 同样挂不带作用域的选择器。 */
+.so-select__menu {
+  padding: 5px;
+}
+
+.so-select__menu .so-option {
+  padding: 6px 8px;
+}
+
+/* 标题与说明之间原本零行距（两行紧贴），补 1px；左右间距仍由库侧 `.so-option{gap:8px}` 负责。 */
+.so-select__menu .so-option__body {
+  row-gap: 1px;
+}
+
+/* `.so-option__check` 在库里**一条规则都没有**（复算 `grep -c "so-option__check" node_modules/soforge-design/dist/styles.css` 为 0）
+ * ⇒ 默认 `flex-shrink: 1`，长档名会把 ✓ 压扁；钉成不参与收缩。 */
+.so-select__menu .so-option__check {
+  flex: none;
+}
