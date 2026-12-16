@@ -30,6 +30,8 @@
 
 ## 2. 现盘基线（HEAD-floor，一律按符号名锚）
 
+> **本节是拟稿时点（HEAD＝`7412695`）的快照，不是现态盘**：2026-12-16 更名批已把下表的组件、纯函数模块、分组键、词条段与界面标题改成「Agent 预设」形制（逐条对照见 §11 第 8 条，映射唯一承载＝[REQUIREMENTS.md](../REQUIREMENTS.md) §10 第 7 条）。本表按当批现读照录、不批量改写；1110 落码批开工前须按新 HEAD 重取。
+
 | 件／面 | 现读事实（`git show HEAD:`） |
 | --- | --- |
 | `apps/desktop/src/renderer/src/components/settings/SettingsSessionModesPanel.tsx` | 104 行只读面板。数据源 `useAgentCatalog()`／`loadAgentCatalog()`；分组 `sessionModeGroupsOf(agents)`；状态分支 `idle`／`loading`／`error`／`ready`＋空态；行形制 `settings-row` ＋ `settings-row-copy`，行内三小行：`b`（名称＋`small.settings-agents-id` 显示 `presetId`）、`small`（`description ?? descFallback`）、`small.settings-agents-plan`（`metaForms · metaSessionShape · metaCallable`）；尾部 `p.settings-agents-note`。**无卡片、无 badge、无 tab、无动作按钮** |
@@ -59,7 +61,7 @@
 | E-7 | 文档图标按钮（S-9 右） | 无 | 随「如何使用」一起延后；Phase 1 不放该钮（无目标可跳） | 缺交互＋缺数据 |
 | E-8 | 页头 lead 句（S-3） | `settings-page-head` 的 `h1`＋`p`（`settings.sessionModes.desc`） | 保留现 `desc` 并改写为一句「选谁、何时选」式引导；`desc` 现文含「资产子智能体」需随 1109 之后口径改 | 缺 i18n（改写） |
 | E-9 | 右上「打开配置文件」（S-4） | 页头无动作槽（但 `.settings-page-head.is-split` 已具备，`SettingsModelPanel.tsx` 在用） | 页头右侧一枚 `button.settings-badge` 形制的动作；语义按 Q-06 定（本仓无「预设配置文件」） | 缺组件＋缺交互（＋跨包，若坚持原语义） |
-| E-10 | rail 项名「Agent 预设」（S-2） | `settings.nav.sessionModes`＝「会话模式」族（六语） | **推荐不改名**（见 Q-01）；若改，需同批改 `SettingsScreen.tsx` 该项 `keywords` | 缺 i18n |
+| E-10 | rail 项名「Agent 预设」（S-2） | `settings.nav.sessionModes`＝「会话模式」族（六语） | **推荐不改名**（见 Q-01）；若改，需同批改 `SettingsScreen.tsx` 该项 `keywords`（**2026-12-16 已按 §11 第 8 条翻转为「改名」落地**：nav 键改 `settings.nav.agentPresets`，`keywords` 里保留「会话模式」作搜索同义词） | 缺 i18n |
 | E-11 | 分组标题「内置」（S-5） | 两组：`groups.sessionMode`／`groups.assetAgent`；1109 在飞已把本面过滤成只剩角色组 | 单分组；标题字面按 Q-01 一并定 | 缺 i18n（＋与 1109 同面冲突） |
 | E-12 | 卡片可点性（S-10） | 行不可点，本页自陈「只读」 | 按 Q-03 定；若做，`note` 句「本页只读，不提供编辑入口」必须翻，且 `settings-session-modes-dom.test.tsx` 的只读断言要改 | 缺交互＋缺 i18n |
 | E-13 | 选中态非色相线索 | `.settings-badge.is-accent` 只有色＋边框色 | badge／tab 的选中态必须带第二通道（前缀字或描边形制差），见 D-08 | 纯样式＋可达性 |
@@ -96,10 +98,10 @@
 
 ## 6. 设计方向（签样 brief，随本页一并交接）
 
-- **D-01 目标**：把「会话模式」页从"能看懂的清单"升级为"能一眼比对的预设卡"，交互结果仍是**只读**（Phase 1），不引入第二套默认位写侧。
+- **D-01 目标**：把「会话模式」页（**2026-12-16 更名批起该页现称「Agent 预设」页**）从"能看懂的清单"升级为"能一眼比对的预设卡"，交互结果仍是**只读**（Phase 1），不引入第二套默认位写侧。
 - **D-02 网格**：**借形制、不借类名**。用 1110 自有 `.session-mode-grid`，声明同族的 `repeat(auto-fit, minmax(<卡最小宽>, 1fr))`＋`gap:10px`，**不硬写两列**；卡最小宽须容纳「7 字中文名＋实心 badge＋19 字符 mono key」（本预览稿按 320px 画的，属预览层取值，非现盘实测值，落码须实测）。不复用 `.settings-theme-grid` 的原因见 §2 细则 ③：它已被 `@media (max-width: 1180px)` 改写成单列，笔记本窗口下就读不出两列对照。新类名一律带 `session-mode-` 前缀且**同批落 CSS**（§7.4 实测这些名字在 HEAD 全为 0 条规则）。
 - **D-03 badge**：「新任务默认」需**新增实心档**——HEAD 的 `.settings-badge` 实测只有描边两档（`is-accent` 边框＋彩字／`is-muted` 虚线），没有 DSH 那种深底反白胶囊。落法二选一：给 `.settings-badge` 加 `.is-solid` 变体，或立 `.session-mode-badge.is-default`；两者都**必须同批写规则**，否则重演 `.settings-agents-callable*`「类名有、CSS 0 条规则」的零间距缺陷。「已停用」直接复用 `is-muted` ＋现成六语 `settings.agents.disabled`。
-- **D-04 不做「内置」badge**：恒真即噪声；分组标题也不写「内置」，写「会话模式」（随 Q-01 定）。
+- **D-04 不做「内置」badge**：恒真即噪声；分组标题也不写「内置」，写「会话模式」（随 Q-01 定；**2026-12-16 更名批已定＝写「Agent 预设」**，分组键取 `rolePreset`）。
 - **D-05 描述截断**：卡内两行 clamp ＋ `title` 全文；与座位下拉同口径。**判据不许用 jsdom**（clamp 在 jsdom 不算），要真机 `getClientRects`／`scrollHeight` 读数。
 - **D-06 tab 退场**：Phase 1 不做「模式说明／如何使用」双 tab，把三轴元信息作为卡内一行（沿用 `settings-agents-plan` 现词条）；双 tab 留 Phase 2，且以 Q-02 有真数据为前提。
 - **D-07 页头**：`.settings-page-head` 转 `is-split`，左 `settings-head-copy`（`h1`＋`desc`），右 `settings-head-hint`（当前默认值与来源一句）。动作钮是否出现由 Q-06 定。
@@ -111,24 +113,24 @@
 
 **7.1 涉及件（逐路径）**
 
-- `apps/desktop/src/renderer/src/components/settings/SettingsSessionModesPanel.tsx`（主改：卡网格、badge、页头 split）
+- `apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx`（主改：卡网格、badge、页头 split；**2026-12-16 更名批现名**，本页拟稿时的 `SettingsSessionModesPanel.tsx` 已不存在）
 - `apps/desktop/src/renderer/src/styles/desktop.css`（新卡样式；HEAD 已 121 902 字节）
 - `apps/desktop/src/renderer/src/locales/{zh-CN,zh-TW,en-US,ja-JP,ko-KR,de-DE}/desktop.json`（新键 ×六语）
 - `apps/desktop/src/renderer/src/components/SettingsScreen.tsx`（仅当改 rail 项名或 `keywords`）
-- `apps/desktop/src/shared/sessionModes.ts`（仅当改分组判据；Phase 1 不改）
+- `apps/desktop/src/shared/agentPresets.ts`（仅当改分组判据；Phase 1 不改；**2026-12-16 更名批现名**，原 `apps/desktop/src/shared/sessionModes.ts` 已不存在，纯函数改叫 `agentPresetGroupsOf`／`isRolePresetDescriptor`，分组键 `rolePreset`／`assetAgent`）
 - 只读复用、**不需改**：`services/agent-context-prefs.ts`、`services/desktop.ts`、`apps/desktop/src/shared/ipc.ts`、`packages/harness-protocol`（除非走 Q-02 的 (a) 支）
 
 **7.2 会被改红的既有用例（按文件）**
 
 | 用例件 | 触发点 |
 | --- | --- |
-| `apps/desktop/tests/renderer/settings-session-modes-dom.test.tsx` | testid 面 `session-mode-row-*`／`session-modes-group-*`；行内文本断言；只读断言（若走 Q-03 b） |
-| `apps/desktop/tests/renderer/settings-modes-retired.test.tsx` | 改名即红：该件正断言导航出现 `/会话模式/` 按钮；另锁 `SettingsScreen` 源码含 `SettingsSessionModesPanel`、`id: 'session-modes'` 在位、`SettingsModesPanel.tsx` 不存在 |
+| `apps/desktop/tests/renderer/settings-agent-presets-dom.test.tsx` | testid 面 `agent-preset-row-*`／`agent-presets-group-*`；行内文本断言；只读断言（若走 Q-03 b）（**2026-12-16 更名批现名**，原 `settings-session-modes-dom.test.tsx`） |
+| `apps/desktop/tests/renderer/settings-modes-retired.test.tsx` | 改名即红：该件正断言导航出现 `/会话模式/` 按钮；另锁 `SettingsScreen` 源码含 `SettingsSessionModesPanel`、`id: 'session-modes'` 在位、`SettingsModesPanel.tsx` 不存在（**2026-12-16 更名批已把这组断言翻成 `SettingsAgentPresetsPanel`／`id: 'agent-presets'`，并新增「上一代名在装配面与盘面上都已退场」锁；该件文件名未改**） |
 | `apps/desktop/tests/renderer/locale-mode-terms.test.ts` | 首条用例锁「六语 desktop.json **键集合与数量一致**」⇒ 任何新键必须六语齐投，漏一语即红 |
-| `apps/desktop/tests/domain/session-modes-groups.test.ts` | 仅当动 `sessionModeGroupsOf` 判据 |
+| `apps/desktop/tests/domain/agent-presets-groups.test.ts` | 仅当动 `agentPresetGroupsOf` 判据（**2026-12-16 更名批现名**，原 `session-modes-groups.test.ts`；该用例现断 `['rolePreset','assetAgent']` 与 7＋8 分组） |
 | `apps/desktop/tests/renderer/settings-agents-callable-dom.test.tsx` | 低风险；若把 `.settings-badge` 变体挪作他用需复跑 |
 
-**7.3 六语新增词条量级**：Phase 1 最小集＝实心 badge 一枚＋页头 hint 一枚＋（若 Q-08 选计数）可调用计数一枚＋（若改名）nav 一枚 ⇒ **每语 2–4 键、六语共 12–24 键**；「已停用」复用既有 `settings.agents.disabled`，**不计新增**。Phase 2 若走「如何使用」的 (b) 支＝每语 15 键、六语 90 键。**不钉死数字**（写盘即过期），复算口径：`node -e` 读六语 `settings.sessionModes` 顶层键数并断言六值全等＋键集合 md5 全等（本棒 HEAD 实测六语均 18 键、键集合 md5 相同）。
+**7.3 六语新增词条量级**：Phase 1 最小集＝实心 badge 一枚＋页头 hint 一枚＋（若 Q-08 选计数）可调用计数一枚＋（若改名）nav 一枚 ⇒ **每语 2–4 键、六语共 12–24 键**；「已停用」复用既有 `settings.agents.disabled`，**不计新增**。Phase 2 若走「如何使用」的 (b) 支＝每语 15 键、六语 90 键。**不钉死数字**（写盘即过期），复算口径：`node -e` 读六语 `settings.sessionModes` 顶层键数并断言六值全等＋键集合 md5 全等（本棒 HEAD 实测六语均 18 键、键集合 md5 相同；**2026-12-16 更名批后该段键名现为 `settings.agentPresets`，段内键数仍是六语各 18 且键集合 md5 全等**——改名只动键名与取值，未增删键）。
 
 **7.4 样式面与「类名有、规则无」自查（HEAD 实测）**
 
@@ -141,9 +143,9 @@
 | `.settings-page-head` / `.settings-head-copy` / `.settings-head-hint` | 5 / 1 / 1 | 可复用（`is-split` 形制已被 `SettingsModelPanel.tsx` 用过） |
 | `.settings-card` / `.settings-row` / `.settings-agents-id` / `.settings-agents-plan` | 2 / 10 / 1 / 1 | 在位 |
 | `.settings-agents-callable` | **0** | 1107 验收登记的缺陷在 HEAD 复现；工作树已由 1109 补样式（`git diff --numstat HEAD -- apps/desktop/src/renderer/src/styles/desktop.css` 现读 54 增／0 删） |
-| `.session-mode-card` / `-card-grid` / `-key` / `-tabs` | **0 / 0 / 0 / 0** | 1110 拟用名，**HEAD 无规则**⇒ 落码批必须同批写 CSS，且判据不能只看 testid 命中 |
+| `.agent-preset-card` / `-card-grid` / `-key` / `-tabs` | **0 / 0 / 0 / 0** | 1110 拟用名（**2026-12-16 更名批**：拟用名随页面改口为 `agent-preset-*`，原记 `session-mode-*`；两侧读数仍按本节判据取），**HEAD 无规则**⇒ 落码批必须同批写 CSS，且判据不能只看 testid 命中 |
 | `.settings-theme-grid` 的 `@media (max-width: 1180px)` 覆写 | 1（覆写为 `minmax(0, 1fr)`） | **借类名＝继承单列**，故 D-02 改为借形制不借类名 |
-| `.settings-badge.is-solid` / `.session-mode-badge.is-default` | **0 / 0** | 实心档 HEAD 不存在，须新建规则 |
+| `.settings-badge.is-solid` / `.agent-preset-badge.is-default` | **0 / 0** | 实心档 HEAD 不存在，须新建规则（badge 拟用类名随 2026-12-16 更名批由 `session-mode-badge` 改为 `agent-preset-badge`） |
 
 ⇒ 该陷阱的机检判据（落码批必跑，绿不算证据）：对每个新类名，`git show HEAD:<件>` 侧应读 0、落码后工作树侧应 ≥1，两侧都要打印。
 
@@ -177,7 +179,7 @@
 
 | 编号 | 问题 | 选项 | 推荐 | 代价 |
 | --- | --- | --- | --- | --- |
-| Q-01 | rail 项与页标题是否改名「Agent 预设」 | a 保持「会话模式」；b 改「Agent 预设」；c 改名并在 lead 句里保留「会话模式」同义说明 | **a** | b／c 需改六语 `settings.nav.sessionModes`＋标题＋`aria`＋`SettingsScreen.tsx` 的 `keywords`，并让 `settings-modes-retired.test.tsx` 的 `/会话模式/` 正断言当场红；且 1107 刚收口的六语术语族（zh 写「会话模式」、en/ja/ko/de 已换 session role 族）要再翻一遍 |
+| Q-01 | rail 项与页标题是否改名「Agent 预设」 | a 保持「会话模式」；b 改「Agent 预设」；c 改名并在 lead 句里保留「会话模式」同义说明 | **a**（**2026-12-16 用户改选 c 形制并已落码**，见 §11 第 8 条） | b／c 需改六语 `settings.nav.sessionModes`＋标题＋`aria`＋`SettingsScreen.tsx` 的 `keywords`，并让 `settings-modes-retired.test.tsx` 的 `/会话模式/` 正断言当场红；且 1107 刚收口的六语术语族（zh 写「会话模式」、en/ja/ko/de 已换 session role 族）要再翻一遍 |
 | Q-02 | 「如何使用」正文从哪来 | a 不做（Phase 1 退场）；b 描述符加 `usage`（预设自带中文，跨包）；c 六语词条（15×6） | **a**，若要内容则 **b** | c 造出 90 条人工六语债且与 `name`／`description` 的「预设自带中文」口径分叉；b 要动协议＋identity 生产者＋`check:ai` 清单面 |
 | Q-03 | 点卡片能否设为默认 | a 只读（badge 只呈现）；b 点卡设默认（写 `writeWorkspaceDefaultSeat`）；c 卡上单独一枚「设为默认」钮 | **c**（若用户要写侧）否则 **a** | b 让整卡成为按钮，误触即改全局行为，且要翻 `note`「本页只读」＋改只读用例；c 保留只读卡＋一处显式动作，与「智能体管理」页共用同一写侧 |
 | Q-04 | 要不要「内置」badge | a 不做；b 做（恒真） | **a** | b 零信息量（15 员全内置），且挤占卡头与名称同一行的宽度 |
@@ -196,6 +198,13 @@
    └ 同因：件底行被视口下沿切掉，所以**「卡片可点」与「是否还有第二个分组」都属"件未答"，不是"件已答否"**——本预览的复刻卡只把选中项加深字重、不补下划线，以免把裁切掉的部分当成已证事实。
 6. **本棒对工单的一处补正**：工单说现盘「每行 `settings-row` 里 `b>name + small.settings-agents-id(presetId)`」——实测还多一行 `small.settings-agents-plan` 承载三轴元信息（`metaForms · metaSessionShape · metaCallable`）。这行是「模式说明」tab 的天然内容源，已并入 §4／D-06。
 7. **本棒补正二（工单与件都没覆盖的实测项）**：现盘把 `callablePresets` **全串**拼在 `settings-agents-plan` 一行——行式列表（约 1000px 宽）能自然换行，卡网格里不行。这是"照搬 DSH 卡片形制"才会暴露的落差，已立 D-10／Q-08，未列入工单第 1 项的十个元素内。
+8. **Q-01 由「推荐 a」翻转为「取 c 形制并已落码」（2026-12-16 更名批）**——本页 §3 E-10／§6 D-01／§10 Q-01 的推荐档按拟稿时点照录，不静默覆盖，现态以本条为准：
+   - 用户裁定：深度＝**文案＋渲染层形制全改**；标题形制＝rail 项与页 `h1` 取「**Agent 预设**」，说明句承载「**专项能力智能体**」（替换原「（专家角色）」位），**括注不并入标题**（避免窄栏挤压）；排期＝等 1109 入库后并入 1110 落码批（实际窗口＝1109 已随 `37a9c76`／`a4b137a` 入库后的干净树）。
+   - 已落地的改名面：六语 `settings.nav.sessionModes`→`settings.nav.agentPresets`、词条段 `settings.sessionModes.*`→`settings.agentPresets.*`（**键数不变，六语各 18 键、键集合 md5 全等**）、分组键 `sessionMode`→`rolePreset`（`assetAgent` 未动）、组件 `SettingsSessionModesPanel.tsx`→`SettingsAgentPresetsPanel.tsx`、纯函数模块 `apps/desktop/src/shared/sessionModes.ts`→`agentPresets.ts`（`sessionModeGroupsOf`→`agentPresetGroupsOf`、`isSessionModeDescriptor`→`isRolePresetDescriptor`）、导航 id `session-modes`→`agent-presets`、testid `session-modes-group-*`／`session-mode-row-*`→`agent-presets-group-*`／`agent-preset-row-*`、用例件 `settings-session-modes-dom.test.tsx`→`settings-agent-presets-dom.test.tsx`、`session-modes-groups.test.ts`→`agent-presets-groups.test.ts`。
+   - 原称的去向：「会话模式」不消失，保留为 `apps/desktop/src/renderer/src/components/SettingsScreen.tsx` 该导航项 `keywords` 里的搜索同义词，并由 `settings-modes-retired.test.tsx` 新增「搜「会话模式」与「Agent 预设」都命中同一项（各 1 条）」与「上一代名在装配面与盘面上都已退场」两把锁固定。
+   - **不随更名**：协议与持久化面零改动（`AgentPresetDescriptor`／`presetId`／`callablePresets`／`forms`／`sessionShape`／座位键 `defaultSeat`／`SCHEMA_VERSION` 均未动⇒无迁移）；跨包措辞（`packages/harness-agent`、`packages/harness-protocol` 的注释与 `docs/CONTRACTS.md` 用词）不在本批射程，逐面对照只以 [REQUIREMENTS.md](../REQUIREMENTS.md) §10 第 7 条为唯一承载。
+   - **读数代次连带更正**：本页 §2 与 §7.4 的表是 HEAD＝`7412695` 那一代的读数。1109 入库后，§7.4 里 `.settings-agents-callable` 的「HEAD 0 规则／工作树由 1109 补样式」已变成**HEAD 在位**事实，§2 的组件路径与键名也已在盘上换形制；1110 落码批开工前须整组重取，不得沿用。复算：`node -e` 读六语 `settings.agentPresets` 顶层键数并断言六值全等＋键集合 md5 全等，`grep -rn "会话模式" apps/desktop/src` 现读 6 行（全部为注释溯源与该 `keywords` 同义词位），`git ls-files docs/design-preview | wc -l` 校本页与那份 HTML 文件名未随更名改（历史目录名照录）。
+   - **那份签样 HTML 的形制未随更名重写**（`docs/design-preview/1110-会话模式对齐DSH-Agent预设-设计预览.html` 现读 `session-mode` 116 处／`settings.sessionModes` 6 处／「会话模式」19 处）：它是**已签样的静态视觉件**，重写会作废那张签样，故按签样时点照录；1110 落码批的类名、词条段与 testid 一律按本节 §7.4 与 §11 第 8 条的新形制写（`.agent-preset-*`／`settings.agentPresets.*`／`agent-presets-*`），复算口径（2026-12-16 现读，Node 读盘按 substring 计数）：那份 HTML 的 `session-mode` **116 处**——换行口径 `grep -c "session-mode" docs/design-preview/1110-会话模式对齐DSH-Agent预设-设计预览.html` 现读 **91**（同一行多次只算一行），组件侧 `agent-preset` 在 `apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx` 现读 6 处；两侧不同名属有意分叉而非漏改。
 
 ## 12. 未执行项与风险
 
@@ -203,4 +212,4 @@
 - **clamp 判据不可用 jsdom**：两行截断在 jsdom 无解算，用例只能断类名与 `title` 属性，真机才断高度——这条要写进落码工单，否则会拿一条恒绿用例当证据。
 - **卡名与描述是中文常量**：`name`／`description` 来自 identity.ts，不随界面语言变。DSH 同形（件内也是中文），但六语用户看到的卡面文字仍是中文——若用户期望"整页六语"，这是另一批（要动跨包生产者）。
 - **同面双写者风险**：只要 1109 未入库，§8 列的四面就仍是双写面；本棒只登记，不代改。
-- **读数代次**：本页所有 HEAD 读数属于 HEAD＝`7412695` 这一代；HEAD 一变（1109 入库），§2／§7.4 的表须整组重取，不得沿用。
+- **读数代次**：本页所有 HEAD 读数属于 HEAD＝`7412695` 这一代；HEAD 一变（1109 入库），§2／§7.4 的表须整组重取，不得沿用。**现态提示（2026-12-16）**：1109 已随 `37a9c76`（代码）／`a4b137a`（文档）入库，且 Q-01 的改名面已在盘上（见 §11 第 8 条）——§2／§7.1／§7.2／§7.4 的标识符多为「拟稿时点照录」，1110 落码批开工前须按新 HEAD 整组重取。

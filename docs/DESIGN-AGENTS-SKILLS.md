@@ -6,6 +6,11 @@
 > 架构层面的三轮评审（`ARCHITECTURE-REVIEW-2026-12-02` / `-12-03` / `-12-06`，下称「评审」）已清理出仓，
 > 按 `git log --oneline -- 'docs/ARCHITECTURE-REVIEW-*'` 回溯；本文引用的 `R-` / `A-` 编号是其发现清单，
 > 结论已并入本文与 [REQUIREMENTS.md](REQUIREMENTS.md)。
+> **术语提示（2026-12-16 更名批）**：本文沿用的「会话模式／会话模式角色」是 1098／1105／1107 各批的当时用词，
+> 该概念现称「**Agent 预设**」（说明性名词＝专项能力智能体），设置中心对应页为
+> `apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx`（原 `SettingsSessionModesPanel.tsx`）；
+> 完整改名词表与不随更名的邻近概念（会话态／会话链／模型层会话选择）见 [REQUIREMENTS.md](REQUIREMENTS.md) §10 第 7 条。
+> 本文的历史轮次叙述按当时用词照录，不做批量改名。
 
 ## 1. 目的与效力
 

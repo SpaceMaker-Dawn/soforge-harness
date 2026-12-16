@@ -49,7 +49,7 @@
   `skill-provider-builtin`、`skill-provider-custom`、`runtime-core`、`tool-comfy-image`、`agent-runtime`、
   `agent-character`、`agent-scene`、`agent-monster`、`agent-weapon`、`agent-vehicle`、`agent-ecommerce`、
   `agent-food`、`agent-furniture`、`agent-script`、`agent-storyboard`、`agent-artist`、`agent-retail-ops`、
-  `agent-video-blogger`、`agent-ad-creative`、`agent-novelist`（1107 三枚用户面会话模式角色）、
+  `agent-video-blogger`、`agent-ad-creative`、`agent-novelist`（1107 三枚用户面 Agent 预设角色；该概念 2026-12-16 由「会话模式」更名，映射见 [REQUIREMENTS.md](REQUIREMENTS.md) §10 第 7 条）、
   `transport-mcp`、`transport-ipc`、`dev-hmr`（仅未打包装配）。
   桌面 profile 31 个、dev profile 32 个（复算编译期 id 枚数见 [REQUIREMENTS.md](REQUIREMENTS.md) §8 `OPEN-10` ① 的 `node -e` 一句；`npm run smoke:desktop` 的行内 `"active":` 即 dev profile 读数）。
   已声明未实现：`tool-llm-text`、`skill-provider-extension`、`policy-approval/quota/egress`
@@ -83,7 +83,7 @@
   1098 四员走本包的两套新骨架：`src/presets/script.ts`／`storyboard.ts`／`retail-ops.ts`（插件 `agent-script`/`agent-storyboard`/`agent-retail-ops`）
   用 `createOrchestrationPreset`（首步判定 `llm`→确认门→末步产出 `llm`→归档），该三员**没有技能步**——交付决策与规范而非图片，
   故派生面 `skillScope`/`toolWhitelist` 是空集、运行期拿不到出图工具（DESIGN §5.11 共同前提 3）；
-  1107 的三枚用户面会话模式角色 `src/presets/{video-blogger,ad-creative,novelist}.ts`（插件 `agent-video-blogger`/`agent-ad-creative`/`agent-novelist`）走同一套
+  1107 的三枚用户面 Agent 预设角色 `src/presets/{video-blogger,ad-creative,novelist}.ts`（插件 `agent-video-blogger`/`agent-ad-creative`/`agent-novelist`）走同一套
   `createOrchestrationPreset`，编排型成员因此由三员增至六员（复算口径＝`apps/desktop/tests/domain/agent-preset-manifest.test.ts` 的「技能步分布按 1098／1107 裁定收口」用例：9 员有技能步、6 员编排型无技能步）；
   `src/presets/artist.ts`（插件 `agent-artist`）用 `createArtistPreset`（提示词改写 `llm`→成图确认→成图 `t2i`→
   按说明改图 `edit`（可跳过）→归档），单张 3:4 交付；1098 四员的描述符带可选 `callablePresets`（1098 R-04：只声明
