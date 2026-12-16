@@ -2501,30 +2501,6 @@ body.rail-resizing {
 .ws-page .composer-seat-label .icon {
   color: var(--muted-2);
 }
-/* 工具位与座位同形，但取中性底色，避免同行两枚都压主色 */
-.ws-page .composer-hero .composer-tool-select .so-select__trigger {
-  border-color: var(--line-soft);
-  background: rgba(var(--surface-rgb), 0.35);
-  color: var(--muted);
-}
-.ws-page .composer-hero .composer-tool-select .so-select__trigger:hover:not(:disabled),
-.ws-page .composer-hero .composer-tool-select .so-select__trigger.is-open {
-  border-color: rgba(var(--cyan-rgb), 0.35);
-  background: rgba(var(--cyan-rgb), 0.05);
-  color: var(--cyan);
-}
-.ws-page .composer-hero .composer-tool-select .so-select__value .icon {
-  color: var(--muted-2);
-}
-.ws-page .composer-routing-actions button {
-  border-color: var(--line-soft);
-  color: var(--muted);
-  font-size: 11px;
-}
-.ws-page .composer-routing-actions button:hover {
-  border-color: rgba(var(--cyan-rgb), 0.4);
-  color: var(--cyan);
-}
 /* 尺寸下拉 teleport 到 body，需在 popper 上自带主题色；
    默认值回落到 --brand-*，未单独列出的主题不会因变量未定义而失去底色 */
 .ui-select__dropdown.ws-select-popper {
@@ -3189,11 +3165,7 @@ html[data-theme-style='daylight'] .ui-select__dropdown.ws-select-popper {
     padding-left: clamp(14px, 3.4vw, 40px);
     padding-right: clamp(14px, 3.4vw, 40px);
   }
-  /* 1094 帧 9：窄宽度让位次序——来源徽章退成 title；
-     座位与「+」永不隐藏（「+」已承载附件入口，收掉等于失去唯一入口） */
-  .ws-page .composer-seat-badge {
-    display: none;
-  }
+  /* 1094 帧 9：窄宽度让位次序——座位与「+」永不隐藏（「+」已承载附件入口，收掉等于失去唯一入口） */
 }
 
 @media (max-width: 760px) {

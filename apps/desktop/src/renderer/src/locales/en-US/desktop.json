@@ -249,7 +249,8 @@
       "setAsDefault": "Set as default",
       "setAsDefaultFor": "Set “{name}” as this workspace default",
       "setDefaultNoScope": "Open a workspace to set a default",
-      "headHintAuto": "Current default: auto-assign",
+      "headHintBuiltin": "Current default: {name} (built-in first)",
+      "headHintNone": "Current default: no Agent preset available",
       "headHintDefault": "Current default: {name} (this workspace)",
       "groups": {
         "rolePreset": "Specialist agents",
@@ -814,10 +815,11 @@
       "defaultSeatLabel": "Default Agent preset",
       "defaultSeatNote": "Applies only to sessions created later in this workspace; existing sessions keep the Agent preset they use.",
       "defaultSeatReset": "Restore built-in default",
+      "defaultSeatNone": "No Agent preset available",
       "defaultSeatEffective": "Currently effective value",
       "defaultSeatSourceWorkspace": "Source: this workspace",
-      "defaultSeatSourceBuiltin": "Source: built-in default (auto-assign)",
-      "defaultSeatStale": "Stored default Agent preset \"{name}\" is disabled or retired; opening with auto-assign",
+      "defaultSeatSourceBuiltin": "Source: built-in default (first enabled preset)",
+      "defaultSeatStale": "Stored default Agent preset \"{name}\" is disabled or retired; opening with the first enabled preset",
       "defaultSeatBuiltin": "Built-in: {name}",
       "callableTitle": "Callable sub-agents",
       "callableEmpty": "No callable sub-agents declared",
@@ -1013,8 +1015,7 @@
     "lock": {
       "title": "Session already has an agent",
       "body": "This session is bound to {current} and cannot be switched to {next}. Create a new session to use {next}.",
-      "confirm": "New session with {next}",
-      "none": "No agent"
+      "confirm": "New session with {next}"
     },
     "form": {
       "analyze": "Analysis mode",
@@ -1025,8 +1026,7 @@
       "create": "Write an instruction; the agent creates from scratch"
     },
     "free": {
-      "organize": "LLM organize",
-      "toolTitle": "Generation tool"
+      "organize": "LLM organize"
     },
     "input": {
       "chapterPlaceholder": "Paste or upload a novel chapter…",

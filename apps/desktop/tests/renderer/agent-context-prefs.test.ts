@@ -572,7 +572,9 @@ describe('1107 第二批：默认 Agent 预设的用户层与取数链', () => {
     writeWorkspaceDefaultSeat('ws-clamp', 'agent-x')
     expect(resolveEffectiveSeat(null, 'ws-clamp', ['agent-x', 'agent-y']).presetId).toBe('agent-x')
     const gone = resolveEffectiveSeat(null, 'ws-clamp', ['agent-y'])
-    expect(gone).toMatchObject({ presetId: null, layer: 'builtin', seatSource: 'auto', stale: true, staleValue: 'agent-x' })
+    // 2026-12-16 用户拍板「没设默认预设时取第一枚启用预设」：降级到内置层不再等于不落座，
+    // 而是落名单首枚（原口径 `presetId: null`＝内置层＝自动分派已随关键词腿退场）
+    expect(gone).toMatchObject({ presetId: 'agent-y', layer: 'builtin', seatSource: 'auto', stale: true, staleValue: 'agent-x' })
     expect(resolveEffectiveSeat(null, 'ws-clamp', null).presetId).toBe('agent-x')
     // 空数组＝「名单已到货且一枚可落座的都没有」→ 不绑（调用点用 `null` 表示「还没名单」，见 ①的 ws-plain）
     expect(resolveEffectiveSeat(null, 'ws-clamp', [])).toMatchObject({ presetId: null, stale: true })
@@ -629,10 +631,11 @@ describe('1107 第二批：默认 Agent 预设的用户层与取数链', () => {
     expect(hydratedAgentSeat('ws-hydrate', 'session-seat', null, false, ['agent-x', 'agent-y'])).toBeNull()
     // 让位 4：现值已等于链值 → 不做无谓 setState（幂等）
     expect(hydratedAgentSeat('ws-hydrate', null, 'agent-x', false, ['agent-x'])).toBeNull()
-    // 名单到货复夹：配过的座位不在目录可落座名单里 → 补算结果是「回到内置」并带失效提示
+    // 名单到货复夹：配过的座位不在目录可落座名单里 → 补算结果是「回到内置层＝名单首枚」并带失效提示
+    // （2026-12-16 翻正：原口径「回到内置＝presetId null」随关键词腿退场作废）
     writeWorkspaceDefaultSeat('ws-hydrate', 'agent-gone')
     expect(hydratedAgentSeat('ws-hydrate', null, 'agent-gone', false, ['agent-x'])).toMatchObject({
-      presetId: null,
+      presetId: 'agent-x',
       layer: 'builtin',
       seatSource: 'auto',
       stale: true,
@@ -643,8 +646,17 @@ describe('1107 第二批：默认 Agent 预设的用户层与取数链', () => {
       presetId: 'agent-gone',
       stale: false,
     })
-    // 反面：什么都没配 → 链落内置层且现值同为 null → 无副作用
+    // 反面：什么都没配 → 链落内置层＝名单首枚；现值仍为 null 时这正是要补的那一算
     writeWorkspaceDefaultSeat('ws-hydrate', null)
-    expect(hydratedAgentSeat('ws-hydrate', null, null, false, ['agent-x'])).toBeNull()
+    expect(hydratedAgentSeat('ws-hydrate', null, null, false, ['agent-x'])).toMatchObject({
+      presetId: 'agent-x',
+      layer: 'builtin',
+      seatSource: 'auto',
+      stale: false,
+    })
+    // 现值已是名单首枚 → 幂等，不做无谓 setState
+    expect(hydratedAgentSeat('ws-hydrate', null, 'agent-x', false, ['agent-x'])).toBeNull()
+    // 名单已到货且为空（全停用）→ 链值是 null，与现值同值 → 仍无副作用
+    expect(hydratedAgentSeat('ws-hydrate', null, null, false, [])).toBeNull()
   })
 })

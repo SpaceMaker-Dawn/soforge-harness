@@ -279,9 +279,10 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     const setButtons = panel!.querySelectorAll<HTMLButtonElement>('button[data-testid^="agent-preset-set-default-"]')
     expect(setButtons).toHaveLength(PRESETS.length)
     expect(screen.getByTestId('agent-presets-reset-default')).toBeTruthy()
-    // 未配过默认 ⇒ 任何卡都不亮 badge（§5.1 的负断言），且页头 hint 显「自动分派」
+    // 未配过默认 ⇒ 任何卡都不亮 badge（§5.1 的负断言）；行为修正批起内置层＝名单首枚，
+    // 页头 hint 显「当前默认：…（内置首枚）」而非「自动分派」，且默认卡仍不亮（badge 只标工作区层配过的值）
     expect(screen.queryAllByTestId(/^agent-preset-default-badge-/)).toHaveLength(0)
-    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('自动分派')
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('内置首枚')
     // 无生效默认时每枚「设为默认」都可点（scope 已由替身给出）
     expect(Array.from(setButtons).every((node) => !node.disabled)).toBe(true)
   })
@@ -322,7 +323,8 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     await user.click(screen.getByTestId('agent-presets-reset-default'))
     expect(storedSeat()).toBeUndefined()
     expect(screen.queryAllByTestId(/^agent-preset-default-badge-/)).toHaveLength(0)
-    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('自动分派')
+    // 撤键后回到内置层＝名单首枚（行为修正批），界面上仍读得出这轮会落谁
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('内置首枚')
     expect(screen.getByTestId('agent-presets-reset-default').disabled).toBe(true)
   })
 
@@ -337,9 +339,9 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     expect(offCard.textContent).toContain('已停用')
     expect(offCard.className).toContain('is-off')
     expect(screen.getByTestId('agent-preset-set-default-agent-artist').disabled).toBe(true)
-    // 停用行被 `knownSeatIds` 夹掉 ⇒ 链落内置层 ⇒ 任何卡都不亮 badge，页头回显自动分派
+    // 停用行被 `knownSeatIds` 夹掉 ⇒ 链落内置层＝名单首枚 ⇒ 任何卡都不亮 badge，页头回显首枚那员
     expect(screen.queryAllByTestId(/^agent-preset-default-badge-/)).toHaveLength(0)
-    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('自动分派')
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('内置首枚')
   })
 
   test('目录加载失败：只显示 role=alert 告警，不显示空态或分组（不出现 0 个预设假读数）', async () => {
@@ -399,13 +401,16 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
       'setAsDefault',
       'setAsDefaultFor',
       'setDefaultNoScope',
-      'headHintAuto',
+      // 行为修正批：内置层＝名单首枚，`headHintAuto` 随之改名，并补一枚「名单为空」兜底
+      'headHintBuiltin',
       'headHintDefault',
+      'headHintNone',
     ]
     const PARAMS: Record<string, string[]> = {
       callableCount: ['{count}'],
       setAsDefaultFor: ['{name}'],
       headHintDefault: ['{name}'],
+      headHintBuiltin: ['{name}'],
     }
     for (const locale of LOCALES) {
       const json = JSON.parse(
@@ -428,6 +433,8 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
           expect(text, `${locale} 的 settings.agentPresets.${key} 丢了 ${param}`).toContain(param)
         }
       }
+      // 旧「自动分派」措辞的键位不得回流（内置层已改判为名单首枚）
+      expect(json.settings.agentPresets.headHintAuto, `${locale} 仍有 headHintAuto`).toBeUndefined()
       // 1110 Q-03=c：写侧已上卡，「本页只读」的现文不得留在任何一语里
       for (const key of ['desc', 'note']) {
         const text = json.settings.agentPresets[key] as string

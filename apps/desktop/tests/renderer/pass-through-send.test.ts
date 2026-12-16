@@ -426,6 +426,8 @@ describe('1101a I-05：直通发送（挂载态）', () => {
         version: '1',
         capabilities: ['image'],
         available: true,
+        // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
+        callablePresets: ['agent-character'],
         forms: ['create'],
         sessionShape: 'free-create',
       },
@@ -553,7 +555,33 @@ describe('1101a AC-07：直通槽五类失效', () => {
     expect(box).toBeTruthy()
   })
 
-  test('切座位：座位下拉改选「直接生成」即失效直通槽与 chip', async () => {
+  test('切座位：座位下拉改选另一枚预设即失效直通槽与 chip', async () => {
+    // 行为修正批（用户 2026-12-16 拍板）：座位下拉只剩启用中的预设，「直接生成」项随直调座位退场，
+    // 本判据改由「换成另一枚预设」触发同一条 `pickSeat → invalidatePassThrough` 链路。
+    stub.agents = [
+      {
+        presetId: AGENT_ID,
+        name: '角色设计',
+        version: '1',
+        capabilities: ['image'],
+        available: true,
+        // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
+        callablePresets: ['agent-character'],
+        forms: ['create'],
+        sessionShape: 'free-create',
+      },
+      {
+        presetId: 'agent-ecommerce',
+        name: '电商主图',
+        version: '1',
+        capabilities: ['image'],
+        available: true,
+        // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
+        callablePresets: ['agent-character'],
+        forms: ['create'],
+        sessionShape: 'free-create',
+      },
+    ]
     stub.docs = [makeEmptySessionDoc()]
     writeLastSession(USER_ID, 'sess-seat')
     signIn()
@@ -571,9 +599,9 @@ describe('1101a AC-07：直通槽五类失效', () => {
     fireEvent.click(trigger)
     const listbox = await screen.findByRole('listbox')
     const options = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'))
-    const direct = options.find((item) => (item.textContent ?? '').includes('直接生成（不归属智能体）'))
-    expect(direct, '座位下拉缺纯生成项').toBeTruthy()
-    fireEvent.click(direct!)
+    const other = options.find((item) => !(item.textContent ?? '').includes('角色设计'))
+    expect(other, '座位下拉缺另一枚预设').toBeTruthy()
+    fireEvent.click(other!)
     await waitFor(() => expect(passThroughArmed('sess-seat')).toBe(false))
     await waitFor(() => expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeNull())
   })
@@ -638,6 +666,8 @@ describe('1101a AC-07：空正向直通（智能体在座）不调 composerModeE
         version: '1',
         capabilities: ['image'],
         available: true,
+        // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
+        callablePresets: ['agent-character'],
         forms: ['create'],
         sessionShape: 'free-create',
       },

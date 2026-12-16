@@ -1,11 +1,15 @@
 /**
- * 1094 会话输入区交互重构：智能体自动分派与座位视图模型（渲染层，纯函数）。
+ * 1094 会话输入区交互重构：智能体关键词分派与座位视图模型（渲染层，纯函数）。
+ *
+ * 行为修正批（用户 2026-12-16 拍板）：座位只显示明确预设，**下面这套关键词算法不再被座位消费**——
+ * 算法、词表与 `agentRouting.test.ts` 的 18 句夹具原样在场，`scripts/check-agent-keywords.mjs`
+ * 仍复算 C-09a–e；是否随 1094／1105 归档退役留给所有者批，本批不静默删除。
  *
  * 1102（1099 D-19）起词面不再由渲染层持有：`identity.ts` 的记录是唯一声明点，
  * 每个描述符经 `agents:list` 带 `routingKeywords` 投影到客户端。本文件只保留
  * **权重与匹配规则**：
  * - 不走 LLM 分类、不开新的宿主 IPC 通道（分派只是同步字符串包含匹配）；
- * - 投影未到（目录首帧为空或加载中）时没有词表，自动分派不可用，不得退化成直调；
+ * - 投影未到（目录首帧为空或加载中）时没有词表，判定不成立，不得退化成直调；
  * - 词面与 preset 的一致性靠 `scripts/check-agent-keywords.mjs`（挂在 `npm run check:docs`
  *   第四段）复算 C-09a–e 防漂移，`agentRouting.test.ts` 只钉规则与 18 句夹具。
  *
@@ -29,7 +33,7 @@
 /** 命中态：唯一胜者 / 零分回落 / 同分待定 */
 export type AgentRoutingState = 'hit' | 'miss' | 'ambiguous'
 
-/** 座位来源（Q-08 存储字段）：自动分派 / 手动改选 */
+/** 座位来源（Q-08 存储字段）：默认链/名单兜底落位 / 用户手选 */
 export type AgentSeatSource = 'auto' | 'manual'
 
 /** R-a 的两类词与权重 */
@@ -250,184 +254,89 @@ export function resolveAgentRouting(
   return EMPTY_ROUTING
 }
 
-
-/** 座位下拉的两个非 preset 取值（与投影键集不会相撞） */
-export const AGENT_SEAT_AUTO = '__seat_auto__'
-export const AGENT_SEAT_GENERATE = '__seat_generate__'
-
 /**
- * 座位显示态（帧 6 的值域表 + 帧 7 的第 5 态）：
- * - `auto` 新会话未判定；`hit` 自动命中；`miss` 自动未命中；`ambiguous` 同分待定；
- * - `manualPreset` 手选智能体；`manualGenerate` 手选纯生成。
+ * 座位显示态（行为修正批，用户 2026-12-16 拍板）：座位恒为一枚明确预设。
+ * - `preset` 已落一枚预设（手选、默认链或名单兜底给出）；
+ * - `loading` 目录未到货，本轮不作判定（1102 水合硬要求保留）；
+ * - `unavailable` 本轮没有归属：可落座名单为空（全停用／目录空），或锁定会话的历史无归属轮次。
+ *
+ * 原 `auto`／`hit`／`miss`／`ambiguous`／`manualGenerate` 五态随关键词腿退场；
+ * `resolveAgentRouting` 的算法与词表仍在位（见 1094／1102 的归档面），但座位不再消费它。
  */
-export type AgentSeatState = 'auto' | 'hit' | 'miss' | 'ambiguous' | 'manualPreset' | 'manualGenerate'
-
-/** 座位来源徽章（Q-08）；null = 尚未判定，不显徽章 */
-export type AgentSeatBadge = 'auto' | 'manual' | 'unassigned'
+export type AgentSeatState = 'preset' | 'loading' | 'unavailable'
 
 export interface AgentSeatView {
   state: AgentSeatState
-  /** 座位下拉的受控值 */
-  value: string
-  /** 本轮落位的 presetId；null = 走纯生成 */
+  /** 座位下拉的受控值；`null` = 本框没有座位，由 `SoSelect` 的 placeholder 分支显示（哨兵已删） */
+  value: string | null
+  /** 本轮落位的 presetId；`null` = 本轮没有智能体归属 */
   presetId: string | null
-  /** 待定态的候选（帧 7 的「请选」清单） */
-  candidates: readonly string[]
-  /** 命中词（帧 5 的可解释性提示） */
-  words: readonly string[]
-  /** c+ 的线索强度：1 独占词 / 2 仅共享弱词 / 0 本轮没有关键词参与（手选、锁定、新会话未判定） */
-  tier: AgentRoutingTier | 0
-  badge: AgentSeatBadge | null
-  /** 当前来源（提交时随 `onRunAgent` 记账，Q-08 的存储值） */
+  /** 提交时随 `onRunAgent` 记账的来源值（徽章面已退场，本值只进会话记忆行） */
   source: AgentSeatSource
   /** 会话已锁（首条用户消息落库）→ 只读标签，DOM 内不得再有可写回控件 */
   locked: boolean
   /** 本轮是否走 `agents:run`；false = 走 `onSubmit(GenerationRequest)` */
   runsAgent: boolean
-  /** 目录/词表是否就绪；false 时自动分派不可用，发送必须被门禁拦住（1102 水合硬要求） */
+  /** 目录是否就绪；false 时发送必须被门禁拦住（1102 水合硬要求） */
   catalogReady: boolean
-  /** hero 行右端工具位是否渲染：未命中 / 待定 / 手动纯生成 / 锁定态的纯归属会话（帧 3/6） */
-  showToolSlot: boolean
 }
 
 export interface AgentSeatInput {
   source: AgentSeatSource
-  /** 手动指定（或会话复原/锁定）的 presetId；auto 态传 null */
+  /** 会话复原／手选／默认链给出的 presetId；无座位传 null */
   presetId: string | null
-  /** 输入框当前文本，用于自动预测 */
-  text: string
   locked: boolean
-  /** 描述符投影（空对象 = 词表未到）；词面唯一来源是 `agents:list` */
-  projection: AgentRoutingProjection
-  /** catalog 是否已到货；false 时不做自动判定 */
+  /** catalog 是否已到货；false 时不落任何座位 */
   catalogReady: boolean
+  /** 可落座名单（启用且 `available`）；名单为空才允许把座位读成 `unavailable` */
+  selectableIds: readonly string[]
 }
 
 /**
- * 座位视图模型：把「来源 × 手选值 × 关键词预测 × 是否锁定」折成一枚可渲染状态。
+ * 座位视图模型：把「手选值 × 是否锁定 × 目录是否到货」折成一枚可渲染状态。
  * 提交链路的分叉（`onRunAgent` vs `onSubmit`）以 `runsAgent` 为唯一依据。
+ *
+ * 两处口径写在这里，调用点不再各写一份：
+ * - 未落座的新轮次兜到名单首枚（用户 2026-12-16 拍板，取代原「内置层 = 自动分派」）；
+ *   锁定轮次的空归属是历史事实（1107 裁定「现有记录不改」），不回填。
+ * - 名单外的预设（切号／停用／退役）仍按 `preset` 出值：界面要读得出这轮的归属，
+ *   下拉侧由调用点补一枚只读项，不把历史归属静默改写成别的预设。
  */
 export function resolveAgentSeat(input: AgentSeatInput): AgentSeatView {
-  const presetId = typeof input.presetId === 'string' && input.presetId ? input.presetId : null
-  if (input.source === 'manual') {
+  const stored = typeof input.presetId === 'string' && input.presetId ? input.presetId : null
+  if (!input.catalogReady) {
+    // 1102 水合：目录未到不落座位、不发运行；composer 同时禁用发送。
     return {
-      state: presetId ? 'manualPreset' : 'manualGenerate',
-      value: presetId ?? AGENT_SEAT_GENERATE,
-      presetId,
-      candidates: [],
-      words: [],
-      tier: 0,
-      // 帧 6 值域表：manual 一律显「手动改选」，含手动压成纯生成的那一行
-      badge: 'manual',
+      state: 'loading',
+      value: null,
+      presetId: null,
       source: input.source,
       locked: input.locked,
-      // 手选座位只在目录到货后可用（控件由 composer 禁用）；到货前不得发起运行。
-      runsAgent: input.catalogReady && Boolean(presetId),
-      catalogReady: input.catalogReady,
-      showToolSlot: !presetId,
-    }
-  }
-  if (input.locked) {
-    // 锁定态不再读输入框（下一条消息不重新分派，会话归属已定）
-    return {
-      state: presetId ? 'hit' : 'miss',
-      value: presetId ?? AGENT_SEAT_GENERATE,
-      presetId,
-      candidates: [],
-      words: [],
-      tier: 0,
-      // 帧 6：未分派的锁定会话显「纯生成 · 未分派」，不把旧数据冒充自动结果
-      badge: presetId ? 'auto' : 'unassigned',
-      source: input.source,
-      locked: true,
-      runsAgent: Boolean(presetId),
-      catalogReady: input.catalogReady,
-      // 评审口径（1094 本批）：工具位承载的是本轮工具输入（t2i/edit），不写回 `activeAgentId`/档位，
-      // 故 1090 AC-40 的「不存在可点控件」不约束它——锁定态的纯归属会话仍可换工具位。
-      showToolSlot: !presetId,
-    }
-  }
-  if (!input.catalogReady) {
-    // 1102 水合：目录未到不作判定、不给徽章/工具位；composer 同时禁用发送。
-    return {
-      state: 'auto',
-      value: AGENT_SEAT_AUTO,
-      presetId: null,
-      candidates: [],
-      words: [],
-      tier: 0,
-      badge: null,
-      source: input.source,
-      locked: false,
       runsAgent: false,
       catalogReady: false,
-      showToolSlot: false,
     }
   }
-  const routing = resolveAgentRouting(input.text, input.projection)
-  if (routing.state === 'hit') {
+  const presetId = stored ?? (input.locked ? null : (input.selectableIds[0] ?? null))
+  if (!presetId) {
+    // 无预设可落（全停用／目录空）或锁定态的历史无归属轮次：本框只走直调链
     return {
-      state: 'hit',
-      value: AGENT_SEAT_AUTO,
-      presetId: routing.presetId,
-      candidates: routing.candidates,
-      words: routing.words,
-      // C-16：二级命中沿用命中态，但把强度带出去给提示条措辞（帧 5「弱线索」）
-      tier: routing.tier,
-      badge: 'auto',
-      source: input.source,
-      locked: false,
-      runsAgent: true,
-      catalogReady: true,
-      showToolSlot: false,
-    }
-  }
-  if (routing.state === 'ambiguous') {
-    return {
-      state: 'ambiguous',
-      value: AGENT_SEAT_AUTO,
+      state: 'unavailable',
+      value: null,
       presetId: null,
-      candidates: routing.candidates,
-      words: [],
-      // 待定也可能是二级造成的并列（S12/S13/S9/M4），措辞按 tier 分档
-      tier: routing.tier,
-      badge: null,
       source: input.source,
-      locked: false,
+      locked: input.locked,
       runsAgent: false,
       catalogReady: true,
-      showToolSlot: true,
-    }
-  }
-  if (!String(input.text ?? '').trim()) {
-    // 帧 1：新会话默认值——尚未判定，既不显「纯生成」也不显工具位
-    return {
-      state: 'auto',
-      value: AGENT_SEAT_AUTO,
-      presetId: null,
-      candidates: [],
-      words: [],
-      tier: 0,
-      badge: null,
-      source: input.source,
-      locked: false,
-      runsAgent: false,
-      catalogReady: true,
-      showToolSlot: false,
     }
   }
   return {
-    state: 'miss',
-    value: AGENT_SEAT_AUTO,
-    presetId: null,
-    candidates: [],
-    words: [],
-    tier: 0,
-    badge: 'unassigned',
+    state: 'preset',
+    value: presetId,
+    presetId,
     source: input.source,
-    locked: false,
-    runsAgent: false,
+    locked: input.locked,
+    runsAgent: true,
     catalogReady: true,
-    showToolSlot: true,
   }
 }
+

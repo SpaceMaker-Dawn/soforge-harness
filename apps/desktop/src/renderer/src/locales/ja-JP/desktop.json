@@ -249,7 +249,8 @@
       "setAsDefault": "既定に設定",
       "setAsDefaultFor": "「{name}」をこのワークスペースの既定に設定",
       "setDefaultNoScope": "ワークスペースを開くと既定を設定できます",
-      "headHintAuto": "現在の既定：自動割り当て",
+      "headHintBuiltin": "現在の既定：{name}（内蔵の先頭）",
+      "headHintNone": "現在の既定：座れる Agent プリセットがありません",
       "headHintDefault": "現在の既定：{name}（このワークスペース）",
       "groups": {
         "rolePreset": "専門能力エージェント",
@@ -814,10 +815,11 @@
       "defaultSeatLabel": "既定の Agent プリセット",
       "defaultSeatNote": "このワークスペースで今後作成するセッションにのみ適用されます。既存のセッションは選択済みの Agent プリセットを維持します。",
       "defaultSeatReset": "内蔵の既定値に戻す",
+      "defaultSeatNone": "座れる Agent プリセットがありません",
       "defaultSeatEffective": "現在有効な値",
       "defaultSeatSourceWorkspace": "由来：このワークスペースの既定値",
-      "defaultSeatSourceBuiltin": "由来：内蔵の既定値（自動割り当て）",
-      "defaultSeatStale": "保存済みの既定の Agent プリセット「{name}」は無効または退役のため、自動割り当てで開きます",
+      "defaultSeatSourceBuiltin": "ソース：内蔵デフォルト（有効な先頭プリセット）",
+      "defaultSeatStale": "保存済みの既定の Agent プリセット「{name}」は無効または退役済みのため、有効な先頭プリセットで開きます",
       "defaultSeatBuiltin": "内蔵：{name}",
       "callableTitle": "呼び出し可能なサブエージェント",
       "callableEmpty": "呼び出し可能なサブエージェントは未宣言です",
@@ -1013,8 +1015,7 @@
     "lock": {
       "title": "セッションはエージェントに固定されています",
       "body": "このセッションは {current} に固定されているため、{next} には切り替えられません。新しいセッションで {next} を使用してください。",
-      "confirm": "新しいセッションで {next} を使用",
-      "none": "エージェントなし"
+      "confirm": "新しいセッションで {next} を使用"
     },
     "form": {
       "analyze": "分析モード",
@@ -1025,8 +1026,7 @@
       "create": "創作指示を書き、エージェントがゼロから生成"
     },
     "free": {
-      "organize": "LLM 整理",
-      "toolTitle": "生成ツール"
+      "organize": "LLM 整理"
     },
     "input": {
       "chapterPlaceholder": "小説の章テキストを貼り付け…",

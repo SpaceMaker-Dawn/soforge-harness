@@ -5155,31 +5155,6 @@ body:has(.so-modal-overlay) .so-select__menu {
   text-overflow: ellipsis;
 }
 
-.composer-seat-badge {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid rgba(var(--line-3-rgb), 0.4);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
-.composer-seat-badge.is-auto {
-  border-style: dashed;
-}
-
-.composer-seat-badge.is-manual {
-  border-color: rgba(var(--cyan-rgb), 0.45);
-  color: var(--cyan);
-}
-
-/* 1095 D-04：hero 行会话态只读徽章——与座位来源徽章同形，用点线边与正文色区分「这是形态、不是来源」 */
-.composer-seat-badge.is-mode {
-  border-style: dotted;
-  color: var(--fg);
-}
-
 /* ---------- 1101a：hero 行形态芯片 / 目录水合可见态 / 直通标识 ---------- */
 .composer-form-chip {
   display: inline-flex;
@@ -5321,55 +5296,18 @@ body:has(.so-modal-overlay) .so-select__menu {
   color: var(--fg);
 }
 
-/* 1094：分派提示条（帧 5/6/7）——只在新会话期出现，提交即消失 */
-.composer-routing {
+/* 附件即参考图轮的单行说明条——与撤销条同形制（同字号、同虚线上边），随附件装卸出现与消失 */
+.composer-direct-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+  margin: 0;
   padding: 7px 12px;
   border-top: 1px dashed rgba(var(--line-3-rgb), 0.32);
   color: var(--muted);
   font-family: var(--font-body);
   font-size: 11.5px;
-}
-
-.composer-routing b {
-  color: var(--fg);
-  font-weight: 600;
-}
-
-.composer-routing-words {
-  color: var(--muted-2);
-}
-
-/* 1094 c+ 二级命中：只有共享弱词支持时，命中词位改走虚线描点，与一级的「命中词」在观感上也分档（不新增色板） */
-.composer-routing-weak {
-  color: var(--muted);
-  border-bottom: 1px dashed rgba(var(--line-3-rgb), 0.55);
-}
-
-.composer-routing-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-left: auto;
-}
-
-.composer-routing-actions button {
-  padding: 2px 8px;
-  border: 1px solid rgba(var(--line-3-rgb), 0.34);
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
-  font-family: var(--font-body);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.composer-routing-actions button:hover {
-  color: var(--fg);
-  border-color: rgba(var(--cyan-rgb), 0.45);
 }
 
 /* 帧 19 ② / C-20 ③：会话态撤销条——与分派条同形制（同字号、同胶囊按钮），只在切态后短时段出现 */

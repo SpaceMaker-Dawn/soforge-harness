@@ -31,6 +31,8 @@ const CATALOG = [
     version: '1',
     capabilities: ['image.t2i'],
     available: true,
+    // 行为修正批：可调集非空才是「预设智能体」，夹具行过这道门槛才落得了座
+    callablePresets: ['agent-asset-probe'],
     routingKeywords: { object: ['立绘'], context: [] },
   },
 ]
@@ -78,7 +80,6 @@ function composerProps(overrides: Record<string, unknown> = {}) {
     environment,
     contextUsage,
     onChange: vi.fn(),
-    onModeChange: vi.fn(),
     onSubmit: vi.fn(),
     activeAgentId: null,
     seatSource: 'auto' as const,
@@ -131,7 +132,8 @@ describe('1102 修正轮：目录 idle 自动水合与 error 不自动重试', (
     const send = container.querySelector('.send-btn') as HTMLButtonElement
     expect(send.disabled).toBe(false)
     expect(container.querySelector('[data-testid="agent-seat"] button')?.hasAttribute('disabled')).toBe(false)
-    expect(container.querySelector('[data-testid="composer-routing"]')).not.toBeNull()
+    // 行为修正批翻正：到货后可选即可用，不再长出路由提示条（关键词腿退场，词条面见 locale-mode-terms.test.ts）
+    expect(container.querySelector('[data-testid="composer-routing"]')).toBeNull()
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' })
     await waitFor(() => expect(onRunAgent).toHaveBeenCalledTimes(1))
     expect(onSubmit).not.toHaveBeenCalled()
@@ -145,7 +147,8 @@ describe('1102 修正轮：目录 idle 自动水合与 error 不自动重试', (
     expect(agentCatalogStore.get().map((item) => item.presetId)).toEqual(['agent-artist'])
     expect((container.querySelector('.send-btn') as HTMLButtonElement).disabled).toBe(false)
     expect(container.querySelector('[data-testid="agent-seat"] button')?.hasAttribute('disabled')).toBe(false)
-    expect(container.querySelector('[data-testid="composer-routing"]')).not.toBeNull()
+    // 行为修正批翻正：ready 只恢复「可选可发」，不再长出路由提示条（关键词腿整体退场）
+    expect(container.querySelector('[data-testid="composer-routing"]')).toBeNull()
 
     // 仍可经键盘提交，且 loading/ready 态不会重复发起目录拉取
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' })
@@ -205,7 +208,8 @@ describe('1102 修正轮：目录 idle 自动水合与 error 不自动重试', (
     expect(agentCatalogStore.get().map((item) => item.presetId)).toEqual(['agent-artist'])
     expect((container.querySelector('.send-btn') as HTMLButtonElement).disabled).toBe(false)
     expect(container.querySelector('[data-testid="agent-seat"] button')?.hasAttribute('disabled')).toBe(false)
-    expect(container.querySelector('[data-testid="composer-routing"]')).not.toBeNull()
+    // 行为修正批翻正：ready 只恢复「可选可发」，不再长出路由提示条（关键词腿整体退场）
+    expect(container.querySelector('[data-testid="composer-routing"]')).toBeNull()
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30))

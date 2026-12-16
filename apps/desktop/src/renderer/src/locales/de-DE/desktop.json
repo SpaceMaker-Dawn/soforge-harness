@@ -249,7 +249,8 @@
       "setAsDefault": "Als Standard festlegen",
       "setAsDefaultFor": "„{name}“ als Standard dieses Arbeitsbereichs festlegen",
       "setDefaultNoScope": "Arbeitsbereich öffnen, um einen Standard festzulegen",
-      "headHintAuto": "Aktueller Standard: Auto-Zuweisung",
+      "headHintBuiltin": "Aktueller Standard: {name} (integrierte erste)",
+      "headHintNone": "Aktueller Standard: kein Agent-Preset verfügbar",
       "headHintDefault": "Aktueller Standard: {name} (dieser Arbeitsbereich)",
       "groups": {
         "rolePreset": "Spezialagenten",
@@ -814,10 +815,11 @@
       "defaultSeatLabel": "Standard-Agent-Preset",
       "defaultSeatNote": "Gilt nur für später in diesem Arbeitsbereich erstellte Sitzungen; bestehende Sitzungen behalten ihr Agent-Preset.",
       "defaultSeatReset": "Eingebetteten Standard wiederherstellen",
+      "defaultSeatNone": "Kein Agent-Preset zuweisbar",
       "defaultSeatEffective": "Aktuell wirksamer Wert",
       "defaultSeatSourceWorkspace": "Quelle: Standard dieses Arbeitsbereichs",
-      "defaultSeatSourceBuiltin": "Quelle: eingebetteter Standard (Auto-Zuweisung)",
-      "defaultSeatStale": "Gespeichertes Standard-Agent-Preset „{name}“ ist deaktiviert oder außer Dienst – geöffnet wird mit Auto-Zuweisung",
+      "defaultSeatSourceBuiltin": "Quelle: integrierte Vorgabe (erste aktivierte Vorgabe)",
+      "defaultSeatStale": "Gespeichertes Standard-Agent-Preset \"{name}\" ist deaktiviert oder entfernt; geöffnet mit der ersten aktivierten Vorgabe",
       "defaultSeatBuiltin": "Eingebettet: {name}",
       "callableTitle": "Aufrufbare Subagenten",
       "callableEmpty": "Keine aufrufbaren Subagenten deklariert",
@@ -1013,8 +1015,7 @@
     "lock": {
       "title": "Sitzung ist bereits an einen Agenten gebunden",
       "body": "Diese Sitzung ist an {current} gebunden und kann nicht zu {next} gewechselt werden. Erstelle eine neue Sitzung, um {next} zu verwenden.",
-      "confirm": "Neue Sitzung mit {next}",
-      "none": "Kein Agent"
+      "confirm": "Neue Sitzung mit {next}"
     },
     "form": {
       "analyze": "Analysemodus",
@@ -1025,8 +1026,7 @@
       "create": "Auftrag formulieren, der Agent erstellt neu"
     },
     "free": {
-      "organize": "LLM-Organizer",
-      "toolTitle": "Generationstool"
+      "organize": "LLM-Organizer"
     },
     "input": {
       "chapterPlaceholder": "Romankapitel einfügen oder hochladen…",

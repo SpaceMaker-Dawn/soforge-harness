@@ -249,7 +249,8 @@
       "setAsDefault": "设为默认",
       "setAsDefaultFor": "将「{name}」设为本工作区默认",
       "setDefaultNoScope": "未进入工作区，暂时无法设默认",
-      "headHintAuto": "当前默认：自动分派",
+      "headHintBuiltin": "当前默认：{name}（内置首枚）",
+      "headHintNone": "当前默认：暂无可落座的 Agent 预设",
       "headHintDefault": "当前默认：{name}（本工作区）",
       "groups": {
         "rolePreset": "专项能力智能体",
@@ -814,10 +815,11 @@
       "defaultSeatLabel": "默认 Agent 预设",
       "defaultSeatNote": "只影响该工作区之后新建的会话；既有会话保持各自已选的 Agent 预设。",
       "defaultSeatReset": "恢复内置默认",
+      "defaultSeatNone": "暂无可落座的 Agent 预设",
       "defaultSeatEffective": "当前生效值",
       "defaultSeatSourceWorkspace": "来源：本工作区默认值",
-      "defaultSeatSourceBuiltin": "来源：内置默认（自动分派）",
-      "defaultSeatStale": "存着的默认 Agent 预设“{name}”已停用或退役，按自动分派打开",
+      "defaultSeatSourceBuiltin": "来源：内置默认（名单首枚启用预设）",
+      "defaultSeatStale": "存着的默认 Agent 预设“{name}”已停用或退役，按名单首枚启用预设打开",
       "defaultSeatBuiltin": "内置：{name}",
       "callableTitle": "可调用的子智能体",
       "callableEmpty": "未声明可调用的子智能体",
@@ -1013,8 +1015,7 @@
     "lock": {
       "title": "会话已绑定智能体",
       "body": "当前会话已绑定 {current}，不能切换为 {next}。新建会话后可使用 {next}。",
-      "confirm": "新建会话并使用 {next}",
-      "none": "无智能体"
+      "confirm": "新建会话并使用 {next}"
     },
     "form": {
       "analyze": "分析模式",
@@ -1025,8 +1026,7 @@
       "create": "写创作指令，智能体从零生成"
     },
     "free": {
-      "organize": "LLM 整理",
-      "toolTitle": "出图工具"
+      "organize": "LLM 整理"
     },
     "input": {
       "chapterPlaceholder": "粘贴或上传小说章节文本…",

@@ -111,7 +111,9 @@ describe('1093 I-06 渲染层：不再参与会话锁判定', () => {
       /\bsetComposerMode\(|\bswitchComposerMode\(|\brememberMode\(|\bapplyComposerMode\(/,
     )
     expect(pick, 'pickSeat 把形态来源写死成 manual').not.toMatch(/modeSource:\s*'manual'/)
-    expect(pick).toContain('modeSource')
+    // 行为修正批：座位下拉只剩 presetId 一种取值，`pickSeat` 收敛成「失效直通 + 转交 selectAgent」，
+    // 形态来源透传因此只在 `selectAgent` 里（上一行已锁）；本处改锁它的委托关系，不再要求函数体自含 `modeSource`。
+    expect(pick).toContain('selectAgent(')
     const switcher = functionBody(view, 'switchComposerMode')
     expect(switcher).toContain('applyComposerMode(')
     expect(switcher).toContain('setComposerMode(plan.mode)')

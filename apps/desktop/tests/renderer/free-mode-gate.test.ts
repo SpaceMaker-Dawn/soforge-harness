@@ -292,7 +292,7 @@ describe('1099 D-09：不做别名归一，宿主按两值白名单拒绝 extrac
   })
 })
 
-describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位右端', () => {
+describe('1094 Q-03：hero 行座位取代形态芯片（工具位与来源徽章随行为修正批退场）', () => {
   const composer = source('apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx')
   const css = [
     source('apps/desktop/src/renderer/src/styles/workspace.css'),
@@ -325,20 +325,26 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     expect(css).not.toContain('.composer-agent-mode')
   })
 
-  test('座位取值域＝自动 + preset 名单 + 纯生成，逐项带可截断的说明行', () => {
-    expect(composer).toContain('value: AGENT_SEAT_AUTO')
+  /**
+   * 行为修正批（用户 2026-12-16 拍板「这里预期希望只出现预设智能体，其他都不需要了」）：
+   * 原「座位取值域＝自动 + preset 名单 + 纯生成」三档收成一档——`AGENT_SEAT_AUTO`（关键词自动分派）
+   * 与 `AGENT_SEAT_GENERATE`（手选纯生成）两枚哨兵常量、`autoHint`/`generateHint` 两枚词条整体退场，
+   * 停用的预设也不进名单（同源 `selectableAgentEntries`）。哨兵与词条用「不存在」锁防回流。
+   */
+  test('座位取值域只剩可落座的 preset 名单，逐项带可截断的说明行（两枚哨兵行已退场）', () => {
     expect(composer).toContain('seatAgents.map((agent) => ({')
-    expect(composer).toContain('value: AGENT_SEAT_GENERATE')
-    // 第二批 WP-UI（方案 A）：四行说明都过 `seatOptionDesc`——它给说明节点挂 `title` 与两行截断的钩子类
-    expect(composer).toContain("description: seatOptionDesc(t('composer.agentSeat.autoHint'))")
-    expect(composer).toContain("description: seatOptionDesc(t('composer.agentSeat.generateHint'))")
-    // preset 行的说明是描述符现文，不是界面侧写死的那句「手动」；描述符没给这句话就不落第二行
+    expect(composer).not.toContain('AGENT_SEAT_AUTO')
+    expect(composer).not.toContain('AGENT_SEAT_GENERATE')
+    expect(composer).not.toContain("t('composer.agentSeat.autoHint')")
+    expect(composer).not.toContain("t('composer.agentSeat.generateHint')")
+    // 第二批 WP-UI（方案 A）：说明仍过 `seatOptionDesc`——它给说明节点挂 `title` 与两行截断的钩子类
     expect(composer).toContain('description: agent.description ? seatOptionDesc(agent.description) : undefined')
+    // preset 行的说明是描述符现文，不是界面侧写死的那句「手动」；描述符没给这句话就不落第二行
     expect(composer).not.toContain("description: t('composer.agentSeat.pickManual')")
     // 名单外的历史 preset 补一枚只读项，保证受控值恒在表内（SoSelect 的 renderValue 前提）
-    expect(composer).toContain('if (seat.presetId && !listed.has(seat.presetId))')
+    expect(composer).toContain('if (stale && !seatIds.includes(stale))')
     // 补行的说明仍取注册表：目录里有描述符就用现文，词条只作目录也没有时的兜底
-    expect(composer).toContain('agentCatalog.find((item) => item.presetId === seat.presetId)?.description ??')
+    expect(composer).toContain('agentCatalog.find((item) => item.presetId === stale)?.description ??')
     // 浮层 Portal 到 body ⇒ 截断样式必须挂浮层自有的钩子类，且落不带 `.ws-page` 作用域的样式表
     expect(composer).toContain("classNames={{ menu: 'composer-seat-menu' }}")
     expect(css).toMatch(/\.composer-seat-desc\s*\{[^}]*-webkit-line-clamp:\s*2/)
@@ -349,10 +355,14 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
    *
    * 1095 B4 ③：本节不再数「`<SoSelect` 出现的行有几处」「模板串 aria-label 有几处」——
    * 那两类数字在下拉增删或属性换行时必然漂移，与被守的契约（每枚下拉都可读）无关。
-   * 现在的判定对象是「**逐枚抓出的 aria-label 表达式**」：每枚必须有名、且三枚的身份
-   * （座位派生常量 / 工具位词条 / 模型位词条）都能在对应用例里被认出来。
+   * 现在的判定对象是「**逐枚抓出的 aria-label 表达式**」：每枚必须有名、且每枚的身份
+   * （座位派生常量 / 模型位词条）都能在对应用例里被认出来。
+   *
+   * 行为修正批（用户 2026-12-16 拍板「退场下拉，附件驱动参考图轮」）：工具位下拉整枚退场——
+   * 直调链的技能位改由「附件驱动」（挂参考图即本轮走参考图编辑）与预设的描述符 forms 决定，
+   * 所以本节的身份表只剩两枚，工具位那一枚改用「不存在」锁守退场。
    */
-  test('B3 收口：composer 的三枚下拉都直传「用途 · 当前值」可访问名', () => {
+  test('B3 收口：composer 的两枚下拉都直传「用途 · 当前值」可访问名', () => {
     // 1104 换判据：本节原先还读 `ui/react-ui` 的 UiSelect 源码（类型白名单含 'aria-label'、
     // 解构后只落 `role="combobox"`）与 `ui/react-ui/dist/components/UiSelect.d.ts`。那两条锁的是
     // **上游组件的内部写法**，不是本仓契约，且从一开始就不是稳定锁：
@@ -363,10 +373,10 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     // 现判据只落在 app 侧调用面：座位件确实来自框架，且每枚下拉都显式传 `aria-label`。
     // 「名字真落到触发节点」这一腿不在本文件证——既有挂载态用例已在 jsdom 现读
     // `workspace-view-hydrate-send-dom.test.tsx` 的 `D-06`（断 `[role=combobox]` 上的 `aria-label`
-    // 三段式），包侧若把可访问名挪出触发器，那条先红；静态串锁不再冒充运行时可达性。
+    // 「用途 · 当前值」形制），包侧若把可访问名挪出触发器，那条先红；静态串锁不再冒充运行时可达性。
     expect(composer).toMatch(/import\s*\{[^}]*\bSoSelect\b[^}]*\}\s*from\s*'soforge-design'/)
     // ③ composer 的每枚下拉都必须带可访问名（1095 B4 ③ 由「行号数 == 3」改判为逐枚判名）。
-    //    座位走派生常量、工具位与模型位直写模板串——三枚的**身份**才是契约，枚数不是。
+    //    座位走派生常量、模型位直写模板串——每枚的**身份**才是契约，枚数不是。
     const labels = selectAriaLabels(composer)
     expect(labels.length, '组件里已不存在 <SoSelect，本用例空转').toBeGreaterThan(0)
     for (const [index, label] of labels.entries()) {
@@ -377,15 +387,18 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     }
     const joined = labels.join('\n')
     expect(joined, '座位下拉失去可访问名').toContain('seatAriaLabel')
-    expect(joined, '工具位下拉失去「用途 · 当前值」可访问名').toContain("t('agents.free.toolTitle')")
     expect(joined, '模型位下拉失去可访问名').toContain("t('composer.model.label')")
-    // 座位可访问名仍由「词条 · 当前值 · 来源徽章」三段派生（段数不钉死，缺值即断言失败）
+    // 退场锁：工具位下拉与其词条、类名都不得回流（`FREE_SKILL_IDS` 仍由 `WorkspaceView` 的夹取面消费）
+    expect(composer).not.toContain('agents.free.toolTitle')
+    expect(composer).not.toContain('composer-tool-select')
+    // 帧 9 改判 → 行为修正批：可访问名只剩「词条 · 当前值」两段——来源徽章两枚随关键词腿退场，
+    // 段数不钉死，但缺当前值即红（受控值不可读等于下拉对读屏是无名件）
     expect(composer).toMatch(
-      /const seatAriaLabel[\s\S]{0,200}t\('composer\.agentSeat\.label'\)[\s\S]{0,120}seatLabel[\s\S]{0,120}seatBadgeText/,
+      /const seatAriaLabel\s*=\s*`\$\{t\('composer\.agentSeat\.label'\)\} · \$\{seatLabel\}`/,
     )
     // 模板串里的「用途 · 当前值」分隔口径：新增的下拉若漏写当前值，上面逐枚判名会放它过去，
-    // 故这里只要求**已识别的**两枚直写站点各自带上 ` · ${` 插值，不再数站点枚数。
-    for (const site of ['agents.free.toolTitle', 'composer.model.label']) {
+    // 故这里只要求**已识别的**直写站点带上 ` · ${` 插值，不再数站点枚数。
+    for (const site of ['composer.model.label']) {
       expect(labels.some((label) => label.includes(site) && label.includes(' · ${')), `${site} 的下拉可访问名未带当前值`).toBe(
         true,
       )
@@ -393,16 +406,19 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
   })
 
   /**
-   * 1108 I-05：「高级」入口与其抽屉整体退场，`workspace.css` 里那族样式同批删除，
-   * 所以窄屏让位链只剩「来源徽章」一档。原「高级文案 → 来源徽章」的两级折叠判据在此翻正。
+   * 1108 I-05：「高级」入口与其抽屉整体退场，`workspace.css` 里那族样式同批删除。
+   * 行为修正批（用户 2026-12-16 拍板）把「来源徽章」与「工具位」两族也一起收掉——
+   * 前者随关键词自动分派腿退场，后者改由附件驱动，所以窄屏已无让位对象：
+   * hero 行的每一枚都是唯一入口，一律不得折叠。原「高级文案 → 来源徽章」的两级折叠判据在此翻正。
    */
-  test('窄屏让位＝来源徽章；座位、「+」与张数步进永不折叠（1108 I-05 后高级入口已退场）', () => {
-    expect(css).toMatch(/\.composer-seat-badge\s*\{[^}]*display:\s*none/)
-    // 退场用「不存在」锁，不用 `hidden`：入口文案、组件、样式族与抽屉容器都不该再出现在源码或产物里
-    expect(composer).not.toContain('ComposerAdvancedDrawer')
+  test('窄屏无让位对象：座位、「+」与张数步进永不折叠（徽章与工具位族已随行为修正批退场）', () => {
+    // 退场族用「不存在」锁：类名在组件与两份样式表里都归零，才不会有「CSS 0 规则的僵尸类名」
+    for (const gone of ['composer-seat-badge', 'composer-tool-select', 'ComposerAdvancedDrawer']) {
+      expect(composer, `组件里仍有 .${gone}`).not.toContain(gone)
+      expect(css, `样式表里仍有 .${gone} 的残留规则`).not.toContain(gone)
+    }
     expect(composer).not.toContain("t('composer.advanced')")
     expect(composer).not.toContain('composer-advanced-label')
-    expect(css).not.toContain('composer-advanced-label')
     expect(css).not.toContain('ws-advanced-drawer')
     // 张数步进是输入区唯一保留的生成参数控件，且复用的类名在两份样式表里都真有规则
     // （防 `.settings-agents-callable*` 那类「类名有、CSS 0 规则」的零间距陷阱）
@@ -412,13 +428,20 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     // 工作区名已从 hero 行去重删除（只在底部 .composer-context 保留一处）
     expect(composer).not.toContain('composer-hero-workspace')
     expect(css).not.toContain('composer-hero-workspace')
+    // 在场性下限：这族类名必须出现在**选择器**里（注释剥掉后再比，避免「只在注释里提到」蒙过去）；
+    // 允许带祖先作用域与档名后缀——`.composer-seat-select` 就只有 `.is-soft` 一档修饰规则。
+    const rules = withoutComments(css)
+    for (const live of ['composer-agent-seat', 'composer-seat-select', 'composer-seat-label', 'composer-add']) {
+      expect(rules, `.${live} 只剩类名没有规则（零间距陷阱）`).toMatch(
+        new RegExp(`\\.${live}(\\s*[,{:]|\\.[A-Za-z-])`),
+      )
+    }
     for (const keep of [
       'composer-add',
       'composer-add-shell',
       'composer-agent-seat',
       'composer-seat-select',
       'composer-seat-label',
-      'composer-tool-select',
       'ctl-count',
     ]) {
       expect(css, `窄屏收掉了 .${keep}（唯一入口不能丢）`).not.toMatch(
@@ -431,10 +454,12 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
   })
 
   test('新增样式只用既有语义 token：颜色走 var()，数字 rgba 只允许落在阴影里', () => {
-    const blocks = cssBlocks(css, /composer-(hero|agent-seat|seat-|add|routing|tool-slot)/)
+    // 行为修正批：`composer-routing` 与 `composer-tool-slot` 两族随自动腿、工具位下拉一起退场
+    // （两份样式表复扫各 0 命中），选择器表随之收掉这两枚空分支。
+    const blocks = cssBlocks(css, /composer-(hero|agent-seat|seat-|add)/)
     // 判定对象：本批新增选择器在两份样式表里命中的**规则块数**——只作防空转下限（扫不到块时
     // 后面三条断言全都会真空通过）。何时必须变：样式重构把规则合并进更少的块时才可下调，
-    // 且必须仍覆盖 hero/座位/菜单/提示条/工具位五族。
+    // 且必须仍覆盖 hero/座位/「+」菜单三族。
     expect(blocks.length).toBeGreaterThan(10)
     const joined = blocks.join('\n')
     expect(joined).not.toMatch(/#[0-9a-f]{3,8}\b/i)
@@ -452,12 +477,25 @@ describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () =>
   const composer = source('apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx')
   const view = source('apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
 
-  test('工具下拉逐项来自 FREE_SKILL_IDS，不含归档与自定义技能', () => {
-    expect(composer).toContain('FREE_SKILL_IDS.map')
-    expect(composer).toContain("const freeTool: FreeSkillId = mode === 'edit' ? 'edit' : 't2i'")
-    expect(composer).toContain('onModeChange(target)')
+  /**
+   * 行为修正批（用户 2026-12-16 拍板「退场下拉，附件驱动参考图轮」）：座位右端的工具位下拉整枚退场——
+   * 原「`FREE_SKILL_IDS.map` 逐枚成行 + 点击上抛 `onModeChange(target)`」的选人面改由附件给出：
+   * 挂上参考图即本轮按 `edit` 直调提交（`roundEdit`），未挂图沿用描述符 `forms[0]` 与「+」菜单的会话态。
+   * 「直调只开放 t2i/edit」这条收敛本身没变，仍由 `clampSkillSlot` 保证（下两条），故本例改判为退场锁。
+   */
+  test('工具位下拉退场：本轮工具面由附件给出，直调闭集仍是 t2i / edit', () => {
+    expect(composer).not.toContain('FREE_SKILL_IDS')
+    expect(composer).not.toContain('freeTool')
+    expect(composer).not.toContain('onModeChange')
     expect(composer).not.toMatch(/MINIMAL_SKILL_IDS/)
-    expect(composer).not.toMatch(/FREE_SKILL_IDS[^\n]*archive/)
+    // 替代腿：附件在场 = 本轮走参考图编辑，提交面据此改 mode 与 references 取值
+    expect(composer).toContain('const roundEdit = attachFiles.length > 0 && !isCustom && !isArchive')
+    expect(composer).toContain("mode: roundEdit ? 'edit' : mode")
+    // 闭集只在注册表一处定义，视图侧夹取按它判定（界面不再重复列举）
+    expect(source('apps/desktop/src/renderer/src/workspace/composerMode.ts')).toContain(
+      "FREE_SKILL_IDS = ['t2i', 'edit']",
+    )
+    expect(view).toContain('!isFreeSkillId(id)')
   })
 
   test('A2：技能位只有一个写入者，越界值在落位前被夹回 t2i', () => {
@@ -477,13 +515,16 @@ describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () =>
     expect(view).not.toMatch(/setMode\(\s*(?!clamped)/)
   })
 
-  test('A2：所有技能位入口都经夹取（切直调 / 首个技能兜底 / 远端刷新 / 会话复原 / 两处重置）', () => {
-    // selectMode 是工具下拉与 ✕ 复位芯片的共同入口，先 clamp 再写
+  test('A2：所有技能位入口都经夹取（首个技能兜底 / 远端刷新 / 会话复原 / 两处重置）', () => {
+    // selectMode 是「/」面板首个技能兜底的入口（工具下拉退场后它没有别的调用方），先 clamp 再写
     const select = functionBody(view, 'selectMode')
     expect(select).toContain('const clamped = clampSkillSlot(id)')
     expect(select).toContain('applySkillSlot(clamped)')
-    // 切到直调时的就地兜底（环 3 已越界则立刻拉回）
-    expect(view).toContain("if (!isFreeSkillId(modeRef.current)) selectMode('t2i')")
+    // 行为修正批翻正：原「切到直调时的就地兜底」`if (!isFreeSkillId(modeRef.current)) selectMode('t2i')`
+    // 随座位上的「直接生成」那枚取值一起退场（HEAD 里它在 `presetId` 为空的分支内）。
+    // 退场不等于放开夹取：技能位的写入仍只有 `applySkillSlot` 一条（上例的集合锁），
+    // 越界值在落位前就被 `clampSkillSlot` 拦下，所以不需要事后再拉一次。
+    expect(view).not.toContain("if (!isFreeSkillId(modeRef.current)) selectMode('t2i')")
     // `/` 面板首个技能可能是 archive/custom-*，交由 selectMode 夹取
     expect(view).toContain('selectMode(entries[0]!.id)')
     // 会话复原与远端刷新都走 applySkillSlot，不再各自内联三元
@@ -500,14 +541,18 @@ describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () =>
     expect(view).not.toMatch(/setMode\(\s*(current|session)\.mode/)
   })
 
-  test('A2：工具下拉不再以「已是当前工具」吞掉点击，越界态可自愈', () => {
-    // 原先 handler 里的 `target === freeTool` 提前 return 会让「下拉显示 t2i、位上却是 archive」时点不动。
-    // 只判函数体：注释里保留了这次删除的说明，不能被当成命中。
-    const body = functionBody(composer, 'onToolSelect')
-    expect(body).not.toContain('freeTool')
-    expect(body).toContain('const target = FREE_SKILL_IDS.find((id) => id === next)')
-    expect(body).toContain('if (!target) return')
-    expect(body).toContain('onModeChange(target)')
+  /**
+   * 行为修正批改判：本例原先守的是「工具下拉的 handler 里不得有 `target === freeTool` 提前 return」，
+   * 载体（下拉与 `onToolSelect`）随工具位退场整体删除，那条 A2 缺陷（越界态点不动）已无从复发。
+   * 保留的是它真正在意的两件事：**越界态有自愈出口**，且**界面不再给用户一个能选到越界值的入口**。
+   */
+  test('A2：越界技能位仍可自愈（工具下拉退场后由夹取与两处重置承担）', () => {
+    expect(composer).not.toContain('onToolSelect')
+    // 自愈腿还在：解除智能体归属的两个出口各自重新夹一次（上例已数为 2）
+    expect(functionBody(view, 'resetWorkspaceState')).toContain('applySkillSlot(modeRef.current)')
+    expect(functionBody(view, 'clearThreadState')).toContain('applySkillSlot(modeRef.current)')
+    // 入口面已收：界面不再枚举直调工具，越界值只能从历史投影/远端刷新进来，而那两个写点都在 clamp 之后
+    expect(view).toContain('function clampSkillSlot(id: SkillId): SkillId')
   })
 })
 
@@ -560,7 +605,7 @@ describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管�
     expect(textareaKeys).toContain("event.key === 'Enter'")
   })
 
-  test('Q-08：来源随本轮上抛并落库；座位一动记 manual，回自动清记录', () => {
+  test('Q-08：来源随本轮上抛并落库；座位一动记 manual，解除归属才回到 auto', () => {
     expect(composer).toContain('source: seatSource')
     const runner = functionBody(view, 'startAgentFromComposer')
     expect(runner).toContain("source: AgentSeatSource = 'manual'")
@@ -614,16 +659,19 @@ describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管�
     expect(runner).toContain('setAgentRunStarting(null)')
     expect(functionBody(view, 'selectAgent')).toContain("setSeatSource('manual')")
     /**
-     * 1094 帧 19 ③ 改判：回「自动」原先无条件 `clearAgentContext(sessionId)`——那是跨轴写
-     * （把用户手选的会话态一起忘掉）。现改为只写归属轴：`source: 'auto'` + 形态来源原样透传，
-     * 存储面的等价证据见 `agent-context-prefs.test.ts`（清行只在「auto + 空 presetId + 未手选形态」时发生）。
+     * 行为修正批（用户 2026-12-16 拍板）翻正：原判据读的是 `pickSeat` 里 `value === AGENT_SEAT_AUTO`
+     * 那一支（回「自动」只写归属轴、不清行）。座位下拉只剩 presetId 一种取值后该分支整体退场，
+     * `pickSeat` 收敛成「失效直通 + 转交 selectAgent」两行；「把来源记回 auto」这件事现在只发生在
+     * 解除归属的两处重置里（`resetWorkspaceState` / `clearThreadState` 各落一次 `setSeatSource('auto')`）。
+     * 存储侧「auto + 空 presetId + 未手选形态才清行」的等价证据仍在 `agent-context-prefs.test.ts`。
      */
     const pick = functionBody(view, 'pickSeat')
-    const autoBranch = pick.slice(0, pick.indexOf('}', pick.indexOf("value === AGENT_SEAT_AUTO")))
-    expect(autoBranch).toContain("source: 'auto'")
-    expect(autoBranch).toContain('modeSource: readAgentModeSource(sessionId)')
-    expect(autoBranch).not.toContain('clearAgentContext(')
-    expect(pick).toContain("setSeatSource('auto')")
+    expect(pick, 'pickSeat 已不再把改选转交 selectAgent').toContain('selectAgent(')
+    expect(pick).not.toContain('AGENT_SEAT_AUTO')
+    expect(pick).not.toContain('clearAgentContext(')
+    // 跨轴写仍然禁止：改座位只由 selectAgent 透传形态来源，不得在这里顺手写 manual
+    expect(pick).not.toMatch(/modeSource:\s*'manual'/)
+    expect(view, '解除归属后来源无处回到 auto').toContain("setSeatSource('auto')")
     // 水合面：历史记录缺 source 读成 manual，无记录才是 auto
     expect(source('apps/desktop/src/renderer/src/services/agent-context-prefs.ts')).toContain(
       'return entry ? seatSourceOf(entry) : \'auto\'',

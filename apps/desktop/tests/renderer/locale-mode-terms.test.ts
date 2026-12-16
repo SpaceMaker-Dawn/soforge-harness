@@ -57,7 +57,7 @@ describe('1089 模式词条六语齐备', () => {
         expect(typeof text, `${locale} 缺 ${key}`).toBe('string')
         expect((text as string).trim(), `${locale} 的 ${key} 为空`).not.toBe('')
       }
-      // 极简形态词条随档位轴退场；`agents.free.*` 服务无智能体直调链的工具面文案（1099 D-18 改名）
+      // 极简形态词条随档位轴退场；`agents.free` 只剩「LLM 整理」一枚（1099 D-18 改名）
       for (const key of ['agents.form.minimal', 'agents.formHint.minimal']) {
         expect(dig(files.get(locale)!, key), `${locale} 仍有退役的 ${key}`).toBeUndefined()
       }
@@ -66,9 +66,15 @@ describe('1089 模式词条六语齐备', () => {
         dig(files.get(locale)!, 'agents.free.organizeTitle'),
         `${locale} 仍有已删的 agents.free.organizeTitle`,
       ).toBeUndefined()
-      for (const key of ['agents.free.organize', 'agents.free.toolTitle']) {
-        expect(typeof dig(files.get(locale)!, key), `${locale} 缺 ${key}`).toBe('string')
-      }
+      expect(
+        typeof dig(files.get(locale)!, 'agents.free.organize'),
+        `${locale} 缺 agents.free.organize`,
+      ).toBe('string')
+      // 行为修正批（2026-12-16）：工具位下拉退场，本轮工具面改由附件给出，「出图工具」标题六语同删
+      expect(
+        dig(files.get(locale)!, 'agents.free.toolTitle'),
+        `${locale} 仍有已删的 agents.free.toolTitle`,
+      ).toBeUndefined()
     }
   })
 
@@ -108,15 +114,24 @@ describe('1089 模式词条六语齐备', () => {
     }
   })
 
-  test('1099 D-18：路由提示说「直接生成／直接產生」，不再说「纯生成」', () => {
-    for (const [locale, expected] of [
-      ['zh-CN', ['未识别到匹配的智能体，按直接生成执行', '已按直接生成执行', '按直接生成']],
-      ['zh-TW', ['未辨識到相符的智慧代理，依直接產生執行', '已依直接產生執行', '依直接產生']],
-    ] as const) {
+  /**
+   * 行为修正批（用户 2026-12-16 拍板）翻正：原「1099 D-18 路由提示说『直接生成』、不说『纯生成』」
+   * 那条判据的对象是路由提示条的三枚措辞，整组 `composer.routing` 已随关键词自动分派腿退场。
+   * 保留为**退场锁**：既防六语里词条复活，也防源码把提示条接回来（复活即 `composer.routing` 重新有引用）。
+   */
+  test('1094 路由提示词条整组退场：六语无 `composer.routing`、源码零引用', () => {
+    for (const locale of LOCALES) {
       const workspace = readJson(join(localeDir(locale), 'workspace.json'))
-      expect(dig(workspace, 'composer.routing.miss'), `${locale} routing.miss`).toBe(expected[0])
-      expect(dig(workspace, 'composer.routing.manualGenerate'), `${locale} routing.manualGenerate`).toBe(expected[1])
-      expect(dig(workspace, 'composer.routing.useGenerate'), `${locale} routing.useGenerate`).toBe(expected[2])
+      expect(dig(workspace, 'composer.routing'), `${locale} 仍有已退场的 composer.routing`).toBeUndefined()
+    }
+    const sources = [
+      'apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx',
+      'apps/desktop/src/renderer/src/components/WorkspaceView.tsx',
+      'apps/desktop/src/renderer/src/workspace/agentRouting.ts',
+    ]
+    for (const file of sources) {
+      const text = readFileSync(join(ROOT, file), 'utf8')
+      expect(text, `${file} 仍引用 composer.routing 词条`).not.toMatch(/['"`]composer\.routing\./)
     }
   })
 })
@@ -124,7 +139,8 @@ describe('1089 模式词条六语齐备', () => {
 /**
  * 1089 第三批（B4）：zh-TW 的极简说明原本是简体「不经智能体」。
  * 只钉改动过的区域（模式名 / 三态说明 / agents.free.* / workspace.draft.*，
- * 1094 起再并入座位、路由提示条、「+」菜单、会话态撤销条四组与 `settings.agents.defaultMode*`），
+ * 1094 起再并入座位、「+」菜单、会话态撤销条三组与 `settings.agents.defaultMode*`；
+ * 行为修正批起 `composer.routing` 整组退场，改扫新加的挂载入口提示），
  * 口径是「繁简异形单字」黑名单——命中即视为泄漏；不做全量繁体验证（那是 1080 的存量面）。
  */
 describe('1089 B4：zh-TW 模式区不混入简体字形', () => {
@@ -169,9 +185,10 @@ describe('1089 B4：zh-TW 模式区不混入简体字形', () => {
     ['agents.formHint', dig(desktop, 'agents.formHint')],
     ['agents.free', dig(desktop, 'agents.free')],
     ['workspace.draft', dig(workspace, 'draft')],
-    // 1094 座位重构新增的三组（同一台 face：workspace.json）
+    // 1094 座位重构并入的组（同一台 face：workspace.json）
     ['composer.agentSeat', dig(workspace, 'composer.agentSeat')],
-    ['composer.routing', dig(workspace, 'composer.routing')],
+    // 行为修正批：路由提示条整组退场，改扫新挂载的参考图轮入口提示（裸串包成对象才过区域在场断言）
+    ['composer.seatAttachTitle', { note: dig(workspace, 'composer.seatAttachTitle') }],
     ['composer.addMenu', dig(workspace, 'composer.addMenu')],
     // 1094 会话态可扩展轮：撤销条一组（同文件）
     ['composer.modeUndo', dig(workspace, 'composer.modeUndo')],
@@ -198,14 +215,17 @@ describe('1089 B4：zh-TW 模式区不混入简体字形', () => {
       }
     }
     /**
-     * 断言扫描面本身没有缩水。**2026-12-14 必修 6 现算**（临时把这条换成读活值的探针断言，
-     * 读数 `agents.form=2 agents.formHint=2 agents.free=2 workspace.draft=43 composer.agentSeat=10
-     * composer.routing=13 composer.addMenu=16 composer.modeUndo=2 settings.agents.defaultMode*=12`，读罢即撤）：
-     * 合计 **102**（1099 D-18：`agents.minimal` 改名 `agents.free` 并删 `organizeTitle`，原 3 枚 → 2 枚）。
-     * 旧注释写的 98（草稿 38）在本批改动前就已过期，旧阈值 `> 60` 更松到「再摘掉 40 枚字符串也不红」。
-     * 下限取 100：容得下正常的词条增减，但整组被摘掉（草稿 43 → 0）必拦。
+     * 断言扫描面本身没有缩水。**2026-12-16 行为修正批现算**（同一条临时换成读活值的探针断言，
+     * 读数 `agents.form=2 agents.formHint=2 agents.free=2 workspace.draft=49 composer.agentSeat=7
+     * composer.seatAttachTitle=1 composer.addMenu=16 composer.modeUndo=2 settings.agents.defaultMode*=12`，读罢即撤）：
+     * 合计 **93**（`composer.routing` 整组 −13、`composer.agentSeat` 13 → 7、新入口提示 +1）。
+     * 上一轮记的 102 里 `workspace.draft` 按 43 枚键计，本探针按字符串叶子计 49——两处口径都真，
+     * 这里以探针实际累加的口径为准。
+     * **同日收尾再算**：`agents.free.toolTitle` 随工具位下拉退场六语同删，该组 2 → 1、合计 93 → **92**
+     * （复算式＝把本节 `areas` 逐组数 zh-TW 的字符串叶子，见 `git diff` 本文件该行）。
+     * 下限取 90：容得下正常的词条增减，但整组被摘掉（座位 7 → 0 或草稿 49 → 0）必拦。
      */
-    expect(checked).toBeGreaterThanOrEqual(100)
+    expect(checked).toBeGreaterThanOrEqual(90)
   })
 
   test('原报区域的字形口径不变：分析说明仍走繁体字形', () => {
@@ -313,15 +333,16 @@ describe('1089 O-A/O-E/O-M/O-I：草稿词条六语齐备且键集合一致', ()
 })
 
 /**
- * 1094 座位重构的词条门禁：hero 行座位 / 路由提示条 / 「+」菜单 / 会话态撤销条四组。
+ * 1094 座位重构的词条门禁：hero 行座位 / 「+」菜单 / 会话态撤销条三组 + 挂载入口提示一枚。
  * 键集合六语一致由上一节 O-I 全局兜底，这里守三件 O-I 兜不到的事：
  * ① 新增键非空且带插值参数；② 源码引用集与词条集双向对账（少键=运行期露 key，多键=死词条）——
  *    帧 16 之后「+」菜单项的键位一部分住在注册表，故扫描面含 `composerModes.ts`；
- * ③ 随面板/芯片退场的旧键不得回流。
+ * ③ 随面板/芯片/自动分派退场的旧键不得回流。
  */
-describe('1094 座位/路由/「+」菜单词条六语齐备且与源码对账', () => {
+describe('1094 座位/「+」菜单词条六语齐备且与源码对账', () => {
   // 1094 会话态可扩展轮：撤销条一组并入，且「+」菜单的章节两项改由注册表持有（扫描面随之加一个文件）
-  const GROUPS = ['agentSeat', 'routing', 'addMenu', 'modeUndo'] as const
+  // 行为修正批（2026-12-16）：`routing` 一组随关键词自动分派腿整体退场，扫描面只剩三组
+  const GROUPS = ['agentSeat', 'addMenu', 'modeUndo'] as const
   const workspace = new Map<string, Record<string, unknown>>(
     LOCALES.map((locale) => [locale, readJson(join(localeDir(locale), 'workspace.json'))]),
   )
@@ -331,9 +352,9 @@ describe('1094 座位/路由/「+」菜单词条六语齐备且与源码对账',
     // 帧 16 之后词条键是注册表的数据列（`labelKey` / `hintKey` / `importAction.*`），不再是组件里的字面量
     readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/workspace/composerModes.ts'), 'utf8'),
   ].join('\n')
-  // 源码里出现过的四组键（带引号词条与拼接两种写法都收）
+  // 源码里出现过的三组键（带引号词条与拼接两种写法都收）
   const used = new Set<string>(
-    [...code.matchAll(/['"`]composer\.(agentSeat|routing|addMenu|modeUndo)\.([A-Za-z]+)['"`]/g)].map(
+    [...code.matchAll(/['"`]composer\.(agentSeat|addMenu|modeUndo)\.([A-Za-z]+)['"`]/g)].map(
       (m) => `composer.${m[1]}.${m[2]}`,
     ),
   )
@@ -343,25 +364,24 @@ describe('1094 座位/路由/「+」菜单词条六语齐备且与源码对账',
     ),
   )
   const PLACEHOLDER: Record<string, string> = {
-    'composer.routing.hit': '{name}',
-    'composer.routing.manual': '{name}',
-    'composer.routing.tie': '{name}',
-    'composer.routing.words': '{words}',
-    // 1095 c+：二级命中的三枚同样带插值参数
-    'composer.routing.hitWeak': '{name}',
-    'composer.routing.tieWeak': '{name}',
-    'composer.routing.weakWords': '{words}',
     'composer.addMenu.chapterDone': '{name}',
+    // 行为修正批：参考图轮的单行说明要念出本轮归属的预设名
+    'composer.agentSeat.directRound': '{name}',
     // 1094 帧 19 ②：撤销条只说「切到了哪一态」，形态名是插值参数
     'composer.modeUndo.text': '{name}',
   }
 
   test('源码引用集＝词条集（双向对账，且扫描面没有空转）', () => {
-    expect(used.size).toBeGreaterThan(25)
+    /**
+     * 现算下限（2026-12-16 行为修正批）：`addMenu 16 + agentSeat 7 + modeUndo 2` = 25 枚，取「不得少于 24」。
+     * 旧阈值 `> 25` 把四组时代的数钉死后已越界（本批 −13 枚 routing）；整组被摘掉仍必红
+     * （座位退到 0 → 18，菜单退到 0 → 9）。
+     */
+    expect(used.size).toBeGreaterThanOrEqual(24)
     expect([...used].sort()).toEqual([...declared].sort())
   })
 
-  test('六语四组键齐备、非空且插值参数不丢', () => {
+  test('六语三组键齐备、非空且插值参数不丢', () => {
     for (const locale of LOCALES) {
       for (const key of declared) {
         const text = dig(workspace.get(locale)!, key)
@@ -371,56 +391,62 @@ describe('1094 座位/路由/「+」菜单词条六语齐备且与源码对账',
       for (const [key, param] of Object.entries(PLACEHOLDER)) {
         expect(dig(workspace.get(locale)!, key), `${locale} 的 ${key} 丢了 ${param}`).toContain(param)
       }
-      // 纯生成与自动分派是两种不同落点，措辞不得共用一句
-      expect(dig(workspace.get(locale)!, 'composer.agentSeat.generate')).not.toBe(
-        dig(workspace.get(locale)!, 'composer.agentSeat.auto'),
+      // 挂载入口提示与本轮说明是两件事，不得共用整句；未落座与加载中也是两种不同状态
+      const attachTitle = dig(workspace.get(locale)!, 'composer.seatAttachTitle') as string
+      expect(attachTitle.trim(), `${locale} 的 composer.seatAttachTitle 为空`).not.toBe('')
+      expect(attachTitle, `${locale} 的挂载入口提示与本轮说明同句`).not.toBe(
+        dig(workspace.get(locale)!, 'composer.agentSeat.directRound'),
       )
-      expect(dig(workspace.get(locale)!, 'composer.routing.miss')).not.toBe(
-        dig(workspace.get(locale)!, 'composer.routing.manualGenerate'),
+      expect(dig(workspace.get(locale)!, 'composer.agentSeat.none'), `${locale} 空名单与加载中文案同句`).not.toBe(
+        dig(workspace.get(locale)!, 'composer.agentSeat.catalogLoading'),
       )
     }
   })
 
   /**
-   * 1095 c+ / 帧 5 + C-16：二级命中必须在**文案**上区别于一级——
-   * 分值在 c+ 下不再表示置信度（一级常 1–2 分，二级也是），所以措辞是唯一载体。
-   * 这里同时钉三件事：六语都带本语言的「弱线索」词、二级不与一级共用整句、zh-CN 用签字稿口径。
+   * 行为修正批改写：原「c+ 弱线索词条」一节钉的是路由提示条在一级/二级命中下的措辞分野，
+   * 那组词条已随自动腿整组退场（见 `composer.routing` 退场锁）。这里改钉**存活面**的措辞分野：
+   * 座位的几种可见态与参考图轮说明必须互不冒充，zh 双语按本批签字口径定稿。
    */
-  test('c+ 弱线索词条：六语带本语言词根、与一级措辞不同句', () => {
-    const WEAK_TOKEN: Record<(typeof LOCALES)[number], string> = {
-      'zh-CN': '弱线索',
-      'zh-TW': '弱線索',
-      'en-US': 'weak',
-      'ja-JP': '弱い手がかり',
-      'ko-KR': '약한 단서',
-      'de-DE': 'schwache Hinweise',
-    }
+  test('座位态措辞互不冒充：六语各句不同、zh 双语按本批口径定稿', () => {
+    const KEYS = [
+      'composer.agentSeat.none',
+      'composer.agentSeat.pickManual',
+      'composer.agentSeat.catalogLoading',
+      'composer.agentSeat.catalogError',
+      'composer.agentSeat.catalogRetry',
+    ]
     for (const locale of LOCALES) {
-      const token = WEAK_TOKEN[locale]
-      for (const key of ['composer.routing.hitWeak', 'composer.routing.tieWeak', 'composer.routing.weakWords']) {
-        const text = dig(workspace.get(locale)!, key) as string
-        expect(text.toLowerCase(), `${locale} 的 ${key} 丢了「${token}」`).toContain(token.toLowerCase())
-      }
-      // 一级与二级不能是同一句（否则 tier 在界面上等于没暴露）
-      for (const [strong, weak] of [
-        ['composer.routing.hit', 'composer.routing.hitWeak'],
-        ['composer.routing.tie', 'composer.routing.tieWeak'],
-        ['composer.routing.words', 'composer.routing.weakWords'],
-      ] as const) {
-        expect(dig(workspace.get(locale)!, weak), `${locale} 的 ${weak} 与 ${strong} 同句`).not.toBe(
-          dig(workspace.get(locale)!, strong),
-        )
+      const texts = KEYS.map((key) => dig(workspace.get(locale)!, key) as string)
+      expect(new Set(texts).size, `${locale} 的座位态措辞出现重复`).toBe(texts.length)
+      const direct = dig(workspace.get(locale)!, 'composer.agentSeat.directRound') as string
+      for (const text of texts) {
+        expect(direct, `${locale} 的参考图轮说明与某枚座位态措辞同句`).not.toBe(text)
       }
     }
-    // zh-CN 签字稿措辞（帧 10：弱线索 · 命中词 · 改选入口）
-    expect(dig(workspace.get('zh-CN')!, 'composer.routing.weakWords')).toBe('弱线索 {words}')
-    expect(dig(workspace.get('zh-CN')!, 'composer.routing.hitWeak')).toBe('按弱线索分派给 {name}')
+    expect(dig(workspace.get('zh-CN')!, 'composer.agentSeat.none')).toBe('暂无可落座的智能体')
+    expect(dig(workspace.get('zh-CN')!, 'composer.agentSeat.pickManual')).toBe('手动指定该智能体')
+    expect(dig(workspace.get('zh-TW')!, 'composer.agentSeat.none')).toBe('暫無可落座的智慧代理')
+    expect(dig(workspace.get('zh-TW')!, 'composer.agentSeat.pickManual')).toBe('手動指定此智慧代理')
   })
 
-  test('zh-CN 口径按签字稿定稿：徽章三态与「+」菜单说明', () => {
-    expect(dig(workspace.get('zh-CN')!, 'composer.agentSeat.badgeAuto')).toBe('自动分派')
-    expect(dig(workspace.get('zh-CN')!, 'composer.agentSeat.badgeManual')).toBe('手动改选')
-    expect(dig(workspace.get('zh-CN')!, 'composer.agentSeat.badgeUnassigned')).toBe('未分派')
+  /**
+   * 原「徽章三态」一节钉的是 `badgeAuto/badgeManual/badgeUnassigned` 三句签字措辞；
+   * 徽章是关键词自动分派的产物，随两腿整体退场，本条改为**退场锁** + 保留仍成立的两轴正交说明。
+   */
+  test('zh-CN 口径：徽章三态词条随自动腿退场，「+」菜单说明仍守两轴正交', () => {
+    for (const key of [
+      'badgeAuto',
+      'badgeManual',
+      'badgeUnassigned',
+      'auto',
+      'autoHint',
+      'generate',
+      'generateHint',
+      'pending',
+    ]) {
+      expect(dig(workspace.get('zh-CN')!, `composer.agentSeat.${key}`), `zh-CN 仍有已退场的 ${key}`).toBeUndefined()
+    }
     expect(dig(workspace.get('zh-CN')!, 'composer.addMenu.hint')).toContain('不改会话归属')
     expect(dig(workspace.get('zh-CN')!, 'composer.addMenu.pickAgentHint')).toContain('座位')
   })

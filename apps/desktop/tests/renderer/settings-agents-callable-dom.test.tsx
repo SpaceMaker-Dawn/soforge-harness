@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { SettingsAgentsPanel } from '@/components/settings/SettingsAgentsPanel'
-import { enabledAgentEntries } from '@desktop/shared/agents'
+import { selectableAgentEntries } from '@desktop/shared/agents'
 import {
   resolveEffectiveMode,
   writeWorkspaceDefaultMode,
@@ -45,7 +45,7 @@ function agentCopy(locale: string): Record<string, string> {
 
 const ZH = agentCopy('zh-CN')
 
-/** 座位轴的显示名与「自动」那行取 workspace.json（面板复用 composer 的同一条词条，不另立新词） */
+/** 座位轴的显示名取 workspace.json（面板复用 composer 的同一条词条，不另立新词） */
 function seatCopy(locale: string): Record<string, string> {
   const json = JSON.parse(
     readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/workspace.json`), 'utf8'),
@@ -151,6 +151,17 @@ const CATALOG: FixtureDescriptor[] = [
     capabilities: ['llm.complete'],
     available: true,
   },
+  {
+    // 行为修正批（2026-12-16）：目录里再补一枚「可调集非空但没给描述语」的预设，
+    // 让座位下拉的「说明行只取描述符现文」与「无描述不留假说明」两条判据同时有牙。
+    presetId: 'agent-epsilon',
+    name: '戊智能体',
+    version: '1',
+    capabilities: ['llm.complete'],
+    available: true,
+    forms: ['create'],
+    callablePresets: ['agent-alpha'],
+  },
 ]
 
 beforeEach(() => {
@@ -169,7 +180,7 @@ function callableContainers(container: HTMLElement): HTMLElement[] {
 describe('1106 AUTH-3 I-09：只读可调子智能体摘要段', () => {
   test('已知项显名称与 id，未知 id 原样显并带未知标记，空集与缺省显 callableEmpty', async () => {
     const { container } = render(<SettingsAgentsPanel />)
-    await waitFor(() => expect(callableContainers(container)).toHaveLength(4))
+    await waitFor(() => expect(callableContainers(container)).toHaveLength(5))
 
     const containers = callableContainers(container)
     for (const node of containers) {
@@ -198,7 +209,7 @@ describe('1106 AUTH-3 I-09：只读可调子智能体摘要段', () => {
 
   test('每个只读容器内零控件；既有 SoSwitch、字段、plan 与默认会话态区仍在', async () => {
     const { container } = render(<SettingsAgentsPanel />)
-    await waitFor(() => expect(callableContainers(container)).toHaveLength(4))
+    await waitFor(() => expect(callableContainers(container)).toHaveLength(5))
 
     for (const node of callableContainers(container)) {
       expect(node.querySelectorAll('button')).toHaveLength(0)
@@ -209,8 +220,8 @@ describe('1106 AUTH-3 I-09：只读可调子智能体摘要段', () => {
     }
 
     // 既有启停开关逐行在场（控件只在既有开关区，不在只读段）
-    expect(container.querySelectorAll('.settings-agents-toggle [role="switch"]')).toHaveLength(4)
-    expect(container.querySelectorAll('.settings-agents-id')).toHaveLength(4)
+    expect(container.querySelectorAll('.settings-agents-toggle [role="switch"]')).toHaveLength(5)
+    expect(container.querySelectorAll('.settings-agents-id')).toHaveLength(5)
     expect(container.textContent).toContain('甲描述')
     expect(container.querySelectorAll('.settings-agents-plan')).toHaveLength(1)
     expect(container.querySelector('.settings-agents-plan')?.textContent).toContain('创作')
@@ -256,7 +267,7 @@ describe('1106 AUTH-3 I-09：只读可调子智能体摘要段', () => {
 
 /**
  * 1107 第二批 WP-DEFAULT：设置页「本工作区默认 Agent 预设（座位）」那半张卡（概念原称「会话模式」）。
- * 复用上面的桥夹具（目录四员、启停全默认）——判据按注册表复算行数，期望值不在本文件手抄条数；
+ * 复用上面的桥夹具（目录五员、启停全默认）——判据按注册表复算行数，期望值不在本文件手抄条数；
  * 另一半判据是**落库形状**：默认座位与默认形态共用 `ws.<id>` 一行，两轴各写各的字段。
  */
 const SEAT_KEYS = [
@@ -269,34 +280,53 @@ const SEAT_KEYS = [
   'defaultSeatSourceBuiltin',
   'defaultSeatStale',
   'defaultSeatBuiltin',
+  // 行为修正批新增：内置层落不到任何预设时（全停用／目录空）的兜底措辞
+  'defaultSeatNone',
 ] as const
 
 describe('1107 第二批 WP-DEFAULT：默认 Agent 预设下拉由目录驱动，且与工作区层的默认形态共行', () => {
-  test('行数＝「自动」一枚 + 目录里可落座的 preset；preset 行说明取描述符现文', async () => {
+  test('行数＝目录里可落座的 preset（无「自动」哨兵行）；preset 行说明取描述符现文', async () => {
     const user = userEvent.setup()
     render(<SettingsAgentsPanel />)
     await waitFor(() => expect(screen.getByTestId('settings-default-seat-effective')).toBeTruthy())
     const trigger = screen.getByRole('combobox', { name: ZH.defaultSeatLabel })
     await user.click(trigger)
     const listbox = await screen.findByRole('listbox')
-    const expected = enabledAgentEntries(CATALOG as unknown as Parameters<typeof enabledAgentEntries>[0], {}).filter((agent) => agent.available)
+    const expected = selectableAgentEntries(CATALOG as unknown as Parameters<typeof selectableAgentEntries>[0], {})
     const options = Array.from(listbox.querySelectorAll('[role="option"]'))
-    // 加一枚预设 = 这里自动多一行；此处不点名条数（点名数组在目录增员时会假绿）
-    expect(options).toHaveLength(expected.length + 1)
+    // 加一枚可落座预设 = 这里自动多一行；此处不点名条数（点名数组在目录增员时会假绿）
+    expect(options).toHaveLength(expected.length)
     const labels = options.map((node) => node.textContent ?? '')
-    expect(labels[0]).toContain(ZH_SEAT.auto)
+    // 行为修正批（用户 2026-12-16 拍板）：默认座位下拉只剩预设，「自动（按需求）」与停用行都不出现
+    expect(labels.join('')).not.toContain('自动（按需求）')
+    expect(ZH_SEAT.auto, 'composer.agentSeat.auto 词条已随自动腿退场').toBeUndefined()
     for (const [index, agent] of expected.entries()) {
-      expect(labels[index + 1], `${agent.presetId} 没显出目录给的名称`).toContain(agent.name)
+      expect(labels[index], `${agent.presetId} 没显出目录给的名称`).toContain(agent.name)
       if (agent.description) {
-        expect(labels[index + 1], `${agent.presetId} 的说明行没取描述符现文`).toContain(agent.description)
+        expect(labels[index], `${agent.presetId} 的说明行没取描述符现文`).toContain(agent.description)
       }
     }
-    // 目录里没给描述语的那员（丁智能体）不留一行假说明
+    // 停用／不可用的那员连行都不给（与 composer 座位同源，防「设置选得出、座位绑不上」）
+    const blocked = (CATALOG as unknown as Array<{ presetId: string; available: boolean; name: string }>).find(
+      (agent) => !agent.available,
+    )
+    if (blocked) expect(labels.join('')).not.toContain(blocked.name)
+    // 目录里没给描述语的那员（戊智能体）不留一行假说明：选项文本只到名称为止
     const nameless = expected.find((agent) => !agent.description)
-    expect(nameless).toBeDefined()
-    expect(labels.some((text) => text.includes(nameless!.name))).toBe(true)
+    expect(nameless, '夹具得有一枚「可调集非空但无描述语」的预设，否则本判据空转').toBeDefined()
+    expect(labels[expected.indexOf(nameless!)].trim()).toBe(nameless!.name)
+    // 行为修正批（用户 2026-12-16：「之前的子智能体，现在的 skill 技能，只作为预设 Agent 调用」）：
+    // 可调集为空／缺省的那两枚资产子智能体（丙／丁）不再出现在任何座位面上
+    const assetRows = (
+      CATALOG as unknown as Array<{ presetId: string; name: string; callablePresets?: string[] }>
+    ).filter((agent) => (agent.callablePresets?.length ?? 0) === 0)
+    expect(assetRows.map((agent) => agent.presetId).sort()).toEqual(['agent-delta', 'agent-gamma'])
+    for (const row of assetRows) {
+      expect(labels.join(''), `${row.name} 仍能作默认座位`).not.toContain(row.name)
+    }
     // 界面文案全走词条：不得把 preset id 当标签、也不得出现裸键名
     expect(labels.join('')).not.toMatch(/settings\.agents\.defaultSeat/)
+    expect(labels.join('')).not.toMatch(/agent-(alpha|beta|epsilon)/)
   })
 
   test('点选默认座位只写自己的字段（同行的默认形态原样保留），生效徽章随目录取名', async () => {

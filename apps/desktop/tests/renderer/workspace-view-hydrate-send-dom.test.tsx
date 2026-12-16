@@ -408,7 +408,7 @@ function makeSecondRecord() {
   }
 }
 
-/** 座位夹具：只给「能进下拉」必需的位（`available` + 档名 + 描述符说明），其余按描述符缺省读 */
+/** 座位夹具：只给「能进下拉」必需的位（`available` + 可调集 + 档名 + 描述符说明），其余按描述符缺省读 */
 function seatRow(presetId: string, name: string) {
   return {
     presetId,
@@ -416,6 +416,8 @@ function seatRow(presetId: string, name: string) {
     version: '1',
     capabilities: ['image'],
     available: true,
+    // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
+    callablePresets: ['agent-asset-probe'],
     skillScope: [],
     toolWhitelist: [],
     forms: ['create'],
@@ -423,7 +425,7 @@ function seatRow(presetId: string, name: string) {
   }
 }
 
-/** 未锁定那支的当前座位（下拉触发位文本＝现座位名，未落座时是「自动（按需求）」） */
+/** 未锁定那支的当前座位（下拉触发位文本＝现座位名，名单为空时是「暂无可落座的智能体」） */
 const seatTriggerText = () => document.querySelector('[data-testid="agent-seat"]')?.textContent ?? ''
 /** 已锁定那支的当前座位（FE-15 后座位只出只读标签，`agent-seat` 整枚退场） */
 const seatLabelText = () => document.querySelector('.composer-seat-label')?.textContent ?? ''
@@ -437,16 +439,22 @@ function bumpCatalog(list: unknown[]) {
   act(() => agentCatalogStore.set(list as never))
 }
 
-/** X1 三条的共同前置：目录两员、工作区配过默认座位、挂载到位（座位控件在场） */
+/**
+ * X1 三条的共同前置：目录两员、工作区配过默认座位、挂载到位（座位控件在场）。
+ *
+ * 行为修正批（2026-12-16）把「未配默认时取名单首枚」同时落进了 composer 的 `resolveAgentSeat`，
+ * 于是名单顺序成了判据的一部分：**默认那枚必须排在第二位**，否则「视图那段补算被删」与
+ * 「composer 首枚兜底」会给出同一个名字，X1① 就退化成空转锁。
+ */
 async function mountSeatFixture() {
-  stub.agents = [seatRow(DEFAULT_SEAT, '工作区默认员'), seatRow(HAND_SEAT, '手选员')]
+  stub.agents = [seatRow(HAND_SEAT, '手选员'), seatRow(DEFAULT_SEAT, '工作区默认员')]
   await signIn()
   writeWorkspaceDefaultSeat(WS_ID, DEFAULT_SEAT)
   mountView()
   await screen.findByTestId('agent-seat')
 }
 
-test('X1①：工作区默认座位在水合到位后落进座位下拉（删掉视图那段补算即红在自动分派）', async () => {
+test('X1①：工作区默认座位在水合到位后落进座位下拉（删掉视图那段补算即红在名单首枚）', async () => {
   await mountSeatFixture()
   await waitFor(() => expect(seatTriggerText()).toContain('工作区默认员'))
 })
@@ -455,6 +463,10 @@ test('X1①：工作区默认座位在水合到位后落进座位下拉（删掉
  * X1②：座位轴的让位面（与形态轴 N3-01 让位面同一条判据）。触发与下面那条对照臂**完全同一条**
  * （`bumpCatalog` 换数组引用 ⇒ deps 变），夹具差别只在「本视图有没有手选过座位」——
  * 于是「仍停在手选那枚」只能由 `seatTouchedRef` 解释：注掉 `selectAgent` 里的置位，本条当场红、对照臂仍绿。
+ *
+ * 行为修正批（用户 2026-12-16 拍板）翻正夹具：降级腿不再回到「自动（按需求）」，而是取名单首枚，
+ * 所以 bump 后的名单必须让「首枚」与「手选那枚」不是同一员（旁观员排第一、手选员排第二），
+ * 两条才仍能互相区分——否则让位面与对照臂读到同一个名字，注掉置位也不会红。
  */
 test('X1② 让位面：手选过座位后，目录重算不得把工作区默认补算回去', async () => {
   await mountSeatFixture()
@@ -468,24 +480,24 @@ test('X1② 让位面：手选过座位后，目录重算不得把工作区默�
   expect(option, '座位下拉里没有目录项').toBeTruthy()
   await userEvent.click(option as HTMLElement)
   await waitFor(() => expect(seatTriggerText()).toContain('手选员'))
-  // 默认那枚从目录里消失（停用／退役）⇒ 链按 `knownSeatIds` 夹一次，认不出来就降级；手选过则原样保留
-  bumpCatalog([seatRow(HAND_SEAT, '手选员')])
+  // 默认那枚从目录里消失（停用／退役）且名单首枚换人 ⇒ 未手选会被补算成首枚，手选过则原样保留
+  bumpCatalog([seatRow('agent-bystander', '旁观员'), seatRow(HAND_SEAT, '手选员')])
   await nextTick()
-  expect(seatTriggerText(), '水合把用户手选的座位覆写成了工作区默认').toContain('手选员')
+  expect(seatTriggerText(), '水合把用户手选的座位覆写成了名单首枚').toContain('手选员')
 })
 
 /**
- * X1② 对照臂：同一夹具、同一触发，只是不手选——座位确实跟着重算走（默认那枚已不在名单里，
- * 按 1076「停用行不列」的口径回到自动分派）。本条若绿而 X1② 也绿，说明触发根本没走到水合腿，
- * 让位面那条红证是假红；故两条必须成对读。
+ * X1② 对照臂：同一夹具、同一触发，只是不手选——座位确实跟着重算走。改前的读数是「回到自动分派」，
+ * 现按 2026-12-16 口径落名单首枚（旁观员），与让位面的「手选员」正相反；
+ * 本条若绿而 X1② 也绿，说明触发根本没走到水合腿，让位面那条红证是假红；故两条必须成对读。
  */
 test('X1② 对照臂：未手选过时同一条触发确会重算座位', async () => {
   await mountSeatFixture()
   await waitFor(() => expect(seatTriggerText()).toContain('工作区默认员'))
-  bumpCatalog([seatRow(HAND_SEAT, '手选员')])
+  bumpCatalog([seatRow('agent-bystander', '旁观员'), seatRow(HAND_SEAT, '手选员')])
   await nextTick()
   expect(seatTriggerText(), '对照臂没动 = 触发没走到水合腿，让位面的判据无从谈起').not.toContain('工作区默认员')
-  expect(seatTriggerText()).toContain('自动（按需求）')
+  expect(seatTriggerText()).toContain('旁观员')
 })
 
 /**
@@ -576,13 +588,15 @@ test('G1 回归：删空默认区致工作区自动回落，新工作区的默�
 /**
  * 1107 收口第二轮 G2（评审 F-2）：宿主侧没给 `WorkspaceView` 挂 key ⇒ 同机换账号不重挂视图，而
  * `resetWorkspaceState()` 把座位与形态都清零了却不清「本视图动过座位」那枚标记 ⇒ 新账号工作区配的默认座位
- * 永远闸在自动分派那一档（要点一次「新会话」才被纠正）。夹具用 `rerender` 换 `userId`：同一组件实例、
+ * 补不回来（要点一次「新会话」才被纠正）。夹具用 `rerender` 换 `userId`：同一组件实例、
  * 同一枚 ref，正是 `storeSignature` 那条腿的真实形制。
+ * 名单顺序同 X1 夹具的理由：行为修正批起 composer 会自行兜到名单首枚，故把手选员排在首枚，
+ * 让「标记没复位 ⇒ 落首枚手选员」与「标记复位 ⇒ 补算成工作区默认员」读得出差别。
  * 口径说明：工作区默认座位按 `ws.<id>.defaultSeat` 存、不按账号分（本机偏好），故换账号后读到的仍是同一枚
  * 配置——本例钉的是标记复位，不是账号隔离。
  */
 test('G2 回归：同机换账号（视图不重挂）后工作区默认座位重新落位', async () => {
-  stub.agents = [seatRow(DEFAULT_SEAT, '工作区默认员'), seatRow(HAND_SEAT, '手选员')]
+  stub.agents = [seatRow(HAND_SEAT, '手选员'), seatRow(DEFAULT_SEAT, '工作区默认员')]
   await signIn()
   writeWorkspaceDefaultSeat(WS_ID, DEFAULT_SEAT)
   const { rerender } = mountView()
@@ -610,7 +624,7 @@ test('G2 回归：同机换账号（视图不重挂）后工作区默认座位�
   )
 })
 
-/** 登录 + 目录里一枚 character + 可数且**故意慢半拍**的 `agents:run`：在途窗口得真实存在，否则测不到守卫 */
+/** 登录 + 目录里一枚可落座预设（角色设计）+ 可数且**故意慢半拍**的 `agents:run`：在途窗口得真实存在，否则测不到守卫 */
 async function mountReadyToRun() {
   await signIn()
   stub.agents = [
@@ -620,11 +634,14 @@ async function mountReadyToRun() {
       version: '1',
       capabilities: ['image'],
       available: true,
+      // 行为修正批：可调集非空才落得了座
+      callablePresets: ['agent-asset-probe'],
       skillScope: [],
       toolWhitelist: [],
       // 1101a I-01：多形态座位在未锁定时出形态芯片、锁定后出只读形态标签
       forms: ['analyze', 'create'],
-      // 1102：词面随描述符投影（原本地词表已删）；夹具句只需这几枚即可落 character
+      // 1102：词面随描述符投影。行为修正批（2026-12-16）起它不再参与座位判定——算法与 C-09 闸门
+      // 仍在位但渲染层已无消费者；保留词面只为让「敲命中句也不产生分派面」这句有真实的命中前提。
       routingKeywords: { object: ['角色', '定妆图'], context: ['五官'] },
     },
   ]
@@ -637,7 +654,13 @@ async function mountReadyToRun() {
   mountView()
   const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement
   await userEvent.type(box, '给这位角色画一张定妆图，五官清冷')
-  await waitFor(() => expect(screen.getByTestId('composer-routing')).toBeInTheDocument())
+  /**
+   * 就绪代理改判：原先等 `composer-routing` 出现（= 关键词命中的可见证据），那枚提示条已随自动腿退场。
+   * 换成「目录到货 ⇒ 座位落上名单首枚」——同样是等异步水合真完成，且这次等的是被守的那件事本身。
+   */
+  await waitFor(() => expect(seatTriggerText()).toContain('角色设计'))
+  expect(document.querySelector('[data-testid="composer-routing"]')).toBeNull()
+  expect(document.querySelector('.composer-seat-badge')).toBeNull()
   return { box, runCalls: () => runCalls }
 }
 
@@ -668,30 +691,33 @@ test('N3-03 同 tick：一次 act 里连打两次 Enter 只落一条气泡、只
 })
 
 /**
- * 1096 第 3 轮 N-6 + 第 5 轮 V4-02 改道：挂载态里「锁定 + 未分派」的合法入口是**直调链**（目录为空 ⇒
- * 座位不命中 ⇒ 本轮无归属）。此前这一态是走「自动分派 + 在途窗口」测到的，而那是 V4-02 的缺陷投影——
- * 在途期 `activeAgentId` 还没落，座位被读成锁定 + 空归属（徽章消失、工具位冒充档位）。修后在途窗口
- * 与运行完成同形，故本用例改由真直调入口进入该态，判据（只读标签、工具位在场、档位可写回）一字未退。
+ * 1096 第 3 轮 N-6 + 第 5 轮 V4-02 改道：挂载态里「锁定 + 无归属」的合法入口是**直调链**（目录为空 ⇒
+ * 座位落不到任何预设 ⇒ 本轮无归属）。此前这一态是走「自动分派 + 在途窗口」测到的，而那是 V4-02 的缺陷投影——
+ * 在途期 `activeAgentId` 还没落，座位被读成锁定 + 空归属。修后在途窗口与运行完成同形，
+ * 故本用例改由真直调入口进入该态。
+ *
+ * 行为修正批（用户 2026-12-16 拍板）翻正两条读数：① 空目录下的座位文案不再是「直接生成（不归属智能体）」
+ * 那枚哨兵，而是 `composer.agentSeat.none`（暂无可落座的智能体）；② hero 行的工具位下拉整枚退场，
+ * 锁定态的可写回下拉与按钮一起归零——「工具位在场」不再是判据。
  */
-test('D-06 合并态（锁定 + 未分派）：直调链落气泡后座位转只读标签、工具位仍在场、档位可写回', async () => {
+test('D-06 合并态（锁定 + 无归属）：直调链落气泡后座位转只读标签、hero 零可写回件、档位可写回', async () => {
   await signIn()
   mountView()
   const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement
   await userEvent.type(box, '把这段文案排成一张竖版海报，人物靠左')
-  // 锁前：座位是可访问下拉，可访问名按帧 9 的三段式恒带「智能体座位」前缀（窄屏截断不丢语义）
+  // 锁前：座位是可访问下拉，可访问名按帧 9 收成「用途 · 当前值」两段（第三段来源徽章随自动腿退场）
   const seat = await screen.findByTestId('agent-seat')
-  expect(seat.querySelector('[role="combobox"]')?.getAttribute('aria-label')).toMatch(
-    /^智能体座位 · .+ · (自动分派|手动改选|未分派)$/,
-  )
+  expect(seat.querySelector('[role="combobox"]')?.getAttribute('aria-label')).toMatch(/^智能体座位 · .+$/)
   pressEnter(box)
   await waitFor(() => expect(document.querySelector('[data-testid="agent-seat-locked"], .agent-seat-locked')).toBeTruthy())
   expect(document.querySelectorAll('[data-testid="agent-seat"]')).toHaveLength(0)
   expect(document.querySelectorAll('[data-testid="agent-seat-locked"]')).toHaveLength(1)
-  // 只读标签交出可见文本（AC-40：锁定态无可点控件）；`aria-label` 三段式只约束下拉那一支，
-  // 标签支实测读数为 `null`——它靠可见文本与 `title` 表意，本轮不把它抬成契约。
-  expect(document.querySelector('.composer-seat-label')?.textContent).toBe('直接生成（不归属智能体）')
-  expect(document.querySelectorAll('.composer-tool-slot')).toHaveLength(1)
-  expect(heroComboboxes()).toBe(1)
+  // 只读标签交出可见文本（AC-40：锁定态无可点控件）；标签支的 `aria-label` 实测读数为 `null`——
+  // 它靠可见文本与 `title` 表意，本轮不把它抬成契约。
+  expect(document.querySelector('.composer-seat-label')?.textContent).toBe('暂无可落座的智能体')
+  expect(document.querySelectorAll('.composer-tool-slot')).toHaveLength(0)
+  expect(heroComboboxes()).toBe(0)
+  expect(document.querySelector('.composer-seat-badge')).toBeNull()
   await waitFor(() => expect(userBubbles()).toBe(1))
   expect(document.querySelectorAll('.agent-card')).toHaveLength(0)
   expect(draftCards()).toBe(1)
@@ -809,11 +835,12 @@ test('V4-01 反证：30ms 键距的第二次提交照常放行', async () => {
 
 /**
  * 1096 第 5 轮 V4-02（P2）：在途窗口的座位投影必须带上本轮归属。改前 `agentRunStarting` 已锁座而
- * `activeAgentId` 要等运行成功才落 ⇒ 挂载态读到「锁定 + 空归属」：形态位整块消失、出图工具位顶上来
- * 冒充档位（实测 2/2 复现，约 1 分钟后随投影自愈）。夹具的 `agents:run` 慢 60ms，窗口真实存在。
+ * `activeAgentId` 要等运行成功才落 ⇒ 挂载态读到「锁定 + 空归属」：形态位整块消失、顶上来冒充档位的
+ * 是出图工具位（实测 2/2 复现，约 1 分钟后随投影自愈）。夹具的 `agents:run` 慢 60ms，窗口真实存在。
  * 1101a I-01：`composer-mode-badge` 已撤，多形态座位的形态位改为未锁定芯片 / 锁定只读标签。
+ * 行为修正批（2026-12-16）：工具位下拉退场，「不冒充档位」这条从此由「hero 行没有工具位」直接守住。
  */
-test('V4-02 在途窗口：座位读「锁定 + 命中」、形态只读在场、工具位不冒充档位', async () => {
+test('V4-02 在途窗口：座位读「锁定 + 命中」、形态只读在场、无工具位可冒充档位', async () => {
   const { box } = await mountReadyToRun()
   expect(
     document.querySelectorAll('[data-testid="composer-form-chip"]').length,
@@ -837,7 +864,7 @@ test('V4-02 在途窗口：座位读「锁定 + 命中」、形态只读在场�
  * V4-02 的失败半边：乐观投影只在真跑起来时才算数。`agents:run` 抛错 ⇒ 退回提交前的归属与来源，
  * 座位回到可写回下拉，不给会话留一枚没跑起来的假归属（1095 B1「记账移到运行成功之后」同一口径）。
  */
-test('V4-02 运行失败：投影退回提交前的座位，形态位与工具位回到未提交形态', async () => {
+test('V4-02 运行失败：投影退回提交前的座位，形态位回到未提交形态（工具位族已整体退场）', async () => {
   const { box } = await mountReadyToRun()
   const formsBefore = document.querySelectorAll(
     '[data-testid="composer-form-chip"], [data-testid="composer-form-readonly"]',
@@ -888,8 +915,11 @@ test('轻②：排队中的智能体运行占住会话——删除入口即给�
       version: '1',
       capabilities: ['image'],
       available: true,
+      // 行为修正批：可调集非空才落得了座
+      callablePresets: ['agent-asset-probe'],
       skillScope: [],
       toolWhitelist: [],
+      // 词面自行为修正批起不再参与座位判定，留着只为让夹具句仍是「真会命中」的那句
       routingKeywords: { object: ['角色', '定妆图'], context: ['五官'] },
     },
   ]
@@ -900,7 +930,8 @@ test('轻②：排队中的智能体运行占住会话——删除入口即给�
   mountView()
   const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement
   await userEvent.type(box, '给这位角色画一张定妆图，五官清冷')
-  await waitFor(() => expect(screen.getByTestId('composer-routing')).toBeInTheDocument())
+  // 就绪代理改判（行为修正批）：等座位落到名单首枚，不再等已退场的路由提示条
+  await waitFor(() => expect(seatTriggerText()).toContain('角色设计'))
   pressEnter(box)
   await waitFor(() => expect(document.querySelectorAll('.agent-card')).toHaveLength(1))
   await userEvent.click(document.querySelector('.session-more') as HTMLElement)

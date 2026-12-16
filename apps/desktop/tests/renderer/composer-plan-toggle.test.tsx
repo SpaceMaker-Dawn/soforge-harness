@@ -63,7 +63,6 @@ function composerProps(overrides: Record<string, unknown> = {}) {
     environment,
     contextUsage,
     onChange: vi.fn(),
-    onModeChange: vi.fn(),
     onSubmit: vi.fn(),
     activeAgentId: null,
     seatSource: 'auto' as const,
@@ -104,7 +103,7 @@ function sweepClickable(hero: HTMLElement, container: HTMLElement, min = 3): voi
   for (const node of nodes) node.click()
 }
 
-describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/工具位/规划开关就位', () => {
+describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/规划开关就位（工具位改由附件驱动）', () => {
   test('档位/形态/芯片三枚旧控件均不在 DOM；hero 行座位控件就位', () => {
     const { container } = render(<WorkspaceComposer {...composerProps()} />)
     expect(container.querySelector('.composer-tier-select')).toBeNull()
@@ -124,16 +123,16 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
    * 改文案、改 i18n、加非下拉控件都不得影响它。
    *
    * C-06 的主体按评审裁决写成「**写回 `activeAgentId` 的可点控件命中数 = 0**」：锁定态把 hero 行
-   * 与工具条里每个 `<button>` 真点一遍，唯一写回入口 `onSeatPick` 必须零调用。工具位
-   * （`composer-tool-slot`）承载单次出图入参、不写回归属，故保留可点、不计入 C-06
-   * （视图模型侧的同口径用例见 `agentRouting.test.ts` 的 `showToolSlot`）。
+   * 与工具条里每个 `<button>` 真点一遍，唯一写回入口 `onSeatPick` 必须零调用。工具位曾按
+   * 「承载单次出图入参、不写回归属」被豁免出 C-06，行为修正批（2026-12-16）连那枚豁免一起收掉——
+   * 工具位下拉退场，锁定态 hero 不再有任何 `[role="combobox"]`。
    *
    * 本节只覆盖**未分派**的锁定态：`composerProps()` 默认不传 `activeAgentId`，目录为空时
    * `WorkspaceComposer.tsx` 的「补拉一次」effect 还会随 `agentCatalog` 的新数组身份反复自触发
    * （HEAD 既有行为，非本批引入）。「已分派 + 锁定」的真渲染面见本文件末节 1095 B4 补盲用例，
    * 那里用 `agentCatalogStore.set()` 注入目录绕开该 effect——原「改由源码分支断言覆盖」的登记作废。
    */
-  test('C-04/C-05/C-06：座位 combobox 新会话期 = 1，锁定态只剩工具位且零写回入口', () => {
+  test('C-04/C-05/C-06：座位 combobox 新会话期 = 1，锁定态归零且无写回入口', () => {
     const onSeatPick = vi.fn()
     const { container, rerender } = render(<WorkspaceComposer {...composerProps({ onSeatPick })} />)
     const hero = () => container.querySelector('.composer-hero') as HTMLElement
@@ -145,9 +144,10 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
     rerender(<WorkspaceComposer {...composerProps({ onSeatPick, seatLocked: true })} />)
     expect(screen.getByTestId('agent-seat-locked')).toBeInTheDocument()
     expect(container.querySelector('[data-testid="agent-seat"]')).toBeNull()
-    // 锁定态 hero 只剩工具位一枚；路由提示条与其候选按钮一并消失
-    expect(hero().querySelectorAll('[role="combobox"]')).toHaveLength(1)
-    expect(hero().querySelector('[data-testid="composer-tool-slot"]')).not.toBeNull()
+    // 行为修正批翻正（用户 2026-12-16 拍板）：锁定态 hero 的可写回下拉枚数归零——
+    // 原「只剩工具位一枚」的那枚随工具位下拉退场（本轮工具面改由附件给出），路由提示条同批删除
+    expect(hero().querySelectorAll('[role="combobox"]')).toHaveLength(0)
+    expect(hero().querySelector('[data-testid="composer-tool-slot"]')).toBeNull()
     expect(container.querySelector('[data-testid="composer-routing"]')).toBeNull()
     // 锁定标签是只读 `<span>`（C-06「不存在，而非 disabled」），内部不得再藏可写回控件
     const label = screen.getByTestId('agent-seat-locked')
@@ -239,8 +239,19 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
  * 1095 C-16 / 帧 5：两级匹配的**界面**分档——分值在 c+ 下不再表示置信度，
  * 所以二级命中必须在提示条文案上区别于一级（i18n 无桥时回落 zh-CN，见 `readDesktopLocale`）。
  */
-describe('1095 C-16 Composer：二级命中显「弱线索」，一级显「命中词」', () => {
-  // 1102：词面随目录描述符投影到客户端；这里只灌两句夹具够用的词面，规则常量仍是渲染层真实现
+/**
+ * 行为修正批（用户 2026-12-16 拍板「两腿整体退场」）翻正：本节原本是 1095 C-16 的挂载态判据——
+ * 一级独占命中显「命中词」、二级共享命中显「弱线索」，并保留候选改选按钮。
+ * 载体 `composer-routing` 提示条随关键词自动分派腿整族删除（座位只显示明确预设，敲入文本不改座位），
+ * 所以原判据已无对象可断。这里保留**夹具的真实命中条件**（灌满 `routingKeywords` 的目录 + 三类命中句），
+ * 把结论换成退场锁：命中成立也不得长出任何分派面。
+ *
+ * 词表算法与 `scripts/check-agent-keywords.mjs` 的 C-09 闸门仍在位（`agentRouting.test.ts` 覆盖），
+ * 残余是「该算法已无渲染层消费者」，已登记进 `docs/REQUIREMENTS.md` 的对应 REQ 行；
+ * 词条面与源码引用面的同批退场证据见 `locale-mode-terms.test.ts` 的 1094 路由提示词条节。
+ */
+describe('1095 C-16 → 退场：命中词不再产生路由提示条', () => {
+  // 1102：词面随目录描述符投影到客户端；这里只灌几句夹具够用的词面，规则常量仍是渲染层真实现
   beforeEach(() => {
     const catalog = (presetId: string, object: string[], context: string[] = []) => ({
       presetId,
@@ -248,6 +259,8 @@ describe('1095 C-16 Composer：二级命中显「弱线索」，一级显「命�
       version: '1',
       capabilities: ['image'],
       available: true,
+      // 行为修正批：可调集非空才是「预设智能体」，夹具行过这道门槛才落得了座
+      callablePresets: ['agent-asset-probe'],
       routingKeywords: { object, context },
     })
     agentCatalogStore.set([
@@ -258,34 +271,33 @@ describe('1095 C-16 Composer：二级命中显「弱线索」，一级显「命�
     ] as never)
   })
 
-  test('data-tier 与措辞同步分档，弱词句不再冒充独占命中', () => {
-    // 一级：独占词「立绘 / 女性角色」定胜
-    const strong = render(<WorkspaceComposer {...composerProps({ value: '画一个女性角色的立绘' })} />)
-    const strongBar = strong.container.querySelector('[data-testid="composer-routing"]') as HTMLElement
-    expect(strongBar).not.toBeNull()
-    expect(strongBar.getAttribute('data-tier')).toBe('1')
-    expect(strongBar.textContent).toContain('命中词')
-    expect(strongBar.textContent).not.toContain('弱线索')
-    expect(strongBar.querySelector('.composer-routing-weak')).toBeNull()
+  // 三句分别落在改前的「一级独占」「二级共享」与「二级待定」三档上：命中条件必须真的成立，
+  // 否则本例只是「没命中所以没提示条」的空转锁。
+  const HITTING = ['画一个女性角色的立绘', '给这个商品出一张主图', '这张沙发的场景怎么搭']
 
-    // 二级：整句只有共享弱词「主图」——落命中态，但必须显「弱线索」
-    const weak = render(<WorkspaceComposer {...composerProps({ value: '给这个商品出一张主图' })} />)
-    const weakBar = weak.container.querySelector('[data-testid="composer-routing"]') as HTMLElement
-    expect(weakBar).not.toBeNull()
-    expect(weakBar.getAttribute('data-tier')).toBe('2')
-    expect(weakBar.textContent).toContain('弱线索')
-    expect(weakBar.querySelector('.composer-routing-weak')).not.toBeNull()
-    // 两级都保留「改选」入口（弱线索更要给用户一条退路，帧 10 口径）
-    expect(weakBar.textContent).toContain('改选')
+  test('命中句也不再渲染 composer-routing 及其候选按钮', () => {
+    for (const value of HITTING) {
+      const { container, unmount } = render(<WorkspaceComposer {...composerProps({ value })} />)
+      expect(container.querySelector('[data-testid="composer-routing"]'), `${value} 仍长出分派提示条`).toBeNull()
+      expect(container.querySelector('.composer-routing-weak')).toBeNull()
+      expect(container.querySelector('.composer-routing-actions')).toBeNull()
+      // 分派面唯一的另一枚载体：hero 行的来源徽章（auto/manual/unassigned 三态同批退场）
+      expect(container.querySelector('.composer-seat-badge')).toBeNull()
+      unmount()
+    }
   })
 
-  test('二级待定写「弱线索」同分句，不再是普通并列措辞', () => {
-    const { container } = render(<WorkspaceComposer {...composerProps({ value: '这张沙发的场景怎么搭' })} />)
-    const bar = container.querySelector('[data-testid="composer-routing"]') as HTMLElement
-    expect(bar.getAttribute('data-tier')).toBe('2')
-    expect(bar.textContent).toContain('弱线索')
-    // 候选按钮仍给出（待定≠纯生成，帧 7）
-    expect(bar.querySelectorAll('.composer-routing-actions button').length).toBeGreaterThan(0)
+  test('座位恒取名单首枚，命中句不改归属也不上抛改选', () => {
+    const onSeatPick = vi.fn()
+    for (const value of HITTING) {
+      const { container, unmount } = render(<WorkspaceComposer {...composerProps({ value, onSeatPick })} />)
+      const trigger = container.querySelector('[data-testid="agent-seat"] [role="combobox"]') as HTMLElement
+      expect(trigger, `${value} 一轮座位触发器不在场`).not.toBeNull()
+      // 名单首枚是 agent-character（夹具注入序），与句子里命中哪枚无关
+      expect(trigger.textContent).toContain('agent-character')
+      unmount()
+    }
+    expect(onSeatPick).toHaveBeenCalledTimes(0)
   })
 })
 
@@ -299,13 +311,15 @@ describe('1095 C-16 Composer：二级命中显「弱线索」，一级显「命�
  * 不是替身：断言仍落在 DOM 与回调上，不读源码字符串。
  */
 describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走 onRunAgent、零写回入口）', () => {
-  // 目录项按 AgentPresetDescriptor 的最小可用形状注入（座位模型只读 presetId/name/available）
+  // 目录项按 AgentPresetDescriptor 的最小可用形状注入（座位模型读 presetId/name/available 与可调集）
   const catalog = (presetId: string, name: string) => ({
     presetId,
     name,
     version: '1',
     capabilities: ['image'],
     available: true,
+    // 行为修正批：可调集非空才是「预设智能体」，夹具行过这道门槛才落得了座
+    callablePresets: ['agent-asset-probe'],
   })
   const setCatalog = (...entries: Array<[string, string]>) =>
     agentCatalogStore.set(entries.map(([presetId, name]) => catalog(presetId, name)) as never)
@@ -316,7 +330,7 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
     toastStore.set({ visible: false, message: '' })
   })
 
-  test('锁定 + 已分派：hero 只剩只读标签与「手动改选」徽章，无工具位、无提示条', () => {
+  test('锁定 + 已分派：hero 只剩只读标签，无来源徽章、无工具位、无提示条', () => {
     agentCatalogStore.set([catalog('agent-character', '角色设计'), catalog('agent-scene', '场景设计')])
     const onSeatPick = vi.fn()
     const { container } = render(
@@ -333,13 +347,14 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
     )
     const hero = container.querySelector('.composer-hero') as HTMLElement
     const label = screen.getByTestId('agent-seat-locked')
-    // 名称取自注入的目录（不是 presetId 兜底），来源徽章取自 Q-08 记账
+    // 名称取自注入的目录（不是 presetId 兜底）；来源徽章随自动腿退场，锁定标签只报档名
     expect(label).toHaveTextContent('角色设计')
     expect(label).not.toHaveTextContent('agent-character')
-    expect(hero.querySelector('.composer-seat-badge')?.textContent).toBe('手动改选')
-    expect(hero.querySelector('.composer-seat-badge')).toHaveClass('is-manual')
+    expect(hero.querySelector('.composer-seat-badge')).toBeNull()
+    expect(label.textContent).not.toContain('手动改选')
+    expect(label.textContent).not.toContain('自动分派')
     // 判定对象：锁定且已分派时 hero 行的可写回下拉枚数（帧 6 值域表：锁定态不再读输入框）。
-    // 何时必须变：只有「锁定态重新开放某枚下拉」这类设计改动才允许非 0；工具位在 showToolSlot=false 下也不该出现。
+    // 何时必须变：只有「锁定态重新开放某枚下拉」这类设计改动才允许非 0；已退场的工具位更不该回流。
     expect(hero.querySelectorAll('[role="combobox"]')).toHaveLength(0)
     expect(container.querySelector('[data-testid="composer-tool-slot"]')).toBeNull()
     expect(container.querySelector('[data-testid="composer-routing"]')).toBeNull()
@@ -541,6 +556,8 @@ describe('1102 水合门禁：目录未就绪不发车，到货后恢复', () =>
         version: '1',
         capabilities: ['image'],
         available: true,
+        // 行为修正批：可调集非空才是「预设智能体」，夹具行过这道门槛才落得了座
+        callablePresets: ['agent-asset-probe'],
         routingKeywords: { object: ['立绘'], context: [] },
       },
     ] as never)
@@ -566,7 +583,8 @@ describe('1102 水合门禁：目录未就绪不发车，到货后恢复', () =>
     act(() => agentCatalogStatusStore.set('ready'))
     await waitFor(() => expect((container.querySelector('.send-btn') as HTMLButtonElement).disabled).toBe(false))
     expect(container.querySelector('[data-testid="agent-seat"] button')?.hasAttribute('disabled')).toBe(false)
-    expect(container.querySelector('[data-testid="composer-routing"]')).not.toBeNull()
+    // 行为修正批翻正：目录到货后座位恢复可选，但不再长出路由提示条——命中词已不参与归属判定
+    expect(container.querySelector('[data-testid="composer-routing"]')).toBeNull()
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' })
     await waitFor(() => expect(onRunAgent).toHaveBeenCalledTimes(1))
     expect(onSubmit).not.toHaveBeenCalled()

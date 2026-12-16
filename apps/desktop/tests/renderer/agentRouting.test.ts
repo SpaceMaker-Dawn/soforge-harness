@@ -6,8 +6,6 @@ import {
   AGENT_ROUTING_FORBIDDEN_WORDS,
   AGENT_ROUTING_SHARED_WEAK_WORDS,
   AGENT_ROUTING_WEIGHTS,
-  AGENT_SEAT_AUTO,
-  AGENT_SEAT_GENERATE,
   agentRoutingProjectionOf,
   resolveAgentRouting as resolveRouting,
   resolveAgentSeat as resolveSeatView,
@@ -60,8 +58,10 @@ const AGENT_ROUTING_KEYWORDS = PROJECTION
 
 /** 规则用例只关心词面 + 两级规则；目录就绪由专门用例覆盖。 */
 const resolveAgentRouting = (text: string) => resolveRouting(text, PROJECTION)
-const resolveAgentSeat = (input: Omit<AgentSeatInput, 'projection' | 'catalogReady'>) =>
-  resolveSeatView({ ...input, projection: PROJECTION, catalogReady: true })
+/** 行为修正批：座位只读「手选值 × 是否锁定 × 目录是否到货 × 可落座名单」，不再吃文本与投影。 */
+const SEAT_IDS = AGENT_ROUTING_PRESET_IDS
+const resolveAgentSeat = (input: Omit<AgentSeatInput, 'catalogReady' | 'selectableIds'>) =>
+  resolveSeatView({ ...input, catalogReady: true, selectableIds: SEAT_IDS })
 
 /**
  * 合并职责面语料（帧 10 口径）：`agents/<id>/AGENT.md` + `src/presets/<id>.ts` + `src/presets/data/<id>/**`
@@ -357,22 +357,12 @@ describe('1095 C-16：两级匹配（一级独占词优先，二级弱词只在�
     })
   })
 
-  test('座位把 tier 带出去（手选/锁定/未判定一律 0，不冒充线索强度）', () => {
-    expect(resolveAgentSeat({ source: 'auto', presetId: null, text: '给这个商品出一张主图', locked: false })).toMatchObject({
-      state: 'hit',
-      presetId: 'agent-ecommerce',
-      tier: 2,
-      badge: 'auto',
-      runsAgent: true,
-    })
-    expect(resolveAgentSeat({ source: 'auto', presetId: null, text: '画一个女性角色的立绘', locked: false }).tier).toBe(1)
-    for (const input of [
-      { source: 'manual' as const, presetId: 'agent-food', text: '给这个商品出一张主图', locked: false },
-      { source: 'manual' as const, presetId: null, text: '给这个商品出一张主图', locked: false },
-      { source: 'auto' as const, presetId: 'agent-food', text: '给这个商品出一张主图', locked: true },
-      { source: 'auto' as const, presetId: null, text: '', locked: false },
-    ]) {
-      expect(resolveAgentSeat(input).tier, JSON.stringify(input)).toBe(0)
+  test('分派结果的 tier 只活在算法侧：座位视图不吃它，也不再有「弱线索」措辞', () => {
+    const result = resolveAgentRouting('给这个商品出一张主图')
+    expect(result.tier, '二级命中仍由算法报出').toBe(2)
+    const seat = resolveAgentSeat({ source: 'auto', presetId: null, locked: false })
+    for (const dead of ['tier', 'words', 'candidates', 'badge', 'showToolSlot']) {
+      expect(seat, `座位视图不该再携带 ${dead}`).not.toHaveProperty(dead)
     }
   })
 })
@@ -457,143 +447,121 @@ describe('1094 C-12：十二个 preset 各有正例与反例', () => {
     }
   })
 
-  test('空表与纯标点一律 miss（座位此时显「自动」而非「纯生成」）', () => {
+  test('空表与纯标点一律 miss（座位不看文本，此时照旧落名单首枚）', () => {
     expect(resolveAgentRouting('！！！').state).toBe('miss')
-    const seat = resolveAgentSeat({ source: 'auto', presetId: null, text: '！！！', locked: false })
-    expect(seat.state).toBe('miss')
-    expect(seat.badge).toBe('unassigned')
-    expect(seat.runsAgent).toBe(false)
+    const seat = resolveAgentSeat({ source: 'auto', presetId: null, locked: false })
+    expect(seat.state).toBe('preset')
+    expect(seat.presetId).toBe(SEAT_IDS[0])
+    expect(seat.runsAgent).toBe(true)
   })
 })
 
-describe('1094 帧 6/7：座位视图模型折出六态，提交链路由 runsAgent 唯一决定', () => {
-  test('auto：新会话未判定——不显徽章、不显工具位、不走 agents:run', () => {
-    const seat = resolveAgentSeat({ source: 'auto', presetId: null, text: '', locked: false })
-    expect(seat).toMatchObject({
-      state: 'auto',
-      value: AGENT_SEAT_AUTO,
-      presetId: null,
-      badge: null,
-      runsAgent: false,
-      showToolSlot: false,
+describe('行为修正批：座位视图只折三态，提交链路由 runsAgent 唯一决定', () => {
+  test('未手选的新轮次兜到名单首枚，来源仍记 auto（首枚不是用户选的）', () => {
+    const seat = resolveAgentSeat({ source: 'auto', presetId: null, locked: false })
+    expect(seat).toEqual({
+      state: 'preset',
+      value: SEAT_IDS[0],
+      presetId: SEAT_IDS[0],
+      source: 'auto',
       locked: false,
+      runsAgent: true,
+      catalogReady: true,
     })
   })
 
-  test('hit：自动命中即上智能体链，工具位让位', () => {
-    const seat = resolveAgentSeat({ source: 'auto', presetId: null, text: '画一个女性角色的立绘', locked: false })
-    expect(seat).toMatchObject({ state: 'hit', presetId: 'agent-character', badge: 'auto', runsAgent: true })
-    expect(seat.showToolSlot).toBe(false)
-  })
-
-  test('ambiguous：同分待定，候选交给提示条，落位由用户决定', () => {
-    const seat = resolveAgentSeat({ source: 'auto', presetId: null, text: '这张沙发的场景怎么搭', locked: false })
-    expect(seat).toMatchObject({ state: 'ambiguous', presetId: null, badge: null, runsAgent: false })
-    expect(seat.candidates).toEqual(['agent-scene', 'agent-furniture'])
-    expect(seat.showToolSlot).toBe(true)
-  })
-
-  test('manualPreset / manualGenerate：手选一律记「手动改选」，含手动压成纯生成', () => {
-    const manual = resolveAgentSeat({ source: 'manual', presetId: 'agent-food', text: '', locked: false })
+  test('手选值压过名单兜底；受控值与落位值同枚', () => {
+    const manual = resolveAgentSeat({ source: 'manual', presetId: 'agent-food', locked: false })
     expect(manual).toMatchObject({
-      state: 'manualPreset',
+      state: 'preset',
       value: 'agent-food',
       presetId: 'agent-food',
-      badge: 'manual',
+      source: 'manual',
       runsAgent: true,
-      showToolSlot: false,
     })
-    const generate = resolveAgentSeat({ source: 'manual', presetId: null, text: '画一个女性角色的立绘', locked: false })
-    expect(generate).toMatchObject({
-      state: 'manualGenerate',
-      value: AGENT_SEAT_GENERATE,
-      presetId: null,
-      badge: 'manual',
-      runsAgent: false,
-      showToolSlot: true,
-    })
-    // 手选压住关键词预测：同一句文本，auto 会命中，manual 则不认领
-    const sameText = '画一个女性角色的立绘'
-    expect(resolveAgentRouting(sameText).presetId).toBe('agent-character')
-    expect(resolveAgentSeat({ source: 'manual', presetId: null, text: sameText, locked: false }).presetId).toBeNull()
-    expect(resolveAgentSeat({ source: 'auto', presetId: null, text: sameText, locked: false }).presetId).toBe(
-      'agent-character',
-    )
   })
 
-  test('锁定态不再读输入框：有 preset 归 auto 徽章，无 preset 记「未分派」', () => {
-    const locked = resolveAgentSeat({ source: 'auto', presetId: 'agent-scene', text: '画一个女性角色的立绘', locked: true })
-    expect(locked).toMatchObject({ state: 'hit', presetId: 'agent-scene', badge: 'auto', locked: true, runsAgent: true, showToolSlot: false })
-    // 锁定后新输入的关键词不改变归属（帧 6 值域表：锁定读的是已落位的 presetId）
-    expect(locked.words).toEqual([])
-
-    const lockedPure = resolveAgentSeat({ source: 'auto', presetId: null, text: '', locked: true })
-    expect(lockedPure).toMatchObject({
-      state: 'miss',
-      value: AGENT_SEAT_GENERATE,
-      badge: 'unassigned',
+  test('锁定态的历史无归属轮次：不落座、不回填，本框只走直调链', () => {
+    const locked = resolveAgentSeat({ source: 'auto', presetId: null, locked: true })
+    expect(locked).toMatchObject({
+      state: 'unavailable',
+      value: null,
+      presetId: null,
       runsAgent: false,
       locked: true,
     })
   })
 
-  test('评审口径：锁定态仍渲染工具位（本轮工具输入≠会话归属），但没有任何写回座位的入口', () => {
-    const lockedPure = resolveAgentSeat({ source: 'auto', presetId: null, text: '', locked: true })
-    expect(lockedPure.showToolSlot).toBe(true)
-    // 手选态锁定同样保留工具位；runsAgent=false 时提交走 GenerationRequest，不经 agents:run
-    const lockedManual = resolveAgentSeat({ source: 'manual', presetId: null, text: '', locked: true })
-    expect(lockedManual).toMatchObject({ badge: 'manual', showToolSlot: true, runsAgent: false })
+  test('名单为空（全停用／目录空）＝ unavailable，占位文案接管', () => {
+    const seat = resolveSeatView({
+      source: 'auto',
+      presetId: null,
+      locked: false,
+      catalogReady: true,
+      selectableIds: [],
+    })
+    expect(seat).toMatchObject({ state: 'unavailable', value: null, presetId: null, runsAgent: false })
   })
 
-  test('越界 presetId 折算：空串与 undefined 都按「未认领」处理', () => {
+  test('名单外的手选 preset（切号／停用）原样出值，不被改写成名单里的另一枚', () => {
+    const seat = resolveSeatView({
+      source: 'manual',
+      presetId: 'agent-retired',
+      locked: true,
+      catalogReady: true,
+      selectableIds: SEAT_IDS,
+    })
+    expect(seat).toMatchObject({ state: 'preset', value: 'agent-retired', presetId: 'agent-retired', runsAgent: true })
+  })
+
+  test('越界 presetId 折算：空串与 undefined 都按「未手选」处理，落名单首枚', () => {
     for (const presetId of ['', undefined, null] as const) {
-      const seat = resolveAgentSeat({ source: 'manual', presetId: presetId ?? null, text: '', locked: false })
-      expect(seat.presetId, `presetId=${String(presetId)} 不应被认领`).toBeNull()
-      expect(seat.state).toBe('manualGenerate')
+      const seat = resolveAgentSeat({ source: 'manual', presetId: presetId ?? null, locked: false })
+      expect(seat.presetId, `presetId=${String(presetId)} 不该被当成一枚归属`).toBe(SEAT_IDS[0])
+      expect(seat.state).toBe('preset')
     }
   })
 })
 
 describe('1102 水合门禁：首帧空投影不猜、不退化直调，手选等目录到货', () => {
-  test('空投影：任何文本都 miss（没有词表就没有自动分派）', () => {
+  test('空投影：任何文本都 miss（没有词表就没有分派依据）', () => {
     expect(resolveRouting('给这位女性角色出一张定妆图', {})).toMatchObject({ state: 'miss', presetId: null, tier: 0 })
     expect(agentRoutingProjectionOf([])).toEqual({})
   })
 
-  test('catalog 未就绪：座位停在未判定，不显未命中徽章/工具位，也不走 agents:run', () => {
+  test('catalog 未就绪：座位停在 loading，不落座、不发 agents:run', () => {
     const seat = resolveSeatView({
       source: 'auto',
       presetId: null,
-      text: '给这位女性角色出一张定妆图',
       locked: false,
-      projection: {},
       catalogReady: false,
+      selectableIds: [],
     })
-    expect(seat).toMatchObject({
-      state: 'auto',
+    expect(seat).toEqual({
+      state: 'loading',
+      value: null,
       presetId: null,
-      badge: null,
+      source: 'auto',
+      locked: false,
       runsAgent: false,
-      showToolSlot: false,
       catalogReady: false,
     })
   })
 
   test('手选座位在目录到货前不可发起运行；到货后恢复', () => {
-    const input = { source: 'manual' as const, presetId: 'agent-food', text: '', locked: false, projection: PROJECTION }
-    expect(resolveSeatView({ ...input, catalogReady: false })).toMatchObject({ state: 'manualPreset', runsAgent: false })
-    expect(resolveSeatView({ ...input, catalogReady: true })).toMatchObject({ state: 'manualPreset', runsAgent: true })
+    const input = { source: 'manual' as const, presetId: 'agent-food', locked: false, selectableIds: SEAT_IDS }
+    expect(resolveSeatView({ ...input, catalogReady: false })).toMatchObject({ state: 'loading', runsAgent: false })
+    expect(resolveSeatView({ ...input, catalogReady: true })).toMatchObject({ state: 'preset', runsAgent: true })
   })
 
-  test('就绪后同一句恢复自动命中，证明门禁只卡水合而非规则', () => {
+  test('就绪后同一枚手选恢复落位，证明门禁只卡水合而非取值', () => {
     const seat = resolveSeatView({
       source: 'auto',
-      presetId: null,
-      text: '给这位女性角色出一张定妆图',
+      presetId: 'agent-character',
       locked: false,
-      projection: PROJECTION,
       catalogReady: true,
+      selectableIds: SEAT_IDS,
     })
-    expect(seat).toMatchObject({ state: 'hit', presetId: 'agent-character', runsAgent: true })
+    expect(seat).toMatchObject({ state: 'preset', presetId: 'agent-character', runsAgent: true })
   })
 })

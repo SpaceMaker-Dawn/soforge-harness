@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { SoSelect, SoSwitch, type SoSelectOption } from 'soforge-design'
 import { useI18n } from '@/i18n'
 import type { AgentPresetDescriptor } from '@desktop/shared/ipc'
-import { enabledAgentEntries } from '@desktop/shared/agents'
+import { selectableAgentEntries } from '@desktop/shared/agents'
 import { listWorkspaces } from '@/services/desktop'
 import { readLastWorkspace } from '@/services/prefs'
 import {
@@ -13,7 +13,6 @@ import {
   writeWorkspaceDefaultSeat,
   type EffectiveModeResolution,
 } from '@/services/agent-context-prefs'
-import { AGENT_SEAT_AUTO } from '@/workspace/agentRouting'
 import {
   BUILTIN_DEFAULT_MODE,
   agentFormOf,
@@ -142,7 +141,8 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
 
   /**
    * 1107 第二批 WP-DEFAULT：默认座位写的是同一行 `ws.<id>` 的另一个字段（`patchWorkspaceDefault` 按字段合并），
-   * 所以改座位不会抹掉已配的默认形态，反之亦然。`AGENT_SEAT_AUTO` = 撤配置（删字段，回到内置的自动分派）。
+   * 所以改座位不会抹掉已配的默认形态，反之亦然。传 `null` = 撤配置（删字段）；行为修正批起内置层不再是
+   * 「自动分派」，而是**可落座名单首枚**（见 `resolveEffectiveSeat` 的 `builtinSeat()`）。
    */
   function writeDefaultSeat(value: string | null) {
     const workspaceId = defaultLayer?.workspaceId
@@ -178,14 +178,12 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
   const knownNames = new Map(agents.map((agent) => [agent.presetId, agent.name]))
 
   /**
-   * 1107 第二批 WP-DEFAULT：默认座位下拉的行数由目录复算——「自动」一枚 + 目录里可落座的 preset，
-   * 停用（账号级）与 `available: false` 的行都不列（与 composer 的 `onSeatSelect` 同一把夹子，
-   * 免得出现「设置里选得出、座位绑不上」的假开关）。加一枚预设 = 这里自动多一行。
+   * 1107 第二批 WP-DEFAULT → 行为修正批（用户 2026-12-16 拍板）：默认座位下拉只列**可落座**的预设
+   * （启用且 `available`，与 composer 座位下拉、视图侧默认链共用 `selectableAgentEntries`），
+   * 原「自动分派」哨兵行随关键词腿退场。停用行不列（免得出现「设置里选得出、座位绑不上」的假开关）；
+   * 加一枚预设 = 这里自动多一行。
    */
-  const seatEntries = useMemo(
-    () => enabledAgentEntries(agents, settings).filter((agent) => agent.available),
-    [agents, settings],
-  )
+  const seatEntries = useMemo(() => selectableAgentEntries(agents, settings), [agents, settings])
   // 生效值不缓存：`writeDefaultSeat` 之后本组件靠 `setDefaultLayer` 重渲染，纯读一条链即可。
   // 名单为空（目录还没到货）时传 `null` = 这一轮不夹，避免首屏把配过的默认座位误报成失效。
   const seatIds = useMemo(() => seatEntries.map((agent) => agent.presetId), [seatEntries])
@@ -194,21 +192,18 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
     defaultLayer?.workspaceId ?? null,
     seatIds.length > 0 ? seatIds : null,
   )
-  const defaultSeatOptions: SoSelectOption[] = [
-    {
-      value: AGENT_SEAT_AUTO,
-      label: t('composer.agentSeat.auto'),
-      description: t('composer.agentSeat.autoHint'),
-    },
-    ...seatEntries.map((agent) => ({
-      value: agent.presetId,
-      label: agent.name,
-      description: agent.description ?? undefined,
-    })),
-  ]
+  const defaultSeatOptions: SoSelectOption[] = seatEntries.map((agent) => ({
+    value: agent.presetId,
+    label: agent.name,
+    description: agent.description ?? undefined,
+  }))
+  /** 内置层的生效值＝名单首枚；名单为空（全停用／目录空）才显「暂无可落座」 */
+  const builtinSeatName = seatEntries.length
+    ? knownNames.get(seatIds[0]!) ?? seatIds[0]!
+    : t('settings.agents.defaultSeatNone')
   const defaultSeatName = defaultSeat.presetId
     ? knownNames.get(defaultSeat.presetId) ?? defaultSeat.presetId
-    : t('composer.agentSeat.auto')
+    : t('settings.agents.defaultSeatNone')
   const defaultSeatSourceKey =
     defaultSeat.layer === 'workspace' ? 'settings.agents.defaultSeatSourceWorkspace' : 'settings.agents.defaultSeatSourceBuiltin'
   /** 存着但这一层认不出来（停用／退役／脏值）时在来源行尾追加一次说明——只提示，绝不回填（与形态轴同口径） */
@@ -373,9 +368,10 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
                   size="small"
                   aria-label={t('settings.agents.defaultSeatLabel')}
                   options={defaultSeatOptions}
-                  value={defaultSeat.presetId ?? AGENT_SEAT_AUTO}
+                  value={defaultSeat.presetId}
+                  placeholder={t('settings.agents.defaultSeatNone')}
                   onValueChange={(value) => {
-                    if (typeof value === 'string') writeDefaultSeat(value === AGENT_SEAT_AUTO ? null : value)
+                    if (typeof value === 'string' && value) writeDefaultSeat(value)
                   }}
                 />
                 <button
@@ -397,7 +393,7 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
               <div className="settings-agents-value">
                 <span className="settings-badge is-accent">{defaultSeatName}</span>
                 <span className="settings-badge is-muted">
-                  {t('settings.agents.defaultSeatBuiltin', { name: t('composer.agentSeat.auto') })}
+                  {t('settings.agents.defaultSeatBuiltin', { name: builtinSeatName })}
                 </span>
               </div>
             </div>

@@ -16,10 +16,11 @@ import type { AgentSeatSource } from '@/workspace/agentRouting'
  * 查表未命中即按下一层默认值/`stale` 处理（不迁移、不改写已存值）。
  *
  * 1094 Q-08（已授权的存储形状变更）：值再加一个 `source: 'auto' | 'manual'`，
- * 用来区分「关键词自动分派」与「用户在座位下拉手选」，锁定态据此显示徽章。
+ * 用来区分「默认链/名单兜底落位」与「用户在座位下拉手选」。行为修正批起徽章面退场，
+ * 本值只留在记忆行里供回读，不再参与界面判定。
  * 只加不减：`readAgentContext` 的返回形状不变（老调用点不受影响），
  * 来源经 `readAgentSeatSource` 单独读；缺 `source` 字段的老记录按 `manual` 读，
- * 完全没有记录 = 从未手选过 = 自动座位。
+ * 完全没有记录 = 从未手选过 = 由默认链落位。
  *
  * 1107 第二批 WP-DEFAULT：座位轴也进「默认会话态」那条链——工作区行加 `defaultSeat` 字段，
  * 取数入口是 `resolveEffectiveSeat`（会话记忆 > 工作区层 > 内置层）。本文件因此成为
@@ -109,8 +110,10 @@ export function writeAgentContext(sessionId: string, choice: AgentContextChoice)
   // 帧 19 ③：只把 `manual` 写进盘（缺字段 = auto），既有的 `{ presetId, mode, source }` 行字节不变
   const modeSource: AgentModeSource = choice.modeSource === 'manual' ? 'manual' : 'auto'
   const presetId = choice.presetId || ''
-  // 自动分派却没判出智能体 = 尚未判定：清掉记忆回到默认座位，不留无意义行。1095 B4 登记：本分支生产不可达（`pickSeat(AUTO)` 直接 `clearAgentContext`、`selectAgent(null)` 记 manual），现仅由单测覆盖，暂不删除。
-  // 帧 19 ③ 的例外：会话态若是用户手选过（`modeSource: 'manual'`）就必须留行，否则座位回到自动时形态记忆被连带清掉。
+  // 没带 preset 又记成 `auto` = 本轮没有归属：清掉记忆回到默认链，不留无意义行。
+  // 1095 B4 登记的「本分支生产不可达」在本批继续成立且更彻底——原 `pickSeat` 自动档与
+  // `selectAgent(null)` 两枚入口都随关键词腿退场，现仅由单测覆盖，暂不删除。
+  // 帧 19 ③ 的例外：会话态若是用户手选过（`modeSource: 'manual'`）就必须留行，否则座位退默认链时形态记忆被连带清掉。
   if (!presetId && source === 'auto' && modeSource !== 'manual') {
     clearAgentContext(sessionId)
     return
@@ -316,7 +319,7 @@ function builtinLayer(): EffectiveModeResolution {
 
 /**
  * 帧 19 ③ / C-20 ①：会话态来源。无记录 = 从未显式改过 = `auto`（默认值给的）。
- * 座位动作（自动分派命中 / 手选 preset / 改回自动）不得连带改写它——由交互面保证，本函数只读。
+ * 座位动作（默认链落位 / 手选 preset）不得连带改写它——由交互面保证，本函数只读。
  */
 export function readAgentModeSource(sessionId: string | null | undefined): AgentModeSource {
   const entry = rawEntry(sessionId)
@@ -329,9 +332,12 @@ export function readAgentModeSource(sessionId: string | null | undefined): Agent
  *
  * 形状：`ws.<workspaceId>.defaultSeat` = preset id 串，与 `defaultMode` 同一行的「只增」字段。
  * 取数链与 `resolveEffectiveMode` 同形，但**只到三层**：会话记忆 > 工作区层 > 内置层。
- * 第四层（注册表首项）在本轴没有落点——形态轴的内置值是枚具体形态，注册表把它删光时要有替代；
- * 座位轴的内置值是「自动分派」，任何目录状态下都成立，因此不存在「内置值失效」的入口。
- * 若后续要「新会话默认落到目录首枚」，那是产品口径变更（会把默认从自动分派改成绑死一员），需单独拍板。
+ * 第四层（注册表首项）在本轴没有落点——形态轴的内置值是枚具体形态，注册表把它删光时要有替代。
+ *
+ * 内置层的口径在本批翻正（用户 2026-12-16 拍板，行为修正批）：原「内置层 = 关键词自动分派」随自动腿
+ * 退场，改为**可落座名单首枚**（`knownSeatIds[0]`，即启用且 `available` 的描述符按目录序）。
+ * 立项时那句「若后续要『新会话默认落到目录首枚』……需单独拍板」就是本条的依据，拍板已发生。
+ * 名单为空（目录未到货 / 全部停用）时仍返回 `presetId: null` = 本轮没有座位可落，界面走占位文案。
  *
  * 兜底链同一条纪律：**不抛错、不改写已存值**，越界值只降级并带 `stale` 提示。
  */
@@ -340,13 +346,14 @@ export function readAgentModeSource(sessionId: string | null | undefined): Agent
 export type EffectiveSeatLayer = 'session' | 'workspace' | 'builtin'
 
 export interface EffectiveSeatResolution {
-  /** 生效座位的 presetId；`null` = 自动分派座位（与「无记录」同形） */
+  /** 生效座位的 presetId；`null` = 本轮没有可落的座位（名单未到货或为空），或历史无归属轮次 */
   presetId: string | null
   /** 命中的层——设置页的「当前生效」徽章读它 */
   layer: EffectiveSeatLayer
   /**
-   * 座位轴的记账值：默认层绑到的座位必须按 `manual` 记，否则 `resolveAgentSeat` 走自动分派、
-   * 把 `presetId` 整枚忽略——「界面能选、判定核不认」的假开关就是这么产生的。
+   * 座位轴的记账值（只进会话记忆行，不再参与判定）：行为修正批起 `resolveAgentSeat`
+   * 按 `presetId` 直接落座，`auto` + presetId 不再是「被判定核忽略」的组合；
+   * 本值保留是为了让历史行读得出「这轮的座位是谁配的」。默认层绑到的座位仍按 `manual` 记。
    */
   seatSource: AgentSeatSource
   stale: boolean
@@ -378,14 +385,16 @@ export function writeWorkspaceDefaultSeat(workspaceId: string, presetId: string 
 }
 
 /**
- * 默认座位的唯一取数入口（会话记忆 > 工作区层 > 内置层）。纯读、无副作用。
+ * 默认座位的唯一取数入口（会话记忆 > 工作区层 > 内置层＝名单首枚）。纯读、无副作用。
  *
  * 会话层的判定形制与既有水合面逐字对齐：只要 `session.<id>` 行在场就用它的 `presetId`
- * （空串 = 用户手选「直接生成」或自动未判定，都是**会话层的显式决定**，不下探工作区默认），
- * 来源缺省仍按 `seatSourceOf` 认老数据。因此本函数替换的是「无行」那一段，不是「有行」那一段。
+ * （空串 = 该轮**没有归属**——历史上手选「直接生成」或从未落座，都是会话层的显式决定，不下探工作区默认；
+ * 1107 裁定「现有记录不改」为此保留），来源缺省仍按 `seatSourceOf` 认老数据。
+ * 因此本函数替换的是「无行」那一段，不是「有行」那一段。
  *
- * `knownSeatIds` 是目录到货后的 presetId 名单：工作区层配过的座位若已停用／退役，按「这一层认不出来」
- * 降级到内置层并带 `stale`（与形态轴同口径）。目录未到货时传 `null`/省略——首屏不按空名单误清，
+ * `knownSeatIds` 是目录到货后的 presetId 名单（启用且 `available`，与 composer 下拉同源）：
+ * 工作区层配过的座位若已停用／退役，按「这一层认不出来」降级到内置层＝名单首枚并带 `stale`
+ * （与形态轴同口径）。目录未到货时传 `null`/省略——首屏不按空名单误清，也不猜首枚，
  * 这条时序与 1089 R-08 的坏 preset 夹取一致。
  */
 export function resolveEffectiveSeat(
@@ -403,21 +412,26 @@ export function resolveEffectiveSeat(
       stale: false,
     }
   }
+  // 内置层（2026-12-16 翻正）：没配过、或配过但这一层认不出来时，落名单首枚；名单未到/为空则不落座
+  const builtinSeat = (): Pick<EffectiveSeatResolution, 'presetId' | 'layer' | 'seatSource'> => ({
+    presetId: knownSeatIds?.[0] ?? null,
+    layer: 'builtin',
+    // 首枚兜底不是用户选的，按 `auto` 记；本值自行为修正批起只进记忆行，不参与判定
+    seatSource: 'auto',
+  })
   const stored = rawWorkspaceField(workspaceId, DEFAULT_SEAT_FIELD)
-  // 写侧不落空串（`AGENT_SEAT_AUTO` = 撤配置），但同步回来/旧版本写下的空串按「未配置」读，不报失效
+  // 写侧不落空串（传 null = 撤配置），但同步回来/旧版本写下的空串按「未配置」读，不报失效
   if (stored !== undefined && stored !== '') {
     if (typeof stored === 'string' && stored && (!knownSeatIds || knownSeatIds.includes(stored))) {
       return { presetId: stored, layer: 'workspace', seatSource: 'manual', stale: false }
     }
     return {
-      presetId: null,
-      layer: 'builtin',
-      seatSource: 'auto',
+      ...builtinSeat(),
       stale: true,
       staleValue: typeof stored === 'string' ? stored : String(stored),
     }
   }
-  return { presetId: null, layer: 'builtin', seatSource: 'auto', stale: false }
+  return { ...builtinSeat(), stale: false }
 }
 
 /**

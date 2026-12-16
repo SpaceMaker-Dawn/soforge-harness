@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { WorkspaceView } from '@/components/WorkspaceView'
+import { agentCatalogStore, agentCatalogStatusStore } from '@/services/agents'
 import type { WorkspaceSessionStore } from '@/workspace/data/sessionStore'
 import type { WorkspaceSessionDoc } from '@desktop/shared/workspace'
 import { composerInstructionMode, selectableComposerModes } from '@/workspace/composerMode'
@@ -42,6 +43,29 @@ function emptyStore(): WorkspaceSessionStore {
   }
 }
 
+/**
+ * 座位名单夹具：两枚可落座预设，用来验「敲入命中词不改座位」需要目录里确有第二枚候选。
+ * 行为修正批：可调集非空＝「预设智能体」，缺这一位就被 `selectableAgentEntries` 挡在座位名单外。
+ */
+const AGENT_CHARACTER = {
+  presetId: 'agent-character',
+  name: '角色设计',
+  version: '1',
+  capabilities: ['image'],
+  available: true,
+  callablePresets: ['agent-asset-probe'],
+  forms: ['create'],
+}
+const AGENT_ECOMMERCE = {
+  presetId: 'agent-ecommerce',
+  name: '电商主图',
+  version: '1',
+  capabilities: ['image'],
+  available: true,
+  callablePresets: ['agent-asset-probe'],
+  forms: ['create'],
+}
+
 function mountView() {
   return render(
     <WorkspaceView
@@ -61,6 +85,10 @@ function mountView() {
 
 afterEach(() => {
   vi.clearAllMocks()
+  // 目录是模块级 store，本文件内会跨用例存活：播种过的那两枚预设必须清掉，
+  // 否则后面的「无桥→空名单」用例会被上一条污染。
+  agentCatalogStore.set([])
+  agentCatalogStatusStore.set('idle')
 })
 
 test('D-01：欢迎态（无消息、无在途运行）座位不得判锁——智能体下拉可选、无锁定标记', async () => {
@@ -72,12 +100,28 @@ test('D-01：欢迎态（无消息、无在途运行）座位不得判锁——�
   expect(seat.querySelector('button')!.hasAttribute('disabled')).toBe(false)
 })
 
-test('D-01/D-04：欢迎态敲入命中词后，自动分派投影行出现（锁态下它整块不渲染）', async () => {
+/**
+ * 行为修正批（用户 2026-12-16 拍板）翻正：原「敲入命中词后自动分派投影行出现」这条判据随关键词腿
+ * 整体退场——座位只显示明确预设，敲入文本不得改座位、也不得再长出任何分派面。
+ * 词表算法与 `check-agent-keywords` 仍在位（`agentRouting.test.ts` 覆盖），但视图侧已无消费者。
+ */
+test('D-01/D-04：座位恒为名单首枚预设，敲入命中词不再产生自动分派面', async () => {
+  agentCatalogStore.set([AGENT_CHARACTER, AGENT_ECOMMERCE] as never)
+  agentCatalogStatusStore.set('ready')
   mountView()
+  const seat = await screen.findByTestId('agent-seat')
+  expect(screen.queryByTestId('agent-seat-locked')).toBeNull()
+  const combobox = seat.querySelector('button') as HTMLButtonElement
+  // 没配过默认座位 → 落名单首枚（不是「自动」，也不是空占位）
+  await waitFor(() => expect(combobox.textContent ?? '').toContain('角色设计'))
+  const before = combobox.textContent
   const box = await screen.findByRole('textbox')
-  // 「少女」是 character 一级独占词（check-agent-keywords 的 93 条溯源之一）
+  // 「少女」是 character 一级独占词（旧算法在此处会把本轮判给角色设计并显投影条）
   await userEvent.type(box, '画一个赛博少女')
-  await waitFor(() => expect(screen.getByTestId('composer-routing')).toBeInTheDocument())
+  await waitFor(() => expect(box.value).toContain('赛博少女'))
+  expect(screen.queryByTestId('composer-routing')).toBeNull()
+  expect(document.querySelector('.composer-seat-badge')).toBeNull()
+  expect(combobox.textContent).toBe(before)
 })
 
 /**

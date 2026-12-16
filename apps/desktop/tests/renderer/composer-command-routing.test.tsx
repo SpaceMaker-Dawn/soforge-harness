@@ -29,7 +29,6 @@ function composerProps(overrides: Record<string, unknown> = {}) {
     environment,
     contextUsage,
     onChange: vi.fn(),
-    onModeChange: vi.fn(),
     onSubmit: vi.fn(),
     activeAgentId: null,
     seatSource: 'manual' as const,

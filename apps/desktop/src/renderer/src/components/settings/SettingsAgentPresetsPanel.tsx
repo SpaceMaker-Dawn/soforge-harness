@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useI18n } from '@/i18n'
 import type { AgentPresetDescriptor } from '@desktop/shared/ipc'
 import { agentPresetGroupsOf } from '@desktop/shared/agentPresets'
-import { enabledAgentEntries } from '@desktop/shared/agents'
+import { selectableAgentEntries } from '@desktop/shared/agents'
 import { readLastWorkspace } from '@/services/prefs'
 import {
   hasWorkspaceDefaultSeat,
@@ -59,9 +59,7 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
   // 生效值不缓存：每次渲染重读同一条链；`scope` 是对象形制，写后必触发重渲染
   const workspaceId = scope?.workspaceId ?? null
   // 与「智能体管理」页的默认座位下拉同一把夹子：停用与 `available: false` 的行都不落座
-  const seatIds = enabledAgentEntries(agents, settings)
-    .filter((agent) => agent.available)
-    .map((agent) => agent.presetId)
+  const seatIds = selectableAgentEntries(agents, settings).map((agent) => agent.presetId)
   // 目录未到货时传 null，避免首屏把配过的默认座位误报成失效
   const defaultSeat = resolveEffectiveSeat(null, workspaceId, seatIds.length > 0 ? seatIds : null)
   const names = new Map(agents.map((agent) => [agent.presetId, agent.name]))
@@ -91,12 +89,15 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
   const isDefaultSeat = (agent: AgentPresetDescriptor): boolean =>
     defaultSeat.layer === 'workspace' && defaultSeat.presetId === agent.presetId
   const isOff = (agent: AgentPresetDescriptor): boolean => !(settings[agent.presetId] ?? true)
-  const headHint =
-    defaultSeat.layer === 'workspace' && defaultSeat.presetId
-      ? t('settings.agentPresets.headHintDefault', {
-          name: names.get(defaultSeat.presetId) ?? defaultSeat.presetId,
-        })
-      : t('settings.agentPresets.headHintAuto')
+  // 生效值自行为修正批起分三档：本工作区配过 / 内置层＝名单首枚 / 名单为空（全停用或目录未到货）
+  const headHint = defaultSeat.presetId
+    ? t(
+        defaultSeat.layer === 'workspace'
+          ? 'settings.agentPresets.headHintDefault'
+          : 'settings.agentPresets.headHintBuiltin',
+        { name: names.get(defaultSeat.presetId) ?? defaultSeat.presetId },
+      )
+    : t('settings.agentPresets.headHintNone')
 
   return (
     <section className="settings-page" aria-label={t('settings.agentPresets.aria')} style={style}>

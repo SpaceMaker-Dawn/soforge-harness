@@ -20,7 +20,7 @@ import { isActiveAgentRun } from '@/workspace/agentCard'
  */
 
 /**
- * 1102：目录水合状态。首帧 `idle` + 空目录，自动分派在 `ready` 之前不可用；
+ * 1102：目录水合状态。首帧 `idle` + 空目录，座位在 `ready` 之前落不出来；
  * `error` 同样不可用——绝不把「拿不到目录」静默降级成直调或直接生成。
  */
 export type AgentCatalogStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -90,7 +90,7 @@ export function useAgentCatalog(): AgentPresetDescriptor[] {
   return useStore(agentCatalogStore)
 }
 
-/** 1102：目录水合状态（`ready` 前自动分派与提交必须被门禁拦住）。 */
+/** 1102：目录水合状态（`ready` 前不落座位、提交也必须被门禁拦住）。 */
 export function useAgentCatalogStatus(): AgentCatalogStatus {
   return useStore(agentCatalogStatusStore)
 }
