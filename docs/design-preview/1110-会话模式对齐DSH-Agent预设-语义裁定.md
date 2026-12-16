@@ -9,7 +9,7 @@
 ## 0. 用户原话与证据件
 
 1. 2026-12-16（逐字，不改写）：「会话模式，期望的到的结果是和dsh中的agent预设的功能一致」
-2. 证据件（截图，**未入仓**）：`<本机用户目录>\.qoder\tmp\1110-dsh-agent-presets\dsh-agent-presets-2026-12-16.png`，154 712 字节，md5 `29c14bf716d0bc38931beb47b64df30d`。**件缺即把 §1 全部降级为「2026-12-16 当日读数」**，不得继续当作可复核事实引用。复算：`node -e "const c=require('crypto'),f=require('fs');const b=f.readFileSync(process.argv[1]);console.log(b.length,c.createHash('md5').update(b).digest('hex'))" "C:/Users/jsong/.qoder/tmp/1110-dsh-agent-presets/dsh-agent-presets-2026-12-16.png"`。
+2. 证据件（截图，**未入仓**）：`<本机用户目录>\.qoder\tmp\1110-dsh-agent-presets\dsh-agent-presets-2026-12-16.png`，154 712 字节，md5 `29c14bf716d0bc38931beb47b64df30d`。**件缺即把 §1 全部降级为「2026-12-16 当日读数」**，不得继续当作可复核事实引用。复算：`node -e "const c=require('crypto'),f=require('fs');const b=f.readFileSync(process.argv[1]);console.log(b.length,c.createHash('md5').update(b).digest('hex'))" "<本机用户目录>/.qoder/tmp/1110-dsh-agent-presets/dsh-agent-presets-2026-12-16.png"`。
 
 ## 1. 截图现读（以件为准，本棒直读该 PNG）
 
