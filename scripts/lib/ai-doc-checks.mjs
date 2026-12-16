@@ -467,10 +467,11 @@ export function checkResolutionDoc(options) {
     else if (!deviceRow.includes(String(tier.shortEdge))) checker.fail(rel, `设备映射的 ${tier.id} 缺少短边 ${tier.shortEdge}`)
   }
 
-  // 1087 I-07：状态为 experimental（已定义未接线，接线另立需求）；正文仍须写明基准与未接线
-  if (data.status !== 'experimental') checker.fail(rel, 'status 必须是 experimental（接线后同批改文档与门禁）')
-  if (!body.includes('未接线') || !/1\s?MP/.test(body)) {
-    checker.fail(rel, '正文必须写明「未接线」与当前 1 MP 基准，避免读者误以为档位已生效')
+  // 1087 I-07 把词表标为 experimental（已定义、未接线）；1108 I-08 桌面出图链接线后状态翻成 partial，
+  // 门禁同批改校「接线范围与未接线残余逐面在场」，但仍要求写明兜底的 1 MP 基准，避免读者以为全面生效。
+  if (data.status !== 'partial') checker.fail(rel, 'status 必须是 partial（桌面腿已接线、其余面未接线；状态变了要同批改门禁）')
+  if (!body.includes('接线范围') || !body.includes('未接线') || !/1\s?MP/.test(body)) {
+    checker.fail(rel, '正文必须逐面写明接线范围、未接线残余与兜底的 1 MP 基准')
   }
 
   // 档位/比例数据必须与代码词表一致（文档表格之外的字段）

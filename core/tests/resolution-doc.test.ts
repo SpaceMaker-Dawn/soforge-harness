@@ -15,7 +15,8 @@ import {
  *
  * `scripts/check-ai-constraints.mjs` 从文档侧独立复算（不依赖领域包），
  * 这里从代码侧再算一遍：两边都通过，才说明 `RESOLUTION.md` 的表格不是手抄的。
- * 接线后（技能参数支持 `resolution`）本测试应扩展为「生成请求的 width/height 取自档位」。
+ * 接线（1108 I-03 起，像素经既有 `skillConfig.width/height` 下发，不新增 `resolution` 参数）之后的
+ * 产物级判据不在本文件——见 `apps/desktop/tests/workspace/draft-size-chain.test.ts`。
  */
 
 const docPath = fileURLToPath(new URL('../../packages/harness-domain/RESOLUTION.md', import.meta.url))
@@ -35,7 +36,7 @@ describe('分辨率阶梯词表与约束文档一致', () => {
   it('frontmatter 与 RESOLUTION_TIERS/RESOLUTION_RATIOS 完全一致', () => {
     expect(meta.kind).toBe('reference')
     expect(meta.id).toBe('resolution')
-    expect(meta.status).toBe('experimental')
+    expect(meta.status).toBe('partial')
     expect(meta.tiers.map((tier) => tier.id)).toEqual(RESOLUTION_TIERS.map((tier) => tier.id))
     expect(meta.tiers.map((tier) => tier.shortEdge)).toEqual(RESOLUTION_TIERS.map((tier) => tier.shortEdge))
     expect(meta.tiers.map((tier) => tier.label)).toEqual(RESOLUTION_TIERS.map((tier) => tier.label))
@@ -72,8 +73,11 @@ describe('分辨率阶梯词表与约束文档一致', () => {
     }
   })
 
-  it('文档如实标注 1 MP 基准与未接线状态，基准表与 baselineResolution() 一致', () => {
+  it('文档如实标注 1 MP 兜底与接线范围，基准表与 baselineResolution() 一致', () => {
+    // 1108 I-08：原断言只有 `toContain('未接线')`，对应「已定义、未接线」的整表状态；
+    // 桌面腿接线后该词只描述残余面，故加锁「接线范围」这一节标题，缺任一侧都算文档没翻正。
     expect(body).toContain('未接线')
+    expect(body).toContain('接线范围')
     expect(body).toMatch(/1\s?MP/)
     for (const ratio of RESOLUTION_RATIOS) {
       expect(body, `${ratio} 的 1 MP 基准尺寸缺失`).toContain(formatResolution(baselineResolution(ratio)))

@@ -2,7 +2,7 @@
 kind: reference
 id: resolution
 name: 分辨率阶梯
-status: experimental
+status: partial
 baselineMegapixels: 1
 alignment: 8
 rule: 档位由短边定义（1080/1440/2160/4320）；长边 = 短边 × (长边比例 / 短边比例)，按 8 对齐
@@ -50,12 +50,15 @@ ratios:
 # 分辨率阶梯约束
 
 > 本文件定义「1K / 2K / 4K / 8K」的分辨率口径、横竖屏尺寸与设备映射，是技能与界面共用的词表。
-> **状态：experimental（已定义、未接线）**——当前出图仍按 1 MP 基准（`resolutionSize`），档位选择需要新增参数，
-> 见 §4。结构化字段由 `scripts/check-ai-constraints.mjs` 经 `packages/harness-domain/scripts/check.mjs`
-> 校验，尺寸表由领域测试与 `resolutionFor()` 逐格比对。
+> **状态：partial（桌面出图链已接线，其余面未接线）**——自 2026-12-16（1108 I-03）起，桌面文生图／参考图编辑
+> 在本轮消息或整理链给出尺寸信号时按 `imageSizeFor()` 换算实际像素并写进出图请求；没有任何信号时仍按
+> 1 MP 基准（`resolutionSize`）兜底，逐面清单见 §4。结构化字段由 `scripts/check-ai-constraints.mjs`
+> 经 `packages/harness-domain/scripts/check.mjs` 校验，尺寸表由领域测试与 `resolutionFor()` 逐格比对。
 > 2026-12-03（1087 I-07）：本词表被标记为 `experimental` 而非长期悬置的「计划功能」；
 > 门禁保留一致性校验（防文档与词表漂移），但不再要求接线状态固定——接线候选已登记在
 > `docs/REQUIREMENTS.md`，接线需另立需求（会改 `skills.invoke` 参数与 MCP 快照）。
+> 2026-12-16（1108 I-08）：上面那句「接线需另立需求」已兑现——1108 即该需求，桌面腿落地后状态翻成
+> `partial`；MCP 腿与 `skills.invoke` 参数字段本批仍未扩，残余面逐条列在 §4 末。
 
 ## 1. 定义
 
@@ -97,8 +100,11 @@ ratios:
 
 ## 4. 与生成链路的关系
 
-当前实现是 **1 MP 基准**：`resolutionSize(ratio)` 以 1024 × 1024 为 1 MP 计算，再按 8 对齐。
-所以现在出图尺寸比 1K 档小一档：
+出图尺寸的取值链（1108 I-03 起）：**整理链判定 > 消息指令规则表 > 设置页宽高 > 模板默认（1 MP 基准）**。
+前两条腿在 `packages/harness-workflow/src/instruction-size.ts` 的 `resolveSizePlan()` 里合并，命中即按
+`imageSizeFor(ratio, tier)` 换算像素，经既有 `skillConfig.width/height` 下发。两条腿都没有信号时
+仍按 **1 MP 基准**：`resolutionSize(ratio)` 以 1024 × 1024 为 1 MP 计算，再按 8 对齐，
+所以现在默认出图比 1K 档小一档：
 
 | 比例 | 当前基准（1 MP） | 1K 档位 | 像素倍数 |
 | --- | --- | --- | --- |
@@ -111,12 +117,23 @@ ratios:
 | 16:9 | 1368 × 768 | 1920 × 1080 | ×1.97 |
 | 21:9 | 1568 × 672 | 2520 × 1080 | ×2.58 |
 
-接线（把档位变成可选出图尺寸）需要改三处，且触碰契约，故本批不做；需求候选已登记在
-`docs/REQUIREMENTS.md`「后续候选」，接线时须同批更新 MCP 快照与界面档位选择：
+1087 原拟的三处改动在 1108 的兑现情况逐条如下（原句已按现态改写，避免读者照旧计划实现）：
 
-1. 技能参数新增可选 `resolution`（`1k|2k|4k|8k`）——会改变 `skills.invoke` 的 `tools/list` schema 与 MCP 快照；
-2. 工作流按 `resolutionFor()` 取 width/height，替代 `resolutionSize` 的默认值；
-3. 界面「高级 → SIZE」从只读展示改为档位选择。
+1. 技能参数新增可选 `resolution`（`1k|2k|4k|8k`）——**未做**：1108 改走「指令解析 → 既有 `skillConfig.width/height`」，
+   `skills.invoke` 的 `tools/list` schema 与 MCP 快照本批未动（复算：`node scripts/contract-snapshot.mjs --check`）；
+2. 工作流按 `resolutionFor()` 取 width/height——**已做**：入口是同包封装 `imageSizeFor()`，像素写进请求后由
+   `prepareWorkflow` 落到空 Latent 的字面值；
+3. 界面「高级 → SIZE」从只读展示改为档位选择——**作废**：1108 I-05 让整个高级抽屉退场，尺寸只由指令决定，
+   不再提供手选档位控件。
+
+接线范围与残余面（以现盘为准）：
+
+- 已接线：桌面文生图与参考图编辑的直调链、建议卡确认链（`apps/desktop/src/renderer/src/workspace/promptDraft.ts`
+  的 `applyDraftSize`）；产物级证据是 `apps/desktop/tests/workspace/draft-size-chain.test.ts`——编译后的空 Latent
+  宽高为数字字面值，而不是连到分辨率选择器的形制。
+- 仍走 1 MP 基准：本轮两条腿都没给结论时的兜底、角色档案（archive）三段、自定义技能。
+- 未接线残余：外部客户端（MCP 腿）拿不到档位；`8k` 只留在词表，不对指令词与模型输出开放
+  （`OFFERED_RESOLUTION_TIER_IDS` 收三档，`8k` 指令按 `4k` 收，见需求清单 C-08）。
 
 ## 5. 不变量（可判定）
 
@@ -128,7 +145,13 @@ ratios:
 
 ## 6. 不在本文件定义
 
-- 当前 1 MP 基准算法：`packages/harness-domain/src/workflow/config.ts` 的 `resolutionSize`。
+- 当前 1 MP 基准算法：`packages/harness-workflow/src/config.ts` 的 `resolutionSize`
+  （2026-12-16 1108 I-08 更正：原写 `packages/harness-domain/src/workflow/config.ts` 是 1068 重构前的旧路径，本 checkout 不存在）。
 - 比例词表与顺序：同文件的 `ratioOptions`。
-- 各智能体的默认比例：`packages/harness-agent-*/AGENT.md` 与 `*-preset-kit.ts`。
+- 消息文本 → 尺寸的规则表与优先级链：`packages/harness-workflow/src/instruction-size.ts` 的
+  `parseInstructionSize` 与 `resolveSizePlan`（1108 I-01／I-03）。
+- 各智能体步骤的运行期比例：`packages/harness-agent/src/commerce-preset-kit.ts` 等预设里的 `ratioFrom`；
+  会话模式（工作区技能位）的缺省比例：`packages/harness-domain/src/workspace.ts` 的 `defaultRatio`
+  （2026-12-16 1108 I-08 更正：原写 `packages/harness-agent-*/AGENT.md` 的目录形制在本 checkout 不存在，
+  智能体说明文档现位于 `packages/harness-agent/agents/<id>/AGENT.md`）。
 - 显存与模型上限：由引擎与模型决定，本文件只给档位口径。
