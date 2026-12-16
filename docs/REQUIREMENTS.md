@@ -343,7 +343,7 @@ V-11…V-14 一类需要往源码注红的反向证据臂**本棒未跑**（本�
 
    | 面 | 旧形制 | 现形制 |
    | --- | --- | --- |
-   | 界面词（六语） | 会话模式／會話模式／Session modes／セッションモード／세션 모드／Sitzungsmodi | Agent 预设／Agent 預設／Agent presets／Agentプリセット／Agent 프리셋／Agent-Presets |
+   | 界面词（六语） | 会话模式／會話模式／Session modes／セッションモード／세션 모드／Sitzungsmodi | Agent 预设／Agent 預設／Agent presets／Agent プリセット／Agent 프리셋／Agent-Presets |
    | 设置导航 `id` | `session-modes` | `agent-presets` |
    | 页头词条段 | `settings.nav.sessionModes`／`settings.sessionModes.*` | `settings.nav.agentPresets`／`settings.agentPresets.*` |
    | 分组键与值 | `groups.sessionMode`（zh 值「会话模式（角色）」） | `groups.rolePreset`（zh 值「专项能力智能体」） |
