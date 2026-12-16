@@ -431,7 +431,7 @@ preset = 一组能力面与配置的声明）。
    界面侧 `enabledAgentEntries`（`apps/desktop/src/shared/agents.ts`）只过滤不排序，
    `apps/desktop/tests/renderer/agent-palette.test.ts` 用「保持目录顺序」这条断言把它钉住；
    `apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` 的 `seatSelectOptions` 是 `soforge-design` 的 `SoSelect` 下拉、把名单全量展开成 options，
-   故当时 12 条不存在"放不下"的物理约束，也不需要新增溢出菜单（1107 后目录现读 15 条；条目增高后的下拉可视高度与滚动属**真机走查未执行**面——1107 D-10 未取该读数，不作已验证声明）。
+   故当时 12 条不存在"放不下"的物理约束，也不需要新增溢出菜单（1107 后目录现读 15 条；条目增高后的下拉可视高度与滚动属**真机走查未执行**面——1107 D-10 未取该读数，不作已验证声明）。**2026-12-16 终态轮翻正**：1107 的座位下拉已由独立验收棒在真机两档（1320×860 与 1280×720）取到条目高度、两行截断与 `title` 等值读数、且无横向溢出（逐条见 `02-需求/1107-会话模式角色扩展/1107-会话模式角色扩展-方案验收.md` §5.1 行 T-04），**上面那句「未执行」只覆盖 2026-12-15 那代树**；本行点名的「可视高度与滚动」那一枚该轮只取到菜单矩形与条目几何（含窄栏下的底部余量），未取滚动容器高度与内容高度的对照，故不作已验证声明。
 2. **改动面最小**：尾部追加时，`apps/desktop/tests/domain/agent-preset-manifest.test.ts` 与
    `host/tests/main/harness-agent-catalog.test.ts` 的**有序 `toEqual` 数组**只需在末尾添四项、前 8 项不动（1107 同判据再添三项、前 12 项不动，现读 15 项）；
    置顶会把 8 项的既有断言全数改写（且 `check-agent-keywords.mjs` 的 C-09a 键集比对要重排）。
