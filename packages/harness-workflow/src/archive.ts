@@ -49,9 +49,38 @@ export const SKILL_SIZE_MIN = 256
 export const SKILL_SIZE_MAX = 4096
 const SKILL_SIZE_MULTIPLE = 8
 
-function snapSize(value: number): number {
-  const snapped = Math.round(value / SKILL_SIZE_MULTIPLE) * SKILL_SIZE_MULTIPLE
-  return Math.min(SKILL_SIZE_MAX, Math.max(SKILL_SIZE_MIN, snapped))
+/**
+ * 成对收敛宽高到工作流可用区间：先按短边抬到下限、再按长边压到上限，最后逐边吸附 8 栅格。
+ *
+ * 逐边独立夹取会把超档组合（如 4K 的 21:9 = 5040×2160）改成长边 4096、短边不动的失真值，
+ * 界面照此显示即是谎报；等比收敛保住宽高比，代价是名义档位与实际像素可以不等，
+ * 因此调用方显示的一律是这里的返回值。
+ */
+export function fitSizePair(
+  width: number,
+  height: number,
+  min: number = SKILL_SIZE_MIN,
+  max: number = SKILL_SIZE_MAX,
+  multiple: number = SKILL_SIZE_MULTIPLE,
+): { width: number; height: number; clamped: boolean } {
+  let w = width
+  let h = height
+  const short = Math.min(w, h)
+  if (short > 0 && short < min) {
+    const scale = min / short
+    w *= scale
+    h *= scale
+  }
+  const long = Math.max(w, h)
+  if (long > max) {
+    const scale = max / long
+    w *= scale
+    h *= scale
+  }
+  const snap = (value: number) =>
+    Math.min(max, Math.max(min, Math.round(value / multiple) * multiple))
+  const next = { width: snap(w), height: snap(h) }
+  return { ...next, clamped: next.width !== width || next.height !== height }
 }
 
 /**
@@ -76,8 +105,9 @@ export function normalizeSkillSampling(
   }
   if (typeof sampling.width === 'number' && Number.isFinite(sampling.width) &&
     typeof sampling.height === 'number' && Number.isFinite(sampling.height)) {
-    plan.width = snapSize(sampling.width)
-    plan.height = snapSize(sampling.height)
+    const fitted = fitSizePair(sampling.width, sampling.height)
+    plan.width = fitted.width
+    plan.height = fitted.height
   }
   if (isArchiveSampler(sampling.sampler)) plan.sampler = sampling.sampler
   if (isArchiveScheduler(sampling.scheduler)) plan.scheduler = sampling.scheduler

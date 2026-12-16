@@ -179,6 +179,62 @@ describe('2026-12-13 整理结果的一句话总结', () => {
   })
 })
 
+describe('1108 I-02 整理结果的尺寸字段投影', () => {
+  test('比例只在命中白名单时透出，形制差异（全角／斜杠／大写）先归一', () => {
+    expect(parseOrganizePayload(JSON.stringify({ ...payload, ratio: '16:9', tier: '2K' }))).toMatchObject({
+      ratio: '16:9',
+      tier: '2k',
+    })
+    expect(parseOrganizePayload(JSON.stringify({ ...payload, ratio: '９／1６' }))).toMatchObject({ ratio: '9:16' })
+    expect(parseOrganizePayload(JSON.stringify({ ...payload, ratio: '9/16' }))).toMatchObject({ ratio: '9:16' })
+  })
+
+  test('表外比例、空串与像素写法都按未给出处理（R-06 不猜测）', () => {
+    for (const ratio of ['4:5', '', '   ', '竖版', '1080*1920', 16, '16:9:9']) {
+      const parsed = parseOrganizePayload(JSON.stringify({ ...payload, ratio }))
+      expect('ratio' in parsed, String(ratio)).toBe(false)
+    }
+  })
+
+  test('档位取开放档，8K 收为 4K，其余按未给出（C-08）', () => {
+    const cases: Array<[unknown, string | undefined]> = [
+      ['1k', '1k'],
+      ['4K', '4k'],
+      ['8k', '4k'],
+      ['16k', undefined],
+      ['', undefined],
+      [42, undefined],
+    ]
+    for (const [tier, expected] of cases) {
+      const parsed = parseOrganizePayload(JSON.stringify({ ...payload, tier }))
+      expect(parsed.tier, String(tier)).toBe(expected)
+    }
+  })
+
+  test('organizePrompt 把两枚字段透传到协议结果；模型未返回时结果里没有该键', async () => {
+    const withSize = fakeLlm(async () => ({
+      text: JSON.stringify({ ...payload, ratio: '9:16', tier: '1k' }),
+      model: 'm',
+    }))
+    const ok = await organizePrompt(withSize.service, { text: '角色立绘 9/16', mode: 't2i' })
+    expect(ok).toMatchObject({ ratio: '9:16', tier: '1k' })
+
+    const without = fakeLlm(async () => ({ text: JSON.stringify(payload), model: 'm' }))
+    const none = await organizePrompt(without.service, { text: '古风女性角色', mode: 't2i' })
+    expect('ratio' in none).toBe(false)
+    expect('tier' in none).toBe(false)
+  })
+
+  test('系统提示新增尺寸口径一条，并给出 ratio／tier 的输出形制', async () => {
+    const { service, calls } = fakeLlm(async () => ({ text: JSON.stringify(payload), model: 'm' }))
+    await organizePrompt(service, { text: '古风女性角色', mode: 't2i' })
+    const system = calls[0]!.messages[0]!.content
+    expect(system).toContain('"ratio":"","tier":""')
+    expect(system).toContain('ratio 只能取 1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 之一')
+    expect(system).toContain('不得按题材猜测')
+  })
+})
+
 describe('2026-12-02 反向提示词合并', () => {
   test('按顶层逗号切分并保留括号内的采样权重', () => {
     expect(splitPromptTerms('(bad hands:1.2), low quality，模糊')).toEqual([

@@ -1,5 +1,6 @@
 export * from './archive.ts'
 export * from './config.ts'
 export * from './generation.ts'
+export * from './instruction-size.ts'
 export * from './resolution.ts'
 export * from './workflows.ts'

@@ -1,7 +1,8 @@
+import { fitSizePair } from './archive.ts'
 import { resolutionSize } from './config.ts'
 
 /**
- * 分辨率阶梯（2026-12-02；2026-12-03 标记 experimental，1087 I-07）。
+ * 分辨率阶梯（2026-12-02；2026-12-03 标记 experimental，1087 I-07；2026-12-16 由 1108 接入生成链路）。
  *
  * 定义方式：**按短边定级**，长边由比例推出并按 8 取整。这样横竖屏、方图、超宽屏
  * 共用一条规则，不需要为每个比例各写一张表：
@@ -9,9 +10,9 @@ import { resolutionSize } from './config.ts'
  *   短边 = 1080 / 1440 / 2160 / 4320  →  1K / 2K / 4K / 8K
  *   长边 = 短边 × (长边比例 / 短边比例)，按 8 对齐
  *
- * 现状：**experimental——词表已定义、生成链路尚未接线**。当前出图仍按 `resolutionSize`
- * 的 1MP 基准（例如 9:16 → 768×1368），档位选择需要新增参数（会触碰 `skills.invoke` 契约）；
- * 接线候选已登记在 `docs/REQUIREMENTS.md`。详见 `packages/harness-domain/RESOLUTION.md`。
+ * 现状（1108 起）：`imageSizeFor` 是桌面出图的档位换算入口，`resolutionFor` 由此获得
+ * 首个生产调用者；`8k` 仍只留在词表，不对指令与模型输出开放（`OFFERED_RESOLUTION_TIER_IDS`）。
+ * 详见 `packages/harness-domain/RESOLUTION.md`。
  */
 
 export type ResolutionTierId = '1k' | '2k' | '4k' | '8k'
@@ -101,3 +102,75 @@ export function formatResolution(size: ResolutionSize): string {
 export function baselineResolution(ratio: string): ResolutionSize {
   return resolutionSize(ratio)
 }
+
+/** 1108 C-08：本批对指令与模型输出开放的档位，`8k` 只留在词表里不对用户开放。 */
+export const OFFERED_RESOLUTION_TIER_IDS = ['1k', '2k', '4k'] as const
+export type OfferedResolutionTierId = typeof OFFERED_RESOLUTION_TIER_IDS[number]
+
+/** 消息与模型都没给出清晰度时的缺省档；与既有 1MP 基准相比是抬升，故取最低可用档。 */
+export const DEFAULT_RESOLUTION_TIER: OfferedResolutionTierId = '1k'
+
+export function isOfferedResolutionTier(value: unknown): value is OfferedResolutionTierId {
+  return typeof value === 'string' && (OFFERED_RESOLUTION_TIER_IDS as readonly string[]).includes(value)
+}
+
+/** 档位 + 比例 → 本批可用的档位；表外值（含 `8k`）收敛到开放档集合的最近一档。 */
+export function offeredTierOf(tierId: string | undefined): OfferedResolutionTierId | null {
+  if (!tierId) return null
+  const normalized = tierId.trim().toLowerCase()
+  if (isOfferedResolutionTier(normalized)) return normalized
+  if (normalized === '8k') return '4k'
+  return null
+}
+
+/** 换算结果：名义档位与实际像素同时给出，界面显示的一律是收敛后的 `width`／`height`。 */
+export interface ImageSizePlan extends ResolutionSize {
+  ratio: string
+  tier: OfferedResolutionTierId
+  /** 名义档位与显存护栏冲突而被等比收敛（R-07） */
+  clamped: boolean
+}
+
+/** 档位 + 比例 → 本轮实际生效像素：先按短边定级，再交给成对护栏等比收敛。 */
+export function imageSizeFor(
+  ratio: string,
+  tierId: string | undefined = DEFAULT_RESOLUTION_TIER,
+): ImageSizePlan {
+  const tier = offeredTierOf(tierId) ?? DEFAULT_RESOLUTION_TIER
+  const nominal = resolutionFor(ratio, tier)
+  const fitted = fitSizePair(nominal.width, nominal.height)
+  return { ...fitted, ratio, tier }
+}
+
+/** 白名单里与给定宽高最接近的比例；用于把用户手写的像素对归到可显示的比例。 */
+export function nearestRatio(width: number, height: number): string {
+  const aspect = width / height
+  let best: string = RESOLUTION_RATIOS[0]!
+  let bestGap = Number.POSITIVE_INFINITY
+  for (const ratio of RESOLUTION_RATIOS) {
+    const [rw, rh] = ratio.split(':').map(Number)
+    const gap = Math.abs(Math.log(aspect / (rw! / rh!)))
+    if (gap < bestGap) {
+      bestGap = gap
+      best = ratio
+    }
+  }
+  return best
+}
+
+/** 像素对 → 描述性档位（按短边取最近一档），只用于界面回显，不参与尺寸决定。 */
+export function tierNearestTo(width: number, height: number): OfferedResolutionTierId {
+  const short = Math.min(width, height)
+  let best: OfferedResolutionTierId = DEFAULT_RESOLUTION_TIER
+  let bestGap = Number.POSITIVE_INFINITY
+  for (const id of OFFERED_RESOLUTION_TIER_IDS) {
+    const edge = RESOLUTION_TIERS.find((item) => item.id === id)?.shortEdge ?? 0
+    const gap = Math.abs(Math.log(short / edge))
+    if (gap < bestGap) {
+      bestGap = gap
+      best = id
+    }
+  }
+  return best
+}
+

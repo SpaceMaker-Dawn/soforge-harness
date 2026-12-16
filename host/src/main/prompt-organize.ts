@@ -1,5 +1,6 @@
 import type { LlmService, LlmUsage } from '@soforge/harness-llm'
 import { LlmError } from '@soforge/harness-llm'
+import { offeredTierOf, RESOLUTION_RATIOS } from '@soforge/harness-workflow'
 import type {
   PromptIntent,
   PromptOrganizeInput,
@@ -37,8 +38,9 @@ const SYSTEM_PROMPT = [
   '4. 反向提示词只写需要规避的画面缺陷与不想要的元素；不复述正向内容、不与正向冲突；必须保留用户已填写的全部负向要求。',
   '5. summary 用一句话说明本轮打算出什么、以及相对用户原文做了哪些关键补齐；不写执行步骤、不复述正向提示词、不超过 80 字。',
   '6. 输出语言与用户输入一致：中文输入输出中文，英文输入输出英文。',
-  '7. 只输出一个 JSON 对象，不要 Markdown 代码块、不要注释、不要额外文字。格式：',
-  '{"intent":{"subject":"","appearance":"","scene":"","composition":"","lighting":"","style":"","quality":""},"positive":"","negative":"","summary":""}',
+  '7. 尺寸指令：用户明确给出画面比例或清晰度时（如「9/16 1080*1920」「电影画质 16:9」「竖屏」「4K」），折算为 ratio 与 tier——ratio 只能取 1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 之一，tier 只能取 1k、2k、4k；没有明确尺寸线索时两字段留空，不得按题材猜测，8K 一律按 4K 输出。',
+  '8. 只输出一个 JSON 对象，不要 Markdown 代码块、不要注释、不要额外文字。格式：',
+  '{"intent":{"subject":"","appearance":"","scene":"","composition":"","lighting":"","style":"","quality":""},"positive":"","negative":"","summary":"","ratio":"","tier":""}',
 ].join('\n')
 
 const MODE_HINTS: Partial<Record<string, string>> = {
@@ -100,6 +102,25 @@ function projectOrganizeSummary(value: unknown): string | undefined {
   return text || undefined
 }
 
+/** 1108 R-05／R-06：模型给出的尺寸信号只接受白名单，表外值（含空串与 `8k`）视为未返回 */
+function projectOrganizeRatio(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const text = value.normalize('NFKC').trim().toLowerCase().replace(/[x*×／]/g, '/')
+  const parts = text.split(/[:/]/)
+  if (parts.length !== 2) return undefined
+  const [rawWidth, rawHeight] = parts
+  const width = Number(rawWidth)
+  const height = Number(rawHeight)
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return undefined
+  const candidate = `${width}:${height}`
+  return (RESOLUTION_RATIOS as readonly string[]).includes(candidate) ? candidate : undefined
+}
+
+function projectOrganizeTier(value: unknown): PromptOrganizeResult['tier'] {
+  const offered = offeredTierOf(typeof value === 'string' ? value.trim().toLowerCase() : undefined)
+  return offered ?? undefined
+}
+
 /** 按顶层逗号/分号切分，保留括号内的采样权重与逗号 */
 export function splitPromptTerms(value: string): string[] {
   const terms: string[] = []
@@ -141,6 +162,9 @@ interface ParsedOrganizePayload {
   intent?: PromptIntent
   /** 2026-12-13：一句话总结；模型未返回或返回空串时不带该字段 */
   summary?: string
+  /** 1108：模型判定的比例与档位；表外值不进载荷 */
+  ratio?: string
+  tier?: PromptOrganizeResult['tier']
 }
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
@@ -191,7 +215,16 @@ export function parseOrganizePayload(text: string): ParsedOrganizePayload {
     )
     const intent = projectPromptIntent(parsed.intent) ?? projectPromptIntent(parsed.analysis)
     const summary = projectOrganizeSummary(parsed.summary)
-    return { prompt: positive, negative, ...(intent ? { intent } : {}), ...(summary ? { summary } : {}) }
+    const ratio = projectOrganizeRatio(parsed.ratio)
+    const tier = projectOrganizeTier(parsed.tier)
+    return {
+      prompt: positive,
+      negative,
+      ...(intent ? { intent } : {}),
+      ...(summary ? { summary } : {}),
+      ...(ratio ? { ratio } : {}),
+      ...(tier ? { tier } : {}),
+    }
   }
   if (raw.startsWith('{') || /^```(?:json)?/i.test(raw)) {
     throw new LlmError('invalid_response', '模型返回的提示词 JSON 无法解析')
@@ -249,6 +282,8 @@ export async function organizePrompt(
     ...(mergedNegative ? { negative: mergedNegative } : {}),
     ...(payload.intent ? { intent: payload.intent } : {}),
     ...(payload.summary ? { summary: payload.summary } : {}),
+    ...(payload.ratio ? { ratio: payload.ratio } : {}),
+    ...(payload.tier ? { tier: payload.tier } : {}),
     model: result.model,
     ...(usage ? { usage } : {}),
   }
