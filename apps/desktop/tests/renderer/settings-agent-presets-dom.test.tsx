@@ -1,29 +1,46 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { SettingsScreen } from '@/components/SettingsScreen'
-import { SettingsAgentPresetsPanel } from '@/components/settings/SettingsAgentPresetsPanel'
-import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
-import { fallbackModelState } from '@/services/models'
 
 /**
- * 1105 落地、更名批：设置中心只读「Agent 预设」页（WP-PANEL，DOM 结构判据；概念原称「会话模式」）。
+ * 1105 落地、更名批、1110 Phase 1：设置中心「Agent 预设」页（DOM 结构判据；概念原称「会话模式」）。
+ *
+ * 1110 把只读行式列表改成卡网格并加上卡上「设为默认」写侧（用户拍板 Q-03=c）——本文件里
+ * 「面板内 0 枚按钮」的旧只读锁因此翻成「每张卡一枚、页头一枚」的形状锁，其余锁不放宽。
  *
  * 这里不 mock `@/services/agents`：`window.soforgeDesktop` 只补 `agentsList` 宿主面，
- * `loadAgentCatalog` 的 `idle → loading → ready／error` 状态机走真代码。
- * 面板命名避让退役锁（`SettingsModesPanel`／`id: 'modes'`／`settings.modes` 属 1093 退场面，
- * 其旧锁在 `settings-modes-retired.test.tsx` 保留）；本条只锁新面在场与只读。
+ * `loadAgentCatalog` 的 `idle → loading → ready／error` 状态机走真代码。只替身化
+ * `readLastWorkspace`（jsdom 无登录态时取不到工作区，整条默认座位链会因 scope 为空而消失），
+ * 写侧 `writeWorkspaceDefaultSeat`、生效链复算与落库形状都仍是生产代码。
  *
- * 1109（用户裁定 1「搬家深度＝只搬 `assetAgent` 分组」）：分组仍由 `agentPresetGroupsOf` 一次返回，
- * 面板在消费处过滤 ⇒ 本文件只把「资产组在场」的两条断言翻成残留锁；行尾「可调用的子智能体」
- * 元信息按裁定 3 留在本页，`metaCallable`／`callableNone` 的六语锁与行内读数不动。
- * 资产子智能体的新归属由 `settings-subagents-dom.test.tsx` 判定。
+ * 面板命名避让退役锁（`SettingsModesPanel`／`id: 'modes'`／`settings.modes` 属 1093 退场面，
+ * 其旧锁在 `settings-modes-retired.test.tsx` 保留）。
+ *
+ * 1109（裁定 1「搬家深度＝只搬 `assetAgent` 分组」）：分组仍由 `agentPresetGroupsOf` 一次返回，
+ * 面板在消费处过滤 ⇒ 「资产组在场」的两条断言保持残留锁形式。
+ * 1110（裁定 Q-08=b）：卡面可调用轴改显枚数，可调用的 id 全串退到 Phase 2 的展开区；
+ * 资产行与 id 全串的阅读面由 `settings-agents-callable-dom.test.tsx` 在「智能体管理」页覆盖。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'] as const
+const WORKSPACE_ID = 'ws-b1-1'
+const PREFS_NAMESPACE = 'soforge.agentRunContext'
+
+vi.mock('@/services/prefs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/prefs')>()
+  return { ...actual, readLastWorkspace: () => 'ws-b1-1' }
+})
+
+import { SettingsScreen } from '@/components/SettingsScreen'
+import { SettingsAgentPresetsPanel } from '@/components/settings/SettingsAgentPresetsPanel'
+import { agentCatalogStatusStore, agentCatalogStore, agentSettingsStore } from '@/services/agents'
+import { fallbackModelState } from '@/services/models'
+import { prefsService } from '@/services/prefs'
+import { writeWorkspaceDefaultSeat } from '@/services/agent-context-prefs'
 
 const stub = vi.hoisted(() => ({ calls: 0, fail: false, descriptors: [] as unknown[] }))
 
@@ -166,12 +183,24 @@ const PRESETS: FixtureDescriptor[] = [
 
 const FIXTURE: FixtureDescriptor[] = [...ASSETS, ...PRESETS]
 
+/** 枚数期望值按夹具复算，不写死数字：加一枚可调项时这里自动跟随 */
+function callableCountOf(presetId: string): number {
+  return PRESETS.find((item) => item.presetId === presetId)?.callablePresets?.length ?? 0
+}
+
+function storedSeat(): unknown {
+  return prefsService.pluginValues(PREFS_NAMESPACE)[`ws.${WORKSPACE_ID}`]
+}
+
 beforeEach(() => {
   stub.calls = 0
   stub.fail = false
   stub.descriptors = FIXTURE
   agentCatalogStore.set([])
   agentCatalogStatusStore.set('idle')
+  agentSettingsStore.set({})
+  // 真 prefsService 是模块级单例，localStorage 在同文件的用例之间会留着
+  writeWorkspaceDefaultSeat(WORKSPACE_ID, null)
 })
 
 function renderSettings(initialSection: string) {
@@ -190,13 +219,15 @@ function renderSettings(initialSection: string) {
 }
 
 describe('1105 Agent 预设设置页（WP-PANEL）', () => {
-  test('设置导航出现「Agent 预设」，面板只列专项能力一层并只读展示条目', async () => {
+  test('设置导航出现「Agent 预设」，面板按卡网格列专项能力一层', async () => {
     renderSettings('agent-presets')
     expect(screen.getByRole('button', { name: /Agent 预设/ })).toBeTruthy()
     await waitFor(() => expect(screen.getByTestId('agent-presets-groups')).toBeTruthy())
 
     const modes = screen.getByTestId('agent-presets-group-rolePreset')
+    // 1110 WP-GRID：卡数按分组条目复算，判据里不出现写死条数
     expect(within(modes).getAllByTestId(/^agent-preset-row-/)).toHaveLength(PRESETS.length)
+    expect(modes.querySelectorAll('.agent-preset-card')).toHaveLength(PRESETS.length)
     // 1109 裁定 1：资产子智能体组整组搬到「技能管理」页——本页不再出现第二组，也不出现其任何一行
     expect(screen.queryByTestId('agent-presets-group-assetAgent')).toBeNull()
     expect(screen.queryAllByTestId(/^agent-preset-row-/)).toHaveLength(PRESETS.length)
@@ -206,9 +237,13 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     expect(scriptRow.textContent).toContain('agent-script')
     expect(scriptRow.textContent).toContain('分析模式')
     expect(scriptRow.textContent).toContain('计划链')
-    expect(scriptRow.textContent).toContain('agent-character')
-    // 1109 裁定 3：行内元信息「可调用的子智能体」标签留在本页——只锁读数会放过标签退场，标签与读数两头各钉一枚
-    expect(scriptRow.textContent).toContain('可调用的子智能体: agent-character')
+    // 1110 Q-08=b：可调用轴只显枚数，id 全串退场（标签仍在，防整轴静默消失）
+    expect(scriptRow.textContent).toContain(`可调用的子智能体: ${callableCountOf('agent-script')} 枚`)
+    expect(scriptRow.textContent).not.toContain('agent-character')
+    // 1110 D-05：两行截断的全文兜底只能锁 `title`（jsdom 不解算 clamp，高度判据走真机）
+    expect(screen.getByTestId('agent-preset-row-agent-script').querySelector('.agent-preset-desc')?.getAttribute('title')).toBe(
+      '短剧分析',
+    )
 
     const artistRow = screen.getByTestId('agent-preset-row-agent-artist')
     expect(artistRow.textContent).toContain('创作模式')
@@ -226,20 +261,85 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     const adRow = screen.getByTestId('agent-preset-row-agent-ad-creative')
     expect(adRow.textContent).toContain('广告创意智能体')
     expect(adRow.textContent).toContain('创作模式')
-    expect(adRow.textContent).toContain('agent-ecommerce')
+    expect(adRow.textContent).toContain(`可调用的子智能体: ${callableCountOf('agent-ad-creative')} 枚`)
     const novelistRow = screen.getByTestId('agent-preset-row-agent-novelist')
     expect(novelistRow.textContent).toContain('小说创作智能体')
     expect(novelistRow.textContent).toContain('创作模式')
 
     // 1109 原断言：资产行 `agent-character` 在本页、行内可调元信息显「无」（空集臂）
     // → 该行不再属于本页（资产组已搬走）；行内空集臂由 `settings-agents-callable-dom.test.tsx`
-    //   在「智能体管理」页覆盖，本页角色行的可调读数（上面两条 toContain）不变
+    //   在「智能体管理」页覆盖，本页角色行的可调读数不变
     expect(screen.queryByTestId('agent-preset-row-agent-character')).toBeNull()
 
-    // 只读：面板内无按钮／输入／开关
+    // 1110 Q-03=c 翻正旧只读锁：写侧收在卡上——每卡一枚「设为默认」，页头一枚「恢复内置默认」，
+    // 除此之外面板内没有输入控件（启停仍属「智能体管理」页，整卡不可点）
     const panel = screen.getByTestId('agent-presets-groups').closest('section')
     expect(panel).not.toBeNull()
-    expect(panel!.querySelectorAll('button, input, select, textarea, [role="switch"]')).toHaveLength(0)
+    expect(panel!.querySelectorAll('input, select, textarea, [role="switch"]')).toHaveLength(0)
+    const setButtons = panel!.querySelectorAll<HTMLButtonElement>('button[data-testid^="agent-preset-set-default-"]')
+    expect(setButtons).toHaveLength(PRESETS.length)
+    expect(screen.getByTestId('agent-presets-reset-default')).toBeTruthy()
+    // 未配过默认 ⇒ 任何卡都不亮 badge（§5.1 的负断言），且页头 hint 显「自动分派」
+    expect(screen.queryAllByTestId(/^agent-preset-default-badge-/)).toHaveLength(0)
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('自动分派')
+    // 无生效默认时每枚「设为默认」都可点（scope 已由替身给出）
+    expect(Array.from(setButtons).every((node) => !node.disabled)).toBe(true)
+  })
+
+  test('点卡上「设为默认」→ 落库 ws.<id>.defaultSeat，badge／页头 hint／钮禁用态同帧更新', async () => {
+    const user = userEvent.setup()
+    render(<SettingsAgentPresetsPanel />)
+    await waitFor(() => expect(screen.getByTestId('agent-presets-groups')).toBeTruthy())
+    expect(storedSeat()).toBeUndefined()
+
+    await user.click(screen.getByTestId('agent-preset-set-default-agent-storyboard'))
+    expect(storedSeat()).toEqual({ defaultSeat: 'agent-storyboard' })
+    // 只有命中那张卡亮实心 badge，其余卡一律不亮（非色相状态位）
+    const badge = screen.getByTestId('agent-preset-default-badge-agent-storyboard')
+    expect(badge.textContent).toContain('本工作区默认')
+    expect(badge.classList.contains('agent-preset-badge')).toBe(true)
+    expect(screen.queryAllByTestId(/^agent-preset-default-badge-/)).toHaveLength(1)
+    expect(screen.getByTestId('agent-preset-row-agent-storyboard').className).toContain('is-current')
+    expect(screen.getByTestId('agent-preset-row-agent-script').className).not.toContain('is-current')
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('分镜统筹智能体')
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('本工作区')
+    expect(screen.getByTestId('agent-preset-set-default-agent-storyboard').disabled).toBe(true)
+    expect(screen.getByTestId('agent-preset-set-default-agent-script').disabled).toBe(false)
+    expect(screen.getByTestId('agent-presets-reset-default').disabled).toBe(false)
+    // 只写工作区层，不往会话层塞行（与 1094 帧 17 同口径）
+    expect(
+      Object.keys(prefsService.pluginValues(PREFS_NAMESPACE)).filter((key) => key.startsWith('session.')),
+    ).toEqual([])
+  })
+
+  test('已配默认时该卡预亮 badge；点「恢复内置默认」删键而非写 null，badge 全灭', async () => {
+    const user = userEvent.setup()
+    writeWorkspaceDefaultSeat(WORKSPACE_ID, 'agent-novelist')
+    render(<SettingsAgentPresetsPanel />)
+    await waitFor(() => expect(screen.getByTestId('agent-preset-default-badge-agent-novelist')).toBeTruthy())
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('小说创作智能体')
+
+    await user.click(screen.getByTestId('agent-presets-reset-default'))
+    expect(storedSeat()).toBeUndefined()
+    expect(screen.queryAllByTestId(/^agent-preset-default-badge-/)).toHaveLength(0)
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('自动分派')
+    expect(screen.getByTestId('agent-presets-reset-default').disabled).toBe(true)
+  })
+
+  test('停用（账号级）的预设显「已停用」、不可落座；已存的默认若停用则无卡亮 badge', async () => {
+    writeWorkspaceDefaultSeat(WORKSPACE_ID, 'agent-artist')
+    // 启停记录走真 `agentSettingsStore`：与「智能体管理」页同一把夹子
+    agentSettingsStore.set({ 'agent-artist': false })
+    render(<SettingsAgentPresetsPanel />)
+    await waitFor(() => expect(screen.getByTestId('agent-presets-groups')).toBeTruthy())
+
+    const offCard = screen.getByTestId('agent-preset-row-agent-artist')
+    expect(offCard.textContent).toContain('已停用')
+    expect(offCard.className).toContain('is-off')
+    expect(screen.getByTestId('agent-preset-set-default-agent-artist').disabled).toBe(true)
+    // 停用行被 `knownSeatIds` 夹掉 ⇒ 链落内置层 ⇒ 任何卡都不亮 badge，页头回显自动分派
+    expect(screen.queryAllByTestId(/^agent-preset-default-badge-/)).toHaveLength(0)
+    expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('自动分派')
   })
 
   test('目录加载失败：只显示 role=alert 告警，不显示空态或分组（不出现 0 个预设假读数）', async () => {
@@ -293,7 +393,20 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
       'valueUnknown',
       'shapePlan',
       'shapeFreeCreate',
+      // 1110 Phase 1 新增
+      'callableCount',
+      'defaultBadge',
+      'setAsDefault',
+      'setAsDefaultFor',
+      'setDefaultNoScope',
+      'headHintAuto',
+      'headHintDefault',
     ]
+    const PARAMS: Record<string, string[]> = {
+      callableCount: ['{count}'],
+      setAsDefaultFor: ['{name}'],
+      headHintDefault: ['{name}'],
+    }
     for (const locale of LOCALES) {
       const json = JSON.parse(
         readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/desktop.json`), 'utf8'),
@@ -309,10 +422,19 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
       expect((json.settings.nav.agentPresets as string).trim(), `${locale} 导航标签为空`).not.toBe('')
       for (const key of keys) {
         expect(typeof json.settings.agentPresets[key], `${locale} 缺 settings.agentPresets.${key}`).toBe('string')
+        const text = json.settings.agentPresets[key] as string
+        expect(text.trim(), `${locale} 的 settings.agentPresets.${key} 为空`).not.toBe('')
+        for (const param of PARAMS[key] ?? []) {
+          expect(text, `${locale} 的 settings.agentPresets.${key} 丢了 ${param}`).toContain(param)
+        }
+      }
+      // 1110 Q-03=c：写侧已上卡，「本页只读」的现文不得留在任何一语里
+      for (const key of ['desc', 'note']) {
+        const text = json.settings.agentPresets[key] as string
         expect(
-          (json.settings.agentPresets[key] as string).trim(),
-          `${locale} 的 settings.agentPresets.${key} 为空`,
-        ).not.toBe('')
+          text,
+          `${locale} 的 settings.agentPresets.${key} 仍写着只读`,
+        ).not.toMatch(/只读|唯讀|read-only|読み取り専用|읽기 전용|schreibgeschützt/)
       }
       for (const key of ['rolePreset', 'assetAgent']) {
         const value = json.settings.agentPresets.groups?.[key]
@@ -320,5 +442,54 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
         expect((value as string).trim(), `${locale} 的 groups.${key} 为空`).not.toBe('')
       }
     }
+  })
+
+  test('1110 WP-CSS：卡片网格的类名在样式表里有规则（防「类名有、规则无」的死形制）', () => {
+    const css = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/styles/desktop.css'), 'utf8')
+    const panel = readFileSync(
+      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx'),
+      'utf8',
+    )
+    for (const cls of [
+      'agent-preset-card-grid',
+      'agent-preset-card',
+      'agent-preset-head',
+      'agent-preset-name',
+      'agent-preset-key',
+      'agent-preset-desc',
+      'agent-preset-meta',
+      'agent-preset-badge',
+      'agent-preset-set-default',
+    ]) {
+      expect(panel, `面板未使用 ${cls}`).toContain(cls)
+      expect(css.includes('.' + cls), `desktop.css 缺 .${cls} 规则`).toBe(true)
+    }
+    // 两行截断与实心档是本页的目标形制，缺任一都说明样式表只落了一半
+    expect(css).toMatch(/\.agent-preset-desc\s*\{[^}]*-webkit-line-clamp:\s*2/)
+    expect(css).toMatch(/\.agent-preset-badge\.is-default\s*\{[^}]*background:\s*var\(--cyan\)/)
+  })
+
+  test('1110 标题栏段名：设置段 id 都能解析到 settings.nav 词条（不露原始 key）', () => {
+    const screen = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/SettingsScreen.tsx'), 'utf8')
+    const app = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/App.tsx'), 'utf8')
+    const sections = [...new Set([...screen.matchAll(/visibility\('([^']+)'\)/g)].map((m) => m[1]))]
+    expect(sections.length, '未从 SettingsScreen 取到段 id').toBeGreaterThan(10)
+    const aliasBlock = app.match(/SETTINGS_NAV_KEY_BY_SECTION[^=]*=\s*\{([\s\S]*?)\}/)
+    const alias = new Map(
+      [...(aliasBlock ? aliasBlock[1] : '').matchAll(/'([^']+)':\s*'([^']+)'/g)].map((m) => [m[1], m[2]]),
+    )
+    for (const locale of LOCALES) {
+      const json = JSON.parse(
+        readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/desktop.json`), 'utf8'),
+      ) as { settings: { nav: Record<string, unknown> } }
+      for (const section of sections) {
+        if (section === 'plugins') continue
+        const key = alias.get(section) ?? section
+        const label = json.settings.nav[key]
+        expect(typeof label, `${locale} 缺 settings.nav.${key}（段 id ${section} 会让标题栏露出原始 key）`).toBe('string')
+        expect((label as string).trim(), `${locale} 的 settings.nav.${key} 为空`).not.toBe('')
+      }
+    }
+    expect(alias.get('agent-presets'), 'App.tsx 未把 agent-presets 段映射到 agentPresets 词条').toBe('agentPresets')
   })
 })

@@ -47,6 +47,13 @@ type SettingsSection = string
 /** 1062：语言分区已并入主题外观，旧深链与旧命令统一落到外观，不留空白分区 */
 const LEGACY_SETTINGS_SECTIONS: Record<string, SettingsSection> = { language: 'appearance' }
 
+/**
+ * 1110：标题栏段名按 `settings.nav.<段 id>` 取词，而「Agent 预设」的段 id 是连字符形制
+ * （`SettingsScreen.tsx` 的 `id: 'agent-presets'`，被 `settings-modes-retired` 锁钉住），词条键却是
+ * `agentPresets`——不映射就在标题栏露出原始 key。其余段 id 与词条键同形，不需要登记。
+ */
+const SETTINGS_NAV_KEY_BY_SECTION: Record<string, string> = { 'agent-presets': 'agentPresets' }
+
 const EMPTY_LICENSE: WorkbenchLicenseStatus = {
   valid: false,
   userId: '',
@@ -176,7 +183,7 @@ export function App() {
         : view === 'settings'
           ? settingsSection.startsWith('ext:') || settingsSection === 'plugins'
             ? t('settings.nav.plugins')
-            : t(`settings.nav.${settingsSection}`)
+            : t(`settings.nav.${SETTINGS_NAV_KEY_BY_SECTION[settingsSection] ?? settingsSection}`)
           : workspaceLabel || t('window.newSession')
 
   useEffect(() => {
