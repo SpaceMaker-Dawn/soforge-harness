@@ -8,7 +8,7 @@
 
 ## 分层总览
 
-> 智能体与技能的职责边界（十二个内置智能体、三类内置技能、横切关注点归属）见
+> 智能体与技能的职责边界（十五个内置智能体、三类内置技能、横切关注点归属）见
 > [DESIGN-AGENTS-SKILLS.md](DESIGN-AGENTS-SKILLS.md)；三轮架构评审（`ARCHITECTURE-REVIEW-2026-12-02` / `-12-03` /
 > `-12-04` / `-12-06`）与 1063–1097 需求五件套已清理出仓，按 `git log --oneline --stat -- docs/` 回溯，
 > 其结论已并入本文与 [REQUIREMENTS.md](REQUIREMENTS.md)。本文只描述现状，不复述职责判定规则。
@@ -44,21 +44,22 @@
 全部产品能力以插件形式装配，注册走 `ctx.effect`/`ctx.on`，卸载自动撤销；依赖用 `inject` 声明，
 未就绪保持 `PENDING`，提供方消失时依赖方自动卸载、恢复后重载。
 
-- **插件清单（29 个实现 / 34 个编译期 id，1098 起复算）**：`store-workspace-db`、`auth-bridge`、`audit-jsonl`、
+- **插件清单（32 个实现 / 37 个编译期 id，1098 起该组数复算、1107 尾追加三员后同轴复算）**：`store-workspace-db`、`auth-bridge`、`audit-jsonl`、
   `confirm-native`、`llm-gateway`、`comfy-gateway`、`engine-comfyui`、`tool-registry`、`skill-registry`、
   `skill-provider-builtin`、`skill-provider-custom`、`runtime-core`、`tool-comfy-image`、`agent-runtime`、
   `agent-character`、`agent-scene`、`agent-monster`、`agent-weapon`、`agent-vehicle`、`agent-ecommerce`、
   `agent-food`、`agent-furniture`、`agent-script`、`agent-storyboard`、`agent-artist`、`agent-retail-ops`、
+  `agent-video-blogger`、`agent-ad-creative`、`agent-novelist`（1107 三枚用户面会话模式角色）、
   `transport-mcp`、`transport-ipc`、`dev-hmr`（仅未打包装配）。
-  桌面 profile 28 个、dev profile 29 个。
+  桌面 profile 31 个、dev profile 32 个（复算编译期 id 枚数见 [REQUIREMENTS.md](REQUIREMENTS.md) §8 `OPEN-10` ① 的 `node -e` 一句；`npm run smoke:desktop` 的行内 `"active":` 即 dev profile 读数）。
   已声明未实现：`tool-llm-text`、`skill-provider-extension`、`policy-approval/quota/egress`
   （归属策略批次）。
 - **根服务（13）**：`store`、`auth`、`audit`、`confirm`、`skills`、`tools`、`harness`、`llm`、`models`、`comfy`、`engine`、
-  `mcp`、`agents`（1070：智能体注册表 + 计划执行器，落位 `packages/harness-agent`；十二个内置预设也收在该包，
+  `mcp`、`agents`（1070：智能体注册表 + 计划执行器，落位 `packages/harness-agent`；十五个内置预设也收在该包，
   `src/identity.ts` 的 `AGENT_IDENTITY_RECORDS` 是身份语义唯一声明点（1102；记录含骨架选型、spec、`forms`、`sessionShape`、`banFamilies`、`callableOverride`、`routingKeywords` 与 `docAnchor`），
-  `src/presets/{character,scene,monster,weapon,vehicle,ecommerce,food,furniture,script,storyboard,artist,retail-ops}.ts` 只留语料出处与薄转发并与插件 id `agent-character`/
+  `src/presets/{character,scene,monster,weapon,vehicle,ecommerce,food,furniture,script,storyboard,artist,retail-ops,video-blogger,ad-creative,novelist}.ts` 只留语料出处与薄转发并与插件 id `agent-character`/
   `agent-scene`/`agent-monster`/`agent-weapon`/`agent-vehicle`/`agent-ecommerce`/`agent-food`/`agent-furniture`/
-  `agent-script`/`agent-storyboard`/`agent-artist`/`agent-retail-ops`
+  `agent-script`/`agent-storyboard`/`agent-artist`/`agent-retail-ops`/`agent-video-blogger`/`agent-ad-creative`/`agent-novelist`
   一一对应（清单 `AGENT_PRESET_MANIFEST` 由记录派生），词表数据在 `src/presets/data/<short>/`（现读只有 `ecommerce`/`food`/`furniture` 三员带该目录），文档在 `agents/<short>/AGENT.md`，清单经子路径
   `@soforge/harness-agent/presets` 对外提供；视觉族五个共用本包的 `createVisualPreset`（章节提取→设定补全→主体生成 `t2i`→
   细节设定图 `edit`→设定归档，能力面由 `toolWhitelist`（`image.t2i`/`image.edit`）经 `capabilitySurfaceOf` 派生、
@@ -80,10 +81,12 @@
   五金六个属性轴；**结构清单白名单**（腿数、门数、抽屉数、格数、扶手、五金只增不删）与**尺度锚**（门高 2.1m、
   层高 2.8m、坐高 42cm）是家具区别于电商/食品的两条硬约束；
   1098 四员走本包的两套新骨架：`src/presets/script.ts`／`storyboard.ts`／`retail-ops.ts`（插件 `agent-script`/`agent-storyboard`/`agent-retail-ops`）
-  用 `createOrchestrationPreset`（首步判定 `llm`→确认门→末步产出 `llm`→归档），三员**没有技能步**——交付决策与规范而非图片，
+  用 `createOrchestrationPreset`（首步判定 `llm`→确认门→末步产出 `llm`→归档），该三员**没有技能步**——交付决策与规范而非图片，
   故派生面 `skillScope`/`toolWhitelist` 是空集、运行期拿不到出图工具（DESIGN §5.11 共同前提 3）；
+  1107 的三枚用户面会话模式角色 `src/presets/{video-blogger,ad-creative,novelist}.ts`（插件 `agent-video-blogger`/`agent-ad-creative`/`agent-novelist`）走同一套
+  `createOrchestrationPreset`，编排型成员因此由三员增至六员（复算口径＝`apps/desktop/tests/domain/agent-preset-manifest.test.ts` 的「技能步分布按 1098／1107 裁定收口」用例：9 员有技能步、6 员编排型无技能步）；
   `src/presets/artist.ts`（插件 `agent-artist`）用 `createArtistPreset`（提示词改写 `llm`→成图确认→成图 `t2i`→
-  按说明改图 `edit`（可跳过）→归档），单张 3:4 交付；四员的描述符带可选 `callablePresets`（1098 R-04：只声明
+  按说明改图 `edit`（可跳过）→归档），单张 3:4 交付；1098 四员的描述符带可选 `callablePresets`（1098 R-04：只声明
   「可点名调起谁」、不构成授权；集合合法性是编译期判据，越集/越深度拒止在运行期三层：能力面暴露判据→循环预检既有串→宿主调度支）；
   1102 起全部描述符可选带 `forms`／`sessionShape`／`routingKeywords` 投影（直取 `src/identity.ts` 记录，随 `agents:list` 到客户端；
   `CALLABLE_PRESET_BANS` 由 `banFamilies` 族属派生），渲染层 `apps/desktop/src/renderer/src/workspace/agentRouting.ts` 不持本地词表、
@@ -181,10 +184,10 @@
 ```bash
 npm run typecheck            # 10 workspace（desktop 含 web/node 双配置）
 npm test                     # 四棵测试树：desktop（vitest，含 host/tests 与 core/tests）、harness-agent、harness-core、harness-llm
-npm run build                # 各 workspace 构建
-npm run smoke:desktop        # 桌面冒烟：dev profile 25 插件 ACTIVE（生产 desktop 24）、窗口加载、退出无残留
+npm run build                # 只有 @soforge/desktop 定义 build（脚本体是 npm run typecheck && electron-vite build），其余 workspace 由 --if-present 跳过
+npm run smoke:desktop        # 桌面冒烟：dev profile 32 插件 ACTIVE（生产 desktop 31）、窗口加载、退出无残留
 node scripts/check-package-boundaries.mjs   # 分层门禁（判据 1–8）
-npm run check:ai                            # AI 约束文档聚合门禁：各包 scripts/check.mjs（3 个入口：harness-agent（内置智能体清单与 12 份 AGENT.md）、harness-skill、harness-domain），根脚本只做覆盖与聚合、不 import 产品包
-npm run check:docs                          # 五件套形式门禁：docs/02-需求/** 的命名/H1/文档头/章节序/五路互链/编号闭环/断链与历史规划引用溯源
+npm run check:ai                            # AI 约束文档聚合门禁：各包 scripts/check.mjs（3 个入口：harness-agent（内置智能体清单与 15 份 AGENT.md）、harness-skill、harness-domain），根脚本只做覆盖与聚合、不 import 产品包
+npm run check:docs                          # 文档面五段门禁（脚本体是 && 链）：check-five-piece（docs/02-需求/** 的命名/H1/文档头/章节序/五路互链/编号闭环/断链与历史规划引用溯源）→ check-doc-refs → check-package-boundaries → check-agent-keywords（C-09a…C-09e；一级词条槽下限取脚本 `TIER1_SLOT_FLOOR` 现值）→ check-news-copy
 node scripts/contract-snapshot.mjs          # MCP 契约快照比对（四工具 + skills.list 返回体字段集；默认比对，--write 显式覆写基线）
 ```

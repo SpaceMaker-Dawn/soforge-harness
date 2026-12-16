@@ -20,12 +20,12 @@ SoForge Harness 是一套参照 DeepSeek Harness（DSH）架构范式构建的 A
 │  host/src/main/  内核装配（harness-kernel-host/plugins/bindings）+ 系统绑定 +    │
 │                  bindings/ipc/* IPC 投影（99 通道/93 注册点，transport-ipc 承载）│
 ├───────────────────────── 协议栈（一切能力的唯一来源）────────────────────────────┤
-│  packages/harness-agent     能力层·智能体：注册表、执行器与 8 份编译期预设       │
+│  packages/harness-agent     能力层·智能体：注册表、执行器与 15 份编译期预设      │
 │  packages/harness-skill     能力层·技能：内置技能声明与 SKILL.md 约束            │
 │  packages/harness-tool      能力层·工具：可调用能力、工具目录与 id 词表          │
 │  packages/harness-workflow  能力层·工作流：ComfyUI 工作流唯一编译入口            │
 │  packages/harness-domain    工作区类型残留（会话/工作区/锁/提示词预设）          │
-│  packages/harness-core      Cordis 内核：插件装配/重载/级联（25 插件实现）       │
+│  packages/harness-core      Cordis 内核：插件装配/重载/级联（32 插件实现）       │
 │  packages/harness-protocol  契约唯一定义源（线上契约 + RPC 目标契约）            │
 │  packages/harness-runtime   执行引擎、技能注册表与 MCP 传输                      │
 │  packages/harness-llm       模型网关与 OpenAI 兼容适配器                         │
@@ -51,7 +51,7 @@ SoForge Harness 是一套参照 DeepSeek Harness（DSH）架构范式构建的 A
 
 | 形态 | 宿主 | 客户端复用 | 状态 |
 | --- | --- | --- | --- |
-| 桌面（Electron） | `host/`（desktop profile，24 插件） | core + 协议栈 | ✅ 本期交付 |
+| 桌面（Electron） | `host/`（desktop profile，31 插件） | core + 协议栈 | ✅ 本期交付 |
 | CLI / Web / 移动 | 同一批 `packages/`，headless/远程宿主按需求立项 | core + 协议栈 + 自带 UI | 架构就绪，立项即接 |
 
 新增形态时：只新建 `apps/<form>/`（UI 交互层 + 适配装配），或为无系统能力的形态
