@@ -258,7 +258,6 @@
       "shapePlan": "Plan chain",
       "shapeFreeCreate": "Free-create chain"
     },
-
     "plugins": {
       "aria": "Extensions",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",
@@ -483,8 +482,8 @@
       "stageConfigHint": "Each stage can override resolution, sampler, scheduler, denoise and steps / CFG / seed; empty fields fall back to the built-in template. Empty sheet prompts keep the template text, and an empty seed is derived from the main seed. Saved values become the defaults for this skill in the workspace.",
       "generation": "Generation",
       "generationMono": "GENERATION",
-      "generationHint": "Steps, CFG and seed prefill the workspace inputs and stay editable before sending; resolution, sampler, scheduler and denoise apply to every run.",
-      "sizeComposerHint": "Leave empty to follow the ratio picked in the workspace",
+      "generationHint": "Steps, CFG and seed are this skill's generation defaults; with the composer's manual parameter entry retired, these are the values used for the round. Resolution, sampler, scheduler and denoise apply only as a fallback when this round's size chain has no conclusion.",
+      "sizeComposerHint": "Leave empty to let this round's size chain (AI instruction / message instruction) decide; the workspace ratio is only a fallback",
       "widthAria": "{stage} output width",
       "heightAria": "{stage} output height",
       "samplerAria": "{stage} sampler",
@@ -506,8 +505,7 @@
       "positive": "Default positive prompt",
       "negative": "Default negative prompt",
       "positivePlaceholder": "Leave empty to skip prefilling; written into the prompt box for new sessions of this skill.",
-      "negativePlaceholder": "Leave empty to keep the workflow's built-in negative prompt.",
-      "promptHint": "Defaults only prefill the composer and stay editable before sending; the negative prompt expands below the input.",
+      "promptHint": "Defaults only prefill the composer and stay editable before sending; this round's negative prompt comes from the organize chain and any matched preset fragments instead of being prefilled here.",
       "unsaved": "Unsaved changes",
       "savedHint": "Changes save to this device",
       "discard": "Discard draft",

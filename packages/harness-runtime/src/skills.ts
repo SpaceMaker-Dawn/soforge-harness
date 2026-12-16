@@ -181,7 +181,9 @@ export class BuiltinSkillSource implements HarnessSkillSource {
 
     const defaults = skillDefaultsOf(skillId)
     const prompt = requiredPrompt(args.prompt)
-    const negative = optionalText(args.negativePrompt, 'negativePrompt') ?? setting?.negativePrompt.trim() ?? ''
+    // 1108 I-06：设置页的 `negativePrompt` 存量不再进生成请求——反向的手填入口已退场，
+    // 本轮反向只来自整理链与建议卡。列与字段原样在场（继续落库），恢复只需把该回落腿加回。
+    const negative = optionalText(args.negativePrompt, 'negativePrompt') ?? ''
     let ratio: RatioOption
     let count: number
     let seed: string

@@ -128,7 +128,6 @@
     "workflowAria": "생성 워크플로",
     "referencePreviewAlt": "참조 이미지 미리보기",
     "removeReference": "참조 이미지 제거",
-    "negativePlaceholder": "네거티브 프롬프트: 낮은 선명도, 구조 오류, 워터마크, 여분의 팔다리…",
     "remove": "제거",
     "attachTitle": "참조 이미지 첨부 (참조 이미지 편집에 필수)",
     "customAttachTitle": "참조 이미지 첨부 (이 워크플로에 이미지 입력이 있음)",
@@ -137,47 +136,9 @@
     "countTitle": "생성 장수",
     "decreaseCount": "생성 장수 줄이기",
     "increaseCount": "생성 장수 늘리기",
-    "negative": "네거티브",
-    "generation": {
-      "title": "생성 설정"
-    },
-    "advanced": "고급",
     "stop": "중지",
     "generate": "생성",
     "newline": "줄바꿈",
-    "seedPlaceholder": "비워 두면 무작위",
-    "archiveNote": "스텝, CFG, 시드는 기본적으로 스킬 설정을 따르며 단계별로 덮어쓸 수 있습니다. 시드를 비우면 자동으로 파생됩니다.",
-    "sampling": {
-      "title": "샘플링 파라미터",
-      "stepsAria": "{stage} 스텝",
-      "cfgAria": "{stage} CFG",
-      "seedAria": "{stage} 랜덤 시드",
-      "seedAuto": "자동"
-    },
-    "customParams": {
-      "title": "워크플로 파라미터",
-      "note": "파라미터는 가져온 워크플로에서 옵니다. 변경은 이번 생성에만 적용됩니다.",
-      "empty": "이 워크플로에는 조정 가능한 파라미터가 없습니다"
-    },
-    "stagePrompts": {
-      "title": "단계별 프롬프트",
-      "summaryNone": "2~3단계는 내장 프롬프트 사용",
-      "summarySome": "사용자 지정 단계 · {n}",
-      "builtin": "내장",
-      "custom": "사용자 지정",
-      "positive": "긍정",
-      "negative": "부정 추가",
-      "positivePlaceholder": "비우면 워크플로 내장 긍정 프롬프트 유지",
-      "negativePlaceholder": "비우면 내장·공용 부정 프롬프트만 적용",
-      "replaceNegative": "내장 부정 대체",
-      "viewBuiltin": "내장 보기",
-      "hideBuiltin": "내장 접기",
-      "useBuiltin": "내장 복원",
-      "builtinPositive": "내장 긍정",
-      "builtinNegative": "내장 부정",
-      "expandAria": "{stage} 프롬프트 펼치기",
-      "collapseAria": "{stage} 프롬프트 접기"
-    },
     "toasts": {
       "unsupportedType": "PNG / JPG / WebP 참조 이미지만 지원합니다",
       "maxReferences": "참조 이미지는 최대 {max}장까지 지원됩니다",
@@ -368,7 +329,7 @@
     "promptLabel": "정리된 프롬프트",
     "positiveLabel": "긍정 프롬프트",
     "negativeLabel": "부정 프롬프트",
-    "negativeHint": "이번에 정리한 항목을 입력창에 적힌 부정 요구와 합친 결과입니다. 확인 후 워크플로에 기본으로 담긴 부정 항목에 추가되며, 기본값을 덮어쓰지 않습니다",
+    "negativeHint": "이번 부정 항목은 정리 결과와 일치한 프리셋 조각에서 나왔습니다. 확인 후 워크플로에 기본으로 담긴 부정 항목에 추가되며, 기본값을 덮어쓰지 않습니다",
     "summaryLabel": "요약",
     "ruleBadge": "규칙 정리 (모델 미사용)",
     "ruleSummaryOff": "모델 미사용: 긍정은 원문에 공통 품질·구성 용어를 더하고, 부정은 공통 결함 용어를 더합니다",
@@ -398,7 +359,8 @@
     "quoteToast": "입력창에 인용했습니다 · 수정 후 보내면 바로 실행",
     "duplicateLabelToast": "같은 구간 라벨이 여러 번 나타났습니다. 처음 나타난 구간만 사용합니다",
     "quoteHintOld": "바로 실행은 「인용」 버튼만 인정합니다. 이전 메시지의 「긍정: …」 텍스트를 복사해 보내면 일반 요청으로 다시 정리됩니다",
-    "passThroughBadge": "이번 바로 실행"
+    "passThroughBadge": "이번 바로 실행",
+    "presetLabel": "프리셋 조각"
   },
   "toasts": {
     "copied": "클립보드에 복사했습니다",

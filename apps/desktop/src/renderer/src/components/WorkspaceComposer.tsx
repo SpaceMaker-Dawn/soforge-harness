@@ -55,15 +55,11 @@ import { loadPromptPresets, usePromptPresets } from '@/services/prompt-presets'
 import { resolvePromptPresets } from '@desktop/shared/workspace'
 import type { WorkspacePlanPhase } from '@desktop/shared/workspace'
 import { enabledAgentEntries } from '@desktop/shared/agents'
-import {
-  ComposerAdvancedDrawer,
-  type ComposerAdvancedDrawerHandle,
-} from '@/components/workspace/ComposerAdvancedDrawer'
+import { ratioOptionOf } from '@core'
 import { AuthTierAnnounce, AuthTierChip, useAuthTierMenu } from '@/components/workspace/AuthTierChip'
 import { AuthTierMenu } from '@/components/workspace/AuthTierMenu'
 import {
   comfyEndpointValue,
-  ratioOptions,
   useComfyEndpoint,
   workspaceModes,
 } from '@/workspace/data/config'
@@ -87,8 +83,6 @@ import { ModelBrandIcon } from '@/components/ModelBrandIcon'
 export interface WorkspaceComposerHandle {
   focusInput: () => void
   clearAfterSend: () => void
-  negativeValue: () => string
-  setNegativeText: (text: string) => void
   /** 1101a I-05：引用回填——覆盖写输入框并聚焦（与 insertPrompt 的插入形制分开） */
   setPromptText: (text: string) => void
   /** 1094 Q-03：`/` 面板退场后，欢迎页与「+」入口改为把焦点交给 hero 行座位 */
@@ -173,6 +167,10 @@ interface WorkspaceComposerProps {
 
 const MODEL_UNSET_VALUE = '__sf_model_unset__'
 const MODEL_SETTINGS_VALUE = '__sf_model_settings__'
+
+/** 1108 I-05：张数步进的作用域——上限沿用抽屉里的硬夹，下限固定 1（0 张没有出图语义）。 */
+const MIN_COMPOSER_COUNT = 1
+const MAX_COMPOSER_COUNT = 4
 
 /** 1093 I-05：规划命令只认整句（前后空白允许），不做前缀/模糊匹配。 */
 function planCommandOf(text: string): 'enter' | 'exit' | null {
@@ -267,11 +265,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const supportsReference = isEdit || Boolean(customSkill?.analysis.imageInputId)
     const maxReferenceCount = isEdit ? MAX_EDIT_REFERENCE_IMAGES : supportsReference ? 1 : 0
     const [count, setCount] = useState(modeConfig.defaultCount)
-    const [ratioIndex, setRatioIndex] = useState(
-      Math.max(0, ratioOptions.findIndex((item) => item.ratio === modeConfig.defaultRatio)),
-    )
-    const [advancedOpen, setAdvancedOpen] = useState(false)
-    const [negative, setNegative] = useState('')
     const [attachFiles, setAttachFiles] = useState<AttachedReferenceImage[]>([])
     const [shake, setShake] = useState(false)
     const [composing, setComposing] = useState(false)
@@ -570,7 +563,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       }
     }
 
-    const advancedRef = useRef<ComposerAdvancedDrawerHandle | null>(null)
     const textarea = useRef<HTMLTextAreaElement | null>(null)
     const composerBox = useRef<HTMLDivElement | null>(null)
     const seatShellRef = useRef<HTMLSpanElement | null>(null)
@@ -713,7 +705,9 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       return Object.keys(payload).length ? payload : undefined
     }, [isArchive, isCustom, mode, skillSettings])
 
-    const ratio: RatioOption = ratioOptions[ratioIndex] ?? ratioOptions[0]!
+    // 1108 I-05：高级抽屉退场后比例不再有手填入口——取本轮模式的缺省比例，
+    // 实际出图尺寸由「模型指令 → 消息指令规则表 → 会话缺省」这条链决定（见 `resolveSizePlan`）。
+    const ratio: RatioOption = ratioOptionOf(modeConfig.defaultRatio)
     /**
      * 1095 D-04：占位符也要随会话态轴改写。归属已定（命中 / 手选智能体）时本就读注册表 + 预设
      * `inputHints`；净态（座位=自动分派、本轮还没判定）此前一律落 `skills.<mode>.placeholder`，
@@ -774,8 +768,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     useEffect(() => {
       const config = workspaceModes.find((item) => item.id === mode) ?? workspaceModes[0]!
       setCount(config.defaultCount)
-      setRatioIndex(Math.max(0, ratioOptions.findIndex((item) => item.ratio === config.defaultRatio)))
-      setAdvancedOpen(false)
       if (!(mode === 'edit' || Boolean(customSkill?.analysis.imageInputId))) clearAttach()
       else if (mode !== 'edit' && attachFilesRef.current.length > 1) clearAttach()
       requestAnimationFrame(autoGrow)
@@ -798,10 +790,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
         requestAnimationFrame(() => textarea.current?.focus())
       },
       clearAfterSend: clearAttach,
-      negativeValue: () => negative,
-      setNegativeText(text: string) {
-        setNegative(text)
-      },
       setPromptText(text: string) {
         onChange(String(text ?? ''))
         requestAnimationFrame(() => textarea.current?.focus())
@@ -826,17 +814,8 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       })
     }
 
-    function onRatioSelect(next: SoSelectValue) {
-      const index = ratioOptions.findIndex((item) => item.ratio === next)
-      if (index >= 0) setRatioIndex(index)
-    }
-
     function changeCount(delta: number) {
-      setCount((current) => Math.min(4, Math.max(1, current + delta)))
-    }
-
-    function toggleAdvanced() {
-      setAdvancedOpen((current) => !current)
+      setCount((current) => Math.min(MAX_COMPOSER_COUNT, Math.max(MIN_COMPOSER_COUNT, current + delta)))
     }
 
     function applyFiles(files: File[]) {
@@ -899,27 +878,23 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       // 因此整条提交停在这里；按钮同步禁用，Enter 也走同一个 `submit`，不存在旁路。
       if (!catalogReady) return
       // 1101a I-05：单处组装请求负载，智能体分支与直调分支共用（避免两处字段漂移）。
-      const buildRequest = (promptText: string, negativeText: string): GenerationRequest => {
-        const advanced = advancedRef.current?.buildPayload()
-        return {
-          mode,
-          prompt: promptText,
-          count: isCustom || isArchive ? 1 : count,
-          ratio,
-          negative: negativeText,
-          seed: advanced?.seed ?? '',
-          steps: advanced?.steps ?? '',
-          cfg: advanced?.cfg ?? '',
-          reference: !isEdit && supportsReference ? attachFiles[0]?.file : undefined,
-          references: isEdit ? attachFiles.map((item) => item.file) : undefined,
-          invocation,
-          endpoint: comfyEndpointValue(),
-          stagePrompts: advanced?.stagePrompts,
-          stageSampling: advanced?.stageSampling,
-          skillConfig,
-          customParams: advanced?.customParams,
-        }
-      }
+      // 1108 I-05／I-06：抽屉退场后本轮不再带出手填的 seed/steps/cfg 与分段覆盖，
+      // 这些参数回到「技能设置 → 技能缺省」的既有回落链（`prepareBuiltin`）。
+      const buildRequest = (promptText: string, negativeText: string): GenerationRequest => ({
+        mode,
+        prompt: promptText,
+        count: isCustom || isArchive ? 1 : count,
+        ratio,
+        negative: negativeText,
+        seed: '',
+        steps: '',
+        cfg: '',
+        reference: !isEdit && supportsReference ? attachFiles[0]?.file : undefined,
+        references: isEdit ? attachFiles.map((item) => item.file) : undefined,
+        invocation,
+        endpoint: comfyEndpointValue(),
+        skillConfig,
+      })
       // 1094：只有座位判定为「走智能体」的态才发起运行（命中 / 手动指定）；
       // 未命中与同分待定都落回 onSubmit(GenerationRequest)——Q-06 的「不猜」即落在这里。
       // 1095 B1 复核：本分支排在 `running` 门禁之前是有意为之——`running` 只跟踪直调出图（`runsRef`），
@@ -950,7 +925,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
           // Q-08：来源随本轮记账，锁定态才分得出「自动分派 / 手动改选」
           source: seat.source,
           // 1101a I-05：自由创作链建草稿用的请求快照（与直调分支同一组装函数）
-          request: buildRequest(agentText, negative.trim()),
+          request: buildRequest(agentText, ''),
         })
         return
       }
@@ -975,10 +950,11 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       // 1089 Q-06：直调（无智能体）把命中的现成预设（1079）并进正/负向串——草稿卡展示什么就发什么。
       // 确认/取消这类文字指令、直通态都按原文走，不把预设串拼进去。
       const prompt = direct && !draftCommand && !passThroughArmed ? composeFreePrompt(text, presetResolution.prompt) : text
+      // 1108 I-06：手填反向退场，本轮反向只可能来自命中的提示词预设（预设的负向字段继续消费）。
       const negativeText =
         direct && !draftCommand && !passThroughArmed
-          ? composeFreeNegative(negative.trim(), presetResolution.negativePrompt)
-          : negative.trim()
+          ? composeFreeNegative('', presetResolution.negativePrompt)
+          : ''
 
       onSubmit(buildRequest(prompt, negativeText))
     }
@@ -1377,21 +1353,34 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                 </span>
               )}
 
-              {/* 比例、尺寸、张数与负向提示词统一收进高级抽屉，输入区只留入口；智能体运行由计划固定这些参数 */}
-              {!runsAgent && (
-                <button
-                  className={`ctl${advancedOpen ? ' is-on' : ''}`}
-                  type="button"
-                  aria-pressed={advancedOpen}
-                  aria-label={t('composer.advanced')}
-                  onClick={toggleAdvanced}
-                >
-                  <svg className="icon" aria-hidden="true">
-                    <use href="#i-ws-sliders" />
-                  </svg>
-                  <span className="composer-advanced-label">{t('composer.advanced')}</span>
-                </button>
-              )}
+              {/* 1108 I-05：高级抽屉整体退场后，张数是输入区唯一保留的生成参数控件；
+                  比例/尺寸/反向改由「模型指令 → 消息指令规则表 → 会话缺省」决定。
+                  角色档案固定单张、自定义技能由工作流参数固定，两者都不出现该步进（沿用抽屉里的既有条件）。 */}
+              {!runsAgent && !isCustom && !isArchive ? (
+                <span className="ctl ctl-count" title={t('composer.countTitle')}>
+                  <button
+                    type="button"
+                    aria-label={t('composer.decreaseCount')}
+                    disabled={count <= MIN_COMPOSER_COUNT}
+                    onClick={() => changeCount(-1)}
+                  >
+                    <svg className="icon" aria-hidden="true">
+                      <use href="#i-minus" />
+                    </svg>
+                  </button>
+                  <b data-testid="composer-count">{count}</b>
+                  <button
+                    type="button"
+                    aria-label={t('composer.increaseCount')}
+                    disabled={count >= MAX_COMPOSER_COUNT}
+                    onClick={() => changeCount(1)}
+                  >
+                    <svg className="icon" aria-hidden="true">
+                      <use href="#i-plus" />
+                    </svg>
+                  </button>
+                </span>
+              ) : null}
             </div>
 
             <SlotHost
@@ -1611,19 +1600,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
             </div>
           )}
           </div>
-
-          <ComposerAdvancedDrawer
-            ref={advancedRef}
-            open={advancedOpen}
-            mode={mode}
-            onOpenChange={setAdvancedOpen}
-            ratio={ratio}
-            onRatioChange={onRatioSelect}
-            count={count}
-            onCountChange={changeCount}
-            negative={negative}
-            onNegativeChange={setNegative}
-          />
         </div>
 
         <div className="composer-context">

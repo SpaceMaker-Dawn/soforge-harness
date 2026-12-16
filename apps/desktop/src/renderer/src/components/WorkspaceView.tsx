@@ -2866,14 +2866,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       if (!currentPrompt || (previousPrompt && currentPrompt === previousPrompt)) {
         setPrompt(nextPrompt)
       }
-      const composer = composerRef.current
-      if (!composer) return
-      const nextNegative = setting?.negativePrompt.trim() ?? ''
-      const currentNegative = composer.negativeValue().trim()
-      const previousNegative = previousDefaults?.negativePrompt.trim() ?? ''
-      if (!currentNegative || (previousNegative && currentNegative === previousNegative)) {
-        composer.setNegativeText(nextNegative)
-      }
+      // 1108 I-06：设置页的内置负向不再回填输入区（手填入口已退场），
+      // 本轮反向只来自整理链与建议卡；`negativePrompt` 列与存量值保留不动。
     }
 
     /**
@@ -3285,6 +3279,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             negative?: string
             intent?: PromptIntent
             summary?: string
+            ratio?: string
+            tier?: '1k' | '2k' | '4k'
             model: string
             usage?: PromptOrganizeUsage
           }
@@ -3320,6 +3316,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
               ...(result.data.negative ? { negative: result.data.negative } : {}),
               ...(result.data.intent ? { intent: projectOrganizeIntent(result.data.intent) } : {}),
               ...(result.data.summary ? { summary: result.data.summary } : {}),
+              // 1108 R-05：尺寸两枚按宿主同款白名单口径透传，缺省即回落规则腿
+              ...(typeof result.data.ratio === 'string' && result.data.ratio ? { ratio: result.data.ratio } : {}),
+              ...(result.data.tier ? { tier: result.data.tier } : {}),
               model: result.data.model,
               ...(result.data.usage ? { usage: projectOrganizeUsage(result.data.usage) } : {}),
             }

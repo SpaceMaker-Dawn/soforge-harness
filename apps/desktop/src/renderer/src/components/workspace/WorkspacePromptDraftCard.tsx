@@ -1,5 +1,8 @@
+import { useMemo } from 'react'
 import { useI18n } from '@/i18n'
 import { skillTitle } from '@/services/skills'
+import { usePromptPresets } from '@/services/prompt-presets'
+import { resolvePromptPresets } from '@desktop/shared/workspace'
 import { matchModelBrand, modelDisplayName } from '@desktop/shared/model-brand'
 import { ModelBrandIcon } from '@/components/ModelBrandIcon'
 import type { PendingPromptDraft } from '@/workspace/promptDraft'
@@ -51,6 +54,16 @@ export function WorkspacePromptDraftCard({
     const value = draft.intent?.[key]?.trim()
     return value ? [{ key, label: t(labelKey), value }] : []
   })
+  const promptPresets = usePromptPresets()
+  // 1108 R-09：本轮填进提示词的预设片段名，判定与提交面同源（按用户原文的触发词命中）
+  const presetNames = useMemo(
+    () => resolvePromptPresets(draft.source, promptPresets).matched.map((preset) => preset.name.trim()).filter(Boolean),
+    [draft.source, promptPresets],
+  )
+  // 1108 R-06／R-07：有尺寸结论时把「比例 · 实际像素」并显，缺省仍只显会话比例
+  const sizeLabel = draft.size
+    ? `${draft.size.ratio} · ${draft.size.width} × ${draft.size.height}`
+    : draft.request.ratio.ratio
 
   // 2026-12-14 项 1：`is-${draft.status}` 的装配形制不动（下游样式与用例都依赖 `is-ready`），
   // 降级那一轮另加 `is-degraded` 钩子位去取警示档；`ruleCause === 'off'` 不在 `downgraded` 集合内 ⇒ 不上色。
@@ -76,7 +89,7 @@ export function WorkspacePromptDraftCard({
           ) : (
             <span>{t('workspace.generation.imageCount', draft.request.count)}</span>
           )}
-          <span>{draft.request.ratio.ratio}</span>
+          <span data-draft-size>{sizeLabel}</span>
           {Number(draft.request.steps) > 0 ? (
             <span>{t('workspace.generation.steps', Number(draft.request.steps))}</span>
           ) : null}
@@ -136,6 +149,18 @@ export function WorkspacePromptDraftCard({
               <p className="draft-prompt" data-draft-summary>
                 {draft.summary}
               </p>
+            </div>
+          ) : null}
+
+          {/* 1108 R-09：命中的预设片段名复用 draft-meta 视觉，无命中整块不渲染（不留空标题） */}
+          {presetNames.length ? (
+            <div className="draft-body">
+              <span className="draft-label">{t('workspace.draft.presetLabel')}</span>
+              <div className="draft-meta" data-draft-presets>
+                {presetNames.map((name) => (
+                  <span key={name}>{name}</span>
+                ))}
+              </div>
             </div>
           ) : null}
 

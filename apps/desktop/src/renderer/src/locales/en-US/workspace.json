@@ -128,7 +128,6 @@
     "workflowAria": "Generation workflow",
     "referencePreviewAlt": "Reference preview",
     "removeReference": "Remove reference",
-    "negativePlaceholder": "Negative prompt: low clarity, broken structure, watermarks, extra limbs…",
     "remove": "Remove",
     "attachTitle": "Attach a reference (required for reference edit)",
     "customAttachTitle": "Attach a reference (this workflow has an image input)",
@@ -137,47 +136,9 @@
     "countTitle": "Image count",
     "decreaseCount": "Decrease image count",
     "increaseCount": "Increase image count",
-    "negative": "Negative",
-    "generation": {
-      "title": "Output"
-    },
-    "advanced": "Advanced",
     "stop": "Stop",
     "generate": "Generate",
     "newline": "new line",
-    "seedPlaceholder": "Leave empty for random",
-    "archiveNote": "Steps, CFG and seed come from skill settings and can be overridden per stage; an empty seed is derived automatically.",
-    "sampling": {
-      "title": "Sampling",
-      "stepsAria": "{stage} steps",
-      "cfgAria": "{stage} CFG",
-      "seedAria": "{stage} random seed",
-      "seedAuto": "Auto"
-    },
-    "customParams": {
-      "title": "Workflow parameters",
-      "note": "Parameters come from the imported workflow; edits apply to this generation only.",
-      "empty": "This workflow has no adjustable parameters"
-    },
-    "stagePrompts": {
-      "title": "Shot prompts",
-      "summaryNone": "Stages 2–3 use built-in prompts",
-      "summarySome": "Custom stages · {n}",
-      "builtin": "Built-in",
-      "custom": "Customized",
-      "positive": "Positive",
-      "negative": "Append negative",
-      "positivePlaceholder": "Leave empty to keep the workflow's built-in positive",
-      "negativePlaceholder": "Leave empty to use only built-in and shared negatives",
-      "replaceNegative": "Replace built-in negative",
-      "viewBuiltin": "View built-in",
-      "hideBuiltin": "Hide built-in",
-      "useBuiltin": "Restore built-in",
-      "builtinPositive": "Built-in positive",
-      "builtinNegative": "Built-in negative",
-      "expandAria": "Expand {stage} prompts",
-      "collapseAria": "Collapse {stage} prompts"
-    },
     "toasts": {
       "unsupportedType": "Only PNG / JPG / WebP references are supported",
       "maxReferences": "Up to {max} reference images",
@@ -368,7 +329,7 @@
     "promptLabel": "Organized prompt",
     "positiveLabel": "Positive prompt",
     "negativeLabel": "Negative prompt",
-    "negativeHint": "Combined from this round's organized terms and the negative terms already in the field; on confirmation they are appended to the workflow's built-in baseline instead of replacing it",
+    "negativeHint": "These negative terms come from this round's organize chain and any matched preset fragments; on confirmation they are appended to the workflow's built-in baseline instead of replacing it",
     "summaryLabel": "Summary",
     "ruleBadge": "Rule-organized (no model)",
     "ruleSummaryOff": "No model used: the positive keeps your wording and adds generic quality and structure terms; the negative adds generic defect terms",
@@ -398,7 +359,8 @@
     "quoteToast": "Quoted into the input · edit and send to pass straight through",
     "duplicateLabelToast": "A section label appears more than once; only the first occurrence is used",
     "quoteHintOld": "Pass-through only trusts the Quote button: copying a \"positive: …\" text from an old message and sending it is organized again as a normal request",
-    "passThroughBadge": "Pass-through this round"
+    "passThroughBadge": "Pass-through this round",
+    "presetLabel": "Preset fragments"
   },
   "toasts": {
     "copied": "Copied to clipboard",

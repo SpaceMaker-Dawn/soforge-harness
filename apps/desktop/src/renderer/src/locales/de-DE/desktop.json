@@ -258,7 +258,6 @@
       "shapePlan": "Plankette",
       "shapeFreeCreate": "Freie-Kreation-Kette"
     },
-
     "plugins": {
       "aria": "Erweiterungen",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",
@@ -483,8 +482,8 @@
       "stageConfigHint": "Jede Stufe kann Auflösung, Sampler, Scheduler, Denoise sowie Schritte / CFG / Seed einzeln überschreiben; leere Felder folgen der eingebauten Vorlage. Leere Blatt-Prompts behalten den Vorlagentext, ein leerer Seed wird vom Haupt-Seed abgeleitet. Gespeicherte Werte gelten als Standard für diesen Skill im Arbeitsbereich.",
       "generation": "Generierung",
       "generationMono": "GENERATION",
-      "generationHint": "Schritte, CFG und Seed füllen die Eingabefelder im Arbeitsbereich vor und bleiben vor dem Senden änderbar; Auflösung, Sampler, Scheduler und Denoise gelten für jeden Lauf.",
-      "sizeComposerHint": "Leer lassen, um das im Arbeitsbereich gewählte Verhältnis zu nutzen",
+      "generationHint": "Schritte, CFG und Seed sind die Generierungs-Standards dieser Fähigkeit; seit der manuelle Parametereingang in der Konsole entfällt, steht hier der wirksame Wert der Runde. Auflösung, Sampler, Scheduler und Denoise greifen nur als Rückfallebene, wenn die Größenkette dieser Runde zu keinem Ergebnis kommt.",
+      "sizeComposerHint": "Leer lassen, damit die Größenkette dieser Runde (AI-Weisung / Nachrichtenweisung) entscheidet; das Arbeitsbereich-Verhältnis ist nur eine Rückfallebene",
       "widthAria": "{stage} Ausgabebreite",
       "heightAria": "{stage} Ausgabehöhe",
       "samplerAria": "{stage} Sampler",
@@ -506,8 +505,7 @@
       "positive": "Standard-Positiv-Prompt",
       "negative": "Standard-Negativ-Prompt",
       "positivePlaceholder": "Leer lassen, um nicht vorzubelegen; wird in neuen Sitzungen dieses Skills in das Prompt-Feld geschrieben.",
-      "negativePlaceholder": "Leer lassen, um den integrierten Negativ-Prompt des Workflows zu behalten.",
-      "promptHint": "Standardwerte füllen nur die Konsole vor und bleiben vor dem Senden editierbar; der Negativ-Prompt erscheint unter dem Eingabefeld.",
+      "promptHint": "Standardwerte füllen nur die Konsole vor und bleiben vor dem Senden editierbar; der Negativ-Prompt dieser Runde kommt aus der Vorbereitungskette und den getroffenen Vorgabe-Fragmenten und wird hier nicht mehr vorbelegt.",
       "unsaved": "Ungespeicherte Änderungen",
       "savedHint": "Änderungen werden auf diesem Gerät gespeichert",
       "discard": "Entwurf verwerfen",

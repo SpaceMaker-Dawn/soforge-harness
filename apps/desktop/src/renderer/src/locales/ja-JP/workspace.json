@@ -128,7 +128,6 @@
     "workflowAria": "生成ワークフロー",
     "referencePreviewAlt": "参照画像のプレビュー",
     "removeReference": "参照画像を削除",
-    "negativePlaceholder": "ネガティブプロンプト：低解像度、破綻した構造、透かし、余分な手足…",
     "remove": "削除",
     "attachTitle": "参照画像を添付（参照画像編集では必須）",
     "customAttachTitle": "参照画像を添付（このスキルは画像入力あり）",
@@ -137,47 +136,9 @@
     "countTitle": "生成枚数",
     "decreaseCount": "生成枚数を減らす",
     "increaseCount": "生成枚数を増やす",
-    "negative": "ネガティブ",
-    "generation": {
-      "title": "生成設定"
-    },
-    "advanced": "詳細設定",
     "stop": "停止",
     "generate": "生成",
     "newline": "改行",
-    "seedPlaceholder": "空欄でランダム",
-    "archiveNote": "ステップ数・CFG・シードはスキル設定を初期値とし、ステージごとに上書きできます。シードが空欄の場合は自動で導出されます。",
-    "sampling": {
-      "title": "サンプリング",
-      "stepsAria": "{stage}のステップ数",
-      "cfgAria": "{stage}の CFG",
-      "seedAria": "{stage}のシード",
-      "seedAuto": "自動"
-    },
-    "customParams": {
-      "title": "ワークフローパラメータ",
-      "note": "パラメータは読み込んだワークフロー由来です。変更は今回の生成にのみ適用されます。",
-      "empty": "このワークフローに調整可能なパラメータはありません"
-    },
-    "stagePrompts": {
-      "title": "カット別プロンプト",
-      "summaryNone": "後半 2 ステージは内蔵プロンプトを使用",
-      "summarySome": "{n} ステージをカスタム",
-      "builtin": "内蔵",
-      "custom": "カスタム",
-      "positive": "ポジティブ",
-      "negative": "ネガティブを追加",
-      "positivePlaceholder": "空欄ならワークフロー内蔵のポジティブを維持",
-      "negativePlaceholder": "空欄なら内蔵と共通のネガティブのみ適用",
-      "replaceNegative": "内蔵ネガティブを置換",
-      "viewBuiltin": "内蔵を表示",
-      "hideBuiltin": "内蔵を隠す",
-      "useBuiltin": "内蔵に戻す",
-      "builtinPositive": "内蔵ポジティブ",
-      "builtinNegative": "内蔵ネガティブ",
-      "expandAria": "{stage}のプロンプトを展開",
-      "collapseAria": "{stage}のプロンプトを折りたたむ"
-    },
     "toasts": {
       "unsupportedType": "参照画像は PNG / JPG / WebP のみ対応しています",
       "maxReferences": "参照画像は最大 {max} 枚までです",
@@ -368,7 +329,7 @@
     "promptLabel": "整理後のプロンプト",
     "positiveLabel": "ポジティブプロンプト",
     "negativeLabel": "ネガティブプロンプト",
-    "negativeHint": "今回整理した指定を入力欄に既にあるネガティブ指定と合わせたものです。確定後はワークフロー既定のネガティブ指定に追加され、既定分を置き換えません",
+    "negativeHint": "今回のネガティブ指定は整理結果と命中したプリセット断片によるものです。確定後はワークフロー既定のネガティブ指定に追加され、既定分を置き換えません",
     "summaryLabel": "まとめ",
     "ruleBadge": "ルール整理（モデル未使用）",
     "ruleSummaryOff": "モデル未使用：ポジティブは原文に汎用の品質・構成語を加え、ネガティブは汎用の欠点語を加えます",
@@ -398,7 +359,8 @@
     "quoteToast": "入力欄へ引用しました · 編集して送信するとそのまま実行",
     "duplicateLabelToast": "同じ区分のラベルが複数あります。最初に現れた区分のみ使用します",
     "quoteHintOld": "直通は「引用」ボタンのみ有効です。古いメッセージから「ポジティブ：…」のテキストをコピーして送信すると、通常のリクエストとして再整理されます",
-    "passThroughBadge": "この送信は直通"
+    "passThroughBadge": "この送信は直通",
+    "presetLabel": "プリセット断片"
   },
   "toasts": {
     "copied": "クリップボードにコピーしました",

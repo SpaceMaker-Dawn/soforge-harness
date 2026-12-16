@@ -258,7 +258,6 @@
       "shapePlan": "计划链",
       "shapeFreeCreate": "自由创作链"
     },
-
     "plugins": {
       "aria": "扩展与插件",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",
@@ -483,8 +482,8 @@
       "stageConfigHint": "每段可单独覆盖分辨率、采样器、调度器、降噪与步数/CFG/种子；留空或保持默认则沿用内置模板。三视图与解构图的提示词留空时沿用模板；种子留空时由主视觉种子自动派生。保存后作为工作台该技能的默认配置。",
       "generation": "生成配置",
       "generationMono": "GENERATION",
-      "generationHint": "步数、CFG 与种子作为工作台输入框的默认值，发送前仍可修改；分辨率、采样器、调度器与降噪在每次生成时直接生效。",
-      "sizeComposerHint": "留空按工作台所选比例输出",
+      "generationHint": "步数、CFG 与种子是本技能的生成默认值；输入区的手填参数入口退场后，这里就是本轮生效值。分辨率、采样器、调度器与降噪只在本轮尺寸链没有结论时兜底生效。",
+      "sizeComposerHint": "留空则由本轮尺寸决定链（AI 指令 / 消息指令）给出，工作台比例只作兜底",
       "widthAria": "{stage} 输出宽度",
       "heightAria": "{stage} 输出高度",
       "samplerAria": "{stage} 采样器",
@@ -506,8 +505,7 @@
       "positive": "默认正向提示词",
       "negative": "默认负向提示词",
       "positivePlaceholder": "留空则不预填；新建会话选中该技能时写入提示词输入框。",
-      "negativePlaceholder": "留空则沿用工作流内置负向提示词。",
-      "promptHint": "默认提示词只写入输入框，仍可发送前修改；负向提示词会展开在输入框下方。",
+      "promptHint": "默认提示词只写入输入框，仍可发送前修改；本轮反向提示词改由整理链与命中的预设片段决定，不再从这里预填。",
       "unsaved": "有未保存的修改",
       "savedHint": "修改会立即保存到本机",
       "discard": "放弃草稿",

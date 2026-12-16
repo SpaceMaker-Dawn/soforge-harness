@@ -258,7 +258,6 @@
       "shapePlan": "計畫鏈",
       "shapeFreeCreate": "自由創作鏈"
     },
-
     "plugins": {
       "aria": "擴充與外掛",
       "eyebrow": "EXTENSIONS // LOCAL PLUGINS",
@@ -483,8 +482,8 @@
       "stageConfigHint": "每段可單獨覆寫解析度、取樣器、排程器、降噪與步數/CFG/種子；留空或保持預設則沿用內建範本。三視圖與解構圖的提示詞留空時沿用範本；種子留空時由主視覺種子自動派生。儲存後作為工作台該技能的預設配置。",
       "generation": "生成配置",
       "generationMono": "GENERATION",
-      "generationHint": "步數、CFG 與種子作為工作台輸入框的預設值，送出前仍可修改；解析度、取樣器、排程器與降噪在每次生成時直接生效。",
-      "sizeComposerHint": "留空依工作台所選比例輸出",
+      "generationHint": "步數、CFG 與種子是本品能的產生預設值；輸入區的手填參數入口退場後，這裡就是本輪生效值。解析度、取樣器、排程器與降噪只在本輪尺寸鏈沒有結論時兜底生效。",
+      "sizeComposerHint": "留空則由本輪尺寸決定鏈（AI 指令 / 訊息指令）給出，工作台比例僅作兜底",
       "widthAria": "{stage} 輸出寬度",
       "heightAria": "{stage} 輸出高度",
       "samplerAria": "{stage} 取樣器",
@@ -506,8 +505,7 @@
       "positive": "預設正向提示詞",
       "negative": "預設負向提示詞",
       "positivePlaceholder": "留空則不預填；新建會話選中該技能時寫入提示詞輸入框。",
-      "negativePlaceholder": "留空則沿用工作流內建負向提示詞。",
-      "promptHint": "預設提示詞只寫入輸入框，仍可在傳送前修改；負向提示詞會展開在輸入框下方。",
+      "promptHint": "預設提示詞只寫入輸入框，仍可在傳送前修改；本輪反向提示詞改由整理鏈與命中的預設片段決定，不再從這裡預填。",
       "unsaved": "有未儲存的修改",
       "savedHint": "修改會立即儲存到本機",
       "discard": "放棄草稿",

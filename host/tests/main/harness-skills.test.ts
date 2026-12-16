@@ -124,7 +124,9 @@ describe('HarnessSkillCatalog', () => {
     expect(plan.request).toMatchObject({
       mode: 't2i',
       prompt: 'a hero',
-      negative: 'saved negative',
+      // 1108 I-06：设置页的内置负向存量不再进生成请求（手填入口已退场）——列仍在库里在场，
+      // 只是这条回落腿断开；本轮反向只可能来自整理链与建议卡。
+      negative: '',
       count: 2,
       ratio: { ratio: '2:3' },
       seed: '9',

@@ -392,9 +392,23 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     }
   })
 
-  test('窄屏让位次序＝高级文案 → 来源徽章；座位与「+」永不折叠', () => {
-    expect(css).toMatch(/\.composer-advanced-label\s*\{[^}]*display:\s*none/)
+  /**
+   * 1108 I-05：「高级」入口与其抽屉整体退场，`workspace.css` 里那族样式同批删除，
+   * 所以窄屏让位链只剩「来源徽章」一档。原「高级文案 → 来源徽章」的两级折叠判据在此翻正。
+   */
+  test('窄屏让位＝来源徽章；座位、「+」与张数步进永不折叠（1108 I-05 后高级入口已退场）', () => {
     expect(css).toMatch(/\.composer-seat-badge\s*\{[^}]*display:\s*none/)
+    // 退场用「不存在」锁，不用 `hidden`：入口文案、组件、样式族与抽屉容器都不该再出现在源码或产物里
+    expect(composer).not.toContain('ComposerAdvancedDrawer')
+    expect(composer).not.toContain("t('composer.advanced')")
+    expect(composer).not.toContain('composer-advanced-label')
+    expect(css).not.toContain('composer-advanced-label')
+    expect(css).not.toContain('ws-advanced-drawer')
+    // 张数步进是输入区唯一保留的生成参数控件，且复用的类名在两份样式表里都真有规则
+    // （防 `.settings-agents-callable*` 那类「类名有、CSS 0 规则」的零间距陷阱）
+    expect(composer).toContain('<span className="ctl ctl-count"')
+    expect(css).toMatch(/\.ws-page \.ctl-count\s*\{/)
+    expect(css).toMatch(/\.app-window \.ctl-count button:disabled\s*\{/)
     // 工作区名已从 hero 行去重删除（只在底部 .composer-context 保留一处）
     expect(composer).not.toContain('composer-hero-workspace')
     expect(css).not.toContain('composer-hero-workspace')
@@ -405,6 +419,7 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
       'composer-seat-select',
       'composer-seat-label',
       'composer-tool-select',
+      'ctl-count',
     ]) {
       expect(css, `窄屏收掉了 .${keep}（唯一入口不能丢）`).not.toMatch(
         new RegExp(`\\.${keep}\\s*\\{[^}]*display:\\s*none`),

@@ -128,7 +128,6 @@
     "workflowAria": "生成工作流",
     "referencePreviewAlt": "参考图预览",
     "removeReference": "移除参考图",
-    "negativePlaceholder": "负向提示词：低清晰度、结构错误、水印、额外肢体…",
     "remove": "移除",
     "attachTitle": "挂载参考图（参考图编辑必需）",
     "customAttachTitle": "挂载参考图（该技能工作流含参考图输入）",
@@ -137,47 +136,9 @@
     "countTitle": "生成张数",
     "decreaseCount": "减少生成张数",
     "increaseCount": "增加生成张数",
-    "negative": "负向",
-    "generation": {
-      "title": "生成配置"
-    },
-    "advanced": "高级",
     "stop": "停止",
     "generate": "生成",
     "newline": "换行",
-    "seedPlaceholder": "留空随机",
-    "archiveNote": "步数、CFG 与种子默认取技能设置，可按段覆盖；种子留空时自动派生。",
-    "sampling": {
-      "title": "采样参数",
-      "stepsAria": "{stage}采样步数",
-      "cfgAria": "{stage} CFG",
-      "seedAria": "{stage}随机种子",
-      "seedAuto": "自动"
-    },
-    "customParams": {
-      "title": "工作流参数",
-      "note": "参数来自导入的工作流；修改只作用于本次生成。",
-      "empty": "该工作流没有可调参数"
-    },
-    "stagePrompts": {
-      "title": "分镜提示词",
-      "summaryNone": "后两段使用内置提示词",
-      "summarySome": "{n} 段已自定义",
-      "builtin": "内置",
-      "custom": "已自定义",
-      "positive": "正向",
-      "negative": "追加负向",
-      "positivePlaceholder": "留空沿用工作流内置正向",
-      "negativePlaceholder": "留空时仅内置与共享负向生效",
-      "replaceNegative": "替换内置负向",
-      "viewBuiltin": "查看内置",
-      "hideBuiltin": "收起内置",
-      "useBuiltin": "恢复内置",
-      "builtinPositive": "内置正向",
-      "builtinNegative": "内置负向",
-      "expandAria": "展开 {stage} 提示词",
-      "collapseAria": "收起 {stage} 提示词"
-    },
     "toasts": {
       "unsupportedType": "仅支持 PNG / JPG / WebP 参考图",
       "maxReferences": "参考图最多 {max} 张",
@@ -368,7 +329,7 @@
     "promptLabel": "整理后的提示词",
     "positiveLabel": "正向提示词",
     "negativeLabel": "反向提示词",
-    "negativeHint": "此处为本轮整理项与输入框已有反向要求的合并结果；确认后会追加到工作流自带的负向基线，不覆盖基线",
+    "negativeHint": "此处为本轮整理链与命中的预设片段给出的反向要求；确认后会追加到工作流自带的负向基线，不覆盖基线",
     "summaryLabel": "总结",
     "ruleBadge": "规则整理（未走模型）",
     "ruleSummaryOff": "未走模型：正向按原文追加通用画质与结构词，反向追加通用缺陷词",
@@ -398,7 +359,8 @@
     "quoteToast": "已引用到输入框 · 修改后发送即直通",
     "duplicateLabelToast": "同段标签出现多次，只取第一次出现的段",
     "quoteHintOld": "直通只认「引用」按钮：从旧消息复制「正向：…」文本再发送，会按普通请求重新整理",
-    "passThroughBadge": "本轮直通"
+    "passThroughBadge": "本轮直通",
+    "presetLabel": "预设片段"
   },
   "toasts": {
     "copied": "已复制到剪贴板",

@@ -68,14 +68,17 @@ describe('确认卡的总结块（2026-12-13）', () => {
 
     const bodies = [...container.querySelectorAll('.draft-body')]
     const labels = bodies.map((body) => body.querySelector('.draft-label')?.textContent)
-    expect(labels).toEqual(['正向提示词', '反向提示词', '总结'])
+    // 1108 I-07：该原文命中内置「身材」「服装」两枚预设片段 ⇒ 末尾多一块「预设片段」，
+    // 逐枚的两态判据见 `draft-preset-visibility-dom.test.tsx`（AC-13）
+    expect(labels).toEqual(['正向提示词', '反向提示词', '总结', '预设片段'])
   })
 
   test('无总结（重放链逐字复刻或未返回该字段）时不渲染空总结块', () => {
     for (const summary of [undefined, '   ']) {
       const { container, unmount } = renderCard(readyDraft(summary))
       expect(container.querySelector('[data-draft-summary]')).toBeNull()
-      expect(container.querySelectorAll('.draft-body')).toHaveLength(2)
+      // 正向 + 反向 + 预设片段（命中两枚内置片段）
+      expect(container.querySelectorAll('.draft-body')).toHaveLength(3)
       unmount()
     }
   })

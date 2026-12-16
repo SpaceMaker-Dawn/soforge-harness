@@ -123,7 +123,6 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
   const [savingSkillDraft, setSavingSkillDraft] = useState(false)
   const [importingSkill, setImportingSkill] = useState(false)
   const [builtinPromptDraft, setBuiltinPromptDraft] = useState('')
-  const [builtinNegativeDraft, setBuiltinNegativeDraft] = useState('')
   const [generationDraft, setGenerationDraft] = useState<SkillStageDraft>(() =>
     savedGenerationDraft('t2i', skillSettingsStore.get()),
   )
@@ -263,10 +262,7 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
     if (!entry) return false
     if (entry.kind === 'builtin') {
       const setting = skillSettings[entry.id]
-      if (
-        builtinPromptDraft.trim() !== (setting?.prompt ?? '') ||
-        builtinNegativeDraft.trim() !== (setting?.negativePrompt ?? '')
-      ) {
+      if (builtinPromptDraft.trim() !== (setting?.prompt ?? '')) {
         return true
       }
       // 单段技能只有一份生成配置；角色档案逐段比对
@@ -304,7 +300,6 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
     selectedEntry,
     skillSettings,
     builtinPromptDraft,
-    builtinNegativeDraft,
     generationDraft,
     archiveDrafts,
     customDraft,
@@ -363,7 +358,6 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
     if (entry.kind === 'builtin') {
       const setting = settings[entry.id]
       setBuiltinPromptDraft(setting?.prompt ?? '')
-      setBuiltinNegativeDraft(setting?.negativePrompt ?? '')
       syncArchiveDrafts(settings)
       if (isSingleStageBuiltin(entry)) setGenerationDraft(savedGenerationDraft(entry.id, settings))
       setCustomDraft(null)
@@ -642,9 +636,11 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
     if (!userId || !entry || savingSkillDraft) return
     setSavingSkillDraft(true)
     try {
+      // 1108 I-06：内置负向的手填位退场 ⇒ 保存时按存量值原样回写（不写空、不删列），
+      // 该值仍在库里在场，只是运行期不再进生成请求（回落腿见 `harness-runtime/skills.ts` 的同批改动）。
       const patch: Partial<SkillSettings> = {
         prompt: builtinPromptDraft.trim(),
-        negativePrompt: builtinNegativeDraft.trim(),
+        negativePrompt: skillSettings[entry.id]?.negativePrompt ?? '',
       }
       if (entry.id === 'archive') patch.archive = archiveConfigPayload()
       else if (isSingleStageBuiltin(entry)) patch.generation = generationPayload(entry.id)
@@ -978,20 +974,6 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
                             onChange={(event) => setBuiltinPromptDraft(event.target.value)}
                           ></textarea>
                         </div>
-                        <div className="settings-field">
-                          <label className="settings-field-label" htmlFor="archive-main-negative">
-                            {t('settings.skills.negative')}
-                          </label>
-                          <textarea
-                            id="archive-main-negative"
-                            value={builtinNegativeDraft}
-                            className="settings-textarea"
-                            rows={2}
-                            spellCheck={false}
-                            placeholder={t('settings.skills.negativePlaceholder')}
-                            onChange={(event) => setBuiltinNegativeDraft(event.target.value)}
-                          ></textarea>
-                        </div>
                         <SkillStageControls
                           label={t('stages.main')}
                           draft={archiveDrafts.main}
@@ -1072,20 +1054,8 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
                             onChange={(event) => setBuiltinPromptDraft(event.target.value)}
                           ></textarea>
                         </div>
-                        <div className="settings-field">
-                          <label className="settings-field-label" htmlFor="skillDefaultNegative">
-                            {t('settings.skills.negative')}
-                          </label>
-                          <textarea
-                            id="skillDefaultNegative"
-                            value={builtinNegativeDraft}
-                            className="settings-textarea"
-                            rows={2}
-                            spellCheck={false}
-                            placeholder={t('settings.skills.negativePlaceholder')}
-                            onChange={(event) => setBuiltinNegativeDraft(event.target.value)}
-                          ></textarea>
-                        </div>
+                        {/* 1108 I-06：单段内置技能的内置负向手填位退场（角色档案主视图同理），
+                            存量值保留在库，本轮反向只由整理链与预设片段决定 */}
                       </div>
                       <p className="settings-note">{t('settings.skills.promptHint')}</p>
                     </div>

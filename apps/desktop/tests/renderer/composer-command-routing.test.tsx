@@ -1,5 +1,5 @@
 import { createRef } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { WorkspaceComposer, type WorkspaceComposerHandle } from '@/components/WorkspaceComposer'
 import type { ComposerEnvironment } from '@/components/WorkspaceComposer'
@@ -128,7 +128,7 @@ describe('1101a I-05：提交路由（锁座指令 / 直通态 / 智能体原始
     expect(request.negative).toBe('')
   })
 
-  test('走智能体分支：onRunAgent 带上 request 快照（原文 trim 保留换行，反向 trim）', () => {
+  test('走智能体分支：onRunAgent 带上 request 快照（原文 trim 保留换行，反向恒空）', () => {
     const onRunAgent = vi.fn()
     const onSubmit = vi.fn()
     const ref = createRef<WorkspaceComposerHandle>()
@@ -145,7 +145,8 @@ describe('1101a I-05：提交路由（锁座指令 / 直通态 / 智能体原始
         })}
       />,
     )
-    act(() => ref.current!.setNegativeText('  模糊  '))
+    // 1108 I-06：反向的手填入口退场 ⇒ 输入区只剩创作框一枚多行输入，智能体腿的 `negative` 恒为空串
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' })
     expect(onSubmit).not.toHaveBeenCalled()
     expect(onRunAgent).toHaveBeenCalledTimes(1)
@@ -158,7 +159,7 @@ describe('1101a I-05：提交路由（锁座指令 / 直通态 / 智能体原始
     expect(onRunAgent.mock.calls[0]![0].request).toMatchObject({
       mode: 't2i',
       prompt: '第一行\n第二行',
-      negative: '模糊',
+      negative: '',
     })
   })
 })

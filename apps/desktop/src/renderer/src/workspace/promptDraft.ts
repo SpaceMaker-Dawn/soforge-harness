@@ -1,4 +1,5 @@
 import type { PromptIntent } from '@desktop/shared/ipc'
+import { ratioOptionOf, resolveSizePlan, type InstructionSizePlan } from '@core'
 import type { GenerationRequest } from '@/workspace/types'
 import type { ComposerDispatchFace, ComposerDispatchPlan, ComposerInputForm } from '@/workspace/composerMode'
 import { chainableComposerModeIds } from '@/workspace/composerModes'
@@ -36,6 +37,12 @@ export interface PendingPromptDraft {
   ruleCause?: string
   model?: string
   error?: { code: string; message: string }
+  /**
+   * 1108 R-05／R-07：本轮尺寸结论（比例 + 护栏收敛后的实际像素 + 命中词）。
+   * 建卡时先按消息文本走规则腿，整理回来后若模型给了比例／档位则复算覆盖；
+   * 缺省表示本轮没有任何尺寸信号，`request` 里的会话比例与技能默认原样生效。
+   */
+  size?: InstructionSizePlan
   /** 1101a I-04：自由创作链的关联运行号（非空才写）；草稿由分析步建议卡回填 */
   agentRunId?: string
   /** 提交时的参数快照；确认生成时不再读取输入框 */
@@ -139,16 +146,32 @@ export function parsePromptDraftCommand(text: string): PromptDraftCommand | null
   return null
 }
 
-/** 生成请求：确认使用整理后的正/反向提示词，直接生成保留用户原文。 */
+/**
+ * 生成请求：确认使用整理后的正/反向提示词，直接生成保留用户原文。
+ * 1108 R-05：两条出路都套用本轮尺寸结论——比例写回 `ratio`，像素写进 `skillConfig`，
+ * 由工作流编译侧的成对护栏兜住（显示值与生效值同源）。
+ */
 export function draftGenerationRequest(
   draft: PendingPromptDraft,
   kind: 'organized' | 'source',
 ): GenerationRequest {
-  if (kind === 'source') return { ...draft.request }
+  const sized = applyDraftSize(draft)
+  if (kind === 'source') return sized
   return {
-    ...draft.request,
+    ...sized,
     prompt: draft.prompt,
     negative: draft.negative.trim() || draft.request.negative,
+  }
+}
+
+/** 没有尺寸结论时原样返回提交快照，不凭空写 `skillConfig`。 */
+function applyDraftSize(draft: PendingPromptDraft): GenerationRequest {
+  const size = draft.size
+  if (!size) return { ...draft.request }
+  return {
+    ...draft.request,
+    ratio: ratioOptionOf(size.ratio),
+    skillConfig: { ...draft.request.skillConfig, width: size.width, height: size.height },
   }
 }
 
@@ -284,6 +307,7 @@ export class PromptDraftStore {
       summary: '',
       request,
       chain: checked,
+      size: resolveSizePlan({ text: request.prompt, sessionRatio: request.ratio.ratio }) ?? undefined,
       ...(agentRunId && agentRunId.trim() ? { agentRunId } : {}),
     }
     this.drafts.set(sessionId, draft)
@@ -323,6 +347,9 @@ export class PromptDraftStore {
       negative?: string
       intent?: PromptIntent
       summary?: string
+      /** 1108：整理链判定的比例／档位（宿主已按白名单过滤），任一在场就复算本轮尺寸 */
+      ratio?: string
+      tier?: InstructionSizePlan['tier']
       model: string
       origin?: 'llm' | 'rule'
       ruleCause?: string
@@ -339,6 +366,15 @@ export class PromptDraftStore {
     draft.origin = result.origin
     draft.ruleCause = result.origin === 'rule' ? (result.ruleCause ?? 'off') : undefined
     draft.error = undefined
+    if (result.ratio || result.tier) {
+      const sized = resolveSizePlan({
+        text: draft.source,
+        sessionRatio: draft.request.ratio.ratio,
+        modelRatio: result.ratio,
+        modelTier: result.tier,
+      })
+      if (sized) draft.size = sized
+    }
     // 1101a 返工：规则降级卡不归宿主确认门管（confirmGate 会报「没有等待中的确认步骤」），
     // 成型即脱钩运行号，让「开始生成」走直调链；模型建议卡仍保留运行号交给确认门放行。
     if (result.origin === 'rule') delete draft.agentRunId
