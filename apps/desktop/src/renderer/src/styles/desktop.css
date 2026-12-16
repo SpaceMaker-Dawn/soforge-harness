@@ -5070,7 +5070,8 @@ html[data-theme-style='daylight'] .sf-site .login-qr-mask {
   flex: none;
 }
 
-/* 1094 帧 17：默认会话态一节的右侧值位（下拉 + 徽标同排，间距比整行紧） */
+/* 1094 帧 17 起、1112 改面：右侧值位（下拉 + 徽标同排，间距比整行紧）。默认会话态一节退场后，
+   现盘唯一消费点是「通用」页的默认授权档位段（类名前缀未随迁页改名，登记为债，见 1112 实施方案）。 */
 .settings-agents-value {
   display: inline-flex;
   align-items: center;

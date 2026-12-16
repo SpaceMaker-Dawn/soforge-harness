@@ -151,7 +151,7 @@
 | REQ-P-08 | 外部（MCP）链的免应答位是宿主**进程级单值**，缺省 `ask`，切账号打回缺省 | 已实现 | `host/src/main/external-confirm-policy.ts`；`host/src/main/harness-plugins.ts` 的 `withExternalConfirmPolicy` | `external-policy-account-reset.test.ts` |
 | REQ-P-09 | 外部链进入判定核的 `client` 加 `mcp:` 前缀 | 已实现 | `EXTERNAL_CLIENT_PREFIX` / `withExternalClientTag` | `host/tests/main/harness-runtime.test.ts` |
 | REQ-P-10 | 外部确认策略读写闭环：只读读回 `IPC.externalConfirmPolicyGet` 对账，启动／切账号时失配或失败只重推 `ask` 一次并记日志（旧桥缺读方法跳过），只读徽标呈现策略与失配态（1106 AUTH-1） | 已实现（2026-12-15 落码；独立验收 AC-05…AC-07 通过） | `host/src/main/bindings/ipc/app-ipc.ts` 的 `externalConfirmPolicyGet` handler；`apps/desktop/src/preload/index.ts` 与 `apps/desktop/src/renderer/src/services/desktop.ts` 的 `getExternalConfirmPolicy`；`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts` 的 `pushExternalConfirmPolicy`；`apps/desktop/src/renderer/src/components/settings/ExternalConfirmPolicyBadge.tsx` | 1106 方案验收 AC-05…AC-07（独立验收通过，2026-12-15）；见 GAP-04 |
-| REQ-P-11 | 抬档需一次行内确认（`confirmOnSelect`，载体是行内展开而非第二层模态） | 已实现 | `apps/desktop/src/renderer/src/components/SettingsAgentsPanel.tsx` 的 `SettingsAuthTierSection` | DOM 用例 `auth-tier-composer-dom.test.tsx` |
+| REQ-P-11 | 抬档需一次行内确认（`confirmOnSelect`，载体是行内展开而非第二层模态） | 已实现 | `apps/desktop/src/renderer/src/components/settings/SettingsAuthTierSection.tsx` 的 `SettingsAuthTierSection`（无 props；自 1112 起挂载点在 `apps/desktop/src/renderer/src/components/settings/SettingsGeneralPanel.tsx`，原写作 `components/SettingsAgentsPanel.tsx` 为陈旧载体） | DOM 用例 `auth-tier-composer-dom.test.tsx` |
 
 ### 5.6 引擎与工作流（REQ-W）
 
@@ -221,7 +221,7 @@
 | 编号 | 需求 | 状态 | 落地位置 | 复算 |
 | --- | --- | --- | --- | --- |
 | REQ-U-01 | 设置左侧导航按五层链路补条目：智能体 / 技能 / 工具 / 工作流模板四条在场 | 部分实现 | `apps/desktop/src/renderer/src/components/SettingsScreen.tsx` 的导航分组 | 模式层只读页已落（1105，2026-12-15；`SettingsScreen.tsx` 的 `agent-presets` 项与 `SettingsAgentPresetsPanel.tsx`，**2026-12-16 更名批**：该页原称「会话模式」，现称「Agent 预设」）；可管理／自定义模式未做（见 GAP-03／GAP-05） |
-| REQ-U-02 | 授权档位以设置内区块形态存在，无作用域时禁用 | 已实现 | `SettingsAuthTierSection`（挂在智能体面板内） | DOM 用例 |
+| REQ-U-02 | 授权档位以设置内区块形态存在，无作用域时禁用 | 已实现 | `SettingsAuthTierSection`（自 1112 起由「通用」页 `SettingsGeneralPanel` 挂载，此前挂在智能体面板内；段内控件与 `hasTierScope()` 置灰门逐字未变） | DOM 用例 `auth-tier-composer-dom.test.tsx`，含 1112 的源码装配锁 |
 | REQ-U-03 | 工具页默认参数只读回显；`image.archive` / `image.custom` 标注不在单段取键域 | 部分实现 | `SettingsToolsPanel.tsx`（路由骨架 + 来源徽标） | 真机复点未做 |
 | REQ-U-04 | `comfy.*` 原语不在渲染层枚举（按「显式未接入」渲染） | 已实现（有意为之） | `docs/CONTRACTS.md` 与设置页取数面 | 原语计数断言 |
 | REQ-U-05 | 会话输入区：band 化两枚下拉（会话前）+ 会话区顶部只读徽标（会话后），输入框内不留芯片 | 已实现 | `apps/desktop/src/renderer/src/components/WorkspaceView.tsx` | DOM 判据 |
@@ -372,6 +372,12 @@ V-11…V-14 一类需要往源码注红的反向证据臂**本棒未跑**（本�
    三件**残余**（本批不静默）：① 关键词分派算法仍在位但**已无生产消费方**——`apps/desktop/src/renderer/src/workspace/agentRouting.ts` 的 `resolveAgentRouting` 只被 `apps/desktop/tests/renderer/agentRouting.test.ts` 与 `scripts/check-agent-keywords.mjs` 的规则镜像读到，故该闸门的 C-09a…C-09e 复算的是「若恢复自动分派即应成立」的词表面，不再描述界面上生效的行为，`docs/news/02-子智能体身份与调度矩阵.md` §4.1 的「现状的自动分派刻意是同步字符串匹配」句自本批改口（该句已就地加注）；② `apps/desktop/tests/**` 不在任何 tsconfig 的 include 面内，`npm run typecheck` 看不见夹具里的死属性（本批从 10 份用例里剥掉的 `onModeChange: vi.fn()` 即属此类），该面靠脚本剥离＋逐件 md5/EOL 现读核，不声称闸门覆盖；③ `workspace.draft.direct` 一类草稿死键在本批开始前 HEAD 就已无消费方，属存量面，本批只登记不顺手清。
 
    复算（2026-12-16 现读）：`grep -rn "AGENT_SEAT_AUTO\|AGENT_SEAT_GENERATE" apps/desktop/src` 只剩 `WorkspaceView.tsx` 里一句过去式溯源注释；`grep -rn "composer-seat-badge\|composer-tool-select" apps/desktop/src` 与六语 `workspace.json` 的 `composer.routing` 组均 0 命中；`grep -rn "toolTitle" apps/desktop/src/renderer/src/locales` 0 命中（`agents.free.toolTitle`「出图工具」随工具位下拉六语同删，`agents.free` 只剩 `organize`）；`grep -n "roundEdit" apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` 命中附件判定与提交两处。分组的复算口径：内置清单 15 枚里可调集非空者 7 枚（`grep -c "callableOverride: \[" packages/harness-agent/src/identity.ts`＝7、`grep -c "callableOverride: null,"` 同文件＝8；两枚骨架 kit 都把 `available` 硬编码为 `true`，故座位数＝7 而非「7 减去停用」），真机下拉读数也是这 7 行。
+9. **默认值面归属（2026-12-16 1112 批，代码与文档已入库）**：设置中心「智能体管理」页不再承载任何默认值写入口——「本工作区默认会话态」小节**撤销**（用户口径＝它源自对「会话态」轴的理解偏差，不是搬家，判据随 R-01 作废）、「本工作区默认 Agent 预设」只留「Agent 预设」页的卡上「设为默认」与页头「恢复内置默认」（重复入口退场）、「默认授权档位」段整段**移挂**到「通用」页（`apps/desktop/src/renderer/src/components/settings/SettingsAuthTierSection.tsx` 无 props、组件本体一字未改，只换挂载方）。数据面零迁移：`ws.<id>` 的 `defaultMode`／`defaultSeat` 两字段形状与 `soforge.authRunTier` 未动，已存值继续按链解析。五件套见 [1112 需求清单](02-需求/1112-智能体管理页默认值面收敛/1112-智能体管理页默认值面收敛-需求清单.md)。
+
+   三条**后果与残余**（本批不静默）：① `settings.agents.default*` 22 枚里 **21 枚孤儿**（`defaultMode*` 全 12 枚 ＋ `defaultSeat*` 除 `defaultSeatReset` 外的 9 枚）× 六语＝126 串失去界面消费点，按 1112 方案评估 D-04 登记保留、删除另批；② `apps/desktop/src/renderer/src/services/agent-context-prefs.ts` 的 `writeWorkspaceDefaultMode` 自此**零生产调用点**，`apps/desktop/src/renderer/src/workspace/composerModes.ts` 的 `defaultableComposerModes` 与 `apps/desktop/src/renderer/src/workspace/composerMode.ts` 的 `hasWorkspaceDefaultMode` 只剩表内自检与门面再导出（读侧链按 R-04 保留，不删写侧函数＝1112 D-05）；③ 曾设过工作区默认会话态的用户，其值**仍生效但界面不再显示、也不提供撤销位**，是否给「通用」页加只读明示位待用户单独拍板（1112 方案评估 §6 第 2 条）。
+
+   复算（2026-12-16 现读）：`grep -n "settings-default-mode\|settings-default-seat\|SettingsAuthTierSection\|defaultableComposerModes" apps/desktop/src/renderer/src/components/settings/SettingsAgentsPanel.tsx` 0 命中、该件 410 → 143 行（`wc -l`）；`grep -n "<SettingsAuthTierSection" apps/desktop/src/renderer/src/components/settings/SettingsGeneralPanel.tsx` 命中挂载一处；逐键孤儿复算＝在 `apps/desktop/src`、`host/src`、`core`、`packages` 的 `.ts?(x)` 全文（366 文件）里查 `settings.agents.<key>`，存活仅 `defaultSeatReset` 一枚（消费点＝「Agent 预设」页撤侧）。判据面＝`apps/desktop/tests/renderer/auth-tier-composer-dom.test.tsx` 的源码装配锁（挂载同屏形制下 testid 命中不分辨页面，故不用 DOM 命中判归属）＋ `apps/desktop/tests/renderer/settings-agents-callable-dom.test.tsx` 与 `apps/desktop/tests/renderer/composer-mode-inject-dom.test.tsx` 的退场锁；旧判据件 `apps/desktop/tests/renderer/settings-default-mode-dom.test.tsx` 已删（`docs/` 内仍有 14 处指向它的历史轮次引用，按当时态照录）。
+
 ## 11. 关联文档
 
 | 文档 | 内容 |

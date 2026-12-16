@@ -237,7 +237,7 @@
       "loading": "Loading Agent presets…",
       "loadFailed": "Failed to load the Agent preset catalog. Please try again later.",
       "empty": "No Agent presets to show yet.",
-      "note": "Enablement and the default session mode are still configured on the Agent management page; this page only sets the workspace default preset and offers no entry editing.",
+      "note": "Enablement is still configured on the Agent management page; this page lists the presets and lets you mark the selected one as the workspace default, without editing entries.",
       "count": "{count} items",
       "metaForms": "Forms",
       "metaSessionShape": "Session shape",

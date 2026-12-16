@@ -237,7 +237,7 @@
       "loading": "Agent-Presets werden geladen…",
       "loadFailed": "Der Agent-Preset-Katalog konnte nicht geladen werden. Bitte später erneut versuchen.",
       "empty": "Noch keine Agent-Presets vorhanden.",
-      "note": "Aktivierung und Standard-Sitzungsstatus werden weiterhin auf der Seite „Agentenverwaltung“ eingestellt; diese Seite legt nur das Standard-Preset des Arbeitsbereichs fest und bearbeitet keine Einträge.",
+      "note": "Aktivierung erfolgt weiterhin auf der Seite Agentenverwaltung; diese Seite listet die Presets und erlaubt, das ausgewählte als Standard dieses Arbeitsbereichs zu setzen, ohne Einträge zu bearbeiten.",
       "count": "{count} Einträge",
       "metaForms": "Verfügbare Formen",
       "metaSessionShape": "Sitzungskette",

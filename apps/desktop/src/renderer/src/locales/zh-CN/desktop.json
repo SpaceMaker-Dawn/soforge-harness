@@ -237,7 +237,7 @@
       "loading": "正在加载 Agent 预设…",
       "loadFailed": "Agent 预设目录加载失败，请稍后重试。",
       "empty": "当前没有可展示的 Agent 预设。",
-      "note": "Agent 预设的启停与默认会话态仍在「智能体管理」页设置；本页只写「本工作区默认 Agent 预设」这一项，不提供条目编辑入口。",
+      "note": "Agent 预设的启停仍在「智能体管理」页设置；本页列出预设，并可把选中的一枚记为本工作区的默认预设，不提供条目编辑入口。",
       "count": "{count} 项",
       "metaForms": "可用形态",
       "metaSessionShape": "会话链",
