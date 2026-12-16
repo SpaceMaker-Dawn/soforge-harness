@@ -1,7 +1,6 @@
 import type {
   AgentPresetRoutingKeywords,
   AgentPresetSessionShape,
-  AgentRunInputMode,
 } from '@soforge/harness-protocol'
 import { createArtistPreset, type ArtistPresetSpec } from './artist-preset-kit.ts'
 import { createCommercePreset, type CommercePresetSpec } from './commerce-preset-kit.ts'
@@ -42,12 +41,12 @@ import { FURNITURE_STYLES } from './presets/data/furniture/styles.ts'
  * 1102（1099 D-19）：内置智能体身份的**唯一声明点**。
  *
  * 一条记录同时承载过去分散在六面的语义：清单条目（`id`／顺序）、骨架选型与 spec 入参、
- * 可调集与族别禁集、分派词表、描述符投影（`forms`／`sessionShape`／`routingKeywords`）与
+ * 可调集与族别禁集、分派词表、描述符投影（`sessionShape`／`routingKeywords`）与
  * `AGENT.md` 镜像锚。`AGENT_PRESET_MANIFEST`、`CALLABLE_PRESET_BANS`、`VISUAL_FAMILY_PRESET_IDS`
  * 与各预设常量全部由本数组派生；`presets/*.ts` 只保留语料出处注释与指向本文件的薄转发。
  *
  * 顺序即清单顺序即界面顺序（前 8 枚既有子智能体、尾 7 枚用户面模式角色：1098 的 4 枚 + 1107 的 3 枚）。
- * `forms` 非空有序、**首项为默认形态**；`sessionShape` 只给 `agent-artist` 自由创作链。
+ * `sessionShape` 只给 `agent-artist` 自由创作链（1114 D-01：`forms` 随形态轴退场，记录不再声明形态）。
  * `routingKeywords` 的 `object`／`context` 两档权重由渲染层规则常量持有（2／1），这里只承载词面。
  */
 
@@ -162,8 +161,7 @@ interface AgentIdentityRecordBase {
   readonly name: string
   readonly description: string
   readonly family: AgentIdentityFamily
-  /** 可用运行形态，有序且首项为默认形态。 */
-  readonly forms: readonly AgentRunInputMode[]
+  /** 会话链形态：`plan` 走计划事件链，`free-create` 走自由创作链；与 1114 D-01 退场的运行形态轴无关。 */
   readonly sessionShape: AgentPresetSessionShape
   readonly skeleton: AgentIdentitySkeleton
   /** 所属族别禁集：声明可调集时按族成员整体排除（新 id 归族即自动受禁）。 */
@@ -211,7 +209,6 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '角色智能体',
     description: '从小说章节提取或从零创作角色设定，调用文生图生成角色主图，并按需生成细节设定图。',
     family: 'visual',
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     skeleton: 'createVisualPreset',
     spec: {
@@ -245,7 +242,6 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '场景智能体',
     description: '从小说章节提取或从零创作场景设定，调用文生图生成场景主图，并按需生成细节设定图。',
     family: 'visual',
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     skeleton: 'createVisualPreset',
     spec: {
@@ -278,7 +274,6 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '怪物智能体',
     description: '从小说章节提取或从零创作怪物设定，调用文生图生成怪物主图，并按需生成细节设定图。',
     family: 'visual',
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     skeleton: 'createVisualPreset',
     spec: {
@@ -311,7 +306,6 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '武器智能体',
     description: '从小说章节提取或从零创作武器设定，调用文生图生成武器主图，并按需生成细节设定图。',
     family: 'visual',
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     skeleton: 'createVisualPreset',
     spec: {
@@ -343,7 +337,6 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '载具智能体',
     description: '从小说章节提取或从零创作载具设定，调用文生图生成载具主图，并按需生成细节设定图。',
     family: 'visual',
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     skeleton: 'createVisualPreset',
     spec: {
@@ -377,7 +370,6 @@ export const AGENT_IDENTITY_RECORDS = [
     description:
       '按平台规范与商品类目生成商品详情页配图：识别投放平台与类目，输出白底主图、场景图与卖点图（无字底图，文案后期添加）。',
     family: 'ecommerce',
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     skeleton: 'createCommercePreset',
     spec: {
@@ -391,10 +383,6 @@ export const AGENT_IDENTITY_RECORDS = [
       inputHints: {
         createLabel: '描述商品需求',
         instructionPlaceholder: '需求：平台 京东；类目 蓝牙耳机；人群 通勤白领；卖点 降噪与续航',
-        analyzeLabel: '粘贴商品资料',
-        analyzePlaceholder:
-          '粘贴商品资料：标题、参数、卖点、评价都可以。例如：ANC 主动降噪蓝牙耳机，40dB 深度降噪，单次续航 10 小时…',
-        analyzeEmptyError: '粘贴商品资料后才能开始分析',
       },
     },
     banFamilies: [],
@@ -419,7 +407,6 @@ export const AGENT_IDENTITY_RECORDS = [
     description:
       '为点餐系统生成餐品配图：识别菜品形态、风味区与点餐渠道，输出菜品主图、质感特写与套餐场景图（无字底图，菜名价格后期添加）。',
     family: 'food',
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     skeleton: 'createMenuPreset',
     spec: {
@@ -441,10 +428,6 @@ export const AGENT_IDENTITY_RECORDS = [
       inputHints: {
         createLabel: '描述菜品需求',
         instructionPlaceholder: '需求：菜名 水煮鱼；渠道 外卖平台；口味 中辣；份量 分享装（大盆）；器皿 深盘',
-        analyzeLabel: '粘贴菜单文本',
-        analyzePlaceholder:
-          '粘贴菜单文本：菜名 + 简介 + 价格行都可以。例如：宫保鸡丁 38 元 鸡丁与花生米爆炒，干辣椒段与花椒提香，微辣…',
-        analyzeEmptyError: '粘贴菜单文本后才能开始分析',
       },
     },
     banFamilies: [],
@@ -469,7 +452,6 @@ export const AGENT_IDENTITY_RECORDS = [
     description:
       '为家具商品系统生成配图：识别家具形态、空间、风格与材质，输出白底主图、空间场景图、材质细节与成套系列图（无字底图，尺寸与文案后期添加）。',
     family: 'furniture',
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     skeleton: 'createFurniturePreset',
     spec: {
@@ -494,10 +476,6 @@ export const AGENT_IDENTITY_RECORDS = [
       inputHints: {
         createLabel: '描述配图需求',
         instructionPlaceholder: '需求：L 型转角真皮沙发；空间 客厅；风格 意式极简；材质 头层牛皮+黑钛；渠道 电商主图',
-        analyzeLabel: '粘贴商品资料',
-        analyzePlaceholder:
-          '粘贴家具商品资料：型号 + 名称 + 尺寸 + 材质 + 卖点。例如：SF-2203 三人位布艺沙发 2200×950×820mm 白蜡木框架 + 棉麻面料，可拆洗…',
-        analyzeEmptyError: '粘贴家具商品资料后才能开始分析',
       },
     },
     banFamilies: [],
@@ -523,7 +501,6 @@ export const AGENT_IDENTITY_RECORDS = [
     description:
       '拆解小说章节或既有剧本，给出爆款拆解结论、设定基线与候选清单，供可点名的子智能体接手画面；不产出图片。',
     family: 'orchestration',
-    forms: ['analyze'],
     sessionShape: 'plan',
     skeleton: 'createOrchestrationPreset',
     spec: {
@@ -565,10 +542,9 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
 拆解结论：
 {{steps.analyze.parsed}}`,
       },
+      // 1114 D-01：形态轴退场后输入位只剩一枚，原「分析位」的粘贴口径迁到指令位继续生效
       inputHints: {
-        analyzeLabel: '粘贴章节或剧本文本',
-        analyzePlaceholder: '粘贴小说章节、已有剧本或竞品片段：可以只给关键几场，长文本更利于定位钩子。',
-        analyzeEmptyError: '粘贴章节或剧本文本后才能开始拆解',
+        instructionPlaceholder: '粘贴小说章节、已有剧本或竞品片段：可以只给关键几场，长文本更利于定位钩子。',
       },
     },
     banFamilies: ['ecommerce'],
@@ -600,7 +576,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     description:
       '按创作指令给出设定要点与分镜表，逐镜产出镜头提示词与拍摄理由，供可点名的子智能体接手成图；不产出图片。',
     family: 'orchestration',
-    forms: ['create'],
     payloadRequired: true,
     sessionShape: 'plan',
     skeleton: 'createOrchestrationPreset',
@@ -666,7 +641,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     description:
       '先分析用户的一句糙词，给出含正向、反向提示词与成图说明的建议卡，确认后出一张能直接用的单张成图；有改图要求时再按说明改图。',
     family: 'artist',
-    forms: ['create'],
     payloadRequired: true,
     sessionShape: 'free-create',
     skeleton: 'createArtistPreset',
@@ -713,7 +687,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     description:
       '读商品资料先定平台与类目，按类目换位判定由哪一员主力交付，产出成套图规范、留白位清单与运营结论；不产出图片。',
     family: 'orchestration',
-    forms: ['analyze'],
     sessionShape: 'plan',
     skeleton: 'createOrchestrationPreset',
     spec: {
@@ -744,10 +717,9 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
 换位判定：
 {{steps.triage.text}}`,
       },
+      // 1114 D-01：形态轴退场后输入位只剩一枚，原「分析位」的粘贴口径迁到指令位继续生效
       inputHints: {
-        analyzeLabel: '粘贴商品资料',
-        analyzePlaceholder: '粘贴商品标题、卖点、规格与目标渠道：资料越全，类目换位判定越稳。',
-        analyzeEmptyError: '粘贴商品资料后才能开始类目换位判定',
+        instructionPlaceholder: '粘贴商品标题、卖点、规格与目标渠道：资料越全，类目换位判定越稳。',
       },
     },
     banFamilies: ['visual'],
@@ -770,7 +742,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     description:
       '读账号现状与热点素材，给出起号路线、选题排期、开场抓手与更新节奏，并把封面与画面口径交给可点名的子智能体接手；不产出图片。',
     family: 'orchestration',
-    forms: ['analyze'],
     sessionShape: 'plan',
     skeleton: 'createOrchestrationPreset',
     spec: {
@@ -811,10 +782,9 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
 起号诊断：
 {{steps.audit.parsed}}`,
       },
+      // 1114 D-01：形态轴退场后输入位只剩一枚，原「分析位」的粘贴口径迁到指令位继续生效
       inputHints: {
-        analyzeLabel: '粘贴账号现状与热点素材',
-        analyzePlaceholder: '粘贴账号数据、对标片段与在跟的热点素材：素材越具体，起号路线与选题排期越稳。',
-        analyzeEmptyError: '粘贴账号现状与热点素材后才能开始起号诊断',
+        instructionPlaceholder: '粘贴账号数据、对标片段与在跟的热点素材：素材越具体，起号路线与选题排期越稳。',
       },
     },
     banFamilies: [],
@@ -848,7 +818,6 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     description:
       '按广告创作指令先定创意概念与主视觉方向，给出广告脚本骨架与逐条画面口径建议，供可点名的子智能体接手成图；不产出图片。',
     family: 'orchestration',
-    forms: ['create'],
     payloadRequired: true,
     sessionShape: 'plan',
     skeleton: 'createOrchestrationPreset',
@@ -909,7 +878,6 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     description:
       '按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，给出开篇样章与设定要点清单，供可点名的子智能体接手设定图；不产出图片。',
     family: 'orchestration',
-    forms: ['create'],
     payloadRequired: true,
     sessionShape: 'plan',
     skeleton: 'createOrchestrationPreset',
@@ -1032,7 +1000,6 @@ function withDescriptorProjection(preset: AgentPreset, record: AgentIdentityReco
     ...preset,
     descriptor: {
       ...preset.descriptor,
-      forms: record.forms,
       sessionShape: record.sessionShape,
       routingKeywords: record.routingKeywords,
       ...(record.payloadRequired === true ? { payloadRequired: true } : {}),

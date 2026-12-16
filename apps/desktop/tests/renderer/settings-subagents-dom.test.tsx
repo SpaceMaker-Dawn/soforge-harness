@@ -64,7 +64,6 @@ interface FixtureDescriptor {
   capabilities: string[]
   available: boolean
   description?: string
-  forms?: string[]
   sessionShape?: string
   callablePresets?: string[]
 }
@@ -77,7 +76,6 @@ const FIXTURE: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['analyze'],
     sessionShape: 'plan',
     callablePresets: ['agent-character', 'agent-ghost'],
   },
@@ -88,7 +86,6 @@ const FIXTURE: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['create'],
     sessionShape: 'free-create',
     callablePresets: ['agent-scene'],
   },
@@ -99,7 +96,6 @@ const FIXTURE: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['skills.invoke'],
     available: true,
-    forms: ['analyze', 'create'],
     sessionShape: 'plan',
     callablePresets: [],
   },
@@ -110,7 +106,6 @@ const FIXTURE: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['skills.invoke'],
     available: true,
-    forms: ['create'],
     sessionShape: 'plan',
     callablePresets: [],
   },
@@ -121,7 +116,6 @@ const FIXTURE: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['skills.invoke'],
     available: true,
-    forms: ['create'],
   },
 ]
 
@@ -194,7 +188,7 @@ describe('1109「技能管理」页承载子智能体', () => {
     expect(hidden.style.display, '子智能体页又挤回 tools 段').toBe('none')
   })
 
-  test('资产子智能体组按目录派生：条数复算、缺描述走回退文案、形态与会话链标签留在行内', async () => {
+  test('资产子智能体组按目录派生：条数复算、缺描述走回退文案、会话链标签留在行内', async () => {
     render(<SettingsSubagentsPanel />)
     await waitFor(() => expect(screen.getByTestId('subagents-asset-group')).toBeTruthy())
 
@@ -210,8 +204,13 @@ describe('1109「技能管理」页承载子智能体', () => {
     expect(character.textContent).toContain('角色智能体')
     expect(character.textContent).toContain('agent-character')
     expect(character.textContent).toContain('角色设定')
-    expect(character.textContent).toContain(ZH.agentPresets.metaForms)
     expect(character.textContent).toContain(ZH.agentPresets.metaSessionShape)
+    // 1114 D-01：这一行原先还锁 `toContain(ZH.agentPresets.metaForms)`——该词条六语已删（读回来是
+    // `undefined`，`toContain(undefined)` 直接抛），行内「可用形态: 分析模式」整枚退场。
+    // 反锁点名而不是泛匹配「模式」：本页目录数据里 `agent-artist` 的描述本身就是「自由模式」。
+    for (const copy of ['可用形态', '分析模式', '创作模式', '极简模式']) {
+      expect(character.textContent, `子智能体行又出现形态文案：${copy}`).not.toContain(copy)
+    }
 
     // 缺 description 的那员走描述符回退文案，不留一行假说明
     const furniture = screen.getByTestId('subagents-asset-row-agent-furniture')

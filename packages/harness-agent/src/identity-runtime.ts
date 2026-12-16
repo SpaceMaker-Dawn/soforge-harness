@@ -1,4 +1,4 @@
-import { AGENT_RUN_MODES, type AgentPresetSessionShape } from '@soforge/harness-protocol'
+import { type AgentPresetSessionShape } from '@soforge/harness-protocol'
 import {
   AGENT_IDENTITY_RECORDS,
   CALLABLE_PRESET_BANS,
@@ -17,7 +17,7 @@ import { callablePresetProblem } from './preset.ts'
  * （fail-closed）。持久化落点与目录化加载属未拍板项（OPEN-03 与运行期身份落点），不在本批。
  *
  * 校验复用既有闭集与判据：骨架六份工厂闭集（`AgentIdentitySkeleton` 不得新开第七份）、
- * 族别闭集、协议形态两值（`AGENT_RUN_MODES`）与会话链两值（`plan`／`free-create`）、
+ * 族别闭集与会话链两值（`plan`／`free-create`）、
  * 可调集校验 `callablePresetProblem`（在册／自含／禁集；禁集来自 `banFamilies` 派生并上
  * `CALLABLE_PRESET_BANS`）。`spec` 只校验为非数组对象——深层字段由对应骨架工厂承担，本批不展开。
  */
@@ -100,16 +100,6 @@ export function validateRuntimeIdentity(
     return { ok: false, reason: `身份 ${id} 的骨架不在六份工厂闭集内: ${String(record.skeleton)}` }
   }
 
-  const forms = record.forms
-  if (!Array.isArray(forms) || forms.length === 0) {
-    return { ok: false, reason: `身份 ${id} 的 forms 必须是非空数组` }
-  }
-  if (!forms.every((mode) => typeof mode === 'string' && (AGENT_RUN_MODES as readonly string[]).includes(mode))) {
-    return { ok: false, reason: `身份 ${id} 的 forms 含未知形态: ${forms.map(String).join('/')}` }
-  }
-  if (new Set(forms).size !== forms.length) {
-    return { ok: false, reason: `身份 ${id} 的 forms 含重复项` }
-  }
   if (
     typeof record.sessionShape !== 'string' ||
     !SESSION_SHAPES.includes(record.sessionShape as AgentPresetSessionShape)

@@ -1,6 +1,5 @@
 import type { ToolDefinition } from '@soforge/harness-tool'
-import type { AgentRunInput, AgentRunInputMode } from '@soforge/harness-protocol'
-import { agentRunModeSpecOf, type AgentRunPayloadField } from '../run-modes.ts'
+import type { AgentRunInput } from '@soforge/harness-protocol'
 import type { AgentPreset, AgentPlanStep } from '../preset.ts'
 
 /**
@@ -59,7 +58,7 @@ export const DISPATCH_AGENT_TOOL: ToolDefinition = {
 
 export const DISPATCH_TOOLS: readonly ToolDefinition[] = [DISPATCH_AGENT_TOOL]
 
-/** 分析形态的载荷引用名（`when` 与模板占位符里都按它写，见各 kit 的首步）。 */
+/** 资料分析步的载荷引用名（`when` 与模板占位符里都按它写，见各 kit 的首步）。 */
 const CHAPTER_TEXT_PATH = 'input.chapterText'
 
 /** 步骤自身的文本位（`when`／`system`／`instruction`／`promptFallback`…）：只取字符串成员。 */
@@ -68,20 +67,16 @@ function stepTextsOf(step: AgentPlanStep): string[] {
 }
 
 /**
- * 实施方案 §4.1 的「目标预设的默认形态」在仓内**没有现成声明位**（渲染层的载荷字段位挂在形态行上、
- * 由「此刻是否挂着正文」决定，`BUILTIN_DEFAULT_MODE` 是全局值而非按预设的映射），因此这里按
+ * 实施方案 §4.1 的「目标预设的默认载荷位」在仓内**没有现成声明位**（渲染层提交链只写 `instruction`
+ * 一枚载荷位，见 `composerRunPayload`；1114 D-01 前挂在形态行上的那一维随轴退场，`BUILTIN_DEFAULT_MODE`
+ * 也已删除——它当时也是全局值而非按预设的映射），因此这里按
  * **目标预设首步实际消费的载荷位**现算：首步引用 `input.chapterText` ⇒ 该角色以资料分析开场，
  * 父任务文本落 `chapterText`；否则落 `instruction`。现读 15 员的分布（11 analyze / 4 create：
  * `agent-storyboard`、`agent-artist`、`agent-ad-creative`、`agent-novelist`）由 `packages/harness-agent/test/dispatch-tools.test.ts` 锁定。
- * 字段名不在本文件写字面量：取 `run-modes.ts` 声明表的 `payloadField`（闭集唯一事实源）。
+ * 1114 D-01：形态轴退场后本函数只选载荷位、不再随载荷带形态值——载荷位是模板事实，不是用户可选形态。
  */
 export function dispatchRunInputOf(preset: AgentPreset, text: string): AgentRunInput {
   const entry = preset.steps[0]
   const analyzesMaterials = entry ? stepTextsOf(entry).some((value) => value.includes(CHAPTER_TEXT_PATH)) : false
-  const mode: AgentRunInputMode = analyzesMaterials ? 'analyze' : 'create'
-  // 两枚形态都在声明表内（`agentRunModeTableProblem()` 恒零问题），因此不写「查不到表」的投机分支。
-  // 计算键在 TS 里落不到 `Pick<AgentRunInput, AgentRunPayloadField>` 的字面量形制上，收窄一次即免掉字段名副本。
-  const field = agentRunModeSpecOf(mode)!.payloadField
-  const payload = { [field]: text } as Pick<AgentRunInput, AgentRunPayloadField>
-  return { mode, ...payload }
+  return analyzesMaterials ? { chapterText: text } : { instruction: text }
 }

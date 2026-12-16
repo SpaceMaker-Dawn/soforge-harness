@@ -31,8 +31,24 @@ function mountHost(llmModel: string | undefined): HostHarness {
   const complete = vi.fn(async () => ({ text: '{"calls":[]}' }))
   const context = {
     harness: { invokeSkill: vi.fn() },
-    // LlmService 的生效模型名（宿主侧唯一读法），fake 只给这一位
-    llm: { complete, ...(llmModel === undefined ? {} : { model: llmModel }) },
+    // LlmService 的生效模型名（宿主侧唯一读法），fake 只给这两枚补全成员
+    llm: {
+      complete,
+      /**
+       * 1114 D-06：宿主的会话补全统一走流式腿，替身缺这枚成员会把用例变成 TypeError 而非可见断言。
+       * 转调 `complete` 并整段回一次增量＝「上游忽略 stream」的形制（`harness-llm/openai.ts` 的兜底路径），
+       * 也让既有的 `complete.mock.calls` 入参断言继续成立。
+       */
+      completeStreaming: async (
+        request: unknown,
+        onDelta: (delta: { channel: string; text: string }) => void,
+      ) => {
+        const result = await complete(request as never)
+        onDelta({ channel: 'content', text: result.text })
+        return result
+      },
+      ...(llmModel === undefined ? {} : { model: llmModel }),
+    },
     auth: { currentUserId: () => 'user-1' },
     audit: { write: vi.fn() },
     // 本文件不证会话腿：`llmForRun` 只在 options.sessionId 非空时取它，而这里的运行入参没有会话标识。
@@ -80,10 +96,27 @@ function gatewayOf(llmModel: string | undefined) {
   const complete = vi.fn(async () => ({ text: 'ok' }))
   const gateway = createAgentGateway(
     { invokeSkill: vi.fn() } as never,
-    { complete, ...(llmModel === undefined ? {} : { model: llmModel }) } as never,
+    {
+      complete,
+      // 1114 D-06：与 `mountHost` 同一形制——流式腿转调整段补全并回一次增量
+      completeStreaming: async (
+        request: unknown,
+        onDelta: (delta: { channel: string; text: string }) => void,
+      ) => {
+        const result = await complete(request as never)
+        onDelta({ channel: 'content', text: result.text })
+        return result
+      },
+      ...(llmModel === undefined ? {} : { model: llmModel }),
+    } as never,
     { currentUserId: () => 'user-1' } as never,
     { write: vi.fn() },
-    { db: {} as never, license: { requireAccess: () => ({ userId: 'user-1' }) }, broadcastStep: vi.fn() },
+    {
+      db: {} as never,
+      license: { requireAccess: () => ({ userId: 'user-1' }) },
+      broadcastStep: vi.fn(),
+      broadcastToken: vi.fn(),
+    },
   )
   return { gateway, complete }
 }

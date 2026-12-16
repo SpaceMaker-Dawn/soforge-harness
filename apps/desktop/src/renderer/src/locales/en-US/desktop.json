@@ -239,7 +239,6 @@
       "empty": "No Agent presets to show yet.",
       "note": "Enablement is still configured on the Agent management page; this page lists the presets and lets you mark the selected one as the workspace default, without editing entries.",
       "count": "{count} items",
-      "metaForms": "Forms",
       "metaSessionShape": "Session shape",
       "metaCallable": "Callable sub-agents",
       "callableNone": "None",
@@ -820,18 +819,6 @@
       "note": "Disabled agents cannot start new runs; changes apply immediately without restart.",
       "explainLink": "Agent details",
       "howToLink": "How to use",
-      "defaultModeTitle": "Default session mode for this workspace",
-      "defaultModeScope": "Scope: {name}",
-      "defaultModeScopeUnknown": "Scope: current workspace",
-      "defaultModeLabel": "Default session mode",
-      "defaultModeNote": "Applies only to sessions created later in this workspace; existing sessions keep their own mode.",
-      "defaultModeReset": "Restore built-in default",
-      "defaultModeEffective": "Currently effective value",
-      "defaultModeSourceWorkspace": "Source: this workspace",
-      "defaultModeSourceBuiltin": "Source: built-in default",
-      "defaultModeSourceRegistry": "Source: first registry entry",
-      "defaultModeStale": "Stored \"{value}\" is retired; falling back to {name}",
-      "defaultModeBuiltin": "Built-in: {name}",
       "defaultSeatTitle": "Default Agent preset for this workspace",
       "defaultSeatLabel": "Default Agent preset",
       "defaultSeatNote": "Applies only to sessions created later in this workspace; existing sessions keep the Agent preset they use.",
@@ -1038,25 +1025,15 @@
       "body": "This session is bound to {current} and cannot be switched to {next}. Create a new session to use {next}.",
       "confirm": "New session with {next}"
     },
-    "form": {
-      "analyze": "Analysis mode",
-      "create": "Creation mode"
-    },
-    "formHint": {
-      "analyze": "Paste material for the agent to analyze",
-      "create": "Write an instruction; the agent creates from scratch"
-    },
     "free": {
       "organize": "LLM organize"
     },
     "input": {
-      "chapterPlaceholder": "Paste or upload a novel chapter…",
       "instructionPlaceholder": "Creation instruction (e.g. cyberpunk world, cyborg swordswoman)",
       "presetHint": "Matched prompt presets"
     },
     "error": {
       "noAgent": "No agent available",
-      "needChapter": "Paste the chapter text before analysis can start",
       "needInstruction": "Provide a creation instruction or chapter text",
       "disabled": "This agent is disabled in Settings"
     },
@@ -1065,8 +1042,9 @@
       "progress": "Turn {turn} · {calls} tool calls this turn",
       "interruptedHint": "Run interrupted: this run was marked interrupted when the app restarted; existing outputs are kept.",
       "copyInput": "Copy input",
-      "imageMissing": "{filename} was not found in the current ComfyUI output folder",
-      "formTitle": "Input mode"
+      "thinkingTitle": "Thinking",
+      "answerIncomplete": "Reply incomplete (interrupted); showing only what arrived.",
+      "imageMissing": "{filename} was not found in the current ComfyUI output folder"
     },
     "kind": {
       "llm": "Create",

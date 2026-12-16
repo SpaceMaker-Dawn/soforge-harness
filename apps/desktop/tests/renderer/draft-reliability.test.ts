@@ -8,14 +8,18 @@ import {
   resolveComposerDispatch,
   resolveReplayDispatch,
   type ComposerDispatchPlan,
-} from '@/workspace/composerMode'
+} from '@/workspace/composerOwnership'
 import { PromptDraftStore } from '@/workspace/promptDraft'
 
 /**
  * 1089 第五批（甲组）：确认卡可靠性的必修项。
  * `vitest` 跑在 `environment: 'node'`（不引入 DOM 环境），因此分两类断言：
- * ① `PromptDraftStore` / `composerMode` 是纯模块，直接跑行为（R-09 / R-11）；
+ * ① `PromptDraftStore` / `composerOwnership` 是纯模块，直接跑行为（R-09 / R-11）；
  * ② `WorkspaceView` 的接线在函数体内，按既有口径断言「顺序 + 唯一写入点」（R-08 / R-10 / R-12）。
+ *
+ * 1114 D-01：本文件原从 `@/workspace/composerMode` 取链，现改挂归属门面；链上的形态字段没有
+ * 兼容投影，故 R-09 的坏值夹具由 `mode: 'extract'` 改成越界的 `ownership: 'analyze'`，
+ * R-08 的水合回落判据从「回默认**形态**」改成「回默认**座位**」。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -75,7 +79,7 @@ function request(prompt = '银发少女，汉服，庭院逆光'): GenerationReq
 }
 
 const FULL_CHAIN: ComposerDispatchPlan = resolveComposerDispatch({
-  mode: 'free',
+  ownership: 'free',
   agentId: null,
   skillId: 't2i',
   confirmed: false,
@@ -97,11 +101,13 @@ describe('1089 R-09：草稿链必须逐字段完整（缺面不得静默降级�
     expect(store.get('s1'), '抛错后不得留下半条链的卡').toBeUndefined()
   })
 
-  test('缺其它形态字段（mayInvoke / mode / 技能位类型错）同样 fail closed', () => {
+  test('缺其它链字段（mayInvoke / ownership / 技能位类型错）同样 fail closed', () => {
     const store = new PromptDraftStore()
     const broken: Array<[string, unknown]> = [
       ['mayInvoke', { ...FULL_CHAIN, mayInvoke: undefined }],
-      ['mode', { ...FULL_CHAIN, mode: 'extract' }],
+      // 1114 D-01：原夹具是 `{ ...FULL_CHAIN, mode: 'extract' }`（形态轴越界值），
+      // 归属轴的对应坏值是「拿已退场的模式名当归属」——值域只剩 agent / free，同样必须断开
+      ['ownership', { ...FULL_CHAIN, ownership: 'analyze' }],
       ['agentId', { ...FULL_CHAIN, agentId: 1 }],
       ['face', { ...FULL_CHAIN, face: 'history' }],
       ['chain', null],
@@ -225,21 +231,22 @@ describe('1089 R-12：起 run 被静默早退时确认卡不得消失', () => {
   })
 })
 
-describe('1089 R-08：水合时悬空 presetId 回退生效默认态', () => {
-  test('selectSession 夹一次目录命中判断，未命中即清记忆并回默认形态', () => {
+describe('1089 R-08：水合时悬空 presetId 回退生效默认座位', () => {
+  /**
+   * 1114 D-01 改判：原断言的落点是形态轴——
+   * `body.indexOf('resolveEffectiveMode(session.id, workspaceId)')` 与
+   * `body.indexOf('setComposerMode(restoredMode)')`。取数入口换成座位链后，
+   * 判据仍是「清行之后才取生效值 + 取到即写内存投影」这条顺序，不钉函数名之外的字面。
+   */
+  test('selectSession 夹一次目录命中判断，未命中即清记忆并回默认座位', () => {
     const body = functionBody(VIEW, 'selectSession')
     const stale = body.indexOf('const staleAgent =')
     expect(stale, '水合处缺少悬空 presetId 判断').toBeGreaterThanOrEqual(0)
     expect(body).toContain('agentCatalog.some((item) => item.presetId === remembered?.presetId)')
     expect(body.indexOf('clearAgentContext(session.id)')).toBeGreaterThan(stale)
-    /**
-     * 1094 帧 17 改判：清行后的回落值原先由 `defaultComposerMode()` 恒给（无参＝内置层），
-     * 本批把取数收进唯一入口 `resolveEffectiveMode(sessionId, workspaceId)`——判据跟着换成
-     * 「清行之后才取生效值」这条顺序，而不是继续钉一个函数名（函数改名不该让锁变红）。
-     */
-    const resolveAt = body.indexOf('resolveEffectiveMode(session.id, workspaceId)')
-    expect(resolveAt, '水合处未走生效默认值唯一入口').toBeGreaterThan(stale)
-    expect(body.indexOf('setComposerMode(restoredMode)')).toBeGreaterThan(resolveAt)
+    const resolveAt = body.indexOf('resolveEffectiveSeat(session.id, workspaceId, selectableSeatIds())')
+    expect(resolveAt, '水合处未走默认座位唯一入口').toBeGreaterThan(stale)
+    expect(body.indexOf('setActiveAgentId(seatResolution.presetId)')).toBeGreaterThan(resolveAt)
     // 目录未加载时不动，避免首屏误清用户的选择
     expect(body.slice(stale, stale + 260)).toContain('agentCatalog.length > 0')
   })

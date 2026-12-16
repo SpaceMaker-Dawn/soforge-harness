@@ -71,10 +71,6 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
     setScope({ workspaceId: readLastWorkspace(currentUserId()) })
   }
 
-  const formLabel = (agent: AgentPresetDescriptor): string => {
-    if (!agent.forms || agent.forms.length === 0) return t('settings.agentPresets.valueUnknown')
-    return agent.forms.map((mode) => t(`agents.form.${mode}`)).join(' · ')
-  }
   const shapeLabel = (agent: AgentPresetDescriptor): string =>
     agent.sessionShape === 'free-create'
       ? t('settings.agentPresets.shapeFreeCreate')
@@ -179,7 +175,6 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
                       {agent.description ?? t('settings.agentPresets.descFallback')}
                     </p>
                     <div className="agent-preset-meta">
-                      {t('settings.agentPresets.metaForms')}: {formLabel(agent)} ·{' '}
                       {t('settings.agentPresets.metaSessionShape')}: {shapeLabel(agent)} ·{' '}
                       {t('settings.agentPresets.metaCallable')}: {callableLabel(agent)}
                     </div>

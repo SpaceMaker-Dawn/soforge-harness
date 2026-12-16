@@ -55,7 +55,7 @@ test('每条记录字段齐备：骨架只能是六份工厂之一，spec/docAnc
     assert.equal(typeof record.name, 'string', record.id)
     assert.ok(record.name.length > 1, record.id)
     assert.ok(record.description.length > 20, record.id)
-    assert.ok(record.forms.length > 0, `${record.id} 的 forms 为空`)
+    // 1114 D-01：原「`record.forms.length > 0`」断言随形态轴退场删除——记录上不再有该字段。
     assert.ok(record.spec && typeof record.spec === 'object', `${record.id} 缺 spec`)
     assert.ok(record.docAnchor.endsWith(`${record.id.replace(/^agent-/, '')}/AGENT.md`), record.id)
     assert.equal(skeletons.has(record.skeleton), true, `${record.id} 的骨架不在六份工厂内`)
@@ -65,20 +65,16 @@ test('每条记录字段齐备：骨架只能是六份工厂之一，spec/docAnc
   }
 })
 
-test('七个用户面模式 forms 首项即默认；sessionShape 仅 agent-artist 为 free-create', () => {
-  const formsOf = (id: string) => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!.forms
+/**
+ * 1114 D-01：原句「七个用户面模式 forms 首项即默认；sessionShape 仅 agent-artist 为 free-create」
+ * 里的那半枚形态轴断言（逐枚 `forms` 首项）已无处可取——记录与描述符都不再声明形态。
+ * 保留的是会话链与载荷必填两枚轴；「哪枚预设吃资料位」改由 `dispatch-tools.test.ts` 按首步引用现算。
+ */
+test('会话链仅 agent-artist 为 free-create；1107 两员载荷必填、视频博主缺省', () => {
   const shapeOf = (id: string) => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!.sessionShape
   // `payloadRequired` 只在声明它的记录上出现（缺省即不写键），先按记录基型收窄再读可选位。
   const recordOf = (id: string): AgentIdentityRecord => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!
   const payloadFlagOf = (id: string) => recordOf(id).payloadRequired
-  assert.deepEqual(formsOf('agent-script'), ['analyze'])
-  assert.deepEqual(formsOf('agent-storyboard'), ['create'])
-  assert.deepEqual(formsOf('agent-artist'), ['create'])
-  assert.deepEqual(formsOf('agent-retail-ops'), ['analyze'])
-  // 1107：视频博主走分析腿（首步 `when: input.chapterText`），广告创意与小说创作走创作腿（载荷必填）。
-  assert.deepEqual(formsOf('agent-video-blogger'), ['analyze'])
-  assert.deepEqual(formsOf('agent-ad-creative'), ['create'])
-  assert.deepEqual(formsOf('agent-novelist'), ['create'])
   assert.equal(payloadFlagOf('agent-ad-creative'), true)
   assert.equal(payloadFlagOf('agent-novelist'), true)
   assert.equal(payloadFlagOf('agent-video-blogger'), undefined)
@@ -88,10 +84,10 @@ test('七个用户面模式 forms 首项即默认；sessionShape 仅 agent-artis
   assert.equal(shapeOf('agent-artist'), 'free-create')
 })
 
-test('描述符投影三字段直取记录（forms / sessionShape / routingKeywords 逐项相等）', () => {
+test('描述符投影直取记录（sessionShape / routingKeywords 逐项相等，形态位已退场）', () => {
   for (const record of AGENT_IDENTITY_RECORDS) {
     const descriptor = AGENT_IDENTITY_PRESETS[record.id].descriptor
-    assert.deepEqual(descriptor.forms, record.forms, record.id)
+    assert.equal('forms' in descriptor, false, `${record.id} 描述符不应再带 forms 键`)
     assert.equal(descriptor.sessionShape, record.sessionShape, record.id)
     assert.deepEqual(descriptor.routingKeywords, record.routingKeywords, record.id)
     assert.equal(descriptor.presetId, record.id)

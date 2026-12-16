@@ -22,7 +22,7 @@ import {
  * 老版本读到 `ws.*` / `session.*` 只当普通键透传，可回退。读链形状与降级口径一字未改（会话层 > 用户层 >
  * 内置层 > 注册表首项；坏值只让本层不生效、带 `stale` 提示、绝不回填），只是用户层从裸变量改成带作用域。
  *
- * 与模式轴的另一处刻意差异：档位是**授权**。L2-②（已授权 2026-12-09）后**读侧**接线已打通——
+ * 另一处刻意差异：档位是**授权**。L2-②（已授权 2026-12-09）后**读侧**接线已打通——
  * 生效档经 `authTierRunPolicy()` 解析成策略覆盖随运行启动载荷送宿主（`services/agents.ts` 的
  * `startAgentRun` → `agents:run`）；接线批原话「**写侧仍不落盘**」（prefs 键 `ws.<id>.defaultAuthTier` 属未授权
  * 的存储形状变更）已在第 33 轮改成写侧落盘（`ws.<id>.defaultAuthTier` + `session.<id>.tier`，各带一枚 `owner`），界面上的「未落盘」说明随之改成已存本机口径。
@@ -38,7 +38,7 @@ const sessionTiers = new Map<string, AuthTierId>()
 /** 无工作区作用域时的用户层退路（非桌面环境 / 未开任何工作区）；有作用域时这一层由盘上 `ws.<id>.defaultAuthTier` 承担，本标量不参与 */
 let runtimeDefaultTier: AuthTierId | null = null; let pushedTier: AuthTierId | null = null // 最近一次推给宿主的档位：`pruneSessionTiers()` 据此判「被删掉的会话是否正是当前镜像值」，不做第二套判定
 
-/** 生效默认值的落点层（`registry` 只在注册表把内置项删光时才走得到，与模式轴同一条四层链；`draft` 是 1113 加的第零层，只在没有会话时存在） */
+/** 生效默认值的落点层（`registry` 只在注册表把内置项删光时才走得到；`draft` 是 1113 加的第零层，只在没有会话时存在） */
 export type EffectiveTierSource = 'draft' | 'session' | 'workspace' | 'builtin' | 'registry'
 
 export interface EffectiveTierResolution {
@@ -221,7 +221,7 @@ export function hasWorkspaceDefaultTier(): boolean {
   const raw = rawRuntimeDefault(); return raw !== undefined && raw !== null
 }
 
-/** 传 null = 「恢复内置默认」：删盘上键而非写 `null`（与 `writeWorkspaceDefaultMode` 同形），作用域取不到才退回复位标量 */
+/** 传 null = 「恢复内置默认」：删盘上键而非写 `null`，作用域取不到才退回复位标量 */
 export function writeWorkspaceDefaultTier(tier: AuthTierId | null): void {
   if (tier === null) {
     runtimeDefaultTier = null; dropStoredWorkspaceTier()
@@ -258,7 +258,7 @@ export function authTierMemorySize(): number {
  * 生效档位的唯一取数入口（会话层 > 工作区用户层 > 内置层 > 注册表首项）。
  * 纯读、无副作用；芯片、菜单、设置页与后续接线批一律经它，不各自拼链。
  *
- * `stale` 的口径与模式轴同一条（1089 B6）：「**存着值但这一层认不出来**」才提示，
+ * `stale` 的口径沿用 1089 B6：「**存着值但这一层认不出来**」才提示，
  * 命中即降级到下一层，绝不改写内存里的原值。
  */
 export function resolveEffectiveTier(sessionId: string | null | undefined): EffectiveTierResolution {
@@ -326,7 +326,7 @@ export function authTierRunPolicy(sessionId: string | null | undefined): AuthTie
  * ③ **回收靠归属与 prune，不靠「ULID 不相撞」搪塞**：行里带 `owner`，`hydrateAuthTierMemory()` 只认
  *    `owner === 当下 uid` 的行，登出后 uid 塌成空串 ⇒ 上一账号的行当场整体不可见 ⇒ 生效链落回内置层
  *    ⇒ 宿主位被打回逐次确认；删会话 / 删工作区再由两条 prune 把盘上孤儿行收走（第 34 轮 M-1：两条 prune 都只收当下归属的行，S-2：名单取不到时整轮跳过）。
- * 坏值（表外串、非对象行）一律按「本层没配」读，**绝不回填、绝不改写盘上原值**——与模式轴 1089 B6 同一条。
+ * 坏值（表外串、非对象行）一律按「本层没配」读，**绝不回填、绝不改写盘上原值**——沿用 1089 B6 同一条。
  */
 const NAMESPACE = 'soforge.authRunTier'
 const SESSION_PREFIX = 'session.'
@@ -340,7 +340,7 @@ function currentUid(): string {
   return authStore.get().session?.user.id ?? ''
 }
 
-/** 用户层作用域指针：仍取 `apps/desktop/src/renderer/src/runtime/services/prefs.ts` 的 `readLastWorkspace`（1112 起本段挂在「通用」页，指针来源与被参照的模式轴设置节同日退场），取不到即「无作用域」 */
+/** 用户层作用域指针：仍取 `apps/desktop/src/renderer/src/runtime/services/prefs.ts` 的 `readLastWorkspace`（1112 起本段挂在「通用」页；1114 起被参照的形态轴设置节同日退场），取不到即「无作用域」 */
 function tierScopeId(): string | null {
   return readLastWorkspace(currentUid())
 }
@@ -377,7 +377,7 @@ function dropStoredKey(key: string): void {
   prefsService.writePluginValue(NAMESPACE, key, undefined)
 }
 
-/** 恢复内置 = 删键而非写 `null`（与模式轴 `writeWorkspaceDefaultMode` 同形）：老版本读到该键缺失就是「未配置」 */
+/** 恢复内置 = 删键而非写 `null`：老版本读到该键缺失就是「未配置」 */
 function dropStoredWorkspaceTier(): void {
   const scope = tierScopeId()
   if (scope) dropStoredKey(WS_PREFIX + scope)
@@ -424,7 +424,7 @@ function hydrateAuthTierMemory(): void {
 }
 
 /**
- * 第 33 轮 · 工作区默认档的回收面（与模式轴 `pruneWorkspaceDefaults` 同一条诚实口径，各扫各前缀、互不越界）。第 34 轮 M-1 把它改成**只收当下归属**的行：别账号的工作区默认档既载不进内存也进不了生效链，留着等它自己的账号回来收，本轮无权抹掉——第 33 轮那句「宁可丢一次设置，也不给换走的账号留一枚免应答默认档」不是口径，是越界删别人授权行的理由，已作废。
+ * 第 33 轮 · 工作区默认档的回收面（与座位轴 `pruneWorkspaceDefaults` 同一条诚实口径，各扫各前缀、互不越界）。第 34 轮 M-1 把它改成**只收当下归属**的行：别账号的工作区默认档既载不进内存也进不了生效链，留着等它自己的账号回来收，本轮无权抹掉——第 33 轮那句「宁可丢一次设置，也不给换走的账号留一枚免应答默认档」不是口径，是越界删别人授权行的理由，已作废。
  * 同批再加两条闸：S-2 名单为空且盘上有行时整轮跳过（那是「名单取不到」不是「工作区删光」）；M-2 被删的那枚若正是当下作用域，默认层当场塌掉，收尾必须按新生效链重镜像一次宿主位。调用点是 `WorkspaceView.tsx` 里那两处工作区名单收敛。
  */
 export function pruneWorkspaceTierDefaults(validWorkspaceIds: Iterable<string>): void {
@@ -457,7 +457,7 @@ export function hasTierScope(): boolean {
  * 同文件「活动工作区不可见时自动切到首枚可见区」那条 effect 都不复位、不重推 ⇒ 从配了 `full-access` 的工作区切到未配的工作区，芯片与设置页都说
  * 「逐次确认」，宿主位仍停在上一工作区推上去的 `{ policyOverride: 'allow' }`，外部技能链继续免应答（fail-open）。
  *
- * 形制照模式轴同源做法（`WorkspaceView.tsx` 的 `clearThreadState()` 在换线程态时重取 `defaultComposerMode(activeWorkspaceIdRef.current)`）：
+ * 形制照「谁动指针谁就地重取生效层」（1114 前形态轴在 `clearThreadState()` 里也是同一条做法，该轴已退场）：
  * 谁动指针谁就地重取生效层。调用点是等行扩写，装配线源码锁见 `tests/renderer/auth-tier-storage.test.ts` 的 ⑤ 组（describe `:328`「落盘 ⑤」，七枚 needle 在 `:377` 那例；⑥ 组是效力层）。
  */
 export function syncAuthTierMirror(): void {

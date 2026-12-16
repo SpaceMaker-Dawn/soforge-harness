@@ -122,6 +122,15 @@ function llmWith(replies: readonly string[]) {
       calls += 1
       return { text, usage: { promptTokens: 1, completionTokens: 1 } }
     },
+    /**
+     * 1114 D-06：宿主的会话补全统一走流式腿，替身缺这枚成员会把用例变成 TypeError 而非可见断言。
+     * 整段回一次增量＝「上游忽略 stream」的形制（`harness-llm/openai.ts` 的兜底路径）。
+     */
+    async completeStreaming(_request: unknown, onDelta: (delta: { channel: string; text: string }) => void) {
+      const result = await this.complete()
+      onDelta({ channel: 'content', text: result.text })
+      return result
+    },
     async testConnection() {
       return { ok: true, latencyMs: 1, model: 'test-model' }
     },
@@ -176,7 +185,7 @@ describe('自主循环的宿主落账（1093 I-04）', () => {
       ]) as never,
       { currentUserId: () => USER } as never,
       { write: vi.fn() },
-      { db, broadcastStep: vi.fn() } as never,
+      { db, broadcastStep: vi.fn(), broadcastToken: vi.fn() } as never,
     )
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [makePreset()] })
@@ -234,7 +243,7 @@ describe('自主循环的宿主落账（1093 I-04）', () => {
       llmWith([]) as never,
       { currentUserId: () => USER } as never,
       { write: vi.fn() },
-      { db, broadcastStep: vi.fn() } as never,
+      { db, broadcastStep: vi.fn(), broadcastToken: vi.fn() } as never,
     )
 
     const invocation = await gateway.callTool(

@@ -145,11 +145,9 @@
       "maxReferences": "参考图最多 {max} 张",
       "attached": "参考图已挂载",
       "running": "当前仍有铸造任务在运行",
-      "noChapterStep": "本轮不跑章节提取步：没有章节文本，已按创作指令提交",
       "emptyPrompt": "先写一句提示词，再开始铸造",
       "needReference": "参考图编辑需要先挂载参考图",
-      "megapixel": "1 MP 按比例换算，像素按 8 取整",
-      "unknownMode": "未识别的会话态“{value}”，本轮按{name}处理"
+      "megapixel": "1 MP 按比例换算，像素按 8 取整"
     },
     "context": {
       "local": "本地",
@@ -184,21 +182,12 @@
       "commandGroup": "指令",
       "attach": "添加引用（附件 / 图片）",
       "chapter": "导入章节文本",
-      "chapterHint": "读入章节文本，替换框里内容并切到分析模式",
+      "chapterHint": "读入章节文本，替换框里内容",
       "chapterDone": "已导入 {name}，框里内容已替换",
-      "chapterOff": "改用创作指令",
-      "chapterOffHint": "正文保留并改按创作指令提交，回到默认会话态",
-      "chapterOffIdle": "框里没有章节文本，本轮不跑章节提取步",
       "organizeHint": "默认先让模型整理提示词再出图；关闭即按规则整理，不走模型",
       "pickAgent": "指定智能体",
       "pickAgentHint": "跳到上方座位改选归属",
-      "hint": "附件与指令只影响本轮，不改会话归属",
-      "modeGroup": "会话态",
-      "modeCurrent": "当前"
-    },
-    "modeUndo": {
-      "text": "已切到{name}，正文仍保留",
-      "undo": "撤销"
+      "hint": "附件与指令只影响本轮，不改会话归属"
     }
   },
   "generation": {

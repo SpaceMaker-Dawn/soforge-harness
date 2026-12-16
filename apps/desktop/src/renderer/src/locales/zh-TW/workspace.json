@@ -145,11 +145,9 @@
       "maxReferences": "參考圖最多 {max} 張",
       "attached": "參考圖已掛載",
       "running": "目前仍有鑄造任務在執行",
-      "noChapterStep": "本輪不跑章節擷取步：沒有章節文字，已依創作指令送出",
       "emptyPrompt": "先寫一句提示詞，再開始鑄造",
       "needReference": "參考圖編輯需要先掛載參考圖",
-      "megapixel": "1 MP 按比例換算，像素以 8 取整",
-      "unknownMode": "未辨識的會話態「{value}」，本輪依{name}處理"
+      "megapixel": "1 MP 按比例換算，像素以 8 取整"
     },
     "context": {
       "local": "本機",
@@ -184,21 +182,12 @@
       "commandGroup": "指令",
       "attach": "新增引用（附件 / 圖片）",
       "chapter": "匯入章節文字",
-      "chapterHint": "讀入章節文字，替換框裡內容並切到分析模式",
+      "chapterHint": "讀入章節文字，替換框裡內容",
       "chapterDone": "已匯入 {name}，框裡內容已替換",
-      "chapterOff": "改用創作指令",
-      "chapterOffHint": "本文保留並改依創作指令提交，回到預設會話態",
-      "chapterOffIdle": "輸入框沒有章節文字，本輪不跑章節擷取步",
       "organizeHint": "預設先讓模型整理提示詞再出圖；關閉仍按規則整理，不走模型",
       "pickAgent": "指定智慧代理",
       "pickAgentHint": "跳到上方座位改選歸屬",
-      "hint": "附件與指令只影響本輪，不改會話歸屬",
-      "modeGroup": "會話態",
-      "modeCurrent": "目前"
-    },
-    "modeUndo": {
-      "text": "已切到{name}，正文仍保留",
-      "undo": "還原"
+      "hint": "附件與指令只影響本輪，不改會話歸屬"
     }
   },
   "generation": {

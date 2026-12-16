@@ -24,7 +24,7 @@
  *   经本脚本自己实现的 R-a/R-b/R-c + 两级判据复算，必须 **误派 = 0、误回落 = 0、正确命中 = 12**，
  *   且逐句结论与夹具登记的 `expect` 四元组一致；正例句逐条唯一一级命中（条数 == 身份记录条数）。
  * - **C-09e** 投影：夹具里的 `projection` 必须与身份记录的 `routingKeywords` 逐词/逐序深等；
- *   协议描述符保留 `forms`／`sessionShape`／`routingKeywords` 三个可选投影字段，
+ *   协议描述符保留 `sessionShape`／`routingKeywords` 两枚可选投影字段（`forms` 随 1114 形态轴退场），
  *   渲染层从描述符取词面且不得再持有本地 `AGENT_ROUTING_KEYWORDS`。
  *
  * 语料合并面（帧 10 复算口径，1102 迁移）：
@@ -184,7 +184,7 @@ if (recordStarts.length === 0) {
   process.exit(2)
 }
 
-/** presetId -> { object, context, family, forms, sessionShape, banFamilies } */
+/** presetId -> { object, context, family, sessionShape, banFamilies } */
 const table = new Map()
 for (const [index, match] of recordStarts.entries()) {
   const presetId = match[1]
@@ -196,15 +196,14 @@ for (const [index, match] of recordStarts.entries()) {
     /routingKeywords:\s*\{\s*object:\s*\[([^\]]*)\],\s*context:\s*\[([^\]]*)\],?\s*\}/,
   )
   const family = block.match(/family:\s*'([a-z-]+)'/)
-  const forms = block.match(/forms:\s*\[([^\]]*)\]/)
   const sessionShape = block.match(/sessionShape:\s*'([a-z-]+)'/)
   const banFamilies = block.match(/banFamilies:\s*\[([^\]]*)\]/)
   if (!routing) {
     fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 缺 routingKeywords.object/context`)
     continue
   }
-  if (!family || !forms || !sessionShape || !banFamilies) {
-    fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 缺 family/forms/sessionShape/banFamilies`)
+  if (!family || !sessionShape || !banFamilies) {
+    fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 缺 family/sessionShape/banFamilies`)
     continue
   }
   const object = parseStringArray(routing[1])
@@ -216,7 +215,6 @@ for (const [index, match] of recordStarts.entries()) {
     object,
     context,
     family: family[1],
-    forms: parseStringArray(forms[1]),
     sessionShape: sessionShape[1],
     banFamilies: parseStringArray(banFamilies[1]),
   })
@@ -465,7 +463,6 @@ if (JSON.stringify(fixture.projection) !== JSON.stringify(recordProjection)) {
 }
 const protocolSource = read(PROTOCOL_SRC)
 for (const field of [
-  'forms?: readonly AgentRunInputMode[]',
   'sessionShape?: AgentPresetSessionShape',
   'routingKeywords?: AgentPresetRoutingKeywords',
 ]) {

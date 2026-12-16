@@ -10,6 +10,15 @@
 > 该概念现称「**Agent 预设**」（说明性名词＝专项能力智能体），设置中心对应页为
 > `apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx`（原 `SettingsSessionModesPanel.tsx`）；
 > 完整改名词表与不随更名的邻近概念（会话态／会话链／模型层会话选择）见 [REQUIREMENTS.md](REQUIREMENTS.md) §10 第 7 条。
+> **形态轴退场提示（2026-12-17，1114 D-01）**：本文与历史批次里以「现状」口吻写的**形态／载荷判定面已随形态轴整面退场**——
+> `packages/harness-agent/src/run-modes.ts`（`AGENT_RUN_MODES`／`AGENT_RUN_MODE_SPECS`／`AgentRunPayloadField`）与
+> 渲染层 `apps/desktop/src/renderer/src/workspace/composerModes.ts`／`composerMode.ts`（`COMPOSER_MODES`／`InternalComposerMode`／
+> `ComposerPayloadField`／`requiresPayload`）四件均已删除，六语 `settings.agents.defaultMode*` 与输入框形态芯片同批退场。
+> 现行唯一判定源＝预设描述符的 `payloadRequired`（`packages/harness-agent/src/identity.ts` 声明、
+> `packages/harness-agent/src/executor.ts` 的 `validateInput`，空载荷统一拒因是 `PAYLOAD_REQUIRED_ERROR`），
+> 载荷文本位只剩 `AgentRunInput` 的 `instruction`（会话写入位）与 `chapterText`（历史位）。
+> 下文仍写 `requiresPayload` 两口径不一致的段落属**当时态描述**，按 1114 改判照录不重写；
+> 逐枚清单见 [REQUIREMENTS.md](REQUIREMENTS.md) §10 第 9 条的现态更正与 1114 方案验收 §4 改判 4。
 > 本文的历史轮次叙述按当时用词照录，不做批量改名。
 
 ## 1. 目的与效力
@@ -128,6 +137,10 @@ preset = 一组能力面与配置的声明）。
 > 「输入书写面」取 `packages/harness-agent/src/run-modes.ts` 声明表下各预设首步实际消费的载荷位（与
 > `packages/harness-agent/src/tools/dispatch-tools.ts` 的 `dispatchRunInputOf` 现算同轴：15 员中 11 枚 `analyze`、
 > 4 枚 `create`＝`agent-storyboard`／`agent-artist`／`agent-ad-creative`／`agent-novelist`；复算 `packages/harness-agent/test/dispatch-tools.test.ts` 的 `EXPECTED_MODE` 集锁，该件注释自陈「现读分布是 11／4（1107 增 1 analyze + 2 create）」）。
+> **［2026-12-17 现态更正，1114 D-01］** 上面两句的载体换了：`packages/harness-agent/src/run-modes.ts` 声明表已删除，
+> 「输入书写面」现只由 `dispatchRunInputOf` 按**目标预设首步是否引用 `input.chapterText`** 现算（引用则落 `chapterText`，否则落 `instruction`），
+> 该函数不再随载荷带形态值；用例侧的 `EXPECTED_MODE` 集锁换成 `EXPECTED_PAYLOAD_FIELD`（同文件同名常量），
+> 11／4 的**载荷位**分布数值不变，但它是载荷位分布而不是形态分布。
 
 共同点（前八员逐条相同，末七员除括注外相同）：
 
@@ -285,6 +298,13 @@ preset = 一组能力面与配置的声明）。
   `packages/harness-agent/src/presets/character.ts` 的 `CHARACTER_FIELDS` 同字段的八字面，使角色 2 能直接接手。
 - **默认形态与载荷字段**：`analyze` → 载荷位 `chapterText`，`requiresPayload: true`，
   空值文案沿用 `AGENT_RUN_MODE_SPECS` 现字面（复算：`grep -n "emptyPayloadError" packages/harness-agent/src/run-modes.ts`）。
+  **［2026-12-17 现态更正，覆盖 §5.12–§5.15 四枚「默认形态与载荷字段」条目］** 上面这条与其复算命令都已失效——
+  `packages/harness-agent/src/run-modes.ts` 与逐形态的 `emptyPayloadError` 文案随 1114 D-01 删除，`requiresPayload`
+  这枚字段名也不再存在；「该预设是否需要输入」现由描述符的 `payloadRequired` 单源表达
+  （`packages/harness-agent/src/identity.ts` 现读 4 枚预设声明，同文件另有一枚描述符投影透传），判定与拒因落在
+  `packages/harness-agent/src/executor.ts` 的 `payloadTextOf`／`validateInput`／`PAYLOAD_REQUIRED_ERROR`，
+  载荷文本位取 `instruction` 与 `chapterText` 的合并读数。「客户端拦、服务端不拦」的两口径分叉因此消失，
+  `docs/news/01` §7 的 D-04 随之自动闭合（见该条现态注），本节按当时态照录、不回写。
 - **可调集**：见 §5.16 的转写表（默认 5 员有序、food／furniture 显式、ecommerce 硬禁）。
 - **与现状的差额**：本角色的「调度」在本批只到**声明 + 判据 + 界面可见**，执行面缺位（§5.16 末与 `G-09`）；
   降级口径「模型／引擎未就绪 → 纯文字拆解报告」反而天然成立（本角色不需要出图工具）。
@@ -316,6 +336,11 @@ preset = 一组能力面与配置的声明）。
   把它做成对外档位仍会撞 `apps/desktop/tests/domain/tier-axis-retired.test.ts` 的退役锁（依据 `docs/news/01` §4.3 的「输入形态」格）。
   座位表末位「直接生成（不归属智能体）」走这条直调链，只是工具位，不是第五个座位、不是模式，也不叫自由模式；**自由模式只指角色③的会话形态**（1099 D-21）。
   **［2026-12-16 行为修正批］** 该末位行与「自动（按需求）」一并从座位下拉删除，`free` 直调链改由附件／自定义技能／归档导入进入（现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条），本句作为当时态描述照录。
+  **［2026-12-17 现态更正，1114 D-10］** 上面这条 `COMPOSER_MODES` 的 `free` 行已随注册表删除：直调标记换了承载——
+  `apps/desktop/src/renderer/src/workspace/composerOwnership.ts` 的 `ComposerOwnership`（值域 `'agent' | 'free'`）与
+  `isDirectDispatchOwnership`／`FREE_COMPOSER_OWNERSHIP`，语义不变（仍不进协议、不发 `agents:run`、不落库），
+  判据落在 `apps/desktop/tests/renderer/composer-ownership.test.ts`；本条前半句的「档位轴不复活」结论不受影响，
+  `apps/desktop/tests/domain/tier-axis-retired.test.ts` 的退役锁仍在位。
 - **`steps` 要点**（5 步，含技能步）：`refine`（llm，糙词先给一版专业改写并说明改了什么）→
   `confirm`（gate）→ `generate`（skill `t2i`）→ `revise`（skill `edit`，`optional: true` ＋ `when: 'steps.refine.revisePrompt'`，
   遵守 §13.1 第 4 条「可选与条件两处一致」）→ `archive`（persist）。
@@ -325,6 +350,7 @@ preset = 一组能力面与配置的声明）。
   现状载荷文本位闭集为 `chapterText`／`instruction`（`packages/harness-agent/src/run-modes.ts` 的
   `AgentRunPayloadField`，与 `composerModes.ts` 的 `ComposerPayloadField` 同集），扩字段属协议变更，
   登记为 `docs/REQUIREMENTS.md` §8 的 OPEN-06 附属项，选项与代价见该条。
+  **［2026-12-17 加注］** 两枚类型名已随 1114 D-01 删除（见本文头注），「文本位仍是 `chapterText`／`instruction` 两枚」这一结论现仍为真。
 - **可调集**：见 §5.16——**7 员、全部显式（○）、默认单路**；ecommerce 不进（`docs/news/01` §6.1 与 §7 的 D-01 定案）。
 - **术语硬约束**：对外说明触顶失败时写「没在有限回合内收敛」，不得露出内部术语——上限是
   `packages/harness-agent/src/loop.ts` 的 `MAX_LOOP_TURNS`，**回合 ≠ 计划步骤**（`docs/news/02` §3 共同前提）。
@@ -393,6 +419,10 @@ preset = 一组能力面与配置的声明）。
   宿主 `callTool` 的拒因是硬编码中文。只有当界面要**内联展示**「可调度：X／Y／Z」这类**标签**时，
   才需要在 `apps/desktop/src/renderer/src/locales/{六语}/desktop.json` 的 `settings.agents` 段加键
   （现段内已有 `defaultMode*` 一族），那是 UI 批的事，与字段本身解耦。
+  **［2026-12-17 加注，1114 D-01］** 三条同调先例的第二条换了载体——`AGENT_RUN_MODE_SPECS` 的 `emptyPayloadError`
+  随形态轴删除，包内中文字面拒因现为 `packages/harness-agent/src/executor.ts` 的 `PAYLOAD_REQUIRED_ERROR`，
+  「预设自带中文常量 ⇒ 默认零新增词条」这条结论不变；末句「现段内已有 `defaultMode*` 一族」已失效（十二枚已删），
+  `settings.agents` 段的十二枚 `defaultMode*` 已删；1114 新增的应答呈现族词条落在顶层 `agents.card` 段（`thinkingTitle`／`answerIncomplete`），不在本段。
 
 **调度集转写**（逐格抄 `docs/news/02` §2 的矩阵，不增不减不改优先级；●＝默认，○＝显式点名，—＝硬禁）：
 
@@ -683,7 +713,7 @@ grep -rniE 'subagent|sub_agent|callablePreset|allowedPreset|orchestrat' apps pac
 | 落点 | 要做什么 |
 | --- | --- |
 | `packages/harness-protocol/src/index.ts` 的 `AgentPresetDescriptor` | 只增 `callablePresets?: readonly string[]`（挂载位待 OPEN-06 裁定；若裁定挂 `AgentPreset` 则本行不做） |
-| `packages/harness-agent/src/preset.ts` | 新增一份纯函数作判定真源（如 `callablePresetProblem`），形状照 `run-modes.ts` 的 `agentRunModeTableProblem()`——**返回问题串而不是抛错**，供判据脚本与单测双向调用 |
+| `packages/harness-agent/src/preset.ts` | 新增一份纯函数作判定真源（如 `callablePresetProblem`），形状照 `run-modes.ts` 的 `agentRunModeTableProblem()`——**返回问题串而不是抛错**，供判据脚本与单测双向调用（2026-12-17 加注：`callablePresetProblem` 已在 `preset.ts` 落码；被仿的 `agentRunModeTableProblem` 随 1114 D-01 删除，见本文头注） |
 | `packages/harness-agent/scripts/check.mjs` | 新增判据（集合成员在册、无自引用、角色 1／2 无 `agent-ecommerce`、角色 4 无视觉族五员）；同时更新文件头注释里的「8 份 `AGENT.md`」 |
 | `apps/desktop/src/shared/ipc.ts` 与 `docs/CONTRACTS.md` | 描述符字段只增的同步面（`AgentListResult` 直出描述符，客户端类型要跟上） |
 | `scripts/check-ai-constraints.mjs` | 汇总行里的「8 份 `AGENT.md`」是**写死的中文串**（不是断言，改错了不会转红），须同步改成 12 或改成自报数（推荐后者：`AGENT_PRESET_MANIFEST.length`） |

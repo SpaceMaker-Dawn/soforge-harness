@@ -5,10 +5,13 @@ const fakes = vi.hoisted(() => {
   const applied: Array<[string, unknown]> = []
   let bindCount = 0
   let releaseCount = 0
+  let tokenBindCount = 0
+  let tokenReleaseCount = 0
   let promoted = 0
   let refreshed: string[] = []
   let state: { active: Record<string, unknown> | null; queue: unknown[] } = { active: null, queue: [] }
   let onStep: ((agentRunId: string, step: unknown) => void) | null = null
+  let onToken: ((delta: unknown) => void) | null = null
   return {
     applied,
     bindAgentStepEvents: vi.fn((callback: (agentRunId: string, step: unknown) => void) => {
@@ -17,6 +20,15 @@ const fakes = vi.hoisted(() => {
       return () => {
         releaseCount += 1
         onStep = null
+      }
+    }),
+    // 1114 I-08：回调不 mock，交给真合并件——挂载点若被换成空函数，本文件的 token 用例即红
+    bindAgentTokenEvents: vi.fn((callback: (delta: never) => void) => {
+      tokenBindCount += 1
+      onToken = callback as (delta: unknown) => void
+      return () => {
+        tokenReleaseCount += 1
+        onToken = null
       }
     }),
     applyAgentStep: (agentRunId: string, step: unknown) => {
@@ -38,18 +50,25 @@ const fakes = vi.hoisted(() => {
         }
       },
     },
-    counters: () => ({ bindCount, releaseCount, promoted, refreshed: [...refreshed] }),
+    counters: () => ({ bindCount, releaseCount, tokenBindCount, tokenReleaseCount, promoted, refreshed: [...refreshed] }),
     resetCounters() {
       bindCount = 0
       releaseCount = 0
+      tokenBindCount = 0
+      tokenReleaseCount = 0
       promoted = 0
       refreshed = []
       applied.length = 0
       onStep = null
+      onToken = null
     },
     fireStep(agentRunId: string, step: unknown) {
       onStep?.(agentRunId, step)
       return onStep !== null
+    },
+    fireToken(delta: unknown) {
+      onToken?.(delta)
+      return onToken !== null
     },
     setActive(active: Record<string, unknown> | null) {
       state = { ...state, active }
@@ -65,6 +84,12 @@ import {
   startAgentRunBridge,
   stopAgentRunBridge,
 } from '@/services/agent-run-bridge'
+import {
+  AGENT_STREAM_FLUSH_MS,
+  agentStreamOf,
+  agentStreamPendingRuns,
+  resetAgentStreams,
+} from '@/services/agent-stream'
 
 function run(agentRunId: string, status: string): Record<string, unknown> {
   return { agentRunId, presetId: 'agent-a', status, steps: [] }
@@ -161,5 +186,42 @@ describe('智能体运行生命周期桥', () => {
     stopAgentRunBridge()
     expect(fakes.fireStep('run-1', step)).toBe(false)
     expect(fakes.applied).toHaveLength(1)
+  })
+
+  /**
+   * 1114 I-08／FE-02 的行为级装配锁：桥把真 `applyAgentToken` 挂到推送腿上，
+   * 所以喂一帧就要在真合并件里读得到——静态文本锁只证「写了这行」，本条证「这行有效」。
+   */
+  test('token 增量腿随桥起落：在途累积、终态作废、退订后不再入箱', () => {
+    resetAgentStreams()
+    fakes.setActive(run('run-7', 'running'))
+    startAgentRunBridge()
+    startAgentRunBridge()
+    expect(fakes.counters().tokenBindCount).toBe(1)
+
+    expect(fakes.fireToken({ agentRunId: 'run-7', stepId: 'st-1', channel: 'content', text: '半句' })).toBe(true)
+    vi.advanceTimersByTime(AGENT_STREAM_FLUSH_MS)
+    expect(agentStreamOf('run-7')?.text, '推送腿没接到真合并件').toBe('半句')
+    expect(agentStreamOf('run-7')?.stepId).toBe('st-1')
+
+    // 终态一到：在途读数整枚作废（D-04），气泡只能由结算记录重新长出
+    fakes.setActive(run('run-7', 'succeeded'))
+    expect(agentStreamOf('run-7')).toBeNull()
+    expect(agentStreamPendingRuns()).toBe(0)
+
+    stopAgentRunBridge()
+    expect(fakes.counters().tokenReleaseCount).toBe(0)
+    stopAgentRunBridge()
+    expect(fakes.counters().tokenReleaseCount).toBe(1)
+    expect(fakes.fireToken({ agentRunId: 'run-8', stepId: 'st-1', channel: 'content', text: '迟到的帧' })).toBe(false)
+    expect(agentStreamOf('run-8')).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('桥未启动时没有任何在途草稿（弹窗入口全关不攒 token）', () => {
+    resetAgentStreams()
+    expect(agentStreamPendingRuns()).toBe(0)
+    fakes.setActive(run('run-9', 'running'))
+    expect(agentStreamOf('run-9')).toBeNull()
   })
 })

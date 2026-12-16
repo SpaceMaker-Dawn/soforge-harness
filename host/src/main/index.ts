@@ -14,7 +14,7 @@ import { ModelConnectionStore } from './model-connection-store'
 import { createHarnessKernelHost, type HarnessKernelHost } from './harness-kernel-host'
 import { createHarnessPlugins } from './harness-plugins'
 import type { HarnessPluginTable } from '@soforge/harness-core'
-import { broadcastAgentStep } from './harness-agent-host'
+import { broadcastAgentStep, broadcastAgentToken } from './harness-agent-host'
 import { createNativeConfirmBinding } from './bindings/confirm-native'
 import { createDevHmrPlugin } from './bindings/dev-hmr'
 import { createIpcTransportPlugin, type IpcModule } from './bindings/ipc/transport'
@@ -634,6 +634,7 @@ if (!singleInstance) {
         transportStore: mcpStore,
         serverVersion: app.getVersion(),
         broadcastStep: broadcastAgentStep,
+        broadcastToken: broadcastAgentToken,
         notifyRunSettled: (snapshot) => {
           if (snapshot.status === 'cancelled') return
           const failed = snapshot.status === 'failed' || snapshot.status === 'interrupted'

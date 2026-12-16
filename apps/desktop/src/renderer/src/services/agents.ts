@@ -7,9 +7,11 @@ import type {
   AgentRunSnapshot,
   AgentSettingEntry,
   AgentStepSnapshot,
+  AgentTokenDelta,
 } from '@desktop/shared/ipc'
 import { authService, authStore } from '@/services/auth'
 import { authTierRunPolicy } from '@/services/auth-tier-prefs'
+import { resetAgentStreams } from '@/services/agent-stream'
 import { hasDesktopBridge } from '@/services/desktop'
 import { settleDraftModelPromotion } from '@/services/models'
 import { desktopBridge } from '@/runtime/adapters/electron/bridge'
@@ -63,6 +65,7 @@ authService.onSessionChange(() => {
   agentCatalogStore.set([])
   agentCatalogStatusStore.set('idle')
   agentRunStore.set({ active: null, history: [], queue: [] })
+  resetAgentStreams()
 })
 
 export class AgentRequestError extends Error {
@@ -296,6 +299,16 @@ export function bindAgentStepEvents(onStep: (agentRunId: string, step: AgentStep
   const b = bridge()
   if (!b) return () => {}
   return b.onAgentStepEvent((payload) => onStep(payload.agentRunId, payload.step))
+}
+
+/**
+ * 1114 I-08／FE-02：token 级增量推送的订阅腿（与步骤事件同骨架）。
+ * 无桌面桥的形态拿不到该通道，按前端对接「形态差异」行降级为整段应答，不算缺陷。
+ */
+export function bindAgentTokenEvents(onDelta: (delta: AgentTokenDelta) => void): () => void {
+  const b = bridge()
+  if (!b) return () => {}
+  return b.onAgentTokenEvent(onDelta)
 }
 
 /** 步骤事件并入当前运行快照（运行中实时推进步骤卡） */

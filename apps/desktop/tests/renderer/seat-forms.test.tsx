@@ -8,9 +8,17 @@ import { WorkspaceComposer } from '@/components/WorkspaceComposer'
 import type { ComposerEnvironment } from '@/components/WorkspaceComposer'
 import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
-import { selectableComposerModes } from '@/workspace/composerMode'
 // 1107 第二批收口 X4：真实目录的一行锁——按内置清单复算，不手写条数与档名
 import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
+
+/**
+ * 座位面（1114 D-01 形态轴退场后本文件只剩**归属**一轴）。
+ *
+ * 原「1101a I-01：智能体描述符 forms 驱动形态控件」 describe 的九条用例里，四形态芯片／只读形态名／
+ * 「+」菜单按 forms 过滤／`selectAgent` 落 `forms[0]` 源码锁共五条失去对象，一并登记为删锁；
+ * 从 `composer-mode-menu-dom.test.tsx`（本批删除）接过来两条仍然成立的界面半边：
+ * 锁定态下「指定智能体」随控件退场、空框回车被拦截且不发起运行。
+ */
 
 vi.mock('@/services/agents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/agents')>()
@@ -43,13 +51,7 @@ function composerProps(overrides: Record<string, unknown> = {}) {
     seatSource: 'manual' as const,
     seatLocked: false,
     onSeatPick: vi.fn(),
-    agentMode: 'create' as const,
-    onModeSwitch: vi.fn(),
-    onModeUndo: vi.fn(),
-    modeUndo: null,
     onChapterImport: vi.fn(),
-    chapterLoaded: false,
-    onChapterClear: vi.fn(),
     organizePrompt: false,
     onOrganizePromptChange: vi.fn(),
     onRunAgent: vi.fn(),
@@ -65,22 +67,19 @@ function composerProps(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function agent(presetId: string, name: string, forms?: string[]) {
+/** 1114 D-01：夹具不再有 `forms`——座位只认「可落座的预设描述符」，判据是 `callablePresets` 非空 */
+function agent(presetId: string, name: string) {
   return {
     presetId,
     name,
     version: '1',
     capabilities: ['image'],
     available: true,
-    // 行为修正批：座位只列预设智能体（判据＝可调集非空），夹具行了这道门槛才落得了座
     callablePresets: ['agent-character'],
-    ...(forms ? { forms } : {}),
   }
 }
 
-const TWELVE = Array.from({ length: 12 }, (_, index) =>
-  agent(`agent-${index + 1}`, `智能体${index + 1}`, ['create']),
-)
+const TWELVE = Array.from({ length: 12 }, (_, index) => agent(`agent-${index + 1}`, `智能体${index + 1}`))
 
 beforeEach(() => {
   agentCatalogStatusStore.set('ready')
@@ -92,7 +91,7 @@ afterEach(() => {
   toastStore.set({ visible: false, message: '' })
 })
 
-describe('1101a I-01：智能体描述符 forms 驱动形态控件', () => {
+describe('1101a I-01 → 1114 D-01：座位下拉只承载归属一轴', () => {
   test('座位下拉选项＝夹具里每枚可落座描述符，两枚哨兵行不再在场', async () => {
     // 行为修正批（用户 2026-12-16 拍板）：「自动（按需求）」与「直接生成（不归属智能体）」整体退场
     agentCatalogStore.set(TWELVE as never)
@@ -113,8 +112,8 @@ describe('1101a I-01：智能体描述符 forms 驱动形态控件', () => {
   test('座位下拉只列启用中的预设：停用的描述符连行都不出现', async () => {
     // 判据 D-01 的用户可见半边——「设置里选得出、座位绑不上」的假开关必须由下拉侧同源拦掉
     const mixed = [
-      agent('agent-on', '启用员', ['create']),
-      { ...agent('agent-off', '停用员', ['create']), available: false },
+      agent('agent-on', '启用员'),
+      { ...agent('agent-off', '停用员'), available: false },
     ]
     agentCatalogStore.set(mixed as never)
     const { container } = render(<WorkspaceComposer {...composerProps()} />)
@@ -130,9 +129,9 @@ describe('1101a I-01：智能体描述符 forms 驱动形态控件', () => {
   test('1107 第二批 WP-UI：preset 行说明取描述符现文，截断钩子带 `title` 全文', async () => {
     const longText = '这是一句刻意写长的描述语，用来验证说明行只占两行而全文仍可悬停取到'.repeat(3)
     const THREE = [
-      { ...agent('agent-long', '长说明员', ['create']), description: longText },
-      { ...agent('agent-short', '短说明员', ['create']), description: '短句说明' },
-      agent('agent-bare', '无说明员', ['create']),
+      { ...agent('agent-long', '长说明员'), description: longText },
+      { ...agent('agent-short', '短说明员'), description: '短句说明' },
+      agent('agent-bare', '无说明员'),
     ]
     agentCatalogStore.set(THREE as never)
     const { container } = render(<WorkspaceComposer {...composerProps()} />)
@@ -152,20 +151,19 @@ describe('1101a I-01：智能体描述符 forms 驱动形态控件', () => {
     // 说明来自注册表，不是界面侧写死的那句「手动」；描述符没给这句话就不落第二行
     expect(rowOf('长说明员').textContent).not.toContain('手动指定')
     expect(rowOf('无说明员').querySelector('.so-option__description')).toBeNull()
-    // 两枚有说明的行不同句（哨兵行退场后不该出现同文重复行）
+    // 三枚行名互不相同（哨兵行退场后不该出现同文重复行）
     expect(rows).toHaveLength(new Set(rows.map((row) => row.textContent)).size)
     expect(document.querySelector('.so-select__menu.composer-seat-menu')).toBeTruthy()
     await userEvent.keyboard('{Escape}')
   })
 
   /**
-   * 1107 第二批收口 X4：上面两枚条数锁读的是手写夹具，真实目录（内置清单 15 枚）与三枚新角色
-   * 从下拉里缺席也不会红。本例把夹具换成 `AGENT_PRESET_MANIFEST` 的逐枚投影——条数与名单同源，
-   * 三枚新 id 再逐枚点名一次（档名 + 描述符说明都得在那一行上）。
+   * 1107 第二批收口 X4：手写夹具覆盖不到真实目录——某枚新角色从下拉里缺席也不会红。
+   * 本例把夹具换成 `AGENT_PRESET_MANIFEST` 的逐枚投影（条数与名单同源），三枚新角色再逐枚点名。
    *
    * 行为修正批（用户 2026-12-16 拍板）翻正：座位只剩「预设智能体」＝可调集非空那一组，
-   * 所以条数与点名集都按可调集复算；被排除的那几枚资产子智能体改用「不在场」锁钉住，
-   * 并留一枚下限断言防止「判据把整组筛空也让本例绿」。
+   * 所以条数与点名集都按可调集复算；被排除的资产子智能体改用「不在场」锁钉住，
+   * 并留下限断言防止「判据把整组筛空也让本例绿」。
    */
   test('1107 第二批收口 X4：真实目录逐枚进座位下拉，三枚新角色点名在场', async () => {
     const catalog = AGENT_PRESET_MANIFEST.map((entry) => {
@@ -177,7 +175,6 @@ describe('1101a I-01：智能体描述符 forms 驱动形态控件', () => {
         capabilities: descriptor.capabilities,
         available: descriptor.available,
         description: descriptor.description,
-        forms: descriptor.forms,
         // 可调集是「预设／资产」分组的唯一判据，缺了这一位整组都落不了座
         callablePresets: descriptor.callablePresets,
       }
@@ -223,26 +220,22 @@ describe('1101a I-01：智能体描述符 forms 驱动形态控件', () => {
     await userEvent.keyboard('{Escape}')
   })
 
-  test('四身份单形态：无形态芯片、无旧形态徽章、无只读形态名', () => {
+  test('落座后 hero 行零形态控件：无芯片、无只读形态名、无旧徽章、无撤销条', () => {
     const four = [
-      agent('agent-artist', '原画师', ['create']),
-      agent('agent-writer', '文案', ['analyze']),
-      agent('agent-director', '导演', ['create']),
-      agent('agent-editor', '剪辑', ['analyze']),
+      agent('agent-artist', '原画师'),
+      agent('agent-writer', '文案'),
+      agent('agent-director', '导演'),
+      agent('agent-editor', '剪辑'),
     ]
     agentCatalogStore.set(four as never)
     for (const item of four) {
       const { container, unmount } = render(
-        <WorkspaceComposer
-          {...composerProps({
-            activeAgentId: item.presetId,
-            agentMode: item.forms![0],
-          })}
-        />,
+        <WorkspaceComposer {...composerProps({ activeAgentId: item.presetId })} />,
       )
       expect(container.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
       expect(container.querySelectorAll('[data-testid="composer-form-readonly"]')).toHaveLength(0)
       expect(container.querySelector('[data-testid="composer-mode-badge"]')).toBeNull()
+      expect(container.querySelector('[data-testid="composer-mode-undo"]')).toBeNull()
       // 行为修正批：来源徽章（自动分派／手动改选／未分派）随关键词腿退场，座位只剩预设名本身
       expect(container.querySelector('.composer-seat-badge')).toBeNull()
       expect(container.querySelector('.composer-seat-select')?.textContent).toContain(item.name)
@@ -250,65 +243,59 @@ describe('1101a I-01：智能体描述符 forms 驱动形态控件', () => {
     }
   })
 
-  test('多形态座位未锁定：渲染芯片，选中态跟当前形态，点击上抛注册表形态 id', async () => {
-    agentCatalogStore.set([agent('agent-multi', '多面手', ['analyze', 'create'])] as never)
-    const onModeSwitch = vi.fn()
-    const { container } = render(
-      <WorkspaceComposer
-        {...composerProps({ activeAgentId: 'agent-multi', agentMode: 'create', onModeSwitch })}
-      />,
-    )
-    const chips = () => Array.from(container.querySelectorAll<HTMLElement>('[data-testid="composer-form-chip"]'))
-    expect(chips().map((chip) => chip.textContent)).toEqual(['分析模式', '创作模式'])
-    expect(chips().map((chip) => chip.dataset.form)).toEqual(['analyze', 'create'])
-    expect(chips()[1]!.getAttribute('aria-pressed')).toBe('true')
-    expect(chips()[0]!.getAttribute('aria-pressed')).toBe('false')
-    await userEvent.click(chips()[0]!)
-    expect(onModeSwitch).toHaveBeenCalledTimes(1)
-    expect(onModeSwitch).toHaveBeenCalledWith('analyze')
-    expect(container.querySelector('[data-testid="composer-mode-badge"]')).toBeNull()
-  })
-
-  test('多形态座位已锁定：不出可点芯片，出只读形态名', () => {
-    agentCatalogStore.set([agent('agent-multi', '多面手', ['analyze', 'create'])] as never)
-    const { container } = render(
-      <WorkspaceComposer
-        {...composerProps({ activeAgentId: 'agent-multi', agentMode: 'analyze', seatLocked: true })}
-      />,
-    )
-    expect(container.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
-    const readonly = container.querySelector('[data-testid="composer-form-readonly"]')
-    expect(readonly?.textContent).toBe('分析模式')
-  })
-
-  test('「+」菜单形态组只列描述符 forms 内的行；纯生成座位保留全量注册表行', async () => {
-    agentCatalogStore.set([agent('agent-single', '单面手', ['create'])] as never)
-    const { container } = render(
-      <WorkspaceComposer {...composerProps({ activeAgentId: 'agent-single', agentMode: 'create' })} />,
+  /**
+   * 从 `composer-mode-menu-dom.test.tsx` 接过来的两条界面半边（该文件随形态轴整面删除）：
+   * 1095 D-03 / AC-40 的「锁定即控件不存在」与 1095 验收第 2 轮 N1 的「空框不静默发空包」。
+   * 原判词里的形态读数（`aria-current` 行集、撤销条播报「切后」档、菜单零枚举字面量）不再有意义，
+   * 组件零形态字面量那条改由 `free-mode-gate.test.ts` 的 T1 死名锁承担。
+   */
+  test('D-03 / AC-40：锁定态下「指定智能体」不是死钮——锁定即控件不存在', async () => {
+    agentCatalogStore.set([agent('agent-character', '角色设计')] as never)
+    const { container, rerender } = render(
+      <WorkspaceComposer {...composerProps({ activeAgentId: 'agent-character', seatLocked: true })} />,
     )
     await userEvent.click(container.querySelector('.composer-add') as HTMLElement)
-    const menu = await screen.findByRole('menu')
-    const rows = Array.from(menu.querySelectorAll<HTMLElement>('[data-composer-mode]'))
-    expect(rows.map((row) => row.getAttribute('data-composer-mode'))).toEqual(['create'])
-    await userEvent.keyboard('{Escape}')
-
-    agentCatalogStore.set([])
-    const second = render(<WorkspaceComposer {...composerProps({ activeAgentId: null })} />)
-    await userEvent.click(second.container.querySelector('.composer-add') as HTMLElement)
-    const fullMenu = await screen.findByRole('menu')
-    expect(fullMenu.querySelectorAll('[data-composer-mode]')).toHaveLength(selectableComposerModes().length)
+    const lockedMenu = await screen.findByRole('menu')
+    // 锁态下座位已是只读标签（WorkspaceView 渲 `agent-seat-locked`），这一项按下去无事发生 → 移除
+    expect(lockedMenu.textContent).not.toContain('指定智能体')
+    // 导入项仍在：移除的是锁态那一枚入口，不是整个「+」菜单
+    expect(lockedMenu.querySelectorAll('[data-testid="composer-chapter-import"]')).toHaveLength(1)
+    rerender(<WorkspaceComposer {...composerProps({ activeAgentId: 'agent-character', seatLocked: false })} />)
+    const openMenu = (screen.getByRole('menu') as HTMLElement).textContent ?? ''
+    expect(openMenu).toContain('指定智能体')
   })
 
-  test('selectAgent(presetId) 切换智能体时把形态重置为该描述符 forms[0]（源码接线锁）', () => {
+  test('N1 第三腿：空框回车被指令位空值文案拦下，不发起运行', async () => {
+    agentCatalogStore.set([agent('agent-character', '角色设计')] as never)
+    const onRunAgent = vi.fn()
+    render(
+      <WorkspaceComposer
+        {...composerProps({ value: '', activeAgentId: 'agent-character', onRunAgent })}
+      />,
+    )
+    toastStore.set({ visible: false, message: '' })
+    await userEvent.click(screen.getByRole('textbox') as HTMLTextAreaElement)
+    await userEvent.keyboard('{Enter}')
+    expect(onRunAgent).not.toHaveBeenCalled()
+    await waitFor(() => expect(toastStore.get().message).toContain('请填写创作指令或章节文本'))
+  })
+
+  test('selectAgent(presetId) 只落归属与来源，不再顺带落形态（源码接线锁）', () => {
     const source = readFileSync(VIEW, 'utf8')
     const start = source.indexOf('function selectAgent(')
     expect(start, 'WorkspaceView 缺 selectAgent').toBeGreaterThan(0)
     const end = source.indexOf('\n    function ', start + 10)
     const body = source.slice(start, end > start ? end : start + 4000)
-    expect(body).toContain('.forms?.[0]')
-    expect(body).toContain('switchComposerMode(targetForm, { chapterLoaded: chapterLoadedRef.current })')
-    // 1099 D-18 登记例外：此处是「切智能体顺带落形态」的显式例外
-    expect(body).toMatch(/1099|D-18/)
+    /**
+     * 1114 D-01：原四条形态半边失去对象，照录在此——
+     * `expect(body).toContain('.forms?.[0]')`、
+     * `expect(body).toContain('switchComposerMode(targetForm, { chapterLoaded: chapterLoadedRef.current })')`、
+     * `expect(body).toMatch(/1099|D-18/)`（1099 D-18「切智能体顺带落形态」的例外登记随轴退场）、
+     * 以及 1100a 起加的 `expect(body).toContain("modeSource: 'manual'")`。
+     * 反向锁取而代之：切座只写归属两枚字段，形态符号一律不得回来。
+     */
+    expect(body).not.toMatch(/switchComposerMode|forms\?\.|agentMode|hydrateAgentMode|modeSource/)
+    expect(body).toContain("writeAgentContext(sessionId, { presetId, source: 'manual' })")
     // 行为修正批：座位只能是明确预设，「清空归属」那一档（原 `presetId: ''` 分支）随之退场
     expect(body).not.toContain("presetId: ''")
     expect(body).toContain('invalidatePassThrough(')

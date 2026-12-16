@@ -245,6 +245,23 @@ export interface WorkspaceAgentStepDoc {
   /** 1093 I-04：轮次/调用语义（只增）；轮次记录缺 callIndex。 */
   turnIndex?: number
   callIndex?: number
+  /**
+   * 1114 I-08（只增）：增量推送与结算记录的连接键（`AgentStepSnapshot.stepId`）。
+   * 渲染层按 (`agentRunId`, `stepId`) 归并 token 增量，结算后以本件携带的正文学符为准校平。
+   */
+  stepId?: string
+  /**
+   * 1114 I-08／D-04（只增）：该步结算后的正文原文，取结算步 `output.text`；缺席即不写键。
+   * 卡片正文气泡的事实源——推送腿只用于中途增长，从不单独成文。
+   */
+  text?: string
+  /**
+   * 1114 I-08／D-05（只增）：模型推理原文，取结算步 `output.reasoning`；无推理的模型不写该键。
+   * 只随会话文档进本机 SQLite（本机工作台文件与归档），不进 MCP 消息、审计、日志与任务快照。
+   */
+  reasoning?: string
+  /** 1114 I-08／R-12（只增）：流未收满（取消／失败留下的半截正文）；缺席即完整。 */
+  incomplete?: boolean
 }
 
 /** 1088：智能体产物图只存 ComfyUI 引用，不存 URL——展示时按当前端点重新解析，历史文档因此不含本机地址。 */
@@ -263,11 +280,6 @@ export interface WorkspaceAgentMessageDoc {
   agentRunId: string
   presetId: string
   agentName: string
-  /**
-   * 1099 D-09／D-18：形态轴两值闭集 `'analyze' | 'create'`；`extract` 已删除，不做读边界归一。
-   * 旧文档行里可能仍带着历史值（如 `'extract'`），不改写盘上值，读侧查表未命中按「未记忆」处理。
-   */
-  mode: 'analyze' | 'create'
   /** 用户当次提交的原文（章节文本或创作指令），供会话搜索与重跑复用 */
   input: string
   status: WorkspaceAgentRunStatus
@@ -423,8 +435,8 @@ export interface WorkspaceUserMessageDoc {
  * 作「读时派生缓存」，本批**删除该声明与其唯一写点**——这是「字段只增不删」（本文件头 / AC-22）
  * 的一处有意例外，理由按实测写在这里：
  * 1. **零读者**：判定与展示一律走 `deriveSessionTier(doc)`（消息内嵌值），全仓无一处读会话级 `mode`
- *    （消息级 `doc.mode` 是 `WorkspaceGenerationMessageDoc` / `WorkspaceAgentMessageDoc` 的既有字段，
- *    与档位轴无关，B-19 不要混读）；
+ *    （消息级 `doc.mode` 是 `WorkspaceGenerationMessageDoc` 的技能位，与档位轴无关，B-19 不要混读；
+ *    `WorkspaceAgentMessageDoc` 的形态 `mode` 已随 1114 D-01 退场）；
  * 2. **零持久性**：宿主按白名单列落库（`host/src/main/workspace-db.ts` 的 `putSession` 无 `mode` 列），
  *    服务端按字段重建文档——缓存写进文档只会造出「第二处定档真值」的错觉，且必然与消息面滞后；
  * 3. **零迁移负担**：本字段只随 I-07 引入、未随任何已发布版本出厂，历史快照里出现它也只可能来自

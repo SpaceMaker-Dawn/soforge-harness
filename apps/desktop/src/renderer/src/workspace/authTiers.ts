@@ -3,29 +3,28 @@ import type { ToolPolicy } from '@desktop/shared/ipc'
 /**
  * 1097 授权档位 L1-1：**档位注册表**——「自动化任务授权」轴的渲染层唯一事实源。
  *
- * 字段与 `composerModes.ts` 的 `ComposerModeDescriptor` 逐一对齐
- * （`order / wireTier / labelKey / descKey / icon / tone / suppresses / redLineKeys / selectable /
- * defaultable / confirmOnSelect`），立项理由也是同一条：**加一个档位 = 本表加一行**。
+ * 字段集（`order / wireTier / labelKey / descKey / icon / tone / suppresses / redLineKeys / selectable /
+ * defaultable / confirmOnSelect`）承载一条立项理由：**加一个档位 = 本表加一行**。
  * 菜单行、芯片图标/色彩语义、播报正文、设置下拉选项、审计值全部从表派生，
- * 组件里不出现「点名三档」的分支链（拼串＝新档必须补分支，同模式轴帧 15 ⑤）。
+ * 组件里不出现「点名三档」的分支链（拼串＝新档必须补分支）。
  *
- * 表里另有两枚模式轴没有的字段，都是为了让「档位语义」停留在数据列而不是代码分支：
+ * 表里另有两枚字段，都是为了让「档位语义」停留在数据列而不是代码分支：
  * `policy`（本档注入判定核的策略覆盖值）与 `announceKey`（切换后的播报词条键）。
  *
- * 分层同模式轴：本文件是**纯常量 + 纯函数**，不读会话状态、不落盘
+ * 分层：本文件是**纯常量 + 纯函数**，不读会话状态、不落盘
  * （会话内存态在 `services/auth-tier-prefs.ts`，门面在 `authTier.ts`）。
  * 渲染层零判定（AGENTS.md）：本表只产出**边界产品** `authTierPolicyOverride()`，
  * 真正的拦截发生在主进程 → `tool-pipeline.ts` 的 `run.policyOverride ?? resolveToolPolicy(...)`。
  */
 
-/** 策略三值直接取协议别名（零本地字面量，同 `AgentFormMode = AgentRunInputMode` 的取法） */
+/** 策略三值直接取协议别名（零本地字面量） */
 export type AuthTierPolicy = ToolPolicy
 
 /** 档位稳定标识：进会话内存态、审计与日志，不随文案变 */
 export type AuthTierId = 'ask-every-time' | 'auto-approve' | 'full-access'
 
 /**
- * 档位 id 全集。模式轴的那份取自协议元组（`AGENT_RUN_MODES`），档位轴**没有协议元组**
+ * 档位 id 全集。本轴**没有协议元组**
  * （§8 的 L2-③ 才抬枚举），故全集由本表自持；L2-③ 落地后这一枚改为读协议。
  */
 export const AUTH_TIER_IDS: readonly AuthTierId[] = ['ask-every-time', 'auto-approve', 'full-access']
@@ -55,7 +54,7 @@ export const AUTH_TIER_TONES: readonly AuthTierTone[] = ['neutral', 'warning', '
 export interface AuthTierDescriptor {
   /** 档位稳定标识（`AUTH_TIER_IDS` 的成员） */
   id: AuthTierId
-  /** 菜单与设置下拉的排序（模式轴 `order` 同位；同序时按 id 稳定排） */
+  /** 菜单与设置下拉的排序（同序时按 id 稳定排） */
   order: number
   /** 过契约的稳定线上值：进审计与（L2-③ 之后的）协议字段，不随文案变 */
   wireTier: string
@@ -213,7 +212,7 @@ export function authTierPolicyOverride(tier: unknown, incoming?: AuthTierPolicyP
 }
 
 /**
- * 注册表自检（形状学 `composerModeTableProblem()`：返回**首个问题串**，不抛错）。
+ * 注册表自检（返回**首个问题串**，不抛错）。
  * 供单测与判据脚本调用；表被改成假话（红线集为空、抑制了未落码的面、两档共用同一覆盖值）
  * 时这里先红，而不是等到界面上少弹一次。
  */

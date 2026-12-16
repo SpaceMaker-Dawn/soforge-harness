@@ -1,8 +1,12 @@
 import type { PromptIntent } from '@desktop/shared/ipc'
 import { ratioOptionOf, resolveSizePlan, type InstructionSizePlan } from '@core'
 import type { GenerationRequest } from '@/workspace/types'
-import type { ComposerDispatchFace, ComposerDispatchPlan, ComposerInputForm } from '@/workspace/composerMode'
-import { chainableComposerModeIds } from '@/workspace/composerModes'
+import {
+  CHAIN_COMPOSER_OWNERSHIPS,
+  type ComposerDispatchFace,
+  type ComposerDispatchPlan,
+  type ComposerOwnership,
+} from '@/workspace/composerOwnership'
 
 /** 1080：会话内待确认的提示词草稿；只存在于渲染层内存，不落库、不同步。 */
 export interface PendingPromptDraft {
@@ -48,7 +52,7 @@ export interface PendingPromptDraft {
   /** 提交时的参数快照；确认生成时不再读取输入框 */
   request: GenerationRequest
   /**
-   * 1089 第二批（O-B）：提交时解析出的「模式 → 智能体 → 技能 → 工具」决策链快照（**必填**）。
+   * 1089 第二批（O-B）：提交时解析出的「归属 → 智能体 → 技能 → 工具」决策链快照（**必填**）。
    * 确认放行只在这条链上把 `confirmed` 翻成 true 复算（见 `confirmComposerDispatch`）；
    * 第三批（B1）取消缺省链：漏传链属于会放行未确认生成的错误。
    * 第五批（R-09）改准口径：`tests/**` 不在 `tsconfig.web.json` 的 include 内，所以拦截是
@@ -73,14 +77,14 @@ function assertDraftChain(chain: ComposerDispatchPlan): ComposerDispatchPlan {
   } else {
     if (typeof chain.mayInvoke !== 'boolean') missing.push('mayInvoke')
     if (!CHAIN_FACES.includes(chain.face)) missing.push('face')
-    if (!CHAIN_MODES.includes(chain.mode)) missing.push('mode')
+    if (!CHAIN_OWNERSHIPS.includes(chain.ownership)) missing.push('ownership')
     if (chain.agentId !== null && typeof chain.agentId !== 'string') missing.push('agentId')
     if (chain.skillId !== null && typeof chain.skillId !== 'string') missing.push('skillId')
     if (chain.toolId !== null && typeof chain.toolId !== 'string') missing.push('toolId')
   }
   if (missing.length) {
     // 未类型检查的调用面（测试、后续 JS 入口）漏传链或漏 face 时 fail closed，绝不静默降级成提交面
-    throw new Error(`PromptDraftStore.begin 的决策链不完整（缺 ${missing.join(' / ')}）：必须携带完整的「模式→智能体→技能→工具→入口面」链`)
+    throw new Error(`PromptDraftStore.begin 的决策链不完整（缺 ${missing.join(' / ')}）：必须携带完整的「归属→智能体→技能→工具→入口面」链`)
   }
   return chain
 }
@@ -88,11 +92,10 @@ function assertDraftChain(chain: ComposerDispatchPlan): ComposerDispatchPlan {
 export type PromptDraftCommand = 'confirm' | 'cancel'
 
 /**
- * 链的形态取值域：由注册表回答（`selectable` 项 + 不进智能体的内部直调标记），
- * 不再在本文件手抄第二份值集——1094 会话态可扩展轮的判据是「加一行注册表，这里自动多一项」。
- * 值域由注册表派生：已退役的历史形态不在值域里，链快照只落表内可放行的形态。
+ * 链的归属取值域：1114 D-01 形态轴退场后由归属门面给出（`agent` + 不进智能体的直调标记 `free`），
+ * 不在本文件手抄第二份值集。
  */
-const CHAIN_MODES: readonly ComposerInputForm[] = chainableComposerModeIds()
+const CHAIN_OWNERSHIPS: readonly ComposerOwnership[] = CHAIN_COMPOSER_OWNERSHIPS
 
 const CONFIRM_WORDS: readonly string[] = [
   '确认',

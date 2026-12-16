@@ -3,6 +3,7 @@ import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
 import { normalizePublicAppConfig, type PublicAppConfig } from '../shared/config'
 import type {
+  AgentTokenDelta,
   AppCommand,
   AuthSession,
   ComfyEngineStatus,
@@ -82,6 +83,11 @@ const bridge: DesktopBridge = {
     const handler = (_event: IpcRendererEvent, payload: { agentRunId: string; step: unknown }) => listener(payload as never)
     ipcRenderer.on(IPC.agentStepEvent, handler)
     return () => ipcRenderer.removeListener(IPC.agentStepEvent, handler)
+  },
+  onAgentTokenEvent: (listener) => {
+    const handler = (_event: IpcRendererEvent, delta: AgentTokenDelta) => listener(delta)
+    ipcRenderer.on(IPC.agentTokenEvent, handler)
+    return () => ipcRenderer.removeListener(IPC.agentTokenEvent, handler)
   },
   toolApprovalDecide: (requestId, decision) => ipcRenderer.invoke(IPC.toolApprovalDecide, requestId, decision),
   onToolApprovalEvent: (listener) => {

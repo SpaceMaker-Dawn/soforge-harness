@@ -23,7 +23,7 @@ import type { WorkspaceDb } from './workspace-db'
 import type { EngineManager } from './engine-manager'
 import { createModelRouter, type ModelConnectionService } from './model-connection-service'
 import { effectiveComfyEndpoint } from '@soforge/harness-protocol'
-import type { AgentRunSnapshot, ComfyEngineConfig, ComfyEngineSaveResult, ComfyEngineStatus, ExternalConfirmPolicy } from '@soforge/harness-protocol'
+import type { AgentRunSnapshot, AgentTokenDelta, ComfyEngineConfig, ComfyEngineSaveResult, ComfyEngineStatus, ExternalConfirmPolicy } from '@soforge/harness-protocol'
 
 export interface HarnessPluginDeps extends InfrastructureBindings {
   db: WorkspaceDb
@@ -35,6 +35,8 @@ export interface HarnessPluginDeps extends InfrastructureBindings {
   serverVersion: string
   /** 1070：智能体步骤事件广播（窗口级） */
   broadcastStep?(payload: { agentRunId: string; step: unknown }): void
+  /** 1114 D-04：token 级增量广播（窗口级；缺省＝本装配没有推送面，流式静默退化为整段呈现） */
+  broadcastToken?(payload: AgentTokenDelta): void
   /** 智能体运行进入终态时的宿主通知钩子。 */
   notifyRunSettled?(snapshot: AgentRunSnapshot): void
   /** 1093 I-03：技能目录三类根（宿主装配；缺省用进程工作目录下的回落路径） */
@@ -300,6 +302,7 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
       db: deps.db,
       license: deps.license,
       broadcastStep: deps.broadcastStep ?? (() => undefined),
+      broadcastToken: deps.broadcastToken ?? (() => undefined),
       ...(deps.notifyRunSettled ? { notifyRunSettled: deps.notifyRunSettled } : {}),
     }),
   }

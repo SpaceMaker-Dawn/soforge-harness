@@ -62,74 +62,79 @@ describe('1093 I-06 渲染层：不再参与会话锁判定', () => {
     }
     /**
      * 1094 帧 19 ②③／C-20 改判：本节原先钉 `setComposerMode('analyze')` + `mode: 'analyze',`，
-     * 那是「导入章节文本硬编码落到分析形态、并就地写记忆行」的写法——两条都在本批的删列里
-     * （目标形态属注册表，落账属唯一入口）。现在守的换成三件事：
-     * ① 目标形态由 `composerImportMode('chapter')` 回答；② 落值只走 `switchComposerMode`；
-     * ③ 写入仍带座位来源。点名形态的断言一并撤掉，加会话态时本节不必再改。
+     * 那是「导入章节文本硬编码落到分析形态、并就地写记忆行」的写法——两条都在本批的删列里。
+     * 1114 D-01 再改判：该用例剩下的三条（`composerImportMode('chapter')` 回答目标形态、
+     * `switchComposerMode(target, { chapterLoaded: true })` 落值、已是目标形态时的
+     * `rememberMode(target)` 补记）连同 `rememberMode` 函数一起随形态轴退场——`importChapter`
+     * 如今只剩「失效直通 + 把正文并进输入框 + 聚焦」。本节改守两条：导入不碰任何归属写入口，
+     * 手选座位仍只走那一条记账。点名形态的断言一并撤掉。
      */
     const view = source(VIEW)
     const chapter = functionBody(view, 'importChapter')
-    expect(chapter).toContain("composerImportMode('chapter')")
-    expect(chapter).toContain('switchComposerMode(target, { chapterLoaded: true })')
-    expect(chapter, '导入路径又开始自己 setComposerMode').not.toMatch(/\bsetComposerMode\(/)
+    expect(chapter).toContain('invalidatePassThrough(activeSessionIdRef.current ?? \'\')')
+    expect(chapter).toContain('setPrompt(text)')
+    for (const token of ['composerImportMode', 'switchComposerMode', 'rememberMode', 'setComposerMode']) {
+      expect(chapter, `导入章节又开始写形态轴：${token}`).not.toContain(token)
+    }
     expect(chapter).not.toMatch(/['"]analyze['"]/)
-    // 已是目标形态时的补记仍走同一入口（不落第二条写路径）
-    expect(chapter).toContain('rememberMode(target)')
-    const remember = functionBody(view, 'rememberMode')
-    expect(remember).toContain('writeAgentContext(sessionId, {')
-    expect(remember).toContain('source: seatSourceRef.current')
-    expect(code).not.toContain('selectComposerMode')
     // 手选座位同样写按会话记忆，且恒记 manual
     const select = functionBody(source(VIEW), 'selectAgent')
     expect(select).toContain("source: 'manual'")
     expect(select).toContain('setActiveAgentId(presetId)')
+    expect(code).not.toContain('selectComposerMode')
   })
 
   /**
-   * 1094 帧 19 ③ / C-20 ① 的两轴正交源码锁。
+   * 1094 帧 19 ③ / C-20 ① 的两轴正交源码锁 → 1114 D-01 单轴改判。
    *
-   * `WorkspaceView` 没有挂载用例面（见本文件头注），所以「改座位不改会话态」只能按
-   * **调用面**守：座位轴的三个动作里不得出现形态轴的任何写入口；形态轴的写入集中在
-   * `switchComposerMode` 一枚函数，交互入口（「+」子菜单 / 资料导入 / 撤销条）都接到它。
+   * `WorkspaceView` 在本文件没有挂载用例面（见文件头注），所以「改座位不写别的轴」只能按
+   * **调用面**守。原判据的形态半边（`selectAgent` 放行 `switchComposerMode(`、`switchComposerMode`
+   * 函数体自含 `applyComposerMode`／`setComposerMode(plan.mode)`／`rememberMode(plan.mode)`、
+   * 两枚交互入口 `onModeSwitch={switchComposerMode}` 与 `onModeUndo={undoComposerMode}`、
+   * 以及 `modeSource` 透传两条）随轴整体退场；留下的是同一条结构约束的另一半——
+   * 座位动作只写归属，且归属命名空间在生产侧只有一枚入口模块。
    * 存储侧的等价行为断言见 `agent-context-prefs.test.ts` 的 C-20 ② 节。
    */
-  test('1094 C-20 ①：座位轴不写会话态轴，形态写入只有一枚入口', () => {
+  test('1114 D-01 C-20 ①：座位只剩归属一轴，归属命名空间只有一枚入口模块', () => {
     // 剥注释后再取函数体：本批在座位动作里留了「原先还 setComposerMode(...) 自赋一次」这类
     // 说明文字，整串扫源码会把取证注释算成调用（帧 18 硬伤③口径）。
     const view = codeOnly(source(VIEW))
-    // 1099 D-18 / 1101a I-01 登记例外：手选座位换形态时只允许调 `switchComposerMode`（唯一写入口），
-    // 其余三个形态写入口仍禁；`pickSeat` 完全不放行。旧判据把 `selectAgent` 连 `switchComposerMode(` 一并禁掉，
-    // 与「换座位回目标描述符 forms[0]」冲突；新判据只放行这一枚受控入口并正向锁定其调用。
     const select = functionBody(view, 'selectAgent')
-    expect(select).not.toMatch(/\bsetComposerMode\(|\brememberMode\(|\bapplyComposerMode\(/)
-    expect(select).toContain('switchComposerMode(')
-    // 归属记账只透传形态来源；写死 manual 等于座位顺手改态
-    expect(select, 'selectAgent 把形态来源写死成 manual').not.toMatch(/modeSource:\s*'manual'/)
-    expect(select).toContain('modeSource')
+    // 原「1099 D-18 / 1101a I-01 只放行 switchComposerMode 一枚受控入口」的例外登记随轴作废：
+    // 座位动作里现在任何形态符号都不该出现，归属记账也只有一枚形制（presetId + 恒 manual）。
+    expect(select, 'selectAgent 又长出形态写入口').not.toMatch(
+      /\bsetComposerMode\(|\bswitchComposerMode\(|\brememberMode\(|\bapplyComposerMode\(|\bmodeSource\b/,
+    )
+    expect(select).toContain("writeAgentContext(sessionId, { presetId, source: 'manual' })")
     const pick = functionBody(view, 'pickSeat')
     expect(pick, 'pickSeat 又去写形态轴').not.toMatch(
-      /\bsetComposerMode\(|\bswitchComposerMode\(|\brememberMode\(|\bapplyComposerMode\(/,
+      /\bsetComposerMode\(|\bswitchComposerMode\(|\brememberMode\(|\bapplyComposerMode\(|\bmodeSource\b/,
     )
-    expect(pick, 'pickSeat 把形态来源写死成 manual').not.toMatch(/modeSource:\s*'manual'/)
-    // 行为修正批：座位下拉只剩 presetId 一种取值，`pickSeat` 收敛成「失效直通 + 转交 selectAgent」，
-    // 形态来源透传因此只在 `selectAgent` 里（上一行已锁）；本处改锁它的委托关系，不再要求函数体自含 `modeSource`。
+    // 行为修正批：座位下拉只剩 presetId 一种取值，`pickSeat` 收敛成「失效直通 + 转交 selectAgent」
     expect(pick).toContain('selectAgent(')
-    const switcher = functionBody(view, 'switchComposerMode')
-    expect(switcher).toContain('applyComposerMode(')
-    expect(switcher).toContain('setComposerMode(plan.mode)')
-    expect(switcher).toContain('rememberMode(plan.mode)')
-    // 三个交互入口都接到同一枚写入口（第二处 setComposerMode 的用户面调用即分叉）
-    expect(view).toContain('onModeSwitch={switchComposerMode}')
-    expect(view).toContain('onModeUndo={undoComposerMode}')
+    /**
+     * 「写入只有一枚入口」的现代表述：归属命名空间字面量在生产渲染树里只允许出现在
+     * `agent-context-prefs.ts`；任何地方按命名空间直接读写都等于绕过 dedupe／字段合并／清理三条腿。
+     */
+    const carriers: string[] = []
+    for (const file of sourceFiles(join(ROOT, 'apps/desktop/src/renderer'))) {
+      if (codeOnly(readFileSync(file, 'utf8')).includes('soforge.agentRunContext')) {
+        carriers.push(file.slice(ROOT.length + 1).split(sep).join('/'))
+      }
+    }
+    expect(carriers, '归属命名空间被绕过入口模块直接读写').toEqual([
+      'apps/desktop/src/renderer/src/services/agent-context-prefs.ts',
+    ])
     /**
      * 反向锁（用户口径「不要静默删」）：帧 11 判死的跨轴函数保留为契约，但生产调用点必须恒为零。
-     * 判定对象是整棵渲染树里的**调用**（定义处除外），不是措辞。
-     * 何时必须变：只有重新拍定「座位改态」这类跨轴设计，才允许在这里放行——须同批改帧 19。
+     * 判定对象是整棵渲染树里的**调用**，不是措辞。
+     * 1114 D-01：原排除项 `composerMode.ts` 已随轴删除，不必再排除定义处——任何命中都是接回生产。
+     * 何时必须变：只有重新拍定「座位改态」这类跨轴设计，才允许在这里放行。
      */
     const callers: string[] = []
     for (const file of sourceFiles(join(ROOT, 'apps/desktop/src/renderer'))) {
       const text = codeOnly(readFileSync(file, 'utf8'))
-      if (/planComposerMode\(|agentModeAfterPick\(/.test(text) && !file.endsWith('composerMode.ts')) {
+      if (/planComposerMode\(|agentModeAfterPick\(/.test(text)) {
         callers.push(file.slice(ROOT.length + 1).split(sep).join('/'))
       }
     }

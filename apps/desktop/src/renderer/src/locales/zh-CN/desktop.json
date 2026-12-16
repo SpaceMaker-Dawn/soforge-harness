@@ -239,7 +239,6 @@
       "empty": "当前没有可展示的 Agent 预设。",
       "note": "Agent 预设的启停仍在「智能体管理」页设置；本页列出预设，并可把选中的一枚记为本工作区的默认预设，不提供条目编辑入口。",
       "count": "{count} 项",
-      "metaForms": "可用形态",
       "metaSessionShape": "会话链",
       "metaCallable": "可调用的子智能体",
       "callableNone": "无",
@@ -820,18 +819,6 @@
       "note": "停用后不可发起新的运行；变更即时生效，无需重启。",
       "explainLink": "智能体说明",
       "howToLink": "如何使用",
-      "defaultModeTitle": "本工作区默认会话态",
-      "defaultModeScope": "作用域：{name}",
-      "defaultModeScopeUnknown": "作用域：当前工作区",
-      "defaultModeLabel": "默认会话态",
-      "defaultModeNote": "只影响该工作区之后新建的会话；既有会话保持自己的会话态。",
-      "defaultModeReset": "恢复内置默认",
-      "defaultModeEffective": "当前生效值",
-      "defaultModeSourceWorkspace": "来源：本工作区默认值",
-      "defaultModeSourceBuiltin": "来源：内置默认",
-      "defaultModeSourceRegistry": "来源：注册表首项",
-      "defaultModeStale": "存着的“{value}”已失效，按注册表降级为{name}",
-      "defaultModeBuiltin": "内置：{name}",
       "defaultSeatTitle": "本工作区默认 Agent 预设",
       "defaultSeatLabel": "默认 Agent 预设",
       "defaultSeatNote": "只影响该工作区之后新建的会话；既有会话保持各自已选的 Agent 预设。",
@@ -1038,25 +1025,15 @@
       "body": "当前会话已绑定 {current}，不能切换为 {next}。新建会话后可使用 {next}。",
       "confirm": "新建会话并使用 {next}"
     },
-    "form": {
-      "analyze": "分析模式",
-      "create": "创作模式"
-    },
-    "formHint": {
-      "analyze": "粘贴资料，智能体分析后出图",
-      "create": "写创作指令，智能体从零生成"
-    },
     "free": {
       "organize": "LLM 整理"
     },
     "input": {
-      "chapterPlaceholder": "粘贴或上传小说章节文本…",
       "instructionPlaceholder": "创作指令（如：赛博朋克世界，义体少女剑士）",
       "presetHint": "已命中预设提示词"
     },
     "error": {
       "noAgent": "当前没有可用的智能体",
-      "needChapter": "粘贴小说章节文本后才能开始分析",
       "needInstruction": "请填写创作指令或章节文本",
       "disabled": "该智能体已在设置中停用"
     },
@@ -1065,8 +1042,9 @@
       "progress": "第 {turn} 轮 · 本轮 {calls} 次调用",
       "interruptedHint": "在途已终止：应用重启时该运行被标记为中断，已有产物保留。",
       "copyInput": "复制输入内容",
-      "imageMissing": "未在当前 ComfyUI 输出目录找到 {filename}",
-      "formTitle": "输入形态"
+      "thinkingTitle": "思考过程",
+      "answerIncomplete": "回复未完整（已中断），仅显示已收到的部分。",
+      "imageMissing": "未在当前 ComfyUI 输出目录找到 {filename}"
     },
     "kind": {
       "llm": "创作",

@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { SoButton } from 'soforge-design'
 import { planTitleOfBody, type WorkspacePlanMessageDoc, type WorkspacePlanPhase } from '@desktop/shared/workspace'
 import { useI18n } from '@/i18n'
+import { MarkdownLite } from '@/components/workspace/MarkdownLite'
 
 export interface SessionPlanCardProps {
   plan: WorkspacePlanMessageDoc
@@ -23,41 +24,6 @@ const PHASE_ICON: Record<WorkspacePlanPhase, string> = {
   planning: '#i-clock',
   review: '#i-clock',
   locked: '#i-check',
-}
-
-/** 极简 Markdown：标题、清单与段落；不引入渲染库，避免把用户计划当 HTML 注入。 */
-function PlanMarkdown({ body }: { body: string }) {
-  const rows: ReactNode[] = []
-  body.split(/\r?\n/).forEach((raw, index) => {
-    const line = raw.trimEnd()
-    if (!line.trim()) return
-    const heading = /^(#{1,3})\s+(.+)$/.exec(line.trim())
-    if (heading) {
-      const level = heading[1]!.length
-      rows.push(
-        <p key={index} className={`ws-plan-md-heading ws-plan-md-heading-${level}`}>
-          {heading[2]}
-        </p>,
-      )
-      return
-    }
-    const check = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/.exec(line)
-    if (check) {
-      rows.push(
-        <div key={index} className={`ws-plan-md-check${check[1]!.toLowerCase() === 'x' ? ' is-done' : ''}`}>
-          <span className="ws-plan-md-box" aria-hidden="true">{check[1]!.toLowerCase() === 'x' ? '✓' : ''}</span>
-          <span>{check[2]}</span>
-        </div>,
-      )
-      return
-    }
-    if (/^\s*[-*]\s+/.test(line)) {
-      rows.push(<p key={index} className="ws-plan-md-item">· {line.replace(/^\s*[-*]\s+/, '')}</p>)
-      return
-    }
-    rows.push(<p key={index} className="ws-plan-md-line">{line}</p>)
-  })
-  return <div className="ws-plan-md" data-testid="plan-markdown">{rows}</div>
 }
 
 export function SessionPlanCard({
@@ -142,7 +108,7 @@ export function SessionPlanCard({
               {t('workspace.plan.titleMissing')}
             </p>
           ) : null}
-          <PlanMarkdown body={plan.body} />
+          <MarkdownLite body={plan.body} className="ws-plan-md" testId="plan-markdown" />
           {plan.phase === 'review' ? (
             <div className="ws-plan-card-actions">
               <SoButton

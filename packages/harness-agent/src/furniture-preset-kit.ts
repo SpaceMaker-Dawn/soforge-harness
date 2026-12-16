@@ -124,10 +124,6 @@ export interface FurniturePresetSpec {
   inputHints: {
     createLabel: string
     instructionPlaceholder: string
-    /** 1089 只增：分析形态输入位标签（预设自带的中文描述，如「粘贴商品资料」） */
-    analyzeLabel?: string
-    analyzePlaceholder?: string
-    analyzeEmptyError?: string
   }
 }
 

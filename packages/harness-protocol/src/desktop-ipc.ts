@@ -54,6 +54,7 @@ import type {
   AgentRunParams,
   AgentRunSnapshot,
   AgentStepSnapshot,
+  AgentTokenDelta,
   ComfyImageRef,
   ComfyProbeResult,
   HarnessInvokeArguments,
@@ -544,6 +545,12 @@ export interface DesktopBridge {
   agentRunsList(userId: string, agentId?: string): Promise<IpcResult<AgentRunRecordSummary[]>>
   onAgentStepEvent(listener: (payload: { agentRunId: string; step: AgentStepSnapshot }) => void): () => void
   /**
+   * 1114 FE-02：token 级增量推送（与 `onAgentStepEvent` 并列的推送腿）；返回退订函数。
+   *
+   * 只作呈现腿，不是事实源：结算步的 `output` 才是终稿，拿不到推送时按结算终值兜底。
+   */
+  onAgentTokenEvent(listener: (delta: AgentTokenDelta) => void): () => void
+  /**
    * 1093 I-02：调用级审批决策（`allow-once` / `allow-session` / `reject`）。
    *
    * 返回 `true` = 该 `requestId` 仍在等待并已被本次决策消费；`false` = 请求已失效
@@ -688,6 +695,8 @@ export const IPC = {
   agentSettingsPut: 'agents:settings-put',
   agentRunsList: 'agents:runs-list',
   agentStepEvent: 'agents:step-event',
+  /** 1114 FE-02：token 级增量推送（只作呈现腿，不进持久化与 MCP 面） */
+  agentTokenEvent: 'agents:token-event',
   toolApprovalDecide: 'tool:approval-decide',
   toolApprovalEvent: 'tools:approval-event',
   engineGetConfig: 'engine:get-config',

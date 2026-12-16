@@ -33,18 +33,15 @@ vi.mock('@/workspace/contextUsage', async (importOriginal) => {
   }
 })
 
-/** 2026-12-14 AC-07 返工：直通布防时不得落进智能体空值分支（composerModeEmptyError）。 */
-const emptyErrorProbe = vi.hoisted(() => ({ calls: [] as unknown[] }))
-vi.mock('@/workspace/composerMode', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/workspace/composerMode')>()
-  return {
-    ...actual,
-    composerModeEmptyError: (...args: Parameters<typeof actual.composerModeEmptyError>) => {
-      emptyErrorProbe.calls.push(args[0])
-      return actual.composerModeEmptyError(...args)
-    },
-  }
-})
+/**
+ * 2026-12-14 AC-07 返工的原判据「直通布防时不得落进智能体空值分支」原本 spy
+ * `composerModeEmptyError` 取数。1114 D-01 该函数随形态轴整体退场——`vi.mock('@/workspace/composerMode')`
+ * 对不存在的模块只是静默登记，探针从此恒 0 命中（典型死探针），故撤掉替身，改按**可见文案**分流两条腿：
+ * 智能体分支的空值文案是 `agents.error.needInstruction`，直调链的空值文案是 `workspace.draft.emptyBlocked`
+ * 一族；「命中直调文案」＋「不得命中智能体文案」两枚断言合起来复现同一条判定，且换原语后仍可证伪。
+ */
+const AGENT_EMPTY_COPY = '请填写创作指令或章节文本'
+const DIRECT_EMPTY_COPY = '提示词为空，无法开始生成'
 
 /**
  * 1101a I-05：直通发送的挂载态判据（真 WorkspaceView + 桥替身）。
@@ -320,7 +317,6 @@ function resetStores() {
   stub.harnessCalls = []
   stub.organizeInputs = []
   usageProbe.calls = []
-  emptyErrorProbe.calls = []
   bridgeCache.clear()
 }
 
@@ -389,11 +385,12 @@ describe('1101a I-05：直通发送（挂载态）', () => {
     const { box } = await submitAndQuote('雪地里的红围巾少年')
     fireEvent.change(box, { target: { value: '反向：模糊，多余肢体' } })
     pressEnter(box)
-    await waitFor(() => expect(toastStore.get().message).toContain('提示词为空，无法开始生成'))
+    await waitFor(() => expect(toastStore.get().message).toContain(DIRECT_EMPTY_COPY))
     expect(stub.harnessCalls).toHaveLength(0)
     expect(box.value).toBe('反向：模糊，多余肢体')
     expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeTruthy()
-    expect(emptyErrorProbe.calls, '直通空正向不得调 composerModeEmptyError').toHaveLength(0)
+    // 1114 D-01：原「不调 composerModeEmptyError」改判为可见文案分流——不得落到智能体分支的空值提示
+    expect(toastStore.get().message).not.toContain(AGENT_EMPTY_COPY)
     expect(usageProbe.calls).toHaveLength(0)
     expect(stub.agentsRunCalls).toHaveLength(0)
     expect(document.querySelector('.msg-draft')).toBeNull()
@@ -428,11 +425,11 @@ describe('1101a I-05：直通发送（挂载态）', () => {
         available: true,
         // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
         callablePresets: ['agent-character'],
-        forms: ['create'],
         sessionShape: 'free-create',
       },
     ]
-    writeAgentContext('sess-quote', { presetId: AGENT_ID, mode: 'create', source: 'manual' })
+    // 1114 D-01：`mode` 位随形态轴退场——写侧只落 `{presetId, source}`（多传键会被丢弃，见 agent-context-prefs 用例）
+    writeAgentContext('sess-quote', { presetId: AGENT_ID, source: 'manual' })
     writeLastSession(USER_ID, 'sess-quote')
     engineStateStore.set({ ...engineStateStore.get(), state: 'online', phase: 'online' })
     signIn()
@@ -567,7 +564,6 @@ describe('1101a AC-07：直通槽五类失效', () => {
         available: true,
         // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
         callablePresets: ['agent-character'],
-        forms: ['create'],
         sessionShape: 'free-create',
       },
       {
@@ -578,7 +574,6 @@ describe('1101a AC-07：直通槽五类失效', () => {
         available: true,
         // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
         callablePresets: ['agent-character'],
-        forms: ['create'],
         sessionShape: 'free-create',
       },
     ]
@@ -606,17 +601,35 @@ describe('1101a AC-07：直通槽五类失效', () => {
     await waitFor(() => expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeNull())
   })
 
-  test('切形态：「+」菜单切换会话态即失效直通槽与 chip', async () => {
+  /**
+   * 1114 D-01：原「切形态：「+」菜单切换会话态即失效直通槽与 chip」（取数是
+   * `menu.querySelectorAll('[data-composer-mode]')` 行集 + 挑一枚 `aria-current !== 'true'` 点下去）随形态轴
+   * 退场——注册表与那些行都不再渲染，没有可点的第二档。同一条「本轮正文被换掉即作废直通槽」的判定
+   * 改由仍在场的「导入章节文本」触发：`WorkspaceView.tsx` 的 `importChapter` 与 `selectAgent` 共用
+   * `invalidatePassThrough` 这枚失效点，菜单项与隐藏 file input 都是真渲染层代码，不经替身。
+   */
+  test('导入章节文本：正文被替换即失效直通槽与 chip', async () => {
     const { box } = await submitAndQuote('灯火通明的夜市')
     const sessionId = readLastSession(USER_ID)!
     expect(passThroughArmed(sessionId)).toBe(true)
     expect(box.value.length).toBeGreaterThan(0)
     fireEvent.click(document.querySelector('.composer-add') as HTMLElement)
-    const menu = await screen.findByRole('menu')
-    const rows = Array.from(menu.querySelectorAll<HTMLElement>('[data-composer-mode]'))
-    expect(rows.length).toBeGreaterThan(0)
-    const target = rows.find((row) => row.getAttribute('aria-current') !== 'true') ?? rows[0]!
-    fireEvent.click(target)
+    await screen.findByRole('menu')
+    const row = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) =>
+      (el.textContent ?? '').includes('导入章节'),
+    )
+    expect(row, '「+」菜单里没有导入章节项').toBeTruthy()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect(input, '导入章节项后面没有隐藏的文件位').toBeTruthy()
+    const chapter = '第一章 暮色下的废弃工厂'
+    const file = new File([chapter], 'chapter.txt', { type: 'text/plain' })
+    // jsdom 25 没有 `File.prototype.text`（Chromium 宿主有），只补这一枚宿主能力，读取仍是组件自己发起的
+    Object.defineProperty(file, 'text', { value: async () => chapter, configurable: true })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    await act(async () => {
+      fireEvent.change(input)
+    })
+    await waitFor(() => expect(box.value).toBe(chapter))
     await waitFor(() => expect(passThroughArmed(sessionId)).toBe(false))
     await waitFor(() => expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeNull())
   })
@@ -656,8 +669,8 @@ describe('1101a AC-07：直通槽五类失效', () => {
   })
 })
 
-describe('1101a AC-07：空正向直通（智能体在座）不调 composerModeEmptyError', () => {
-  test('负向-only 与空白输入均不入智能体分支、不调 composerModeEmptyError、不起生成', async () => {
+describe('1101a AC-07：空正向直通（智能体在座）不入智能体空值分支', () => {
+  test('负向-only 与空白输入均不入智能体分支、不落智能体空值提示、不起生成', async () => {
     stub.docs = [makeArchivedSessionDoc()]
     stub.agents = [
       {
@@ -668,11 +681,11 @@ describe('1101a AC-07：空正向直通（智能体在座）不调 composerModeE
         available: true,
         // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
         callablePresets: ['agent-character'],
-        forms: ['create'],
         sessionShape: 'free-create',
       },
     ]
-    writeAgentContext('sess-quote', { presetId: AGENT_ID, mode: 'create', source: 'manual' })
+    // 1114 D-01：`mode` 位随形态轴退场——写侧只落 `{presetId, source}`（多传键会被丢弃，见 agent-context-prefs 用例）
+    writeAgentContext('sess-quote', { presetId: AGENT_ID, source: 'manual' })
     writeLastSession(USER_ID, 'sess-quote')
     signIn()
     mountView()
@@ -684,8 +697,9 @@ describe('1101a AC-07：空正向直通（智能体在座）不调 composerModeE
     fireEvent.change(box, { target: { value: '反向：模糊，多余肢体' } })
     await waitFor(() => expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeTruthy())
     pressEnter(box)
-    await waitFor(() => expect(toastStore.get().message).toContain('提示词为空，无法开始生成'))
-    expect(emptyErrorProbe.calls, '直通空正向不得调 composerModeEmptyError').toHaveLength(0)
+    await waitFor(() => expect(toastStore.get().message).toContain(DIRECT_EMPTY_COPY))
+    // 1114 D-01：分流断言（智能体分支的空值提示不得出现）
+    expect(toastStore.get().message).not.toContain(AGENT_EMPTY_COPY)
     expect(usageProbe.calls).toHaveLength(0)
     expect(stub.harnessCalls).toHaveLength(0)
     expect(stub.agentsRunCalls).toHaveLength(0)
@@ -693,14 +707,14 @@ describe('1101a AC-07：空正向直通（智能体在座）不调 composerModeE
     expect(document.querySelector('.agent-card')).toBeNull()
     expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeTruthy()
 
-    // 空白输入后手工布防：守卫必须绕过智能体空值分支（composerModeEmptyError 只在智能体分支被调）
+    // 空白输入后手工布防：守卫必须绕过智能体空值分支（1114 D-01 起以文案分流，智能体分支的空值提示不得出现）
     fireEvent.change(box, { target: { value: '   ' } })
     await waitFor(() => expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeNull())
     act(() => armPassThrough('sess-quote', '兜底反向'))
     await waitFor(() => expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeTruthy())
     pressEnter(box)
     await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(emptyErrorProbe.calls).toHaveLength(0)
+    expect(toastStore.get().message).not.toContain(AGENT_EMPTY_COPY)
     expect(stub.agentsRunCalls).toHaveLength(0)
     expect(stub.harnessCalls).toHaveLength(0)
     expect(toastStore.get().visible).toBe(true)

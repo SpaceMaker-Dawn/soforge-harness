@@ -239,7 +239,6 @@
       "empty": "표시할 Agent 프리셋이 아직 없습니다.",
       "note": "활성화는 여전히 \"에이전트 관리\" 페이지에서 설정합니다. 이 페이지는 프리셋을 나열하고 선택한 항목을 이 작업 공간의 기본값으로 지정할 수 있지만 항목 편집은 지원하지 않습니다.",
       "count": "{count}개",
-      "metaForms": "사용 가능한 형태",
       "metaSessionShape": "세션 체인",
       "metaCallable": "호출 가능한 서브 에이전트",
       "callableNone": "없음",
@@ -820,18 +819,6 @@
       "note": "비활성화된 에이전트는 새 실행을 시작할 수 없으며 변경 즉시 적용됩니다.",
       "explainLink": "에이전트 설명",
       "howToLink": "사용 방법",
-      "defaultModeTitle": "이 작업 공간의 기본 세션 상태",
-      "defaultModeScope": "적용 범위: {name}",
-      "defaultModeScopeUnknown": "적용 범위: 현재 작업 공간",
-      "defaultModeLabel": "기본 세션 상태",
-      "defaultModeNote": "이 작업 공간에서 새로 만드는 세션에만 적용됩니다. 기존 세션은 각자의 상태를 유지합니다.",
-      "defaultModeReset": "내장 기본값으로 복원",
-      "defaultModeEffective": "현재 적용되는 값",
-      "defaultModeSourceWorkspace": "출처: 이 작업 공간 기본값",
-      "defaultModeSourceBuiltin": "출처: 내장 기본값",
-      "defaultModeSourceRegistry": "출처: 등록표 첫 항목",
-      "defaultModeStale": "저장된 \"{value}\" 은(는) 폐지되어 {name}(으)로 대체했습니다",
-      "defaultModeBuiltin": "내장: {name}",
       "defaultSeatTitle": "이 작업 공간의 기본 Agent 프리셋",
       "defaultSeatLabel": "기본 Agent 프리셋",
       "defaultSeatNote": "이 작업 공간에서 새로 만드는 세션에만 적용됩니다. 기존 세션은 선택한 Agent 프리셋을 유지합니다.",
@@ -1038,25 +1025,15 @@
       "body": "이 세션은 {current}에 고정되어 {next}(으)로 전환할 수 없습니다. 새 세션에서 {next}을(를) 사용하세요.",
       "confirm": "새 세션에서 {next} 사용"
     },
-    "form": {
-      "analyze": "분석 모드",
-      "create": "창작 모드"
-    },
-    "formHint": {
-      "analyze": "자료를 붙여넣으면 에이전트가 분석",
-      "create": "창작 지시를 쓰면 에이전트가 생성"
-    },
     "free": {
       "organize": "LLM 정리"
     },
     "input": {
-      "chapterPlaceholder": "소설 챕터 본문을 붙여넣거나 업로드…",
       "instructionPlaceholder": "창작 지시 (예: 사이버펑크 세계의 의체 소녀 검사)",
       "presetHint": "일치한 프리셋 프롬프트"
     },
     "error": {
       "noAgent": "사용 가능한 에이전트가 없습니다",
-      "needChapter": "본문을 붙여야 분석을 시작할 수 있습니다",
       "needInstruction": "창작 지시 또는 챕터 본문을 입력하세요",
       "disabled": "이 에이전트는 설정에서 비활성화되었습니다"
     },
@@ -1065,8 +1042,9 @@
       "progress": "{turn}번째 라운드 · 이번 라운드 도구 호출 {calls}회",
       "interruptedHint": "실행이 중단되었습니다: 앱 재시작 시 이 실행이 중단으로 표시되었으며 기존 산출물은 보존됩니다.",
       "copyInput": "입력 내용 복사",
-      "imageMissing": "현재 ComfyUI 출력 폴더에서 {filename}을(를) 찾을 수 없습니다",
-      "formTitle": "입력 형식"
+      "thinkingTitle": "사고 과정",
+      "answerIncomplete": "답변이 완전하지 않습니다(중단됨). 수신된 부분만 표시합니다.",
+      "imageMissing": "현재 ComfyUI 출력 폴더에서 {filename}을(를) 찾을 수 없습니다"
     },
     "kind": {
       "llm": "창작",

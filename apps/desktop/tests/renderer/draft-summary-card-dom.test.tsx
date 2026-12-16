@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import type { GenerationRequest } from '@desktop/shared/workspace'
-import { resolveComposerDispatch } from '@/workspace/composerMode'
+import { resolveComposerDispatch } from '@/workspace/composerOwnership'
 import { PromptDraftStore } from '@/workspace/promptDraft'
 import { WorkspacePromptDraftCard } from '@/components/workspace/WorkspacePromptDraftCard'
 
@@ -31,7 +31,8 @@ function request(): GenerationRequest {
 function readyDraft(summary?: string) {
   const store = new PromptDraftStore()
   const req = request()
-  const chain = resolveComposerDispatch({ mode: 'free', agentId: null, skillId: req.mode, confirmed: false })
+  // 1114 D-01：决策链的入口键 `mode` 换成归属轴 `ownership`（值域只剩 agent／free）
+  const chain = resolveComposerDispatch({ ownership: 'free', agentId: null, skillId: req.mode, confirmed: false })
   const draft = store.begin('s1', req, chain)
   store.succeed('s1', draft.seq, {
     prompt: '古风女性角色，汉服，10 头身，全身构图',

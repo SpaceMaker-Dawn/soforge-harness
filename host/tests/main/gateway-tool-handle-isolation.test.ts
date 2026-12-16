@@ -19,9 +19,9 @@ import type { ComfyEvent } from '@desktop/shared/ipc'
 /**
  * 1093 I-02b：执行面持有面放宽后的封闭性断言。
  *
- * 放宽的是**工具调用**（`callTool`），不是凭据面：接口面与生产构造面都必须是 9 枚闭集，
- * 且仍无 `secrets` / `store` / `comfy` / `llm` 句柄；`callTool` 的调用必须真的从
- * `ToolExecutionPipeline` 进入（审批拒绝即 `TOOL_APPROVAL_REJECTED`，不直调成功）。
+ * 放宽的是**工具调用**（`callTool`），不是凭据面：接口面与生产构造面都必须是 10 枚闭集
+ * （1114 D-04 增了呈现腿 `onToken`，只推送不落盘），且仍无 `secrets` / `store` / `comfy` / `llm` 句柄；
+ * `callTool` 的调用必须真的从 `ToolExecutionPipeline` 进入（审批拒绝即 `TOOL_APPROVAL_REJECTED`，不直调成功）。
  */
 
 const EXPECTED_KEYS = [
@@ -31,6 +31,7 @@ const EXPECTED_KEYS = [
   'currentUser',
   'invokeSkill',
   'onStep',
+  'onToken',
   'persistRun',
   'persistStep',
   'readArtifact',
@@ -83,7 +84,7 @@ afterEach(async () => {
 })
 
 describe('执行面工具持有面（1093 I-02b）', () => {
-  it('接口面与生产构造面同为 9 枚闭集，无 secrets/store/comfy/llm 句柄', () => {
+  it('接口面与生产构造面同为 10 枚闭集，无 secrets/store/comfy/llm 句柄', () => {
     expect(missingKeys).toEqual([])
     expect(extraKeys).toEqual([])
     expect(forbiddenHandles).toEqual([])
@@ -125,7 +126,7 @@ describe('执行面工具持有面（1093 I-02b）', () => {
       { write: vi.fn() },
       // 1093 I-05：`callTool` 进入管道前要经 `deps.db.projectSession` 判规划态；
       // 未知态（无事件）不加 deny 覆盖，仍由工具自身的 ask 策略走到人工拒绝。
-      { db: { projectSession: () => ({ plan: { known: false } }) }, broadcastStep: vi.fn() } as never,
+      { db: { projectSession: () => ({ plan: { known: false } }) }, broadcastStep: vi.fn(), broadcastToken: vi.fn() } as never,
     )
 
     await expect(
@@ -160,7 +161,7 @@ describe('执行面工具持有面（1093 I-02b）', () => {
       {} as never,
       { currentUserId: () => 'user-1' } as never,
       { write: vi.fn() },
-      { db: { projectSession: () => ({ plan: { known: false } }) }, broadcastStep: vi.fn() } as never,
+      { db: { projectSession: () => ({ plan: { known: false } }) }, broadcastStep: vi.fn(), broadcastToken: vi.fn() } as never,
     )
 
     await expect(

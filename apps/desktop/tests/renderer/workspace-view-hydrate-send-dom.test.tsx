@@ -9,10 +9,9 @@ import { authStore } from '@/services/auth'
 import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
 import { fallbackModelState } from '@/services/models'
-import { writeAgentContext, writePromptOrganizeEnabled, writeWorkspaceDefaultMode, writeWorkspaceDefaultSeat } from '@/services/agent-context-prefs'
+import { writePromptOrganizeEnabled, writeWorkspaceDefaultSeat } from '@/services/agent-context-prefs'
 // 1107 收口第二轮 G1/G2：回落腿是否真跑、换账号是否真重载，都要一枚不被座位读数污染的对照面——工作区指针正是那两条腿自己写的
 import { readLastWorkspace, writeLastWorkspace } from '@/services/prefs'
-import { hydratedComposerMode, selectableComposerModes } from '@/workspace/composerMode'
 // 2026-12-14 项 2：用量替身只加计数读不到「写进 map 的读数」，NaN 污染必须看 `sessionContextUsage`
 import { clearAllUsage, sessionContextUsage } from '@/workspace/contextUsage'
 import { WorkspaceView } from '@/components/WorkspaceView'
@@ -28,8 +27,21 @@ import type { WorkspaceSessionDoc } from '@desktop/shared/workspace'
  * 于是 `desktopBridge()` / `requireDesktopBridge()` / `callBridge()` 与 `platformService.available`
  * 全走真代码，视图里 15 处 `hasDesktopBridge()` 守卫自然为真。判定路径（初值锁、补算让位面、
  * 在途占领、四层链）没有任何一行被替身接管。
- * 存储取 `persistent: false`：既躲开同步引擎真去拉远端，也不改判锁与形态的读法。
- * 形态一律取注册表（`payloadField` 判定），测试不点名形态字面量。
+ * 存储取 `persistent: false`：既躲开同步引擎真去拉远端，也不改判锁与归属的读法。
+ *
+ * 1114 D-01 形态轴退场后本文件失去的对象（逐字登记；N3-01 两条的坐位面见下面 X1 三条，
+ * V4-02 两条的改判就地写在各自用例上方）——
+ * - 两条 `N3-01`：原用例把「工作区默认**形态**在水合到位后落进首帧输入框」与它的让位面挂在
+ *   `[data-composer-mode][aria-current="true"]` 这枚可见代理上，纯函数半边则是四句
+ *   `hydratedComposerMode(…)`：`(WS_ID, null, plainRow.id, true)`／`(null, null, plainRow.id, false)`
+ *   两枚让位、`writeAgentContext('session-memo', { presetId: '', mode: plainRow.id, source: 'auto', modeSource: 'manual' })`
+ *   铺一条会话记忆行再断第三枚让位、末句 `(WS_ID, null, plainRow.id, false)` 取反证明补算真的会动；
+ *   铺行与取数都靠注册表 `selectableComposerModes().find(row => row.payloadField === 'chapterText')`，
+ *   测试不点名形态字面量——注册表整体删除后这两条没有可断的界面，故随轴删；
+ * - `V4-02` 的形态半边：改前断「提交前 `[data-testid="composer-form-chip"]` 数量 > 0、锁定后芯片归零并
+ *   出 `[data-testid="composer-form-readonly"]` 且文案以「模式」结尾、在途到完成两侧读数一致」，
+ *   以及 `V4-02 运行失败` 的 `formsBefore` 计数复原比对——芯片与只读标签都不再渲染，只留座位那半边；
+ * - 夹具里两枚 `forms:`（`seatRow` 的 `['create']`、`mountReadyToRun` 目录项的 `['analyze', 'create']`）。
  */
 
 const WS_ID = 'ws-user-1'
@@ -267,38 +279,6 @@ function mountView(props?: { store?: WorkspaceSessionStore; userId?: string }) {
   return render(viewElement(props))
 }
 
-/** 注册表里吃资料文本位的那一枚（导入章节的落点）与第一枚不吃资料位的形态 */
-const payloadRow = selectableComposerModes().find((row) => row.payloadField === 'chapterText')!
-const plainRow = selectableComposerModes().find((row) => row.payloadField !== 'chapterText')!
-
-/** 当前形态的可观察代理：「+」→「会话态」里带 `aria-current` 的那一行（读完即收起菜单） */
-async function currentModeId(): Promise<string | null> {
-  if (!document.querySelector('[role="menu"]')) {
-    await userEvent.click(document.querySelector('.composer-add') as HTMLElement)
-  }
-  await screen.findByRole('menu')
-  const id =
-    document.querySelector('[data-composer-mode][aria-current="true"]')?.getAttribute('data-composer-mode') ?? null
-  fireEvent.keyDown(document, { key: 'Escape' })
-  return id
-}
-
-/** 工作区水合与补算都是异步到位的，读代理要重试；每轮自己把菜单回到关闭态 */
-async function expectCurrentMode(id: string) {
-  await waitFor(async () => expect(await currentModeId()).toBe(id))
-}
-
-/** 走真入口点一枚形态 */
-async function pickMode(id: string) {
-  if (!document.querySelector('[role="menu"]')) {
-    await userEvent.click(document.querySelector('.composer-add') as HTMLElement)
-  }
-  await screen.findByRole('menu')
-  const row = document.querySelector<HTMLElement>(`[data-composer-mode="${id}"]`)
-  if (!row) throw new Error(`会话态子菜单里没有 ${id}`)
-  await userEvent.click(row)
-}
-
 const userBubbles = () => document.querySelectorAll('.msg-user').length
 const heroComboboxes = () =>
   Array.from(document.querySelectorAll('.composer-hero-end [role="combobox"], .composer-hero [role="combobox"]')).length
@@ -307,6 +287,12 @@ const pressEnter = (box: Element) =>
   box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }))
 /** 直调链确认卡的可见代理：`draftsRef` 按会话占槽，一个会话一枚 ⇒ 与气泡数不同源 */
 const draftCards = () => document.querySelectorAll('.msg-draft').length
+/**
+ * 形态面的可见代理（1114 D-01 退场反证）：未锁定芯片与锁定只读标签。
+ * 这两枚原本在提交前／在途／失败退回三个状态下各有读数，轴退场后任何状态下都该是 0。
+ */
+const formSurface = () =>
+  document.querySelectorAll('[data-testid="composer-form-chip"], [data-testid="composer-form-readonly"]').length
 const nextTick = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function signIn() {
@@ -355,36 +341,11 @@ afterEach(() => {
   bridgeCache.clear()
 })
 
-test('N3-01：工作区默认在 activeWorkspaceId 水合到位后补算进首帧输入框（改前停在内置层）', async () => {
-  writeWorkspaceDefaultMode(WS_ID, payloadRow.id)
-  mountView()
-  await screen.findByTestId('agent-seat')
-  await waitFor(() => expect(document.body.innerHTML.includes('工作区一')).toBe(true))
-  await expectCurrentMode(payloadRow.id)
-})
-
-test('N3-01 让位面：用户手选过的形态不得被水合补算覆写', async () => {
-  writeWorkspaceDefaultMode(WS_ID, payloadRow.id)
-  mountView()
-  await screen.findByTestId('agent-seat')
-  await expectCurrentMode(payloadRow.id)
-  // 手选：走真入口「+」→「会话态」点到另一枚
-  await pickMode(plainRow.id)
-  await expectCurrentMode(plainRow.id)
-  // 补算口径把三条让位一次钉住：手选过、会话行有记忆、工作区号还没到
-  expect(hydratedComposerMode(WS_ID, null, plainRow.id, true)).toBeNull()
-  expect(hydratedComposerMode(null, null, plainRow.id, false)).toBeNull()
-  writeAgentContext('session-memo', { presetId: '', mode: plainRow.id, source: 'auto', modeSource: 'manual' })
-  expect(hydratedComposerMode(WS_ID, 'session-memo', plainRow.id, false)).toBeNull()
-  // 反面：无记忆、未手选 → 补算到工作区默认
-  expect(hydratedComposerMode(WS_ID, null, plainRow.id, false)).toBe(payloadRow.id)
-})
-
 /**
  * 1107 第二批收口 X1（验收 S0）：默认座位此前只有纯函数层（`agent-context-prefs.test.ts`）与设置页层
  * （`settings-agents-callable-dom.test.tsx`）的证据——「工作区默认座位在水合到位后落到用户脸上」这条
- * 用户可见结论在挂载态一次没跑过，删掉视图里那段补算 effect 全仓不红。下面三条与形态轴 N3-01 同形制：
- * 真挂载、真异步、只读 DOM 现值，不点名判定的中间态与 preset 字面量以外的链。
+ * 用户可见结论在挂载态一次没跑过，删掉视图里那段补算 effect 全仓不红。下面三条沿用形态轴 N3-01
+ * （已随 1114 D-01 退场，形制见文件头登记）的取数方式：真挂载、真异步、只读 DOM 现值，不点名判定的中间态与 preset 字面量以外的链。
  */
 const DEFAULT_SEAT = 'agent-ws-seat'
 const HAND_SEAT = 'agent-hand'
@@ -420,7 +381,6 @@ function seatRow(presetId: string, name: string) {
     callablePresets: ['agent-asset-probe'],
     skillScope: [],
     toolWhitelist: [],
-    forms: ['create'],
     description: `${name}的描述符说明`,
   }
 }
@@ -460,7 +420,7 @@ test('X1①：工作区默认座位在水合到位后落进座位下拉（删掉
 })
 
 /**
- * X1②：座位轴的让位面（与形态轴 N3-01 让位面同一条判据）。触发与下面那条对照臂**完全同一条**
+ * X1②：座位轴的让位面（与被删的形态轴 N3-01 让位面是同一条判据，见文件头登记）。触发与下面那条对照臂**完全同一条**
  * （`bumpCatalog` 换数组引用 ⇒ deps 变），夹具差别只在「本视图有没有手选过座位」——
  * 于是「仍停在手选那枚」只能由 `seatTouchedRef` 解释：注掉 `selectAgent` 里的置位，本条当场红、对照臂仍绿。
  *
@@ -638,8 +598,6 @@ async function mountReadyToRun() {
       callablePresets: ['agent-asset-probe'],
       skillScope: [],
       toolWhitelist: [],
-      // 1101a I-01：多形态座位在未锁定时出形态芯片、锁定后出只读形态标签
-      forms: ['analyze', 'create'],
       // 1102：词面随描述符投影。行为修正批（2026-12-16）起它不再参与座位判定——算法与 C-09 闸门
       // 仍在位但渲染层已无消费者；保留词面只为让「敲命中句也不产生分派面」这句有真实的命中前提。
       routingKeywords: { object: ['角色', '定妆图'], context: ['五官'] },
@@ -839,47 +797,40 @@ test('V4-01 反证：30ms 键距的第二次提交照常放行', async () => {
  * 是出图工具位（实测 2/2 复现，约 1 分钟后随投影自愈）。夹具的 `agents:run` 慢 60ms，窗口真实存在。
  * 1101a I-01：`composer-mode-badge` 已撤，多形态座位的形态位改为未锁定芯片 / 锁定只读标签。
  * 行为修正批（2026-12-16）：工具位下拉退场，「不冒充档位」这条从此由「hero 行没有工具位」直接守住。
+ * 1114 D-01：形态轴整体退场，本条原本的「提交前芯片 > 0 / 锁定后芯片归零并出只读形态名 / 在途到完成
+ * 形态读数一致」三段改成三处 `formSurface()` 恒为 0 的退场反证——锁态与在途原本是形态面唯一会出现的
+ * 两个窗口，删掉组件里那两行渲染在这里仍能红。
  */
-test('V4-02 在途窗口：座位读「锁定 + 命中」、形态只读在场、无工具位可冒充档位', async () => {
+test('V4-02 在途窗口：座位读「锁定 + 命中」、无工具位可冒充档位、形态面零在场', async () => {
   const { box } = await mountReadyToRun()
-  expect(
-    document.querySelectorAll('[data-testid="composer-form-chip"]').length,
-    '改前基线：提交前多形态芯片就该在场',
-  ).toBeGreaterThan(0)
+  expect(formSurface(), '改前基线：提交前的形态面本应在场，1114 后须整体退场').toBe(0)
   pressEnter(box)
   await waitFor(() => expect(document.querySelector('[data-testid="agent-seat-locked"]')).toBeTruthy())
   expect(document.querySelector('.composer-seat-label')?.textContent).toBe('角色设计')
   expect(document.querySelectorAll('.composer-tool-slot')).toHaveLength(0)
-  expect(document.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
-  expect(document.querySelector('[data-testid="composer-form-readonly"]')?.textContent).toMatch(/模式$/)
-  // 运行回来（投影从乐观值换成快照值）不该换形态：同一批断言再读一次，钉住「在途 ⇒ 完成」无跳变
+  expect(formSurface()).toBe(0)
+  // 运行回来（投影从乐观值换成快照值）不该换座位：同一批断言再读一次，钉住「在途 ⇒ 完成」无跳变
   await waitFor(() => expect(document.querySelectorAll('.agent-card')).toHaveLength(1))
   expect(document.querySelector('.composer-seat-label')?.textContent).toBe('角色设计')
   expect(document.querySelectorAll('.composer-tool-slot')).toHaveLength(0)
-  expect(document.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
-  expect(document.querySelector('[data-testid="composer-form-readonly"]')?.textContent).toMatch(/模式$/)
+  expect(formSurface()).toBe(0)
 })
 
 /**
  * V4-02 的失败半边：乐观投影只在真跑起来时才算数。`agents:run` 抛错 ⇒ 退回提交前的归属与来源，
  * 座位回到可写回下拉，不给会话留一枚没跑起来的假归属（1095 B1「记账移到运行成功之后」同一口径）。
+ * 1114 D-01：原「形态位回到未提交形态」那半枚判据是 `formsBefore` 与退回后的芯片／只读标签计数相等——
+ * 轴退场后两侧恒为 0，等式无从证伪，故改判为「退回后形态面仍不在场」。
  */
-test('V4-02 运行失败：投影退回提交前的座位，形态位回到未提交形态（工具位族已整体退场）', async () => {
+test('V4-02 运行失败：投影退回提交前的座位，形态面与工具位一律不在场', async () => {
   const { box } = await mountReadyToRun()
-  const formsBefore = document.querySelectorAll(
-    '[data-testid="composer-form-chip"], [data-testid="composer-form-readonly"]',
-  ).length
   const slotsBefore = document.querySelectorAll('.composer-tool-slot').length
   stub.agentsRun = async () => ({ ok: false, error: { code: 'execution_failed', message: '宿主拒绝启动' } })
   pressEnter(box)
   await waitFor(() => expect(toastStore.get().message).toContain('宿主拒绝启动'))
   expect(document.querySelectorAll('[data-testid="agent-seat-locked"]')).toHaveLength(0)
   expect(document.querySelectorAll('[data-testid="agent-seat"]')).toHaveLength(1)
-  expect(
-    document.querySelectorAll(
-      '[data-testid="composer-form-chip"], [data-testid="composer-form-readonly"]',
-    ).length,
-  ).toBe(formsBefore)
+  expect(formSurface()).toBe(0)
   expect(document.querySelectorAll('.composer-tool-slot')).toHaveLength(slotsBefore)
   expect(userBubbles()).toBe(0)
 })

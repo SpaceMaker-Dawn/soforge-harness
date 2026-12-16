@@ -39,9 +39,7 @@ test('结构类非法记录逐类被拒并给出点名理由', () => {
     [candidate({ description: '' }), /缺少描述/],
     [candidate({ family: 'unknown' }), /族别/],
     [candidate({ skeleton: 'createUnknownPreset' }), /骨架/],
-    [candidate({ forms: [] }), /forms 必须是非空数组/],
-    [candidate({ forms: ['extract'] }), /未知形态/],
-    [candidate({ forms: ['analyze', 'analyze'] }), /重复项/],
+    // 1114 D-01：形态轴退场，原三枚 `forms` 拒枝（空数组／未知形态／重复项）随校验分支一起删除。
     [candidate({ sessionShape: 'other' }), /会话链形态/],
     [candidate({ spec: null }), /spec/],
     [candidate({ docAnchor: '' }), /docAnchor/],
@@ -92,7 +90,6 @@ test('extendIdentityRecords：只追加合法且不重名记录，不改入参�
   const validA = candidate({ id: 'agent-probe-a' }) as unknown as AgentIdentityRecord
   const validB = candidate({
     id: 'agent-probe-b',
-    forms: ['create'],
     callableOverride: ['agent-scene'],
   }) as unknown as AgentIdentityRecord
   const duplicate = candidate({ id: 'agent-probe-a' }) as unknown as AgentIdentityRecord

@@ -6,9 +6,9 @@ import type {
   AgentRunInput, AgentRunPolicy,
   AgentRunSnapshot,
   AgentStepSnapshot,
+  AgentTokenChannel,
 } from '@soforge/harness-protocol'
 import { AgentRegistry } from './registry.ts'
-import { agentRunModeSpecOf } from './run-modes.ts'
 import {
   AgentError,
   PLACEHOLDER_PATTERN,
@@ -345,6 +345,10 @@ export class AgentExecutor {
           else record.snapshot.steps.push({ ...step })
           this.#emitStep(record, step)
         },
+        // 1114 D-04：增量只走这条推送腿——不进步骤快照、不落库、不进会话事件
+        emitToken: (chunk: { stepId: string; channel: AgentTokenChannel; text: string }) => {
+          this.#gateway.onToken?.(record.snapshot.agentRunId, chunk)
+        },
         persistStep: (step: AgentStepSnapshot) => this.#persistStep(record, step),
         awaitGate: (step: AgentStepSnapshot) => this.#awaitGate(record, step),
       }
@@ -435,31 +439,22 @@ function snapshotOf(record: AgentRunRecord): AgentRunSnapshot {
   }
 }
 
-/**
- * 1094 路线 (b)：形态校验读 `run-modes.ts` 的全局声明表（由 `AGENT_RUN_MODES` 元组派生），本函数不再有逐形态
- * if 链（原第三处字面量副本随本批退场）；1099 D-09／D-18 起表只有 analyze／create 两行，`extract` 已删、表外值在这里 fail closed。
- * 1095 A1（方案 ②，用户 2026-12-08 授权）：**按预设的形态白名单 `descriptor.inputModes` 一并退场**，这张表成为
- * 唯一事实源，任何已注册预设都接受表内形态；代价（「某个智能体只吃创作指令」自此无处表达）与行为变更原登记在
- * 2026-12-08 的会话态纠偏变更说明，该批文档已清理出仓（`git log --oneline --stat -- docs/` 回溯）。不经 IPC 白名单的包 API 直调仍在此 fail closed。
- */
 /** 1106 AUTH-2：描述符声明 `payloadRequired` 时的空载荷拒因（不点名角色 id、不建第二份名单） */
 const PAYLOAD_REQUIRED_ERROR = '该预设需要先提供输入内容'
 
 /**
- * 运行输入校验：形态声明表（唯一表）+ 预设级 `payloadRequired` 规则。
- * 不传 `descriptor` 时行为与 1106 前一致；`payloadRequired === true` 时按当前形态的载荷字段判空。
+ * 1114 D-01：形态轴退场——原「`run-modes.ts` 声明表 + 逐形态空值」两段校验合成一枚文本判据。
+ *
+ * 会话只有一个输入位，载荷文本取 `instruction`；`chapterText` 转为历史位（不经 IPC 的包 API 直调
+ * 仍可显式携带，模板按位读取），两枚都为空才算无载荷。原 `analyze` 行的「空资料即拒」自此不再成立：
+ * 需要输入的预设由 `payloadRequired` 表达（1106 AUTH-2 的既有载体），不再由形态轴表达。
  */
+export function payloadTextOf(input: AgentRunInput): string {
+  return String(input.instruction ?? '').trim() || String(input.chapterText ?? '').trim()
+}
+
 export function validateInput(input: AgentRunInput, descriptor?: AgentPresetDescriptor): void {
-  const spec = agentRunModeSpecOf(input.mode)
-  if (!spec) {
-    // 1095 A1（方案 ②）：拒绝来自声明表，不是某个智能体的偏好，措辞不得指责预设
-    throw new AgentError('invalid_arguments', `该输入形态未被声明表认领: ${String(input.mode)}`)
-  }
-  if (spec.requiresPayload && !String(input[spec.payloadField] ?? '').trim()) {
-    // 1084：分析形态已不限于小说章节（电商智能体分析商品资料），措辞保持形态中立
-    throw new AgentError('invalid_arguments', spec.emptyPayloadError ?? '输入内容不能为空')
-  }
-  if (descriptor?.payloadRequired === true && !String(input[spec.payloadField] ?? '').trim()) {
+  if (descriptor?.payloadRequired === true && !payloadTextOf(input)) {
     throw new AgentError('invalid_arguments', PAYLOAD_REQUIRED_ERROR)
   }
 }

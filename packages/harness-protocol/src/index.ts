@@ -35,6 +35,7 @@ export const HARNESS_EVENT_TYPES = [
   'skills/changed',
   'host/status',
   'agent/step',
+  'agent/token',
 ] as const
 
 export type HarnessEventType = (typeof HARNESS_EVENT_TYPES)[number]
@@ -268,11 +269,6 @@ export interface AgentPresetDescriptor {
    * `invalid_arguments` 拒绝（角色 2／3 声明该值，其余预设缺省）；渲染层按同一字段并入空值判据。
    */
   payloadRequired?: boolean
-  /**
-   * 1102（1099 D-19）只增：可用运行形态，有序且首项即默认形态。
-   * 记录是唯一声明点，本字段由 `identity.ts` 在装配描述符时直取，渲染层不持有第二份形态表。
-   */
-  forms?: readonly AgentRunInputMode[]
   /** 1102（1099 D-19）只增：会话链形态（`agent-artist` 为 `free-create`，其余为 `plan`）。 */
   sessionShape?: AgentPresetSessionShape
   /** 1102（1099 D-19）只增：自动分派词投影；渲染层只读词面，权重规则仍留在渲染层。 */
@@ -283,35 +279,17 @@ export interface AgentPresetDescriptor {
  * 1084：智能体运行输入位文案。提示词与预设内容本就是预设自带的中文常量，
  * 因此这里不做六语词条，界面仅在缺省时回退到 i18n。
  *
- * 1089 只增：模式更名「工作模式 → 分析模式」后新增三个 `analyze*` 字段。
- * 1099 D-09／D-18：历史 `extract*` 三枚字段随形态轴两值化删除，读侧不再有别名回退链；
- * 现行书写面只有 `analyze*`／`createLabel`／`instructionPlaceholder`。
+ * 1114 D-01：形态轴退场后，输入位只剩一枚，`analyzeLabel`／`analyzePlaceholder`／
+ * `analyzeEmptyError` 三枚字段随之删除（不留别名回退链，与历史 `extract*` 三枚同处置）。
  */
 export interface AgentInputHints {
   createLabel?: string
   instructionPlaceholder?: string
-  /** 1089 只增：分析形态输入位标签（预设自带的中文描述，如「粘贴商品资料」） */
-  analyzeLabel?: string
-  /** 1089 只增：分析形态输入位占位符 */
-  analyzePlaceholder?: string
-  /** 1089 只增：分析形态下未填写资料时的提示 */
-  analyzeEmptyError?: string
 }
 
 /**
- * 1070：智能体运行输入形态（资料分析 / 从零创作）。
- * 1099 D-09／D-18：形态轴收成两值闭集 `analyze`／`create`；`extract` 按删除处理、不做别名归一，
- * 历史值（`extract`／`minimal`）一律按未知形态拒绝或查表未命中落默认，不迁移、不改写已存数据。
- * 1094 会话态可扩展轮（路线 (b)，用户当次授权枚举增员）：**协议侧唯一增员点是下面这行元组**——宿主白名单与
- * 执行器声明表都按它派生/对齐；渲染层与领域联合另有两处，全量口径见 `docs/CONTRACTS.md`「新增会话态」。
- */
-export const AGENT_RUN_MODES = ['analyze', 'create'] as const
-export type AgentRunInputMode = (typeof AGENT_RUN_MODES)[number]
-
-/**
- * 1102（1099 D-19）：智能体的会话形态。`forms` 是可用运行形态的有序表、首项为默认形态；
- * `sessionShape` 是会话链形态——`free-create` 只给「自由创作」身份（单张成图链），
- * 其余身份一律 `plan`（计划事件链）。
+ * 1102（1099 D-19）：智能体的会话链形态——`free-create` 只给「自由创作」身份（单张成图链），
+ * 其余身份一律 `plan`（计划事件链）。本类型与形态轴无关，随 1114 退场保留。
  */
 export type AgentPresetSessionShape = 'plan' | 'free-create'
 
@@ -325,10 +303,13 @@ export interface AgentPresetRoutingKeywords {
 }
 
 export interface AgentRunInput {
-  mode: AgentRunInputMode; sessionId?: string // 1093 I-02 只增：会话归属（只进桌面 IPC 面，不进 MCP 工具快照）
-  /** 分析形态粘贴的资料文本；字段名与语义按「只增」约定不动 */
+  sessionId?: string // 1093 I-02 只增：会话归属（只进桌面 IPC 面，不进 MCP 工具快照）
+  /**
+   * 1114 历史字段：原「资料分析」形态粘贴的资料文本（1089 只增）。
+   * 形态轴退场后桌面不再填它；字段名与语义按「只增」约定保留，历史 `input_json` 里的键读侧零消费。
+   */
   chapterText?: string
-  /** create 模式的自由创作指令 */
+  /** 用户的会话文本位——形态轴退场后这是唯一写入位（载荷判定见 `payloadRequired`） */
   instruction?: string
   /**
    * 1090 历史字段（N-08）：极简档唯一生成步的出图工具身份（`image.t2i` / `image.edit`）。
@@ -397,6 +378,22 @@ export interface AgentStepSnapshot {
   callIndex?: number
 }
 
+/** 1114 D-06：token 级增量的通道——正文道与推理道分离，思考内容不混进回复。 */
+export type AgentTokenChannel = 'content' | 'reasoning'
+
+/**
+ * 1114 D-04／D-05：流式增量的一次推送载荷（只走推送腿，**绝不进 `persistStep` 与会话事件**）。
+ *
+ * `stepId` 指向当前正在执行的 llm 步骤；渲染层按 (`agentRunId`, `stepId`) 归并到同一气泡，
+ * 终稿仍以该步骤结算后的 `output` 为事实源。两条执行链共用同一形状（D-13）。
+ */
+export interface AgentTokenDelta {
+  agentRunId: string
+  stepId: string
+  channel: AgentTokenChannel
+  text: string
+}
+
 export interface AgentRunSnapshot {
   agentRunId: string
   presetId: string
@@ -425,6 +422,7 @@ export type HarnessEvent =
   | { type: 'skills/changed' }
   | { type: 'host/status'; host: HostDescribeResult }
   | { type: 'agent/step'; agentRunId: string; step: AgentStepSnapshot }
+  | { type: 'agent/token'; delta: AgentTokenDelta }
 
 export interface RpcRequest<M extends HarnessMethod = HarnessMethod> {
   jsonrpc: '2.0'

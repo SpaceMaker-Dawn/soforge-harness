@@ -145,11 +145,9 @@
       "maxReferences": "Maximal {max} Referenzbilder",
       "attached": "Referenz angehängt",
       "running": "Eine Generierungsaufgabe läuft noch",
-      "noChapterStep": "Dieser Durchlauf überspringt die Kapitel-Extraktion: kein Kapiteltext, als Auftrag gesendet",
       "emptyPrompt": "Zuerst einen Prompt schreiben, dann die Generierung starten",
       "needReference": "Referenzbearbeitung benötigt zuerst eine angehängte Referenz",
-      "megapixel": "1 MP wird im Seitenverhältnis umgerechnet, Pixel auf Vielfache von 8 gerundet",
-      "unknownMode": "Unbekannter Sitzungsstatus \"{value}\" – dieser Durchlauf nutzt {name}"
+      "megapixel": "1 MP wird im Seitenverhältnis umgerechnet, Pixel auf Vielfache von 8 gerundet"
     },
     "context": {
       "local": "Lokal",
@@ -184,21 +182,12 @@
       "commandGroup": "Befehl",
       "attach": "Referenz hinzufügen (Anhang / Bild)",
       "chapter": "Kapiteltext importieren",
-      "chapterHint": "Kapitel laden, Eingabe ersetzen, in den Analysemodus wechseln",
+      "chapterHint": "Kapitel laden und die Eingabe ersetzen",
       "chapterDone": "{name} importiert, Eingabe ersetzt",
-      "chapterOff": "Zurück zum Kreativmodus-Auftrag",
-      "chapterOffHint": "Dein Text bleibt erhalten und wird als Auftrag gesendet; zurück zum Standard-Sitzungsstatus",
-      "chapterOffIdle": "Kein Kapiteltext im Feld; dieser Durchlauf überspringt den Kapitel-Extraktionsschritt",
       "organizeHint": "Standardmäßig bereitet das Modell den Prompt vor; ist die Funktion aus, organisiert die Regel den Prompt ohne Modell",
       "pickAgent": "Agent zuweisen",
       "pickAgentHint": "Zum Platz oben springen und neu wählen",
-      "hint": "Anhänge und Befehle betreffen nur diesen Durchlauf",
-      "modeGroup": "Sitzungsstatus",
-      "modeCurrent": "Aktuell"
-    },
-    "modeUndo": {
-      "text": "Zu {name} gewechselt; dein Text bleibt erhalten",
-      "undo": "Rückgängig"
+      "hint": "Anhänge und Befehle betreffen nur diesen Durchlauf"
     }
   },
   "generation": {

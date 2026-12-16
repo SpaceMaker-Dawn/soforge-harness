@@ -158,20 +158,21 @@ describe('会话分组与列表', () => {
   })
 
   test('读档时未收敛的智能体运行改判为 interrupted，终态与用户消息不动', () => {
-    const agentDoc = (status: WorkspaceAgentMessageDoc['status']): WorkspaceAgentMessageDoc => ({
-      kind: 'agent',
-      id: `agent-${status}`,
-      time: '12:00',
-      agentRunId: `run-${status}`,
-      presetId: 'agent-a',
-      agentName: '角色智能体',
-      // 1099 D-09：`extract` 已不在类型联合里；此夹具模拟旧快照行，证读档路径不改写历史值
-      mode: 'extract' as unknown as WorkspaceAgentMessageDoc['mode'],
-      input: '章节正文',
-      status,
-      steps: [],
-      images: [],
-    })
+    // 1114 D-01：形态轴的 `mode` 类型位已删；夹具改用一枚陌生键，仍证读档路径不抹历史行里的未知字段
+    const agentDoc = (status: WorkspaceAgentMessageDoc['status']): WorkspaceAgentMessageDoc =>
+      ({
+        kind: 'agent',
+        id: `agent-${status}`,
+        time: '12:00',
+        agentRunId: `run-${status}`,
+        presetId: 'agent-a',
+        agentName: '角色智能体',
+        legacyField: 'extract',
+        input: '章节正文',
+        status,
+        steps: [],
+        images: [],
+      }) as unknown as WorkspaceAgentMessageDoc
     const doc = sessionDoc({
       revision: 3,
       messages: [
@@ -196,11 +197,13 @@ describe('会话分组与列表', () => {
       'succeeded',
       false,
     ])
-    // 1099 D-09／D-18：历史快照的 mode 原样保留（不做读侧归一，也不迁移数据）
-    const legacyModes = (messages: typeof doc.messages) =>
-      messages.filter((message) => message.kind === 'agent').map((message) => message.kind === 'agent' && message.mode)
-    expect(legacyModes(doc.messages)).toEqual(['extract', 'extract', 'extract'])
-    expect(legacyModes(reconciled.messages)).toEqual(['extract', 'extract', 'extract'])
+    // 1114 D-01：历史快照里残留的陌生键原样保留（不做读侧归一，也不迁移数据）
+    const legacyFields = (messages: typeof doc.messages) =>
+      messages
+        .filter((message) => message.kind === 'agent')
+        .map((message) => (message.kind === 'agent' ? (message as { legacyField?: string }).legacyField : undefined))
+    expect(legacyFields(doc.messages)).toEqual(['extract', 'extract', 'extract'])
+    expect(legacyFields(reconciled.messages)).toEqual(['extract', 'extract', 'extract'])
   })
 
   test('智能体卡片全部为终态时不触发修订递增', () => {
@@ -214,7 +217,6 @@ describe('会话分组与列表', () => {
           agentRunId: 'run-1',
           presetId: 'agent-a',
           agentName: '角色智能体',
-          mode: 'create',
           input: '指令',
           status: 'cancelled',
           steps: [],

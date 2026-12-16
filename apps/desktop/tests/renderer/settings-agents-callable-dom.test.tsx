@@ -8,11 +8,7 @@ import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { SettingsAgentsPanel } from '@/components/settings/SettingsAgentsPanel'
 import { SettingsAgentPresetsPanel } from '@/components/settings/SettingsAgentPresetsPanel'
 import { selectableAgentEntries } from '@desktop/shared/agents'
-import {
-  resolveEffectiveMode,
-  writeWorkspaceDefaultMode,
-  writeWorkspaceDefaultSeat,
-} from '@/services/agent-context-prefs'
+import { agentPresetGroupsOf } from '@desktop/shared/agentPresets'
 
 /**
  * 1106 AUTH-3 · I-09：设置页只读「可调用的子智能体」摘要段（DOM 结构判据）。
@@ -84,6 +80,17 @@ vi.mock('@/services/prefs', () => ({
   readLastWorkspace: () => 'ws-dom-callable',
   writeLastWorkspace: () => {},
 }))
+
+/**
+ * 把「老库里已经存在的默认值行」直接埋进 prefs 假件：形态轴的写入口
+ * （`writeWorkspaceDefaultMode` / `resolveEffectiveMode`）自 1114 D-01 起已删，
+ * 而这里要复算的是行内字段合并，与被删的那条链无关，故按盘上实际形状（裸对象）造脏数据。
+ */
+function seedWorkspaceDefaultRow(workspaceId: string, row: Record<string, unknown>): void {
+  const next = { ...(fakes.values.get(NAMESPACE) ?? {}) }
+  next[`ws.${workspaceId}`] = row
+  fakes.values.set(NAMESPACE, next)
+}
 
 const bridgeCache = new Map<string, unknown>()
 const bridge = new Proxy<Record<string, unknown>>(
@@ -270,34 +277,48 @@ describe('1106 AUTH-3 I-09：只读可调子智能体摘要段', () => {
 /**
  * 1112（用户：「agent 预设则在 agent 预设界面中管理即可」）：默认座位的写侧从「智能体管理」页退场，
  * 只剩「Agent 预设」页的卡网格。本组因此改挂 `SettingsAgentPresetsPanel`，原判据里仍然成立的两条留下：
- * ① 座位面只列可落座的预设（无「自动」哨兵、无停用行、无资产行）；② 落库形状仍是 `ws.<id>` 一行两字段，
+ * ① 座位面只列可落座的预设（无「自动」哨兵行、无停用行）；② 落库形状仍是 `ws.<id>` 一行两字段，
  * 写侧与撤侧都不碰 `defaultMode`（形态轴在盘上仍受尊重，只是本页不再提供写入口）。
+ *
+ * 1114 Q-01 放开后，卡网格与座位取值域**分叉**：网格仍只渲染专项能力组（`agentPresetGroupsOf`
+ * 的 `rolePreset`），座位名单（`selectableAgentEntries`）却含全部启用且可用的预设。故行数改按
+ * 分组函数现读，不再拿座位名单当行数期望——两者等长曾是巧合，如今是两件事。
  */
 describe('1112 默认 Agent 预设的写侧收在「Agent 预设」页，落库仍与默认形态共行', () => {
-  test('卡网格行数＝可落座的 preset；无「自动」哨兵行、无停用行、无资产行', async () => {
+  test('卡网格行数＝专项能力组；无「自动」哨兵行、无停用行，资产行只出在座位名单侧', async () => {
     render(<SettingsAgentPresetsPanel />)
     const cards = await screen.findAllByTestId(/agent-preset-row-/)
-    const expected = selectableAgentEntries(CATALOG as unknown as Parameters<typeof selectableAgentEntries>[0], {})
-    // 加一枚可落座预设 = 卡网格多一张；此处不点名条数（点名数组在目录增员时会假绿）
-    expect(cards).toHaveLength(expected.length)
+    const roleGroup = agentPresetGroupsOf(
+      CATALOG as unknown as Parameters<typeof agentPresetGroupsOf>[0],
+    ).find((group) => group.id === 'rolePreset')
+    expect(cards).toHaveLength(roleGroup?.items.length ?? 0)
+    // 座位名单放开面：同名目录经 `selectableAgentEntries` 现读比卡网格更宽，资产行在名单里而不在卡上
+    const seatIds = selectableAgentEntries(
+      CATALOG as unknown as Parameters<typeof selectableAgentEntries>[0],
+      {},
+    ).map((agent) => agent.presetId)
     const labels = cards.map((node) => node.textContent ?? '')
     expect(labels.join('')).not.toContain('自动（按需求）')
     expect(ZH_SEAT.auto, 'composer.agentSeat.auto 词条已随自动腿退场').toBeUndefined()
     // 界面文案全走词条：不得把 preset id 当卡片主名之外的裸串（`agent-preset-key` 位除外）
     expect(labels.join('')).not.toMatch(/settings\.agents\.defaultSeat/)
-    // 可调集为空／缺省的两枚资产子智能体（丙／丁）不在座位面上（1109 起资产组改挂「技能管理」页）
+    // 可调集为空／缺省的两枚资产子智能体（丙／丁）不在卡网格上，但已在座位名单里（1114 Q-01）
     const assetRows = (
       CATALOG as unknown as Array<{ presetId: string; name: string; callablePresets?: string[] }>
     ).filter((agent) => (agent.callablePresets?.length ?? 0) === 0)
     expect(assetRows.map((agent) => agent.presetId).sort()).toEqual(['agent-delta', 'agent-gamma'])
     for (const row of assetRows) {
-      expect(labels.join(''), `${row.name} 仍能作默认座位`).not.toContain(row.name)
+      expect(labels.join(''), `${row.name} 仍出现在卡网格`).not.toContain(row.name)
+      expect(seatIds, `${row.presetId} 未随放开面进座位名单`).toContain(row.presetId)
     }
   })
 
-  test('点卡上「设为默认」只写 defaultSeat：同行的 defaultMode 原样保留，页头 hint 同帧取名', async () => {
+  test('点卡上「设为默认」只写 defaultSeat：同行的历史 defaultMode 原样保留，页头 hint 同帧取名', async () => {
     const user = userEvent.setup()
-    writeWorkspaceDefaultMode('ws-dom-callable', 'analyze')
+    // 1114 D-01：`writeWorkspaceDefaultMode` 随形态轴退场，这一行改由夹具直接埋进 prefs 假件——
+    // 要证的从来不是「写形态」这条链，而是「同字段行的合并保护」：老库里残留的 `defaultMode`
+    // 不得被座位写入顺带清掉（盘上历史键零消费、也不改写，见 `agent-context-prefs.ts` 的 `patchWorkspaceDefault`）。
+    seedWorkspaceDefaultRow('ws-dom-callable', { defaultMode: 'analyze' })
     render(<SettingsAgentPresetsPanel />)
     const beta = await screen.findByTestId('agent-preset-set-default-agent-beta')
     await user.click(beta)
@@ -306,13 +327,11 @@ describe('1112 默认 Agent 预设的写侧收在「Agent 预设」页，落库�
       defaultSeat: 'agent-beta',
     })
     await waitFor(() => expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('乙智能体'))
-    expect(resolveEffectiveMode(null, 'ws-dom-callable').mode).toBe('analyze')
   })
 
-  test('页头「恢复内置默认」撤的是 defaultSeat：defaultMode 留在行里，撤空后按钮置灰', async () => {
+  test('页头「恢复内置默认」撤的是 defaultSeat：历史 defaultMode 留在行里，撤空后按钮置灰', async () => {
     const user = userEvent.setup()
-    writeWorkspaceDefaultMode('ws-dom-callable', 'analyze')
-    writeWorkspaceDefaultSeat('ws-dom-callable', 'agent-alpha')
+    seedWorkspaceDefaultRow('ws-dom-callable', { defaultMode: 'analyze', defaultSeat: 'agent-alpha' })
     render(<SettingsAgentPresetsPanel />)
     const reset = await screen.findByTestId('agent-presets-reset-default')
     expect(reset).not.toBeDisabled()
@@ -320,7 +339,6 @@ describe('1112 默认 Agent 预设的写侧收在「Agent 预设」页，落库�
     expect(fakes.values.get(NAMESPACE)?.['ws.ws-dom-callable']).toEqual({ defaultMode: 'analyze' })
     // 撤空后按钮置灰（没有可撤的存值就不给动作）
     await waitFor(() => expect(screen.getByTestId('agent-presets-reset-default')).toBeDisabled())
-    expect(resolveEffectiveMode(null, 'ws-dom-callable').mode).toBe('analyze')
   })
 /** 1107 第二批的座位轴十枚键：自 1112 起只剩 `defaultSeatReset` 有界面消费点（「Agent 预设」页页头），
  *  其余九枚随「智能体管理」页那节退场成孤儿——按 1076b R2「登记而非删除」保留，登记见实施方案。 */
@@ -354,10 +372,11 @@ const SEAT_KEYS = [
         expect(value, `${locale}.${key} 含内部标识/路径`).not.toMatch(/[\/]|settings\.agents\./)
       }
     }
-    // zh-CN 的两轴词条不得同名（1112 起两轴不再同页，但同名仍是歧义：形态轴词形仍由 composer 侧现文）
+    // zh-CN 的两轴词条不得同名（1112 起两轴不再同页，但同名仍是歧义）
+    // 1114 I-03 加注：原此处两行 `not.toBe(ZH.defaultModeLabel)`／`not.toBe(ZH.defaultModeTitle)` 已删——
+    // 形态轴的 `settings.agents.defaultMode*` 十二枚词条随 D-01 全退场（缺席由 free-mode-gate.test.ts
+    // 的 DEAD_KEYS 锁逐枚钉住），比对对象不存在后这两行会退化成「与 undefined 比同名」的恒真断言。
     expect(ZH.defaultSeatLabel).toBeTruthy()
-    expect(ZH.defaultSeatLabel).not.toBe(ZH.defaultModeLabel)
-    expect(ZH.defaultSeatTitle).not.toBe(ZH.defaultModeTitle)
   })
 
   /**
@@ -385,7 +404,8 @@ const SEAT_KEYS = [
       )
       expect(stale, `${locale} 失效行没带 {name} 位`).toContain('{name}')
       expect(stale, `${locale} 失效行仍投 {value} = 界面打裸 presetId`).not.toContain('{value}')
-      expect(lower, `${locale} 失效行串到了形态轴词面`).not.toContain(String(agents.defaultModeLabel).toLowerCase())
+      // 1114 I-03 加注：原第四行「失效行不得串进形态轴词面」比对的是 `agents.defaultModeLabel`，
+      // 该词条已随形态轴退场（见 free-mode-gate.test.ts 的 DEAD_KEYS），留着会变成「不含 'undefined'」的假判据。
     }
   })
 
@@ -395,8 +415,9 @@ const SEAT_KEYS = [
    * 不硬编码六语词表——取 `settings.agentPresets.title` 小写后去掉结尾一个 `s`（en／de 的复数形），
    * 要求它逐字落在 `settings.agents.defaultSeatLabel` 里；把四语翻回 session role 族即红。
    * 同一条派生词形**不得**出现在形态轴 `defaultModeLabel` 里——那是用户同时裁的「形态轴保持本语旧词形」。
+   * **1114 I-03 改判**：形态轴词条整体退场后该半句没有对象，本用例只剩座位轴的同族判据（改名去掉「形态轴不串入」）。
    */
-  test('六语座位轴词形与本语「Agent 预设」页名同族，形态轴不串入', () => {
+  test('六语座位轴词形与本语「Agent 预设」页名同族', () => {
     for (const locale of LOCALES) {
       const settings = desktopJson(locale).settings as {
         agents?: Record<string, string>
@@ -404,10 +425,11 @@ const SEAT_KEYS = [
       }
       const page = String(settings.agentPresets?.title ?? '').toLowerCase().replace(/s$/, '')
       const seat = String(settings.agents?.defaultSeatLabel ?? '').toLowerCase()
-      const mode = String(settings.agents?.defaultModeLabel ?? '').toLowerCase()
       expect(page.length, `${locale} 缺 settings.agentPresets.title，判据失去派生源`).toBeGreaterThan(2)
       expect(seat, `${locale} 座位轴词形没取本语页名「${page}」`).toContain(page)
-      expect(mode, `${locale} 形态轴词形串进了座位轴页名「${page}」`).not.toContain(page)
+      // 1114 I-03 加注：原第三行「派生词形不得出现在 `defaultModeLabel` 里」已随形态轴词条退场——
+      // 键缺席时 `String(undefined ?? '')` 恒为空串，断言必然成立，属恒真断言而非判据；
+      // 形态轴词面不再出现这件事改由 free-mode-gate.test.ts 的 DEAD_KEYS 缺席锁保证。
     }
   })
 })

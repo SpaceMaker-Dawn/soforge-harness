@@ -28,9 +28,9 @@ export interface OrchestrationPresetSpec {
   presetId: string
   name: string
   description: string
-  /** 首步：读资料判定（分析形态）或按指令构思（创作形态） */
+  /** 首步：读资料判定（步键 `analyze`）或按指令构思（步键 `create`）——1114 D-01 起这是步键，不是用户可选形态 */
   first: OrchestrationStepSpec
-  /** 首步是否只在有资料文本时执行——分析形态置真（`when: 'input.chapterText'`），创作形态必做 */
+  /** 首步是否只在有资料文本时执行——引用 `input.chapterText` 的骨架置真，按指令构思的骨架必做 */
   firstOnPayload?: boolean
   /** 首步输出是否按 JSON 解析（拆解结论、图规范给结构化字段时为真） */
   firstExpectJson?: boolean
@@ -45,9 +45,6 @@ export interface OrchestrationPresetSpec {
   inputHints: {
     createLabel?: string
     instructionPlaceholder?: string
-    analyzeLabel?: string
-    analyzePlaceholder?: string
-    analyzeEmptyError?: string
   }
 }
 

@@ -74,7 +74,6 @@ interface FixtureDescriptor {
   capabilities: string[]
   available: boolean
   description?: string
-  forms?: string[]
   sessionShape?: string
   callablePresets?: string[]
 }
@@ -95,7 +94,6 @@ const ASSETS: FixtureDescriptor[] = [
   version: '1',
   capabilities: ['skills.invoke', 'llm.complete'],
   available: true,
-  forms: ['analyze', 'create'],
   sessionShape: 'plan',
   callablePresets: [],
 }))
@@ -108,7 +106,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['analyze'],
     sessionShape: 'plan',
     callablePresets: ['agent-character', 'agent-scene'],
   },
@@ -119,7 +116,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['create'],
     sessionShape: 'plan',
     callablePresets: ['agent-scene'],
   },
@@ -130,7 +126,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['create'],
     sessionShape: 'free-create',
     callablePresets: ['agent-character'],
   },
@@ -141,7 +136,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['analyze'],
     sessionShape: 'plan',
     callablePresets: ['agent-food', 'agent-furniture'],
   },
@@ -153,7 +147,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['analyze'],
     sessionShape: 'plan',
     callablePresets: ['agent-character', 'agent-scene', 'agent-ecommerce'],
   },
@@ -164,7 +157,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['create'],
     sessionShape: 'plan',
     callablePresets: ['agent-ecommerce', 'agent-food', 'agent-furniture'],
   },
@@ -175,7 +167,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    forms: ['create'],
     sessionShape: 'plan',
     callablePresets: ['agent-character', 'agent-scene', 'agent-monster'],
   },
@@ -235,7 +226,10 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     const scriptRow = screen.getByTestId('agent-preset-row-agent-script')
     expect(scriptRow.textContent).toContain('剧本统筹智能体')
     expect(scriptRow.textContent).toContain('agent-script')
-    expect(scriptRow.textContent).toContain('分析模式')
+    // 1114 D-01：原先这一行还锁 `toContain('分析模式')`——那枚文案是行内「可用形态」标签
+    // （`settings.agentPresets.metaForms`）后面按 `agent.forms` 首项映射出的 `agents.form.analyze`，
+    // 形态轴整枚退场后行内只剩会话链一枚标签。「模式文案不在场」收在下面那条面板级反锁里
+    // 一次守住，不逐行重复。
     expect(scriptRow.textContent).toContain('计划链')
     // 1110 Q-08=b：可调用轴只显枚数，id 全串退场（标签仍在，防整轴静默消失）
     expect(scriptRow.textContent).toContain(`可调用的子智能体: ${callableCountOf('agent-script')} 枚`)
@@ -246,25 +240,29 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     )
 
     const artistRow = screen.getByTestId('agent-preset-row-agent-artist')
-    expect(artistRow.textContent).toContain('创作模式')
     expect(artistRow.textContent).toContain('自由创作链')
 
     const retailRow = screen.getByTestId('agent-preset-row-agent-retail-ops')
     expect(retailRow.textContent).toContain('专项能力智能体')
 
-    // 1107 三枚新角色按目录顺序排在 retail-ops 之后，forms 首项决定模式文案。
+    // 1107 三枚新角色按目录顺序排在 retail-ops 之后（原句尾的「forms 首项决定模式文案」随形态轴作废）。
     const bloggerRow = screen.getByTestId('agent-preset-row-agent-video-blogger')
     expect(bloggerRow.textContent).toContain('视频博主智能体')
     expect(bloggerRow.textContent).toContain('起号路线与选题排期')
-    expect(bloggerRow.textContent).toContain('分析模式')
     expect(bloggerRow.textContent).toContain('计划链')
     const adRow = screen.getByTestId('agent-preset-row-agent-ad-creative')
     expect(adRow.textContent).toContain('广告创意智能体')
-    expect(adRow.textContent).toContain('创作模式')
     expect(adRow.textContent).toContain(`可调用的子智能体: ${callableCountOf('agent-ad-creative')} 枚`)
     const novelistRow = screen.getByTestId('agent-preset-row-agent-novelist')
     expect(novelistRow.textContent).toContain('小说创作智能体')
-    expect(novelistRow.textContent).toContain('创作模式')
+
+    // 1114 D-01 面板级反锁：行内元信息只剩「会话链」与「可调用的子智能体」两枚，
+    // 原先那枚「可用形态: 分析模式 / 创作模式」的三档文案一律不得回流（含未在本页出现的极简档）。
+    // 逐枚点名而不是泛匹配「模式」：`agent-artist` 的目录描述本身就是「自由模式」，那是数据不是词条。
+    const panelText = screen.getByTestId('agent-presets-groups').textContent ?? ''
+    for (const copy of ['分析模式', '创作模式', '极简模式', '可用形态']) {
+      expect(panelText, `Agent 预设页又出现形态文案：${copy}`).not.toContain(copy)
+    }
 
     // 1109 原断言：资产行 `agent-character` 在本页、行内可调元信息显「无」（空集臂）
     // → 该行不再属于本页（资产组已搬走）；行内空集臂由 `settings-agents-callable-dom.test.tsx`
@@ -388,7 +386,6 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
       'empty',
       'note',
       'count',
-      'metaForms',
       'metaSessionShape',
       'metaCallable',
       'callableNone',
@@ -448,6 +445,9 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
         expect(typeof value, `${locale} 缺 groups.${key}`).toBe('string')
         expect((value as string).trim(), `${locale} 的 groups.${key} 为空`).not.toBe('')
       }
+      // 1114 D-01：keys 清单只校「该在的在」，这里补一枚「不该在的不在」——`metaForms` 是本页
+      // 唯一随形态轴退场的键（六语键集合一致面见 `locale-mode-terms.test.ts`，不重复铺）。
+      expect(json.settings.agentPresets, `${locale} 仍有 settings.agentPresets.metaForms`).not.toHaveProperty('metaForms')
     }
   })
 

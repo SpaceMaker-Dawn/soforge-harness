@@ -14,7 +14,7 @@ import { fallbackModelState } from '@/services/models'
 import { prefsService, writeLastSession } from '@/services/prefs'
 import { toastStore } from '@/services/toast'
 import { agentGateSuggestionOf } from '@/workspace/agentCard'
-import { resolveComposerDispatch, type ComposerDispatchPlan } from '@/workspace/composerMode'
+import { resolveComposerDispatch, type ComposerDispatchPlan } from '@/workspace/composerOwnership'
 import { PromptDraftStore } from '@/workspace/promptDraft'
 import type { WorkspaceSessionStore } from '@/workspace/data/sessionStore'
 
@@ -400,7 +400,7 @@ describe('1101a I-04 PromptDraftStore：agentRunId 关联与反查', () => {
     endpoint: '',
   } as const
   const chain: ComposerDispatchPlan = resolveComposerDispatch({
-    mode: 'free',
+    ownership: 'free',
     agentId: null,
     skillId: request.mode,
     confirmed: false,

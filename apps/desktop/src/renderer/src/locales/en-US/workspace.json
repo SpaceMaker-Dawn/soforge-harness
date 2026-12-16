@@ -145,11 +145,9 @@
       "maxReferences": "Up to {max} reference images",
       "attached": "Reference attached",
       "running": "A forge task is still running",
-      "noChapterStep": "This round skips the chapter-extraction step: no chapter text, sent as an instruction",
       "emptyPrompt": "Write a prompt first, then start forging",
       "needReference": "Reference edit needs a reference attached first",
-      "megapixel": "1 MP scales with the aspect ratio, pixels rounded to multiples of 8",
-      "unknownMode": "Unknown session mode \"{value}\"; this run uses {name}"
+      "megapixel": "1 MP scales with the aspect ratio, pixels rounded to multiples of 8"
     },
     "context": {
       "local": "Local",
@@ -184,21 +182,12 @@
       "commandGroup": "Command",
       "attach": "Add reference (attachment / image)",
       "chapter": "Import chapter text",
-      "chapterHint": "Load the chapter, replace the box text, switch to Analysis mode",
+      "chapterHint": "Load the chapter and replace the box text",
       "chapterDone": "Imported {name}; box text replaced",
-      "chapterOff": "Switch to an instruction",
-      "chapterOffHint": "Keep your text and send it as the instruction; back to the default session state",
-      "chapterOffIdle": "No chapter text in the box; this round skips the chapter-extraction step",
       "organizeHint": "On by default so the model organizes the prompt first; off still organizes, but by rule and without the model",
       "pickAgent": "Assign an agent",
       "pickAgentHint": "Jump to the seat above to change the agent",
-      "hint": "Attachments and commands affect this run only",
-      "modeGroup": "Session mode",
-      "modeCurrent": "Current"
-    },
-    "modeUndo": {
-      "text": "Switched to {name}; your text is still here",
-      "undo": "Undo"
+      "hint": "Attachments and commands affect this run only"
     }
   },
   "generation": {

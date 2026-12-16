@@ -15,18 +15,9 @@ import { SoSelect } from 'soforge-design'
 import type { SoSelectOption, SoSelectValue } from 'soforge-design'
 import { pickImageFiles } from '@/services/desktop'
 import {
-  agentFormOf,
-  composerModeEmptyError,
-  composerModeLabelKey,
-  composerModeOf,
-  composerModePlaceholder,
-  composerSubmitPlan,
   composeFreeNegative,
   composeFreePrompt,
-  selectableComposerModes,
-  type AgentFormMode,
-  type ComposerModeUndo,
-} from '@/workspace/composerMode'
+} from '@/workspace/composerOwnership'
 import { resolveAgentSeat, type AgentSeatSource } from '@/workspace/agentRouting'
 import { useCustomSkills, useSkillSettings } from '@/services/skills'
 import {
@@ -105,20 +96,8 @@ interface WorkspaceComposerProps {
   seatLocked: boolean
   /** 行为修正批：座位改选只回传可落座名单内的 presetId（两枚哨兵已删） */
   onSeatPick: (value: string) => void
-  /** 帧 16/19：当前会话态（注册表 id）；菜单项与占位文案都由表决定，组件不点名形态 */
-  agentMode: AgentFormMode
-  /** 帧 19 ① / Q-17=B：「+」→「会话态」子菜单的唯一写入口（只回传注册表 id） */
-  onModeSwitch: (id: AgentFormMode) => void
-  /** 帧 19 ② / C-20 ③：切态后的撤销载荷（null = 无撤销条，TTL 由视图侧收） */
-  modeUndo?: ComposerModeUndo | null
-  /** C-20 ③：撤销 = 回原形态与原载荷字段 */
-  onModeUndo?: () => void
-  /** 1094 Q-05=A：导入资料文本成功即落该导入项在表里对应的会话态（载荷仍走 `payloadField` 映射） */
+  /** 1114 D-01：导入章节文本只剩「把正文并进输入框」这一半（形态轴与资料载荷位随轴退场） */
   onChapterImport: (text: string) => void
-  /** 1095 B2：框里此刻是否真挂着资料正文（只有导入动作写入，发送/清正文后复位）；形态记忆可以是资料形态而正文早已发走——提交面据此不再把短指令冒充资料载荷。 */
-  chapterLoaded: boolean
-  /** 1095 B2：清掉框里的资料正文（切形态已归「会话态」子菜单） */
-  onChapterClear: () => void
   /** 1097 L1-3 / L1-7：档位芯片的作用域 = 会话 id（本批一律不落盘，档位只活在本机内存；提供即渲染芯片） */
   authTierSessionId?: string | null
   /** 1093 I-06：规划态投影相位（null = 本会话还没有计划事件） */
@@ -127,13 +106,12 @@ interface WorkspaceComposerProps {
   planBusy?: boolean
   /** 1093 I-06：规划态开关——进入/退出规划各走一次 `session:plan-set` */
   onTogglePlan?: () => void
-  /** 1089 Q-06/Q-07：极简态是否用 LLM 整理提示词（全局本机偏好，由 WorkspaceView 读写） */
+  /** 1089 Q-06/Q-07：本轮是否用 LLM 整理提示词（全局本机偏好，由 WorkspaceView 读写；1114 D-01 前写作「极简态」） */
   organizePrompt: boolean
   onOrganizePromptChange: (enabled: boolean) => void
   /** 1088/1094：以座位落位的智能体发起运行；`source` 供视图按 Q-08 记账 */
   onRunAgent: (input: {
     presetId: string
-    mode: AgentFormMode
     text: string
     source: AgentSeatSource
     request?: GenerationRequest
@@ -204,13 +182,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       seatSource,
       seatLocked,
       onSeatPick,
-      agentMode,
-      onModeSwitch,
-      modeUndo,
-      onModeUndo,
       onChapterImport,
-      chapterLoaded,
-      onChapterClear,
       planPhase,
       planBusy,
       onTogglePlan,
@@ -260,7 +232,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const catalogReady = agentCatalogStatus === 'ready'
     /**
      * 座位名单取 `selectableAgentEntries`（启用且 `available`），与设置页默认座位、视图侧默认链同源：
-     * 行为修正批（用户 2026-12-16 拍板）「只列启用中的预设」，停用行不再出现。
+     * 1114 Q-01 放开到目录内全部预设，停用与不可用两行仍不列。
      */
     const seatAgents = useMemo(
       () =>
@@ -300,8 +272,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       () => (seat.presetId ? agentCatalog.find((item) => item.presetId === seat.presetId) ?? null : null),
       [agentCatalog, seat.presetId],
     )
-    /** 1101a I-01：当前智能体允许的形态集（hero 芯片与「+」菜单模式组共用这一枚） */
-    const seatForms: readonly AgentFormMode[] = activeAgent?.forms ?? []
     /**
      * 本轮是否走智能体链路。挂着参考图的那一轮改走直调编辑链（图生图／张数／整理都在直调侧），
      * 座位仍读得出归属，只是本帧不发 `agents:run`。
@@ -321,21 +291,10 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const maxReferenceCount =
       isEdit || roundEdit || seat.runsAgent ? MAX_EDIT_REFERENCE_IMAGES : supportsReference ? 1 : 0
     /**
-     * 帧 16/19（Q-17=B）：会话态子菜单与资料导入项都取自注册表——
-     * 加一个形态 = `composerModes.ts` 加一行，本文件不需要新分支（C-17 的靶）。
+     * 1114 D-01：会话态注册表随形态轴退场，「+」菜单的导入项自此是本组件自有的一条动作项
+     * （动作轴：一个 id 一枚文件选择器），不再有「导入即落某形态」的映射。
      */
-    const modeRows = selectableComposerModes()
-    /** 1101a I-01：「+」菜单模式组在座位锁定到智能体时只列该描述符 `forms` 内的行；纯生成座位保留全量 */
-    const formRows = activeAgent
-      ? modeRows.filter((row) => seatForms.includes(row.id as AgentFormMode))
-      : modeRows
-    const importRows = modeRows.flatMap((row) =>
-      row.importAction ? [{ mode: row.id, action: row.importAction }] : [],
-    )
-    /** 当前形态（按注册表收敛为可发形态；历史记忆认不出时落内置默认层） */
-    const currentMode = agentFormOf(agentMode)
-    /** 本框此刻是否吃资料文本位（`chapterOff` 那一项的出现条件，不点名形态 id） */
-    const holdsPayload = composerModeOf(agentMode)?.payloadField === 'chapterText'
+    const importRows = [{ id: 'chapter', labelKey: 'composer.addMenu.chapter', hintKey: 'composer.addMenu.chapterHint', icon: 'i-file' }]
     // 1089：命中预设的提示在两种归属下都会真正参与出图（智能体注入 / 直调合并），故都要可见
     const presetResolution = useMemo(
       () => resolvePromptPresets(value, promptPresets),
@@ -423,8 +382,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     /** 帧 9：可访问名恒为「智能体座位 · 当前值」——来源徽章两枚随关键词腿退场，窄屏不再挤掉档名 */
     const seatAriaLabel = `${t('composer.agentSeat.label')} · ${seatLabel}`
     const seatTitle = seatLabel
-    /** 撤销条的播报对象 = 切**后**那一档，名字取自注册表行（1095 D-02/D-05；表外值不给本条） */
-    const modeUndoRow = modeUndo ? composerModeOf(modeUndo.switchedTo) : null
     /** 规划命令是本地命令，不依赖智能体目录；除此之外目录未就绪不得发送 */
     const planCommandPending = Boolean(planCommandOf(value) && onPlanCommand)
 
@@ -478,16 +435,16 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     }, [addOpen])
 
     /**
-     * 导入动作 → 隐藏 input。这里的分支属**动作轴**（一个 id 一枚文件选择器），
-     * 与会话态轴无关：新形态复用既有 `importAction` 时不必动本函数（C-17 的假态不带导入项）。
+     * 导入动作 → 隐藏 input。这里的分支属**动作轴**（一个 id 一枚文件选择器）；
+     * 1114 D-01 形态轴退场后，导入只负责把正文并进输入框，不再落任何会话态。
      */
     function pickImport(id: string) {
       if (id === 'chapter') chapterInput.current?.click()
     }
 
     /**
-     * 1094 Q-05=A → 帧 19 ②：导入是会话态的一种写入方式。
-     * 文件在渲染层本地读（`File.text()`），不新开 IPC；正文交给视图并入输入框并落形态。
+     * 1094 Q-05=A → 帧 19 ②：导入把正文并进输入框（1114 D-01 起不再落任何会话态）。
+     * 文件在渲染层本地读（`File.text()`），不新开 IPC。
      */
     async function onChapterFile(event: ChangeEvent<HTMLInputElement>) {
       const file = event.target.files?.[0]
@@ -636,15 +593,14 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     // 实际出图尺寸由「模型指令 → 消息指令规则表 → 会话缺省」这条链决定（见 `resolveSizePlan`）。
     const ratio: RatioOption = ratioOptionOf(modeConfig.defaultRatio)
     /**
-     * 1095 D-04：占位符也要随会话态轴改写。归属已定（座位落了一枚预设）时本就读注册表 + 预设
-     * `inputHints`；行为修正批起座位恒为一枚明确预设，剩下「还没归属」的两轮是目录未到货与
-     * 可落座名单为空——这两轮也按表的 `placeholderKey` 取句，而不是落回 `skills.<mode>.placeholder`
-     * （表外值与归档、自定义技能不接管）。
+     * 1095 D-04 的占位符取向在 1114 D-01 后只剩一条：归属已定（座位落了一枚预设）时读预设
+     * `inputHints.instructionPlaceholder`，缺省回落 `agents.input.instructionPlaceholder`。
+     * 行为修正批起座位恒为一枚明确预设，剩下「还没归属」的两轮是目录未到货与可落座名单为空——
+     * 这两轮也走同一句，而不是落回 `skills.<mode>.placeholder`（归档、自定义技能不接管）。
      */
-    const pendingDispatch =
-      !activeAgent && !isArchive && composerModeOf(agentMode)?.runsAgent === true
+    const pendingDispatch = !activeAgent && !isArchive
     const placeholder = (activeAgent && runsAgent) || pendingDispatch
-      ? composerModePlaceholder(agentMode, activeAgent?.inputHints, t)
+      ? activeAgent?.inputHints?.instructionPlaceholder?.trim() || t('agents.input.instructionPlaceholder')
       : customSkill
         ? t('composer.customPlaceholder', { name: customSkill.name })
         : t(`skills.${mode}.placeholder`)
@@ -834,20 +790,13 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
         // 1106 AUTH-2：描述符 `payloadRequired === true` 并入既有空值判据；非范围智能体的既有空文本拦截不放松
         if (!agentText || (activeAgent.payloadRequired === true && !agentText)) {
           shakeComposer()
-          // 形态轴无用户面控件（Q-05=A），空值提示仍按当前形态取预设自带文案
-          showToast(composerModeEmptyError(agentFormOf(agentMode), activeAgent.inputHints, t))
+          // 1114 D-01：无形态可取，空值提示恒用指令位文案（预设覆盖随轴退场）
+          showToast(t('agents.error.needInstruction'))
           textarea.current?.focus()
           return
         }
-        // 1095 B2 + 帧 16：载荷字段由注册表 `payloadField` 决定——资料形态在框里没有资料时
-        // 落到表里的指令位形态（`composerSubmitPlan`），并明说本轮不跑资料提取步（手工退路见「+」菜单）。
-        const plan = composerSubmitPlan(agentMode, { chapterLoaded })
-        if (plan && plan.mode !== currentMode) {
-          showToast(t('composer.toasts.noChapterStep'))
-        }
         onRunAgent({
           presetId: activeAgent.presetId,
-          mode: plan?.mode ?? currentMode,
           // 1101a I-05：智能体分支原始原文不套 composeFreePrompt；反向也不套预设合并
           text: agentText,
           // Q-08：来源随本轮记账（徽章面已随两腿退场，本值只剩会话记忆行读得出）
@@ -913,7 +862,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
 
     return (
       <div className="composer-wrap">
-        {/* 模式选择板块置于输入框上方居中：智能体座位（会话开始即转只读标签，1090 AC-40）+ 形态芯片 + 目录水合可见态 */}
+        {/* 输入框上方居中：智能体座位（会话开始即转只读标签，1090 AC-40）+ 目录水合可见态（1114 D-01 起形态芯片随形态轴退场） */}
         <div className="composer-hero">
           <div className="composer-hero-end">
             {seatLocked ? (
@@ -950,28 +899,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                 />
               </span>
             )}
-            {/* 1101a I-01（D-15）：形态控件只在智能体描述符声明多形态时出现；未锁 = 可切芯片，锁定 = 只读形态名 */}
-            {seatForms.length > 1 && !seatLocked ? (
-              <>
-                {seatForms.map((form) => (
-                  <button
-                    key={form}
-                    type="button"
-                    className="composer-form-chip"
-                    data-testid="composer-form-chip"
-                    data-form={form}
-                    aria-pressed={form === currentMode}
-                    onClick={() => onModeSwitch(form)}
-                  >
-                    {t(composerModeLabelKey(form))}
-                  </button>
-                ))}
-              </>
-            ) : seatForms.length > 1 && seatLocked ? (
-              <span className="composer-form-readonly" data-testid="composer-form-readonly">
-                {t(composerModeLabelKey(currentMode))}
-              </span>
-            ) : null}
             {/* 1101a I-06：目录水合可见态——idle/loading 骨架条、error 失败文案＋重试；ready 不渲染 */}
             {agentCatalogStatus === 'idle' || agentCatalogStatus === 'loading' ? (
               <span
@@ -1068,26 +995,12 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
             </p>
           ) : null}
 
-          {/* 帧 19 ② / C-20 ③：切会话态后的可撤销条。文案只说「切到了哪一态 + 原正文仍在」，
-              撤销回原形态与原载荷字段；TTL 由视图侧收（组件不计时），无载荷字段变化时视图不给本条。
-              1095 D-02 + D-05：文案喂 `switchedTo`（切后那档），动作仍由视图读 `mode`（切前那档），
-              模式名一律走注册表 `labelKey`——注册表外的那枚取名函数在本文件的计数归零（C-08）。 */}
-          {modeUndoRow && (
-            <div className="composer-mode-undo" data-testid="composer-mode-undo" aria-live="polite">
-              <span>{t('composer.modeUndo.text', { name: t(modeUndoRow.labelKey) })}</span>
-              <div className="composer-mode-undo-actions">
-                <button type="button" onClick={() => onModeUndo?.()}>
-                  {t('composer.modeUndo.undo')}
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* 1097 L1-4 / F-05：高危档选中后的一次播报（5s 自动收起，形制对齐上面的可撤销条与
               `ToolApprovalOutcome` 的 `role="status"`）——不叠模态、不常驻横幅。 */}
           {tier.announce && <AuthTierAnnounce text={tier.announce} />}
 
-          {/* 1089：命中提示在智能体归属与极简态下都可能生效，条件已收在 agentPresetHits 里 */}
+          {/* 1089：命中提示在有归属与无归属两条链上都可能生效，条件已收在 agentPresetHits 里 */}
           {agentPresetHits.length > 0 && (
             <div className="composer-agent-presets" aria-live="polite">
               <span>{t('agents.input.presetHint')}</span>
@@ -1257,7 +1170,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                   value={pickedModel?.id ?? MODEL_UNSET_VALUE}
                   options={modelSelectOptions}
                   onValueChange={onModelSelect}
-                  // 1089 第四批（B3）：同模式芯片——透传生效后名字会盖掉可见值，故把当前模型一起写进去
+                  // 1089 第四批（B3）：透传生效后名字会盖掉可见值，故把当前模型一起写进 aria-label
                   aria-label={`${t('composer.model.label')} · ${
                     configuredModelName || t('composer.model.unsetShort')
                   }`}
@@ -1334,71 +1247,24 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                 <li className="composer-add-group" role="presentation">
                   {t('composer.addMenu.commandGroup')}
                 </li>
-                {/* 帧 19 ②：导入项来自注册表的 `importAction` 列（落哪个形态由表回答），不再点名「导入即 analyze」 */}
+                {/* 1114 D-01：导入项自此是本组件自有的一条动作项（会话态注册表退场，「落哪个形态」无人回答） */}
                 {importRows.map((row) => (
-                  <li key={row.action.id} role="none">
+                  <li key={row.id} role="none">
                     <button
                       type="button"
                       role="menuitem"
                       className="composer-add-item"
-                      onClick={() => addAction(() => pickImport(row.action.id))}
+                      data-testid="composer-chapter-import"
+                      onClick={() => addAction(() => pickImport(row.id))}
                     >
                       <svg className="icon" aria-hidden="true">
-                        <use href={`#${row.action.icon}`} />
+                        <use href={`#${row.icon}`} />
                       </svg>
-                      <b>{t(row.action.labelKey)}</b>
-                      <small>{t(row.action.hintKey)}</small>
+                      <b>{t(row.labelKey)}</b>
+                      <small>{t(row.hintKey)}</small>
                     </button>
                   </li>
                 ))}
-                {/* 1095 B2：清掉框里的资料正文（切形态本身已归下面的「会话态」子菜单） */}
-                {holdsPayload && (
-                  <li role="none">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="composer-add-item"
-                      onClick={() => addAction(() => onChapterClear())}
-                    >
-                      <svg className="icon" aria-hidden="true">
-                        <use href="#i-close" />
-                      </svg>
-                      <b>{t('composer.addMenu.chapterOff')}</b>
-                      <small>
-                        {chapterLoaded
-                          ? t('composer.addMenu.chapterOffHint')
-                          : t('composer.addMenu.chapterOffIdle')}
-                      </small>
-                    </button>
-                  </li>
-                )}
-                {/* 帧 17 Q-17=B（已拍）：会话态切换入口收在「+」里，项数、图标、文案全取注册表 */}
-                <li className="composer-add-group" role="presentation">
-                  {t('composer.addMenu.modeGroup')}
-                </li>
-                {formRows.map((row) => {
-                  const current = agentFormOf(row.id) === currentMode
-                  return (
-                    <li key={row.id} role="none">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="composer-add-item"
-                        data-composer-mode={row.id}
-                        aria-current={current ? 'true' : undefined}
-                        onClick={() => addAction(() => onModeSwitch(agentFormOf(row.id)))}
-                      >
-                        {row.icon && (
-                          <svg className="icon" aria-hidden="true">
-                            <use href={`#${row.icon}`} />
-                          </svg>
-                        )}
-                        <b>{t(row.labelKey)}</b>
-                        <small>{current ? t('composer.addMenu.modeCurrent') : t(row.hintKey)}</small>
-                      </button>
-                    </li>
-                  )
-                })}
                 {/* Q-03：`/` 面板退场后的二次决策入口——只把焦点交给座位，不列名单。
                     1095 D-03 / AC-40：会话锁定后座位本身已成只读标签（:910 的 `agent-seat-locked`），
                     「跳到上方座位改选」按下去什么也不会发生——锁定即控件不存在，本项直接从菜单移除 */}

@@ -10,7 +10,6 @@ import {
   dispatchRunInputOf,
   isDispatchToolId,
 } from '../src/tools/dispatch-tools.ts'
-import { agentRunModeSpecOf } from '../src/run-modes.ts'
 import { createOrchestrationPreset, type OrchestrationPresetSpec } from '../src/orchestration-preset-kit.ts'
 import { AGENT_PRESET_MANIFEST } from '../src/presets/index.ts'
 
@@ -99,39 +98,38 @@ test('集合缺省与空数组都不并入（fail closed 的面层形态）', ()
 })
 
 /**
- * §4.1 的载荷位规则现算：目标预设首步引用 `input.chapterText` ⇒ `analyze`（写 `chapterText`），
- * 否则 ⇒ `create`（写 `instruction`）。现读分布是 11／4（1107 增 1 analyze + 2 create），
- * 创作形态是 `agent-storyboard`／`agent-artist`／`agent-ad-creative`／`agent-novelist`。
+ * §4.1 的载荷位规则现算：目标预设首步引用 `input.chapterText` ⇒ 写 `chapterText`，
+ * 否则 ⇒ 写 `instruction`。1114 D-01 形态轴退场后，「载荷位」这一维保留、只失去 `mode` 字段：
+ * 现读分布仍是 11／4（1107 增 1 资料位 + 2 指令位），指令位是
+ * `agent-storyboard`／`agent-artist`／`agent-ad-creative`／`agent-novelist`。
  */
-test('dispatchRunInputOf：按目标首步消费的载荷位落位，字段名取 run-modes 声明表', () => {
-  const EXPECTED_MODE: Readonly<Record<string, 'analyze' | 'create'>> = {
-    'agent-character': 'analyze',
-    'agent-scene': 'analyze',
-    'agent-monster': 'analyze',
-    'agent-weapon': 'analyze',
-    'agent-vehicle': 'analyze',
-    'agent-ecommerce': 'analyze',
-    'agent-food': 'analyze',
-    'agent-furniture': 'analyze',
-    'agent-script': 'analyze',
-    'agent-storyboard': 'create',
-    'agent-artist': 'create',
-    'agent-retail-ops': 'analyze',
-    // 1107：视频博主的分析腿带 `when: input.chapterText`，广告创意与小说创作走创作腿。
-    'agent-video-blogger': 'analyze',
-    'agent-ad-creative': 'create',
-    'agent-novelist': 'create',
+test('dispatchRunInputOf：按目标首步消费的载荷位落位，且不再携带形态字段', () => {
+  const EXPECTED_PAYLOAD_FIELD: Readonly<Record<string, 'chapterText' | 'instruction'>> = {
+    'agent-character': 'chapterText',
+    'agent-scene': 'chapterText',
+    'agent-monster': 'chapterText',
+    'agent-weapon': 'chapterText',
+    'agent-vehicle': 'chapterText',
+    'agent-ecommerce': 'chapterText',
+    'agent-food': 'chapterText',
+    'agent-furniture': 'chapterText',
+    'agent-script': 'chapterText',
+    'agent-storyboard': 'instruction',
+    'agent-artist': 'instruction',
+    'agent-retail-ops': 'chapterText',
+    // 1107：视频博主的分析腿带 `when: input.chapterText`，广告创意与小说创作走指令腿。
+    'agent-video-blogger': 'chapterText',
+    'agent-ad-creative': 'instruction',
+    'agent-novelist': 'instruction',
   }
   for (const { pluginId } of AGENT_PRESET_MANIFEST) {
     const input = dispatchRunInputOf(presetOf(pluginId), '任务文本')
-    const mode = EXPECTED_MODE[pluginId]!
-    assert.equal(input.mode, mode, pluginId)
-    const field = agentRunModeSpecOf(mode)!.payloadField
-    assert.deepEqual(Object.keys(input), ['mode', field], `${pluginId} 载荷键不来自声明表`)
+    const field = EXPECTED_PAYLOAD_FIELD[pluginId]!
+    assert.deepEqual(Object.keys(input), [field], `${pluginId} 载荷键不来自首步引用`)
     assert.equal(input[field], '任务文本', pluginId)
   }
   assert.deepEqual(
-    Object.values(EXPECTED_MODE).filter((mode) => mode === 'analyze').length,
+    Object.values(EXPECTED_PAYLOAD_FIELD).filter((field) => field === 'chapterText').length,
     11,
     '分布改动要连同意图重算，不接受顺手加员',
   )

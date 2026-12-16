@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useI18n } from '@/i18n'
 import { comfyViewUrl } from '@/workspace/data/comfyClient'
+import { useAgentStream } from '@/services/agent-stream'
+import { MarkdownLite } from '@/components/workspace/MarkdownLite'
+import { agentAnswerOf, agentThinkingOf } from '@/workspace/agentCard'
 import type { WorkspaceAgentImageRefDoc, WorkspaceAgentMessage } from '@/workspace/types'
 
 export interface WorkspaceAgentCardProps {
@@ -16,7 +19,12 @@ function imageUrl(ref: WorkspaceAgentImageRefDoc): string {
   return comfyViewUrl({ filename: ref.filename, subfolder: ref.subfolder, type: ref.type })
 }
 
-/** 1088：会话流内的智能体运行卡片（替代原运行弹窗的进度、产物图与结构化结果） */
+/**
+ * 1088：会话流内的智能体运行卡片（替代原运行弹窗的进度、产物图与结构化结果）。
+ *
+ * 1114 I-08：卡片新增正文气泡与折叠思考区。气泡经 I-12 的共享渲染件排版，
+ * 思考区按字面呈现；两者的内容源都是**结算步 `output`**，增量推送只在在途时兜底。
+ */
 export function WorkspaceAgentCard({
   message,
   live,
@@ -26,6 +34,11 @@ export function WorkspaceAgentCard({
 }: WorkspaceAgentCardProps) {
   const { t } = useI18n()
   const [missing, setMissing] = useState<Set<string>>(() => new Set())
+  // 1114 AC-09：思考区默认收起——它是模型原文而非交付物，摊开会把会话流压成一大块灰字
+  const [thinkingOpen, setThinkingOpen] = useState(false)
+
+  // 1114 I-08／FE-02：在途读数只作兜底，结算记录到达即优先（见 agentAnswerOf 的顺序）
+  const stream = useAgentStream(message.agentRunId)
 
   // 1101a I-04：awaiting-confirmation 由自由创作链确认门产生——等待用户放行或取消期间仍算运行中（可取消）
   const running =
@@ -35,6 +48,9 @@ export function WorkspaceAgentCard({
       message.status === 'awaiting-confirmation')
   const loop = loopProgressOf(message)
   const interruptedHint = message.status === 'interrupted'
+  const liveView = running ? stream : null
+  const answer = agentAnswerOf(message, liveView)
+  const thinking = agentThinkingOf(message, liveView)
 
   function markMissing(filename: string): void {
     setMissing((current) => (current.has(filename) ? current : new Set([...current, filename])))
@@ -47,7 +63,6 @@ export function WorkspaceAgentCard({
           <use href="#i-sparkles" />
         </svg>
         <b className="agent-card-name">{message.agentName}</b>
-        <span className="agent-card-mode">{t(`agents.form.${message.mode}`)}</span>
         <span className={`agent-card-status is-${message.status}`}>
           {t(`agents.status.${message.status}`)}
         </span>
@@ -72,6 +87,45 @@ export function WorkspaceAgentCard({
       )}
       {interruptedHint && (
         <p className="agent-card-interrupted" role="status">{t('agents.card.interruptedHint')}</p>
+      )}
+
+      {/* 1114 I-08／FE-04：思考区在模型未给推理时整块不出现——不留空壳、不放占位文案 */}
+      {thinking && (
+        <div className="agent-card-thinking" data-testid="agent-thinking">
+          <button
+            type="button"
+            className="agent-card-thinking-toggle"
+            aria-expanded={thinkingOpen}
+            aria-controls="agent-thinking-text"
+            onClick={() => setThinkingOpen((open) => !open)}
+          >
+            <svg className="icon agent-card-thinking-chevron" aria-hidden="true">
+              <use href="#i-chevron-right" />
+            </svg>
+            <span className="agent-card-thinking-label">{t('agents.card.thinkingTitle')}</span>
+          </button>
+          {/* 推理原文按字面呈现（FE-04），过 Markdown 会把模型写的星号变成排版 */}
+          {thinkingOpen && (
+            <pre className="agent-card-thinking-text" id="agent-thinking-text" data-testid="agent-thinking-text">
+              {thinking}
+            </pre>
+          )}
+        </div>
+      )}
+
+      {answer && (
+        <div
+          className={`agent-card-answer${answer.pending ? ' is-pending' : ''}`}
+          data-testid="agent-answer"
+          data-pending={answer.pending ? 'true' : undefined}
+        >
+          <MarkdownLite body={answer.text} className="agent-card-answer-md" testId="agent-answer-md" />
+          {answer.incomplete && (
+            <p className="agent-card-answer-incomplete" role="status" data-testid="agent-answer-incomplete">
+              {t('agents.card.answerIncomplete')}
+            </p>
+          )}
+        </div>
       )}
 
       {message.steps.length > 0 && (

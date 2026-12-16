@@ -16,7 +16,7 @@ export interface SettingsSubagentsPanelProps {
  * `shared/agentPresets.ts` 的分层判据未动。
  *
  * 只读：无启停、无保存、无编辑入口（启停仍在「智能体管理」，技能与默认参数已整页并入「工具管理」）。
- * 词条复用而非另立新词：分组名／条数／形态与会话链标签取 `settings.agentPresets.*`，
+ * 词条复用而非另立新词：分组名／条数与会话链标签取 `settings.agentPresets.*`（1114 D-01 起形态行退场），
  * 失败态取 `settings.agents.loadFailed`（同一份目录），描述缺省取 `settings.agents.descFallback`。
  * 本页只新增加载／空态／脚注三键。
  */
@@ -31,10 +31,6 @@ export function SettingsSubagentsPanel({ style }: SettingsSubagentsPanelProps) {
 
   const assets = agentPresetGroupsOf(agents).find((group) => group.id === 'assetAgent')?.items ?? []
 
-  const formLabel = (agent: AgentPresetDescriptor): string => {
-    if (!agent.forms || agent.forms.length === 0) return t('settings.agentPresets.valueUnknown')
-    return agent.forms.map((mode) => t(`agents.form.${mode}`)).join(' · ')
-  }
   const shapeLabel = (agent: AgentPresetDescriptor): string =>
     agent.sessionShape === 'free-create'
       ? t('settings.agentPresets.shapeFreeCreate')
@@ -90,7 +86,6 @@ export function SettingsSubagentsPanel({ style }: SettingsSubagentsPanelProps) {
                     </b>
                     <small>{agent.description ?? t('settings.agents.descFallback')}</small>
                     <small className="settings-agents-plan">
-                      {t('settings.agentPresets.metaForms')}: {formLabel(agent)} ·{' '}
                       {t('settings.agentPresets.metaSessionShape')}: {shapeLabel(agent)}
                     </small>
                   </div>

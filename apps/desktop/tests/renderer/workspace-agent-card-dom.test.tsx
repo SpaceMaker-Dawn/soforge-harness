@@ -27,7 +27,6 @@ function message(
     agentRunId: 'run-1',
     presetId: 'agent-a',
     agentName: '角色智能体',
-    mode: 'create',
     input: '出两张图',
     status,
     steps,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, HarnessInvokeArguments } from '@soforge/harness-protocol'
+import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
 import {
   AgentError,
   skillToolId,
@@ -51,6 +51,8 @@ export interface FreeCreateChainOptions {
   signal: AbortSignal
   dispatchedByRunId?: string
   emitStep(step: AgentStepSnapshot): void
+  /** 1114 D-13：与循环链同一枚增量出口（只推送、不落盘）；本链的文本腿只有分析步一处 */
+  emitToken?(chunk: { stepId: string; channel: AgentTokenChannel; text: string }): void
   persistStep(step: AgentStepSnapshot): Promise<void>
   /** 执行器注入的确认门：挂起运行至用户放行（approve）或取消（reject） */
   awaitGate(step: AgentStepSnapshot): Promise<'approve' | 'reject'>
@@ -212,6 +214,18 @@ function toolTokenOf(options: FreeCreateChainOptions): AgentToolCallToken {
   }
 }
 
+/**
+ * 1114 D-14：建议卡的正文取文。本链此前只写 `suggestion`，结算步没有 `text`，界面因此长不出
+ * 正文气泡（AC-19 停在 14/15）。正文与卡片**同源**——逐字段读同一枚已解析的 `suggestion`，
+ * 不二次解析模型原文、不再发请求，两者不可能读数不一致；空字段整行省略。
+ */
+export function suggestionAnswerText(suggestion: FreeCreateSuggestion): string {
+  const lines = [`正向：${suggestion.positive}`]
+  if (suggestion.negative) lines.push(`反向：${suggestion.negative}`)
+  lines.push(`总结：${suggestion.summary}`)
+  return lines.join('\n')
+}
+
 export async function runFreeCreateChain(options: FreeCreateChainOptions): Promise<void> {
   const { gateway, preset, input, signal } = options
   const analyzeSpec = stepSpecOf(preset, 'analyze', 'llm') as AgentLlmStep
@@ -225,6 +239,11 @@ export async function runFreeCreateChain(options: FreeCreateChainOptions): Promi
   const analyzeStep = openStep('analyze', 'llm', analyzeSpec.title)
   await emitAndPersist(options, analyzeStep)
   let suggestion: FreeCreateSuggestion
+  // 1114 D-13：本链唯一一枚真正发请求的文本腿，增量回调就挂在这一处（不是编排函数入口）；
+  // 半截正文的落定口径与循环链一致——推送腿不能当事实源，取消时界面要留得住已看到的字。
+  let streamed = ''
+  let streamedReasoning = ''
+  let analyzeIncomplete = false
   try {
     throwIfAborted(signal)
     const messages = [
@@ -234,20 +253,41 @@ export async function runFreeCreateChain(options: FreeCreateChainOptions): Promi
         content: renderTemplate(analyzeSpec.instruction, { input: inputRecord, stepOutputs: {} }),
       },
     ]
-    const text = await gateway.completeText(
+    const completion = await gateway.completeText(
       messages,
       signal,
-      input.sessionId ? { sessionId: input.sessionId } : {},
+      {
+        ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+        onDelta: (delta) => {
+          if (delta.channel === 'content') streamed += delta.text
+          else streamedReasoning += delta.text
+          options.emitToken?.({ stepId: analyzeStep.stepId, channel: delta.channel, text: delta.text })
+        },
+      },
     )
+    if (completion.reasoning) streamedReasoning = completion.reasoning
+    analyzeIncomplete = completion.incomplete === true
     throwIfAborted(signal)
-    suggestion = parseFreeCreateSuggestion(text)
+    suggestion = parseFreeCreateSuggestion(completion.text)
   } catch (error) {
     settleFailed(analyzeStep, error, signal.aborted)
+    if (streamed.length > 0 || streamedReasoning.length > 0) {
+      analyzeStep.output = {
+        text: streamed,
+        incomplete: true,
+        ...(streamedReasoning ? { reasoning: streamedReasoning } : {}),
+      }
+    }
     await emitAndPersist(options, analyzeStep)
     throw error
   }
   analyzeStep.status = 'succeeded'
-  analyzeStep.output = { suggestion }
+  analyzeStep.output = {
+    text: suggestionAnswerText(suggestion),
+    suggestion,
+    ...(streamedReasoning ? { reasoning: streamedReasoning } : {}),
+    ...(analyzeIncomplete ? { incomplete: true } : {}),
+  }
   stampStep(analyzeStep)
   await emitAndPersist(options, analyzeStep)
 

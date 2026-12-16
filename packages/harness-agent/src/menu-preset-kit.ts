@@ -86,10 +86,6 @@ export interface MenuPresetSpec {
   inputHints: {
     createLabel: string
     instructionPlaceholder: string
-    /** 1089 只增：分析形态输入位标签（预设自带的中文描述，如「粘贴菜单文本」） */
-    analyzeLabel?: string
-    analyzePlaceholder?: string
-    analyzeEmptyError?: string
   }
 }
 

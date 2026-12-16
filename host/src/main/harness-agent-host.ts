@@ -21,6 +21,7 @@ import {
   type AgentRunInput,
   type AgentRunPolicy,
   type AgentRunSnapshot,
+  type AgentTokenDelta,
   type HarnessInvokeArguments,
 } from '@soforge/harness-protocol'
 import type { HarnessAuditEntry, HarnessRuntime } from '@soforge/harness-runtime'
@@ -43,6 +44,8 @@ export interface AgentHostDeps {
   db: WorkspaceDb
   license: { requireAccess(userId: string): { userId: string } }
   broadcastStep(payload: { agentRunId: string; step: unknown }): void
+  /** 1114 D-04：token 级增量广播（呈现腿，不落库、不进 MCP 面） */
+  broadcastToken(payload: AgentTokenDelta): void
   /** 运行进入终态时由宿主决定是否发系统通知。 */
   notifyRunSettled?(snapshot: import('@soforge/harness-protocol').AgentRunSnapshot): void
 }
@@ -175,8 +178,18 @@ export function createAgentGateway(
       try {
         const target = llmForRun(options?.sessionId)
         const model = resolveSlotModel(target, options?.slot)
-        const result = await target.complete({ messages, signal, ...(model ? { model } : {}) })
-        return result.text
+        // 1114 D-06：会话面统一走流式腿。整段 `complete` 在界面上永远看不到增量，
+        // 而忽略 `stream: true` 的端点由适配层按整段兜底（harness-llm/openai.ts），所以这条腿
+        // 对能力不齐的上游不劣化。推理原文与残缺标记只在这一处进执行面，不经推送腿。
+        const result = await target.completeStreaming(
+          { messages, signal, ...(model ? { model } : {}) },
+          (delta) => options?.onDelta?.({ channel: delta.channel, text: delta.text }),
+        )
+        return {
+          text: result.text,
+          ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+          ...(result.incomplete ? { incomplete: true } : {}),
+        }
       } catch (error) {
         // 槽位解析失败等已归一为 AgentError 的错不再被改写成 provider_offline
         if (error instanceof AgentError) throw error
@@ -399,6 +412,12 @@ export function createAgentGateway(
       deps.broadcastStep({ agentRunId, step: JSON.parse(JSON.stringify(step)) })
     },
 
+    // 1114 D-04：增量推送腿。载荷本身已是扁平小对象（无嵌套引用可泄漏），逐帧直发，
+    // 合并与节流在渲染侧做——宿主侧按时间窗合帧会让「收到 N 个增量只产生一次结算写」这条判据变糊。
+    onToken(agentRunId, chunk) {
+      deps.broadcastToken({ agentRunId, ...chunk })
+    },
+
     audit(entry) {
       const harnessStatuses = new Set(['queued', 'running', 'succeeded', 'failed', 'cancelled', 'interrupted', 'skipped'])
       audit.write({
@@ -580,5 +599,12 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
 export function broadcastAgentStep(payload: { agentRunId: string; step: unknown }): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(IPC.agentStepEvent, payload)
+  }
+}
+
+/** 1114 D-04：增量广播与步骤广播同骨架，只是载荷扁平且**从不进持久化**。 */
+export function broadcastAgentToken(payload: AgentTokenDelta): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(IPC.agentTokenEvent, payload)
   }
 }

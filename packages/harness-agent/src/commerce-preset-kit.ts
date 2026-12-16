@@ -5,7 +5,7 @@ import type { FieldSpec } from './preset-kit.ts'
  * 1084 电商智能体骨架：商品识别 → 方案确认 → 主图 → 场景图 → 卖点图 → 归档。
  *
  * 与 1078 视觉创作骨架的区别：
- * 1. 输入不是小说章节，而是商品资料或投放需求（沿用既有 analyze/create 两种输入形态，不改协议）；
+ * 1. 输入不是小说章节，而是商品资料或投放需求（首步 `analyze` 引用 `input.chapterText`，调度支据此现算载荷位；1114 D-01 起协议不再有形态字段）；
  * 2. 风格由「平台档案 × 类目范式」两组编译期词表共同决定，LLM 只做识别与填充，不决定步骤；
  * 3. 主图/场景图比例随平台变化，经步骤 `ratioFrom` 在运行期解析（白名单兜底），步骤本身仍固定；
  * 4. 卖点图固定以主图为参考做局部强调（edit），保持与主图同一商品形态。
@@ -64,10 +64,6 @@ export interface CommercePresetSpec {
   inputHints: {
     createLabel: string
     instructionPlaceholder: string
-    /** 1089 只增：分析形态输入位标签（预设自带的中文描述，如「粘贴商品资料」） */
-    analyzeLabel?: string
-    analyzePlaceholder?: string
-    analyzeEmptyError?: string
   }
 }
 

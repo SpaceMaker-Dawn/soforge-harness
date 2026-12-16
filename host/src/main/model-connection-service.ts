@@ -292,6 +292,7 @@ export function createModelRouter(service: ModelConnectionService): LlmService {
       return adapter().model
     },
     complete: (request) => adapter().complete(request),
+    completeStreaming: (request, onDelta) => adapter().completeStreaming(request, onDelta),
     testConnection: (signal) => adapter().testConnection(signal),
   }
 }

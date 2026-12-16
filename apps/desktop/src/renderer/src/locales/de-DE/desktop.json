@@ -239,7 +239,6 @@
       "empty": "Noch keine Agent-Presets vorhanden.",
       "note": "Aktivierung erfolgt weiterhin auf der Seite Agentenverwaltung; diese Seite listet die Presets und erlaubt, das ausgewählte als Standard dieses Arbeitsbereichs zu setzen, ohne Einträge zu bearbeiten.",
       "count": "{count} Einträge",
-      "metaForms": "Verfügbare Formen",
       "metaSessionShape": "Sitzungskette",
       "metaCallable": "Aufrufbare Subagenten",
       "callableNone": "Keine",
@@ -820,18 +819,6 @@
       "note": "Deaktivierte Agenten können keine neuen Läufe starten; Änderungen wirken sofort.",
       "explainLink": "Agentendetails",
       "howToLink": "Verwendung",
-      "defaultModeTitle": "Standard-Sitzungsstatus dieses Arbeitsbereichs",
-      "defaultModeScope": "Geltungsbereich: {name}",
-      "defaultModeScopeUnknown": "Geltungsbereich: aktueller Arbeitsbereich",
-      "defaultModeLabel": "Standard-Sitzungsstatus",
-      "defaultModeNote": "Gilt nur für später in diesem Arbeitsbereich erstellte Sitzungen; bestehende Sitzungen behalten ihren Modus.",
-      "defaultModeReset": "Eingebetteten Standard wiederherstellen",
-      "defaultModeEffective": "Aktuell wirksamer Wert",
-      "defaultModeSourceWorkspace": "Quelle: Standard dieses Arbeitsbereichs",
-      "defaultModeSourceBuiltin": "Quelle: eingebetteter Standard",
-      "defaultModeSourceRegistry": "Quelle: erster Registry-Eintrag",
-      "defaultModeStale": "Gespeicherter Wert \"{value}\" ist außer Dienst – Ersatz: {name}",
-      "defaultModeBuiltin": "Eingebettet: {name}",
       "defaultSeatTitle": "Standard-Agent-Preset dieses Arbeitsbereichs",
       "defaultSeatLabel": "Standard-Agent-Preset",
       "defaultSeatNote": "Gilt nur für später in diesem Arbeitsbereich erstellte Sitzungen; bestehende Sitzungen behalten ihr Agent-Preset.",
@@ -1038,25 +1025,15 @@
       "body": "Diese Sitzung ist an {current} gebunden und kann nicht zu {next} gewechselt werden. Erstelle eine neue Sitzung, um {next} zu verwenden.",
       "confirm": "Neue Sitzung mit {next}"
     },
-    "form": {
-      "analyze": "Analysemodus",
-      "create": "Kreativmodus"
-    },
-    "formHint": {
-      "analyze": "Material einfügen, der Agent analysiert es",
-      "create": "Auftrag formulieren, der Agent erstellt neu"
-    },
     "free": {
       "organize": "LLM-Organizer"
     },
     "input": {
-      "chapterPlaceholder": "Romankapitel einfügen oder hochladen…",
       "instructionPlaceholder": "Gestaltungsauftrag (z. B. Cyberpunk-Welt, Cyborg-Schwertkämpferin)",
       "presetHint": "Passende Prompt-Presets"
     },
     "error": {
       "noAgent": "Kein Agent verfügbar",
-      "needChapter": "Bitte Kapiteltext einfügen, bevor die Analyse starten kann",
       "needInstruction": "Bitte Gestaltungsauftrag oder Kapiteltext angeben",
       "disabled": "Dieser Agent ist in den Einstellungen deaktiviert"
     },
@@ -1065,8 +1042,9 @@
       "progress": "Runde {turn} · {calls} Aufrufe in dieser Runde",
       "interruptedHint": "Lauf unterbrochen: Beim App-Neustart wurde dieser Lauf als unterbrochen markiert; vorhandene Ergebnisse bleiben erhalten.",
       "copyInput": "Eingabe kopieren",
-      "imageMissing": "{filename} wurde im aktuellen ComfyUI-Ausgabeordner nicht gefunden",
-      "formTitle": "Eingabemodus"
+      "thinkingTitle": "Denkvorgang",
+      "answerIncomplete": "Antwort unvollständig (abgebrochen); es wird nur der empfangene Teil angezeigt.",
+      "imageMissing": "{filename} wurde im aktuellen ComfyUI-Ausgabeordner nicht gefunden"
     },
     "kind": {
       "llm": "Text",

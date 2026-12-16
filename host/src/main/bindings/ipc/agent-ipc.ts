@@ -1,13 +1,6 @@
 import type { AgentRunInput, AgentRunPolicy } from '@soforge/harness-protocol'
-import { AGENT_RUN_MODES, IPC } from '@soforge/harness-protocol'
+import { IPC } from '@soforge/harness-protocol'
 import { createAuthGuards, type IpcHandle, type IpcServices } from './transport'
-
-/**
- * 1099 D-09／D-18：协议形态轴两值化后不做别名归一，`extract` 不保留——历史值落 `VALID_MODES`
- * 白名单拒绝（不迁移、不改写）；1093 I-06 起 `'minimal'` 同样在表外。
- * 1094 会话态可扩展轮（路线 (b)）：值集由协议元组 `AGENT_RUN_MODES` 派生，不再手抄第二份——协议增员即此处跟随。
- */
-const VALID_MODES = new Set<string>(AGENT_RUN_MODES)
 
 export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void {
   const { workspaceUser } = createAuthGuards(services)
@@ -21,7 +14,8 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
       throw new Error('智能体标识不合法')
     }
     const input = (candidate.input ?? {}) as Partial<AgentRunInput>
-    if (!VALID_MODES.has(String(input.mode))) throw new Error('运行输入形态不合法')
+    // 1114 D-01：形态轴退场——宿主不再校验 `input.mode`（该字段已从协议移除，携带即被忽略）。
+    // 历史 `input_json` 里残留的 `mode` 键读侧零消费，不做迁移、不改写。
     // 1093 I-06：绑定即锁定——带会话归属的运行先把智能体落到 `agent/select` 事件
     // （首值权威；历史会话允许补齐，异值拒绝且不创建运行）。没有会话归属的调用面不受影响。
     const sessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : ''

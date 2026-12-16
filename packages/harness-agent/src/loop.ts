@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { IMAGE_TOOLS, SKILL_LOAD_TOOL, ToolRegistry, type ToolDefinition } from '@soforge/harness-tool'
-import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, HarnessInvokeArguments } from '@soforge/harness-protocol'
+import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
 import { PLAN_EXIT_TOOL_ID, PLAN_TOOLS } from './tools/plan-tools.ts'
 import { DISPATCH_TOOLS } from './tools/dispatch-tools.ts'
 import {
@@ -37,6 +37,11 @@ export interface AgentLoopOptions {
   dispatchedByRunId?: string
   /** 每个轮次/调用记录都经此出口投影（宿主映射为 agentStepEvent） */
   emitStep(step: AgentStepSnapshot): void
+  /**
+   * 1114 D-04：token 级增量出口（宿主映射为 agentTokenEvent）。**只推送、不落盘**：
+   * 每帧都写库会把一次回复变成 N 次整表写（方案评估 D-04 甲／乙之辨），终稿仍以结算步为事实源。
+   */
+  emitToken?(chunk: { stepId: string; channel: AgentTokenChannel; text: string }): void
   persistStep(step: AgentStepSnapshot): Promise<void>
 }
 
@@ -136,12 +141,34 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     await emitAndPersist(options, turnStep)
 
     let text: string
+    // 1114 R-12：增量边到边攒。取消／失败时补全没有返回体，已看到的半截正文只能从这里取，
+    // 否则界面收到的是「运行已取消」而字却凭空消失（推送腿不能当事实源）。
+    let streamed = ''
+    let streamedReasoning = ''
+    let turnIncomplete = false
+    const onDelta = (delta: { channel: AgentTokenChannel; text: string }): void => {
+      if (delta.channel === 'content') streamed += delta.text
+      else streamedReasoning += delta.text
+      options.emitToken?.({ stepId: turnStep.stepId, channel: delta.channel, text: delta.text })
+    }
     try {
       // 1076b：只转交运行载荷里已有的会话标识（本文件不解析它），宿主据此按会话取数
-      text = await gateway.completeText(messages, signal, { sessionId: input.sessionId })
+      const completion = await gateway.completeText(messages, signal, { sessionId: input.sessionId, onDelta })
+      text = completion.text
+      if (completion.reasoning) streamedReasoning = completion.reasoning
+      turnIncomplete = completion.incomplete === true
       throwIfAborted(signal)
     } catch (error) {
       settleStep(turnStep, signal.aborted ? 'cancelled' : 'failed', error, signal.aborted)
+      if (streamed.length > 0 || streamedReasoning.length > 0) {
+        turnStep.output = {
+          calls: 0,
+          sawBlock: false,
+          text: streamed,
+          incomplete: true,
+          ...(streamedReasoning ? { reasoning: streamedReasoning } : {}),
+        }
+      }
       await emitAndPersist(options, turnStep)
       throw error
     }
@@ -156,7 +183,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     }
     turnStep.status = 'succeeded'
     turnStep.output = parsed.calls.length === 0
-      ? completionOutputOf(text, parsed)
+      ? completionOutputOf(text, parsed, { reasoning: streamedReasoning, incomplete: turnIncomplete })
       : { calls: parsed.calls.length, sawBlock: parsed.sawBlock }
     stampStep(turnStep)
     await emitAndPersist(options, turnStep)
@@ -352,9 +379,24 @@ function valueAtPath(root: unknown, path: string): unknown {
   return current
 }
 
-/** 完成轮的最终回复：纯文本保留 text；JSON 对象额外写 parsed 并平铺，供 buildOutputs 继续找 info。 */
-function completionOutputOf(text: string, parsed: ParsedAgentReply): Record<string, unknown> {
-  const output: Record<string, unknown> = { calls: 0, sawBlock: parsed.sawBlock, text }
+/**
+ * 完成轮的最终回复：纯文本保留 text；JSON 对象额外写 parsed 并平铺，供 buildOutputs 继续找 info。
+ *
+ * 1114 D-05／R-05：`reasoning`（模型推理原文）与 `incomplete`（流未收满）**缺席即不写键**——
+ * 结算步的 `output` 是呈现事实源，凭空多出的空串会让界面长出一个空的思考区。
+ */
+function completionOutputOf(
+  text: string,
+  parsed: ParsedAgentReply,
+  meta: { reasoning: string; incomplete: boolean },
+): Record<string, unknown> {
+  const output: Record<string, unknown> = {
+    calls: 0,
+    sawBlock: parsed.sawBlock,
+    text,
+    ...(meta.reasoning ? { reasoning: meta.reasoning } : {}),
+    ...(meta.incomplete ? { incomplete: true } : {}),
+  }
   const object = parseObjectReply(text)
   if (!object) return output
   // 空的调用信封（{"calls":[]}）只是协议收口，不是结构化产物；不写 parsed，避免 buildOutputs 把它当 structured。
@@ -386,7 +428,6 @@ function parseObjectReply(text: string): Record<string, unknown> | null {
 
 function inputSummaryOf(input: AgentRunInput): Record<string, unknown> {
   return {
-    mode: input.mode,
     chapterText: input.chapterText,
     instruction: input.instruction,
     toolId: input.toolId,

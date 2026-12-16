@@ -5,20 +5,21 @@ import { describe, expect, test } from 'vitest'
 import { BUILTIN_SKILL_SPECS, IMAGE_TOOL_IDS, skillToolId } from '@desktop/shared/workspace'
 import type { GenerationRequest } from '@desktop/shared/workspace'
 import {
-  COMPOSER_INPUT_FORMS,
+  CHAIN_COMPOSER_OWNERSHIPS,
   FREE_SKILL_IDS,
   confirmComposerDispatch,
   isDispatchReleasable,
   resolveComposerDispatch,
   resolveReplayDispatch,
   type ComposerDispatchPlan,
-} from '@/workspace/composerMode'
+} from '@/workspace/composerOwnership'
 import { PromptDraftStore, draftGenerationRequest } from '@/workspace/promptDraft'
 
 /**
- * 1089 第二批（O-B）：「模式 → 智能体 → 技能 → 工具」唯一决策链的**运行时**断言。
+ * 1089 第二批（O-B）：「归属 → 智能体 → 技能 → 工具」唯一决策链的**运行时**断言。
  * 覆盖 三态 × （未确认 / 已确认 / 链已断）× `mayInvoke`，并复算链形状；
  * `vitest` 跑在 `environment: 'node'`，因此只测纯函数与提交面的消费顺序。
+ * 1114 D-01：链首环从三值形态轴收敛为「归属」两值（`agent` / `free`）。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -40,11 +41,11 @@ function request(skillId: string, prompt = '银发少女，汉服，庭院逆光
 
 /**
  * 1089 第三批（B1）：链必填后测试自己复刻提交面的「未确认」解析，
- * 生产代码不再提供缺省链（旧缺省把形态硬编成 free 并推定确认即放行）。
+ * 生产代码不再提供缺省链（旧缺省把归属硬编成 free 并推定确认即放行）。
  */
 function unconfirmedChain(req: GenerationRequest): ComposerDispatchPlan {
   return resolveComposerDispatch({
-    mode: 'free',
+    ownership: 'free',
     agentId: null,
     skillId: req.mode,
     confirmed: false,
@@ -65,12 +66,12 @@ const AGENT_SKILLS = ['t2i', 'edit', 'archive', 'custom-xxx', 'nope-skill', '', 
 describe('1089 O-B：未确认一律不得放行 harness:invoke', () => {
   test('两态 × 有无智能体 × 全部技能位，confirmed 缺省/false 时 mayInvoke 恒为 false', () => {
     const seen = new Set<string>()
-    for (const mode of COMPOSER_INPUT_FORMS) {
+    for (const ownership of CHAIN_COMPOSER_OWNERSHIPS) {
       for (const agentId of [null, 'agent-ecommerce']) {
         for (const skillId of AGENT_SKILLS) {
           for (const confirmed of [undefined, false]) {
-            const plan = resolveComposerDispatch({ mode, agentId, skillId, confirmed })
-            const key = `${mode}/${agentId}/${skillId}/${confirmed}`
+            const plan = resolveComposerDispatch({ ownership, agentId, skillId, confirmed })
+            const key = `${ownership}/${agentId}/${skillId}/${confirmed}`
             seen.add(key)
             expect(plan.mayInvoke, `${key} 未确认却放行`).toBe(false)
           }
@@ -78,13 +79,13 @@ describe('1089 O-B：未确认一律不得放行 harness:invoke', () => {
       }
     }
     /**
-     * 组合数由用例按轴复算（形态数 × 2 归属 × 8 技能位 × 2 未确认写法），防「矩阵缩水式」通过。
+     * 组合数由用例按轴复算（归属数 × 2 智能体位 × 8 技能位 × 2 未确认写法），防「矩阵缩水式」通过。
      * 1094 C-17 改判：原先这里还跟着一条 `toBe(64)` 的字面总数——注入第三枚可选会话态时它必红，
      * 而红得没有信息量（派生链没坏，只是矩阵多了一行）。改为再乘一遍同因子的**下限**断言：
-     * 形态数掉到注册表下限以下（表被删空）时仍然红。
+     * 归属数掉到注册表下限以下（表被删空）时仍然红。
      */
-    expect(seen.size).toBe(COMPOSER_INPUT_FORMS.length * 2 * AGENT_SKILLS.length * 2)
-    expect(COMPOSER_INPUT_FORMS.length).toBeGreaterThanOrEqual(2)
+    expect(seen.size).toBe(CHAIN_COMPOSER_OWNERSHIPS.length * 2 * AGENT_SKILLS.length * 2)
+    expect(CHAIN_COMPOSER_OWNERSHIPS.length).toBeGreaterThanOrEqual(2)
   })
 
   test('B1：链是草稿的必填组成，缺链即抛错而不是默认放行', () => {
@@ -103,16 +104,16 @@ describe('1089 O-B：未确认一律不得放行 harness:invoke', () => {
 
 describe('1089 O-B：自由直调链只经技能落工具', () => {
   test('自由直调 + 已确认 + 白名单技能才放行，工具由领域唯一映射派生', () => {
-    expect(resolveComposerDispatch({ mode: 'free', skillId: 't2i', confirmed: true })).toEqual({
-      mode: 'free',
+    expect(resolveComposerDispatch({ ownership: 'free', skillId: 't2i', confirmed: true })).toEqual({
+      ownership: 'free',
       agentId: null,
       skillId: 't2i',
       toolId: IMAGE_TOOL_IDS.t2i,
       face: 'submit',
       mayInvoke: true,
     })
-    expect(resolveComposerDispatch({ mode: 'free', skillId: 'edit', confirmed: true })).toEqual({
-      mode: 'free',
+    expect(resolveComposerDispatch({ ownership: 'free', skillId: 'edit', confirmed: true })).toEqual({
+      ownership: 'free',
       agentId: null,
       skillId: 'edit',
       toolId: IMAGE_TOOL_IDS.edit,
@@ -123,7 +124,7 @@ describe('1089 O-B：自由直调链只经技能落工具', () => {
 
   test('自由直调链越界技能（归档 / 自定义 / 未注册）在环 3 断开，绝不直落工具', () => {
     for (const skillId of ['archive', 'custom-xxx', 'nope-skill', '', ' ']) {
-      const plan = resolveComposerDispatch({ mode: 'free', skillId, confirmed: true })
+      const plan = resolveComposerDispatch({ ownership: 'free', skillId, confirmed: true })
       expect(plan.skillId, `${skillId} 不该出现在自由直调链上`).toBeNull()
       expect(plan.toolId, `${skillId} 越界却落了工具`).toBeNull()
       expect(plan.mayInvoke).toBe(false)
@@ -132,9 +133,9 @@ describe('1089 O-B：自由直调链只经技能落工具', () => {
 
   test('链路不跳环：无技能即无工具，也即无放行', () => {
     for (const skillId of [null, undefined]) {
-      const plan = resolveComposerDispatch({ mode: 'free', skillId, confirmed: true })
+      const plan = resolveComposerDispatch({ ownership: 'free', skillId, confirmed: true })
       expect(plan).toEqual({
-        mode: 'free',
+        ownership: 'free',
         agentId: null,
         skillId: null,
         toolId: null,
@@ -145,9 +146,9 @@ describe('1089 O-B：自由直调链只经技能落工具', () => {
   })
 
   test('自由直调按定义不带智能体：传入 agentId 仍走同一函数、结果同形', () => {
-    const withoutAgent = resolveComposerDispatch({ mode: 'free', skillId: 't2i', confirmed: true })
+    const withoutAgent = resolveComposerDispatch({ ownership: 'free', skillId: 't2i', confirmed: true })
     const withAgent = resolveComposerDispatch({
-      mode: 'free',
+      ownership: 'free',
       agentId: '  agent-ecommerce  ',
       skillId: 't2i',
       confirmed: true,
@@ -157,38 +158,39 @@ describe('1089 O-B：自由直调链只经技能落工具', () => {
   })
 })
 
-describe('1089 O-B：智能体形态的链完整但出口不是 harness:invoke', () => {
-  test('分析/创作 + 智能体 + 技能 + 工具：链形状齐备，mayInvoke 恒 false', () => {
-    for (const mode of ['analyze', 'create'] as const) {
-      const plan = resolveComposerDispatch({ mode, agentId: 'agent-ecommerce', skillId: 't2i', confirmed: true })
-      expect(plan).toEqual({
-        mode,
-        agentId: 'agent-ecommerce',
-        skillId: 't2i',
-        toolId: IMAGE_TOOL_IDS.t2i,
-        face: 'submit',
-        mayInvoke: false,
-      })
-    }
+describe('1089 O-B：智能体归属的链完整但出口不是 harness:invoke（1114 D-01 并入原两枚形态位）', () => {
+  test('归属智能体 + 技能 + 工具：链形状齐备，mayInvoke 恒 false', () => {
+    const plan = resolveComposerDispatch({
+      ownership: 'agent',
+      agentId: 'agent-ecommerce',
+      skillId: 't2i',
+      confirmed: true,
+    })
+    expect(plan).toEqual({
+      ownership: 'agent',
+      agentId: 'agent-ecommerce',
+      skillId: 't2i',
+      toolId: IMAGE_TOOL_IDS.t2i,
+      face: 'submit',
+      mayInvoke: false,
+    })
   })
 
-  test('分析/创作缺智能体：链断在环 2，技能与工具一并解析不出来', () => {
-    for (const mode of ['analyze', 'create'] as const) {
-      for (const agentId of [null, undefined, '', '   ']) {
-        const plan = resolveComposerDispatch({ mode, agentId, skillId: 't2i', confirmed: true })
-        expect(plan.agentId, `${mode}/${agentId} 不该带上智能体`).toBeNull()
-        expect(plan.mayInvoke).toBe(false)
-      }
+  test('归属智能体却缺智能体：链断在环 2，技能与工具一并解析不出来', () => {
+    for (const agentId of [null, undefined, '', '   ']) {
+      const plan = resolveComposerDispatch({ ownership: 'agent', agentId, skillId: 't2i', confirmed: true })
+      expect(plan.agentId, `${String(agentId)} 不该带上智能体`).toBeNull()
+      expect(plan.mayInvoke).toBe(false)
     }
   })
 
   test('技能位去空白；未注册技能 fail closed', () => {
     expect(
-      resolveComposerDispatch({ mode: 'analyze', agentId: 'agent-food', skillId: ' edit ', confirmed: true })
+      resolveComposerDispatch({ ownership: 'agent', agentId: 'agent-food', skillId: ' edit ', confirmed: true })
         .skillId,
     ).toBe('edit')
     const unknown = resolveComposerDispatch({
-      mode: 'analyze',
+      ownership: 'agent',
       agentId: 'agent-food',
       skillId: 'nope-skill',
       confirmed: true,
@@ -202,10 +204,10 @@ describe('1089 O-B：智能体形态的链完整但出口不是 harness:invoke',
 describe('1089 O-B：工具层始终经技能，映射与领域单源逐格相等', () => {
   test('内置技能声明表逐格复核（渲染层没有第二份映射）', () => {
     for (const spec of BUILTIN_SKILL_SPECS) {
-      const mode = (FREE_SKILL_IDS as readonly string[]).includes(spec.skillId) ? 'free' : 'analyze'
+      const ownership = (FREE_SKILL_IDS as readonly string[]).includes(spec.skillId) ? ('free' as const) : ('agent' as const)
       const plan = resolveComposerDispatch({
-        mode,
-        agentId: mode === 'free' ? null : 'agent-scene',
+        ownership,
+        agentId: ownership === 'free' ? null : 'agent-scene',
         skillId: spec.skillId,
         confirmed: true,
       })
@@ -218,7 +220,7 @@ describe('1089 O-B：工具层始终经技能，映射与领域单源逐格相�
 
   test('自由直调可见集与放行集相同：只有 FREE_SKILL_IDS', () => {
     const invoked = BUILTIN_SKILL_SPECS.filter(
-      (spec) => resolveComposerDispatch({ mode: 'free', skillId: spec.skillId, confirmed: true }).mayInvoke,
+      (spec) => resolveComposerDispatch({ ownership: 'free', skillId: spec.skillId, confirmed: true }).mayInvoke,
     ).map((spec) => spec.skillId)
     expect(invoked).toEqual([...FREE_SKILL_IDS])
   })
@@ -226,9 +228,9 @@ describe('1089 O-B：工具层始终经技能，映射与领域单源逐格相�
 
 describe('1089 O-B：确认卡只翻转 confirmed，不改链形', () => {
   test('confirmComposerDispatch 保持环 1–4，把未确认链翻成放行', () => {
-    const unconfirmed = resolveComposerDispatch({ mode: 'free', skillId: 'edit', confirmed: false })
+    const unconfirmed = resolveComposerDispatch({ ownership: 'free', skillId: 'edit', confirmed: false })
     const confirmed = confirmComposerDispatch(unconfirmed)
-    expect(confirmed.mode).toBe(unconfirmed.mode)
+    expect(confirmed.ownership).toBe(unconfirmed.ownership)
     expect(confirmed.agentId).toBe(unconfirmed.agentId)
     expect(confirmed.skillId).toBe(unconfirmed.skillId)
     expect(confirmed.toolId).toBe(unconfirmed.toolId)
@@ -238,14 +240,23 @@ describe('1089 O-B：确认卡只翻转 confirmed，不改链形', () => {
 
   test('断过的链确认后仍然 false（确认不能补环）', () => {
     for (const input of [
-      { mode: 'free' as const, skillId: 'archive' },
-      { mode: 'free' as const, skillId: null },
-      { mode: 'analyze' as const, agentId: 'agent-scene', skillId: 't2i' },
-      { mode: 'create' as const, skillId: 'edit' },
+      { ownership: 'free' as const, skillId: 'archive' },
+      { ownership: 'free' as const, skillId: null },
+      { ownership: 'agent' as const, agentId: 'agent-scene', skillId: 't2i' },
+      { ownership: 'agent' as const, skillId: 'edit' },
     ]) {
       const broken = resolveComposerDispatch({ ...input, confirmed: false })
       expect(confirmComposerDispatch(broken).mayInvoke, JSON.stringify(input)).toBe(false)
     }
+  })
+
+  test('1114 D-01：归属是闭集——表外值既不落放行也不被降级当作直调链（fail closed）', () => {
+    const outside = {
+      ...resolveReplayDispatch({ skillId: 't2i' }),
+      ownership: 'analyze',
+    } as unknown as ComposerDispatchPlan
+    expect(isDispatchReleasable(outside), '表外归属被判为可放行').toBe(false)
+    expect(confirmComposerDispatch(outside).mayInvoke).toBe(false)
   })
 
   test('草稿三态 × 链：确认放行只看链，整理在途/失败由状态机另拦一道', () => {
@@ -275,7 +286,7 @@ describe('1089 O-B：确认卡只翻转 confirmed，不改链形', () => {
   })
 })
 
-describe('1089 A1：重放链（卡片「重新生成」）也走模式→智能体→技能→工具', () => {
+describe('1089 A1：重放链（卡片「重新生成」）也走归属→智能体→技能→工具', () => {
   test('历史 archive / custom-* 重放链齐备：面为 replay，工具仍由领域单源派生', () => {
     const cases: Array<[string, string]> = [
       ['t2i', IMAGE_TOOL_IDS.t2i],
@@ -286,7 +297,7 @@ describe('1089 A1：重放链（卡片「重新生成」）也走模式→智能
     for (const [skillId, toolId] of cases) {
       const plan = resolveReplayDispatch({ skillId })
       expect(plan, `${skillId} 重放链解析不一致`).toEqual({
-        mode: 'free',
+        ownership: 'free',
         agentId: null,
         skillId,
         toolId,
@@ -303,7 +314,7 @@ describe('1089 A1：重放链（卡片「重新生成」）也走模式→智能
       const chain = resolveReplayDispatch({ skillId })
       expect(confirmComposerDispatch(chain).mayInvoke, `${skillId} 重放确认后未放行`).toBe(true)
       // 同一条技能位放在提交面上仍受 Q-05 白名单约束（对照，证明放宽只发生在重放面）
-      const submit = resolveComposerDispatch({ mode: 'free', skillId, confirmed: false })
+      const submit = resolveComposerDispatch({ ownership: 'free', skillId, confirmed: false })
       expect(submit.face).toBe('submit')
       expect(
         confirmComposerDispatch(submit).mayInvoke,

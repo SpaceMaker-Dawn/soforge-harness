@@ -23,6 +23,11 @@ function fakeLlm(handler: (request: LlmRequest) => Promise<LlmResult>) {
       calls.push(request)
       return handler(request)
     },
+    // 1114 D-06：整理提示词是**非流式**腿（一次结构化 JSON 应答，无逐字呈现面）。
+    // 这枚替身刻意不复用 handler：真被接上流式时这里就炸，而不是静默少一条推送道。
+    completeStreaming: () => {
+      throw new Error('prompt-organize 不应走流式腿')
+    },
     testConnection: async () => ({ ok: true, latencyMs: 1, model: 'deepseek-chat' }),
   }
   return { service, calls }

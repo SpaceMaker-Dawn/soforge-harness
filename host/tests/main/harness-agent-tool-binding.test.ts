@@ -166,7 +166,7 @@ describe('能力面按工具白名单强制（1093 I-06 自主循环）', () => 
       currentUser: () => USER,
       async completeText() {
         turn += 1
-        return turn === 1 ? reply : '{"calls":[]}'
+        return { text: turn === 1 ? reply : '{"calls":[]}' }
       },
       async invokeSkill() {
         throw new Error('自主循环不直调技能，只经 callTool')

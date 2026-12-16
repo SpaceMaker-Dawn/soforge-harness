@@ -111,10 +111,17 @@ describe('1097 L2-② agents:run 策略面', () => {
     expect(Object.keys(calls[0]?.policy as object)).toEqual(['policyOverride'])
   })
 
-  test('形态非法仍然先拒绝：策略字段不能绕过形态白名单造运行', () => {
+  /**
+   * 1114 D-01：这一枚原先是「`input.mode` 不在两值白名单 ⇒ 先抛『运行输入形态不合法』，
+   * 策略字段不能绕过形态白名单造运行」。形态轴整枚退场后，宿主对载荷只剩身份一位校验
+   * （`agent-ipc.ts` 的 `presetId`），前置门换成它——要证的仍是同一件事：
+   * **策略字段不构成放行理由**，缺身份的调用照样进不到执行器。
+   */
+  test('身份非法仍然先拒绝：策略字段不能绕过 presetId 校验造运行', () => {
     const call = mount()
-    expect(() => call({ presetId: 'agent-x', input: { mode: 'turbo' }, policyOverride: 'allow' })).toThrow(
-      '运行输入形态不合法',
+    expect(() => call({ input: { instruction: 'x' }, policyOverride: 'allow' })).toThrow('智能体标识不合法')
+    expect(() => call({ presetId: '', input: { instruction: 'x' }, policyOverride: 'allow' })).toThrow(
+      '智能体标识不合法',
     )
     expect(calls).toHaveLength(0)
   })

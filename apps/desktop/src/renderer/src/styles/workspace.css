@@ -1241,7 +1241,6 @@ body.rail-resizing {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.ws-page .agent-card-mode,
 .ws-page .agent-card-status,
 .ws-page .agent-card-time {
   flex: none;
@@ -1473,6 +1472,100 @@ body.rail-resizing {
   color: var(--ws-danger);
   font-size: 11.5px;
   line-height: 1.7;
+}
+
+/*
+ * 1114 I-08／FE-04：正文气泡与折叠思考区。
+ * 气泡内层用 I-12 共享渲染件的 `ws-plan-md-*` 词表（那些规则不带 `.ws-page .agent-card` 前缀，
+ * 在这里同样生效）；容器盒型归本节，**不复用 `.ws-plan-md`**——那条规则带 210px 限高滚动，
+ * 会话流里的长回答会被裁成一小块。
+ */
+.ws-page .agent-card-thinking {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 4px 0 0;
+}
+.ws-page .agent-card-thinking-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--line-soft);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.ws-page .agent-card-thinking-toggle:hover {
+  border-color: rgba(var(--cyan-rgb), 0.45);
+  color: var(--cyan);
+}
+.ws-page .agent-card-thinking-toggle:focus-visible {
+  outline: 1px solid var(--cyan);
+  outline-offset: 1px;
+}
+.ws-page .agent-card-thinking-chevron {
+  width: 9px;
+  height: 9px;
+  transition: transform 0.14s ease;
+}
+.ws-page .agent-card-thinking-toggle[aria-expanded='true'] .agent-card-thinking-chevron {
+  transform: rotate(90deg);
+}
+.ws-page .agent-card-thinking-label {
+  white-space: nowrap;
+}
+.ws-page .agent-card-thinking-text {
+  max-width: 100%;
+  max-height: 200px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px dashed var(--line-soft);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.16);
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.7;
+  /* 推理原文按字面呈现（FE-04）：不解析词形，也不能让它撑破卡片 */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ws-page .agent-card-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line-soft);
+  border-left: 2px solid rgba(var(--cyan-rgb), 0.55);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.025);
+}
+.ws-page .agent-card-answer.is-pending {
+  border-left-style: dashed;
+}
+.ws-page .agent-card-answer-md {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.ws-page .agent-card-answer-incomplete {
+  margin: 0;
+  color: var(--gold);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 .ws-page .shot-grid {
@@ -3708,6 +3801,57 @@ html[data-theme-style='daylight'] .ui-select__dropdown.ws-select-popper {
 .ws-todo-card-items .is-done .ws-todo-card-box {
   border-color: rgba(var(--green-rgb), 0.5);
   background: rgba(var(--green-rgb), 0.08);
+}
+
+/* 1114 I-12：共享渲染件新增的形制（计划卡与会话正文同一套词表，容器差异由消费方的根类名给） */
+.ws-plan-md-strong {
+  color: var(--fg);
+  font-weight: 700;
+}
+.ws-plan-md-em {
+  font-style: italic;
+}
+.ws-plan-md-code-inline {
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 0.94em;
+}
+.ws-plan-md-code {
+  margin: 4px 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 0.94em;
+  line-height: 1.6;
+  white-space: pre;
+}
+.ws-plan-md-quote {
+  margin: 2px 0;
+  padding-left: 8px;
+  border-left: 2px solid rgba(var(--cyan-rgb), 0.45);
+  color: var(--muted);
+}
+.ws-plan-md-rule {
+  margin: 8px 0;
+  height: 0;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+.ws-plan-md-item-ordered {
+  padding-left: 2px;
+}
+.ws-plan-md-link {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .ws-todo-card-items {

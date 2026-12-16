@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { prepareWorkflow } from '@/workspace/data/workflows'
-import { resolveComposerDispatch } from '@/workspace/composerMode'
+import { resolveComposerDispatch } from '@/workspace/composerOwnership'
 import { PromptDraftStore, draftGenerationRequest } from '@/workspace/promptDraft'
 import { ratioOptionOf } from '@core'
 import type { GenerationRequest, SkillGenerationConfig } from '@/workspace/types'
@@ -37,7 +37,7 @@ function composeLikeRequest(promptText: string): GenerationRequest {
 function draftFor(promptText: string) {
   const store = new PromptDraftStore()
   const request = composeLikeRequest(promptText)
-  const chain = resolveComposerDispatch({ mode: 'free', agentId: null, skillId: request.mode, confirmed: false })
+  const chain = resolveComposerDispatch({ ownership: 'free', agentId: null, skillId: request.mode, confirmed: false })
   const draft = store.begin('s1', request, chain)
   return { store, draft }
 }

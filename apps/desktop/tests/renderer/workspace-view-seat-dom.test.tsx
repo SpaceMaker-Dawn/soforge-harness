@@ -1,11 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { WorkspaceView } from '@/components/WorkspaceView'
 import { agentCatalogStore, agentCatalogStatusStore } from '@/services/agents'
 import type { WorkspaceSessionStore } from '@/workspace/data/sessionStore'
 import type { WorkspaceSessionDoc } from '@desktop/shared/workspace'
-import { composerInstructionMode, selectableComposerModes } from '@/workspace/composerMode'
 
 /**
  * 1095 D-01 / D-07 的**挂载态**判据：本文件是全仓第一个真挂载 `WorkspaceView` 的用例
@@ -18,6 +17,16 @@ import { composerInstructionMode, selectableComposerModes } from '@/workspace/co
  *
  * 桥替身：`desktopBridge() → null` 是本仓既有的降级口径（组件内 15 处 `hasDesktopBridge()` 守卫），
  * 于是挂载即落在「无会话、无在途运行」的欢迎态——正是 D-01 的靶态；判锁、座位、投影条全是真代码。
+ *
+ * 1114 D-01 形态轴退场后，本文件失去对象的两条挂载态用例照录在此——
+ * - 「D-04：欢迎态点「+ → 会话态」切档，输入框占位随之改口且无残留徽章」：靶子是
+ *   `[data-composer-mode][aria-current="true"]` 行集与「挑一枚文案与当前项不同的行」的切档动作，
+ *   菜单行与 `defaultMode` 链一起退场后没有可点的第二档；
+ * - 「N1：资料位回切保留正文，撤销对称回到切前形态与正文（原缺陷是清空）」：
+ *   `selectableComposerModes().find((row) => row.payloadField === 'chapterText')`、
+ *   `composerInstructionMode()`、`composer-mode-undo` 撤销条与「改用创作指令」菜单项（六语该词面已同步清零）。
+ * 两条的退场由下面「挂载态零形态控件与零撤销条」那条合并反证锁承接——它在真视图里断
+ * `[data-composer-mode]` 行集为 0、撤销条与芯片为 0，而不是只在 composer 组件层断。
  */
 
 vi.mock('@/runtime/adapters/electron/bridge', async (importOriginal) => {
@@ -45,7 +54,9 @@ function emptyStore(): WorkspaceSessionStore {
 
 /**
  * 座位名单夹具：两枚可落座预设，用来验「敲入命中词不改座位」需要目录里确有第二枚候选。
- * 行为修正批：可调集非空＝「预设智能体」，缺这一位就被 `selectableAgentEntries` 挡在座位名单外。
+ * 1114 Q-01：座位取值域＝启用且 `available` 的全部预设，`callablePresets` 只作设置页分组与
+ * 调起面，不再决定能否落座——这里保留该字段是为了贴近真目录形制，不是落座前提。
+ * 1114 D-01：夹具不再有 `forms`——形态声明随轴退场，座位只认归属。
  */
 const AGENT_CHARACTER = {
   presetId: 'agent-character',
@@ -54,7 +65,6 @@ const AGENT_CHARACTER = {
   capabilities: ['image'],
   available: true,
   callablePresets: ['agent-asset-probe'],
-  forms: ['create'],
 }
 const AGENT_ECOMMERCE = {
   presetId: 'agent-ecommerce',
@@ -63,7 +73,14 @@ const AGENT_ECOMMERCE = {
   capabilities: ['image'],
   available: true,
   callablePresets: ['agent-asset-probe'],
-  forms: ['create'],
+}
+/** 1114 Q-01 的放开面对象：与真目录里 8 枚资产预设同形制——缺省 `callablePresets`，但仍可落座 */
+const AGENT_ASSET_ONLY = {
+  presetId: 'agent-monster',
+  name: '怪物设定',
+  version: '1',
+  capabilities: ['image'],
+  available: true,
 }
 
 function mountView() {
@@ -101,6 +118,28 @@ test('D-01：欢迎态（无消息、无在途运行）座位不得判锁——�
 })
 
 /**
+ * 1114 Q-01（用户 2026-12-17 拍板「放开到全部 15 枚」）：可调集为空的资产预设也是座位。
+ * 原形制（行为修正批）：这枚行被 `selectableAgentEntries` 挡在名单外，未配默认座位时兜到名单里
+ * 的下一枚；现形制：它排在目录首位，座位就落它，下拉也列得出它——分组只作用设置页的卡网格。
+ */
+test('Q-01：无可调集的资产预设排在首位时照样落座、并在下拉里列行', async () => {
+  agentCatalogStore.set([AGENT_ASSET_ONLY, AGENT_CHARACTER] as never)
+  agentCatalogStatusStore.set('ready')
+  mountView()
+  const seat = await screen.findByTestId('agent-seat')
+  const combobox = seat.querySelector('button') as HTMLButtonElement
+  await waitFor(() => expect(combobox.textContent ?? '').toContain('怪物设定'))
+  await userEvent.click(combobox)
+  const options = await waitFor(() => {
+    const found = Array.from(document.querySelectorAll('[role="option"]'))
+    expect(found.length).toBeGreaterThan(0)
+    return found
+  })
+  expect(options.map((node) => node.textContent ?? '').join('')).toContain('角色设计')
+  await userEvent.keyboard('{Escape}')
+})
+
+/**
  * 行为修正批（用户 2026-12-16 拍板）翻正：原「敲入命中词后自动分派投影行出现」这条判据随关键词腿
  * 整体退场——座位只显示明确预设，敲入文本不得改座位、也不得再长出任何分派面。
  * 词表算法与 `check-agent-keywords` 仍在位（`agentRouting.test.ts` 覆盖），但视图侧已无消费者。
@@ -125,76 +164,25 @@ test('D-01/D-04：座位恒为名单首枚预设，敲入命中词不再产生�
 })
 
 /**
- * D-04 的端到端半边：真入口点一次「+ → 会话态」，输入框占位要改口。
- * 组件层用例只能证明「给定 agentMode 时长这样」，证明不了视图把落值接上了——
- * 而 D-04 的原始症状正是「点完菜单除了 aria-current 什么都不变」。
- * 1101a I-01 起 `composer-mode-badge` 已撤；欢迎态目录为空（无 forms），可观察代理取占位改口。
+ * 1114 D-01 的挂载态退场锁（合并原 D-04 与 N1 两条的可观察面）：真视图打开「+」菜单后，
+ * 菜单里既没有形态行、也没有切档留下的撤销条与芯片——这两件事原先分别由
+ * 「点完菜单除了 aria-current 什么都不变」与「撤销条六语无条件播报『正文仍保留』」两条用例钉住。
+ * 正文不被任何切档动作销毁：本例输入长文本后开菜单、点「指定智能体」以外的常规项，正文须原样在场。
  */
-test('D-04：欢迎态点「+ → 会话态」切档，输入框占位随之改口且无残留徽章', async () => {
+test('挂载态零形态控件：「+」菜单无形态行、无撤销条、切座不碰正文', async () => {
+  agentCatalogStore.set([AGENT_CHARACTER, AGENT_ECOMMERCE] as never)
+  agentCatalogStatusStore.set('ready')
   mountView()
-  const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement
-  expect(screen.queryByTestId('composer-mode-badge')).toBeNull()
-  const beforePlaceholder = box.placeholder
-  await userEvent.click(document.querySelector('.composer-add') as HTMLElement)
-  const menu = await screen.findByRole('menu')
-  const currentLabel =
-    menu.querySelector<HTMLElement>('[data-composer-mode][aria-current="true"] b')?.textContent ?? ''
-  // 挑一枚文案与当前项不同的行（不点名形态 id：注入第三态时本条照样成立）
-  const target = Array.from(menu.querySelectorAll<HTMLElement>('[data-composer-mode]')).find(
-    (row) => (row.querySelector('b')?.textContent ?? '') !== currentLabel,
-  ) as HTMLElement
-  expect(target).toBeTruthy()
-  await userEvent.click(target)
-  await waitFor(() => expect(screen.getByRole('textbox').placeholder).not.toBe(beforePlaceholder))
-  expect(screen.queryByTestId('composer-mode-badge')).toBeNull()
-  expect(document.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
-})
-
-/**
- * 1095 验收第 2 轮 N1（P2）的挂载态回归：`clearChapter`（「+」→「改用创作指令」）曾先
- * `setPrompt('')` 再切形态，实测把 341 字正文清成 0，而撤销条六语无条件播报「正文仍保留」，
- * 点撤销只回形态不回正文——文案与行为互相矛盾，用户按文案撤销后拿到空框。
- * 修法取注册表既有的「切档不碰正文」语义（C-20 ②：带不带正文只由 `payloadField === 'chapterText'` 决定），回切只换形态与载荷字段位。
- * 本用例走真入口（挂载 `WorkspaceView` + 真「+」菜单）钉住三条：
- * ① 进资料位不销毁正文；② 回切不销毁正文；③ 撤销对称回到切前形态（回切入口重新在场）且正文在场。
- * 形态的可观察代理取「撤销条播报的档位名」与「回切入口是否在场」：本夹具无桥、目录为空，
- * 徽章已删除且占位符不是稳定代理，不拿它们当判据。
- */
-test('N1：资料位回切保留正文，撤销对称回到切前形态与正文（原缺陷是清空）', async () => {
-  mountView()
-  // 靶形态取注册表里吃资料文本位的那一行（不点名形态 id：注入第三态时本条照样成立）
-  const payloadRow = selectableComposerModes().find((row) => row.payloadField === 'chapterText')
-  expect(payloadRow, '注册表里得有一枚吃资料文本位的形态').toBeTruthy()
   const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement
   await userEvent.type(box, '第一章 暮色下的废弃工厂，看台空无一人')
   const typed = box.value
-  const text = () => (screen.getByRole('textbox') as HTMLTextAreaElement).value
-  const openAddMenu = async () => {
-    await userEvent.click(document.querySelector('.composer-add') as HTMLElement)
-    await screen.findByRole('menu')
-  }
-  const modeRow = (id: string) => document.querySelector(`[data-composer-mode="${id}"]`) as HTMLElement
-  const modeLabel = (id: string) => (modeRow(id).querySelector('b') as HTMLElement).textContent
-  const undoText = () => screen.getByTestId('composer-mode-undo').textContent
-  // ① 进资料位：切档本身不得碰正文
-  await openAddMenu()
-  const payloadLabel = modeLabel(payloadRow!.id)
-  await userEvent.click(modeRow(payloadRow!.id))
-  await waitFor(() => expect(undoText()).toContain(payloadLabel!))
-  expect(text()).toBe(typed)
-  // ② 资料位回切（N1 病根，改前实测 `textLen=0`；菜单说明与实际一致由组件层用例判）
-  await openAddMenu()
-  const clearItem = (await screen.findByRole('menuitem', { name: /^改用创作指令/ })) as HTMLElement
-  const plainLabel = modeLabel(composerInstructionMode()!)
-  await userEvent.click(clearItem)
-  await waitFor(() => expect(undoText()).toContain(plainLabel!))
-  expect(text()).toBe(typed)
-  // ③ 撤销一次 = 对称回切：回到切前形态（回切入口重新在场）且正文原样在场
-  const undoBar = screen.getByTestId('composer-mode-undo')
-  expect(undoBar.textContent).toContain('正文仍保留')
-  await userEvent.click(within(undoBar).getByRole('button', { name: '撤销' }))
-  await waitFor(() => expect(screen.queryByTestId('composer-mode-undo')).toBeNull())
-  expect(text()).toBe(typed)
-  await openAddMenu()
-  expect(screen.getByRole('menuitem', { name: /^改用创作指令/ })).toBeInTheDocument()
+  await userEvent.click(document.querySelector('.composer-add') as HTMLElement)
+  const menu = await screen.findByRole('menu')
+  expect(menu.querySelectorAll('[data-composer-mode]')).toHaveLength(0)
+  expect(document.querySelectorAll('[data-testid="composer-mode-undo"]')).toHaveLength(0)
+  expect(document.querySelectorAll('[data-testid="composer-form-chip"]')).toHaveLength(0)
+  // 菜单仍是有内容的真菜单（章节导入在场），不是「整面空掉」造成的假绿
+  expect(menu.querySelectorAll('[data-testid="composer-chapter-import"]')).toHaveLength(1)
+  await userEvent.keyboard('{Escape}')
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(typed)
 })

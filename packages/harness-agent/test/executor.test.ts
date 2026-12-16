@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import type { AgentRunInput } from '@soforge/harness-protocol'
 import { AgentExecutor, isActive, renderTemplate, resolvePath } from '../src/executor.ts'
 import { AgentRegistry } from '../src/registry.ts'
 import { AgentError, type AgentGateway, type AgentPreset } from '../src/preset.ts'
@@ -25,7 +26,7 @@ function makePreset(): AgentPreset {
       available: true,
       skillScope: ['t2i'],
       toolWhitelist: ['image.t2i'],
-      // 1095 A1（方案 ②）：夹具不再声明 `inputModes`——按预设的形态白名单已退场，唯一事实源是 `src/run-modes.ts` 声明表
+      // 1095 A1（方案 ②）的夹具形状保留：描述符从不声明 `inputModes`（形态轴自 1114 D-01 起整体退场）
       skillBindings: [{ skillId: 't2i', toolId: 'image.t2i', responsibilities: ['main-visual'] }],
       plan: [{ key: 'build', kind: 'llm', title: '生成' }],
     },
@@ -46,7 +47,7 @@ function makeGateway(options: { hang?: boolean; user?: string } = {}) {
           signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true })
         })
       }
-      return '{"calls":[]}'
+      return { text: '{"calls":[]}' }
     },
     async invokeSkill() {
       throw new AgentError('execution_failed', '测试桩不调用技能')
@@ -84,63 +85,63 @@ async function waitFor(predicate: () => boolean, label: string): Promise<void> {
   throw new Error(`等待超时：${label}`)
 }
 
-test('输入校验：未知形态与空分析文本在执行前被拒绝', () => {
+/**
+ * 1114 D-01 改判（原句：「输入校验：未知形态与空分析文本在执行前被拒绝」，三条断言分别拒
+ * `mode: 'minimal'`／`{ mode: 'analyze', chapterText: '   ' }`／`mode: 'extract'`）。
+ * 形态轴退场后执行器不再认「形态」这一维：表外值无处可拒、analyze 的空资料判空也随声明表一起删除。
+ * 仍然成立的是「空载荷在执行前被拒」这一半——它换由描述符的 `payloadRequired` 承载（1106 AUTH-2）。
+ */
+test('输入校验：载荷位为空时在执行前被拒，历史形态值携带即被忽略', () => {
   const { gateway } = makeGateway()
-  const executor = executorOf(gateway)
+  const base = makePreset()
+  const preset: AgentPreset = { ...base, descriptor: { ...base.descriptor, payloadRequired: true } }
+  const executor = executorOf(gateway, preset)
   assert.throws(
-    () => executor.run({ presetId: 'agent-test', input: { mode: 'minimal' as never } }, 'desktop'),
+    () => executor.run({ presetId: 'agent-test', input: { chapterText: '   ' } }, 'desktop'),
     (error: unknown) => error instanceof AgentError && error.code === 'invalid_arguments',
   )
   assert.throws(
-    () => executor.run({ presetId: 'agent-test', input: { mode: 'analyze', chapterText: '   ' } }, 'desktop'),
+    () => executor.run({ presetId: 'agent-test', input: {} }, 'desktop'),
     (error: unknown) => error instanceof AgentError && error.code === 'invalid_arguments',
   )
-  // 1099 D-09：历史别名 extract 已删除，与表外值同口径拒绝
-  assert.throws(
-    () => executor.run({ presetId: 'agent-test', input: { mode: 'extract' as never, chapterText: '资料' } }, 'desktop'),
-    (error: unknown) =>
-      error instanceof AgentError &&
-      error.code === 'invalid_arguments' &&
-      error.message === '该输入形态未被声明表认领: extract',
-  )
+  // 历史 input_json 里残留的 mode 键：读侧零消费，携带它不得改变判定结果
+  const legacy = { instruction: '写一句卖点', mode: 'analyze' } as unknown as AgentRunInput
+  const withLegacy = executor.run({ presetId: 'agent-test', input: legacy }, 'desktop')
+  assert.equal(isActive(withLegacy.status), true)
 })
 
 /**
- * 1095 A1（方案 ②，用户 2026-12-08 授权）：形态校验只剩一层——`src/run-modes.ts` 的声明表。
- * 按预设的形态白名单 `descriptor.inputModes` 已随协议字段一并退场，因此**任何已注册预设都接受
- * 表内全部形态**；「某个智能体只吃创作指令」自此无处表达（声明表的 `requiresPayload` 只管要不要
- * 载荷，不管谁能进）。代价与行为变更原登记在 2026-12-08 的会话态纠偏变更说明，该批文档已清理出仓（`git log --oneline --stat -- docs/` 回溯）。
+ * 1095 A1（方案 ②）的 `descriptor.inputModes` 白名单在 1114 之后仍然不在描述符上；本用例保留
+ * 「两枚文本位都能起运行」这一半，形态字段本身已随轴退场（原句两条 `mode:` 实参已删）。
  */
-test('A1 回归（方案 ②）：描述符不再声明形态白名单，表内两值对任何预设都放行', () => {
+test('回归：两枚文本位各自都能起运行，且描述符不带形态白名单', () => {
   const { gateway } = makeGateway()
   const preset = makePreset()
   assert.equal('inputModes' in preset.descriptor, false)
   const executor = executorOf(gateway, preset)
-  const create = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: '写一句卖点' } }, 'desktop')
-  const analyze = executor.run({ presetId: 'agent-test', input: { mode: 'analyze', chapterText: '一段资料' } }, 'desktop')
+  const create = executor.run({ presetId: 'agent-test', input: { instruction: '写一句卖点' } }, 'desktop')
+  const analyze = executor.run({ presetId: 'agent-test', input: { chapterText: '一段资料' } }, 'desktop')
   // 第二枚只会被同账号并发槽排到 queued（不是被白名单拒），两枚都必须进入运行
   assert.equal(isActive(create.status), true)
   assert.equal(isActive(analyze.status), true)
 })
 
 /**
- * 表外形态仍然 fail closed：这是不经 IPC `VALID_MODES` 的包 API 直调面的最后一道闸。
- * 文案不得指责预设——拒绝来自声明表，不再有「这个智能体不支持该形态」这一层。
+ * 原句：「A1 回归（方案 ②）：表外形态报『该输入形态未被声明表认领』，与预设无关」——四条 `mode`
+ * 表外值逐个断拒。1114 D-01 撤掉形态轴后这里没有可拒之物，改用**符号退场锁**：包与宿主源码里
+ * 不得再出现声明表／元组／`input.mode` 三类标识符（否则「定义了但没挂上」会以旧字面残留的形式复现）。
  */
-test('A1 回归（方案 ②）：表外形态报「该输入形态未被声明表认领」，与预设无关', () => {
-  const { gateway, llmCalls } = makeGateway()
-  const executor = executorOf(gateway)
-  for (const mode of ['turbo', 'minimal', 'extract', 'free']) {
-    assert.throws(
-      () => executor.run({ presetId: 'agent-test', input: { mode: mode as never } }, 'desktop'),
-      (error: unknown) =>
-        error instanceof AgentError &&
-        error.code === 'invalid_arguments' &&
-        error.message === `该输入形态未被声明表认领: ${mode}`,
+test('形态轴符号退场锁：包源码内不再有声明表、协议元组或 input.mode', () => {
+  const files = ['executor.ts', 'loop.ts', 'preset.ts', 'identity.ts', 'identity-runtime.ts', 'free-create-chain.ts', 'tools/dispatch-tools.ts']
+  const offenders = files
+    .filter((name) =>
+      /AGENT_RUN_MODES|AgentRunInputMode|agentRunModeSpecOf|AGENT_RUN_MODE_SPECS|agentRunModeTableProblem|input\.mode\b/.test(
+        readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8'),
+      ),
     )
-  }
-  assert.equal(llmCalls(), 0)
-})
+  assert.deepEqual(offenders, [], `形态轴符号残留: ${offenders.join(', ')}`)
+  assert.equal(existsSync(new URL('../src/run-modes.ts', import.meta.url)), false, 'run-modes.ts 应已整件退场')
+});
 
 test('账号策略拒绝发生在创建运行之前，不触达网关', () => {
   const { gateway } = makeGateway()
@@ -156,7 +157,7 @@ test('账号策略拒绝发生在创建运行之前，不触达网关', () => {
     },
   })
   assert.throws(
-    () => executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'x' } }, 'desktop'),
+    () => executor.run({ presetId: 'agent-test', input: {instruction: 'x' } }, 'desktop'),
     (error: unknown) => error instanceof AgentError && error.code === 'forbidden',
   )
   assert.equal(executor.list().agents.length, 1)
@@ -165,10 +166,10 @@ test('账号策略拒绝发生在创建运行之前，不触达网关', () => {
 test('归属：他人看不到运行；同账号第二个运行进入队列并带位次', async () => {
   const { gateway, switchUser } = makeGateway({ hang: true })
   const executor = executorOf(gateway)
-  const first = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'a' } }, 'desktop')
+  const first = executor.run({ presetId: 'agent-test', input: {instruction: 'a' } }, 'desktop')
   await waitFor(() => executor.getRun(first.agentRunId).status === 'running', '首个运行进入 running')
 
-  const second = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'b' } }, 'desktop')
+  const second = executor.run({ presetId: 'agent-test', input: {instruction: 'b' } }, 'desktop')
   assert.equal(second.status, 'queued')
   assert.equal(executor.getRun(second.agentRunId).queuePosition, 1)
 
@@ -189,14 +190,14 @@ test('归属：他人看不到运行；同账号第二个运行进入队列并�
 test('队列限额：占槽后最多再排 3 个，第 5 个按 run_limit 拒绝', async () => {
   const { gateway } = makeGateway({ hang: true })
   const executor = executorOf(gateway)
-  const first = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'a' } }, 'desktop')
+  const first = executor.run({ presetId: 'agent-test', input: {instruction: 'a' } }, 'desktop')
   await waitFor(() => executor.getRun(first.agentRunId).status === 'running', '首个运行进入 running')
   for (let index = 0; index < 3; index += 1) {
-    const queued = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: `q${index}` } }, 'desktop')
+    const queued = executor.run({ presetId: 'agent-test', input: {instruction: `q${index}` } }, 'desktop')
     assert.equal(queued.status, 'queued')
   }
   assert.throws(
-    () => executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'overflow' } }, 'desktop'),
+    () => executor.run({ presetId: 'agent-test', input: {instruction: 'overflow' } }, 'desktop'),
     (error: unknown) => error instanceof AgentError && error.code === 'run_limit',
   )
   await executor.cancelRun(first.agentRunId)
@@ -205,9 +206,9 @@ test('队列限额：占槽后最多再排 3 个，第 5 个按 run_limit 拒绝
 test('取消排队中的运行会出队且不执行', async () => {
   const { gateway, llmCalls } = makeGateway({ hang: true })
   const executor = executorOf(gateway)
-  const first = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'a' } }, 'desktop')
+  const first = executor.run({ presetId: 'agent-test', input: {instruction: 'a' } }, 'desktop')
   await waitFor(() => executor.getRun(first.agentRunId).status === 'running', '首个运行进入 running')
-  const queued = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'b' } }, 'desktop')
+  const queued = executor.run({ presetId: 'agent-test', input: {instruction: 'b' } }, 'desktop')
   const cancelled = await executor.cancelRun(queued.agentRunId)
   assert.equal(cancelled.status, 'cancelled')
   assert.equal(llmCalls(), 1)
@@ -217,7 +218,7 @@ test('取消排队中的运行会出队且不执行', async () => {
 test('确认门与续跑入口：自主循环没有静态步骤，两者一律按参数非法拒绝', async () => {
   const { gateway } = makeGateway()
   const executor = executorOf(gateway)
-  const run = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'x' } }, 'desktop')
+  const run = executor.run({ presetId: 'agent-test', input: {instruction: 'x' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'succeeded', '运行完成')
   await assert.rejects(
     () => executor.confirmGate(run.agentRunId, 'approve'),
@@ -275,10 +276,10 @@ test('1106 DISPATCH-P C3：带父调起的快照写 parentRunId，顶层运行�
     persisted.push({ snapshot: { ...record.snapshot } })
   }
   const executor = executorOf(gateway)
-  const top = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: '顶层' } }, 'desktop')
+  const top = executor.run({ presetId: 'agent-test', input: {instruction: '顶层' } }, 'desktop')
   assert.equal('parentRunId' in top, false)
   const child = executor.run(
-    { presetId: 'agent-test', input: { mode: 'create', instruction: '子' }, dispatchedByRunId: top.agentRunId },
+    { presetId: 'agent-test', input: {instruction: '子' }, dispatchedByRunId: top.agentRunId },
     'agent',
   )
   assert.equal(child.parentRunId, top.agentRunId)

@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { GenerationRequest } from '@desktop/shared/workspace'
-import { resolveComposerDispatch } from '@/workspace/composerMode'
+import { resolveComposerDispatch } from '@/workspace/composerOwnership'
 import { PromptDraftStore } from '@/workspace/promptDraft'
 import { defaultPromptPresets } from '@desktop/shared/workspace'
 import { promptPresetService } from '@/services/prompt-presets'
@@ -31,7 +31,8 @@ function readyDraft(source: string) {
     endpoint: '',
   }
   const store = new PromptDraftStore()
-  const chain = resolveComposerDispatch({ mode: 'free', agentId: null, skillId: request.mode, confirmed: false })
+  // 1114 D-01：决策链的入口键 `mode` 换成归属轴 `ownership`（值域只剩 agent／free）；`skillId` 取的是技能位，不在退场面
+  const chain = resolveComposerDispatch({ ownership: 'free', agentId: null, skillId: request.mode, confirmed: false })
   const draft = store.begin('s1', request, chain)
   store.succeed('s1', draft.seq, { prompt: '角色立绘', negative: '', model: 'llama3.1:8b' })
   return store.get('s1')!

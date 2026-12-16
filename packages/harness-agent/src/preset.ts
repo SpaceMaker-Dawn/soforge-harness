@@ -8,6 +8,7 @@ import type {
   AgentSkillResponsibility,
   AgentStepKind,
   AgentStepSnapshot,
+  AgentTokenChannel,
   HarnessErrorCode, HarnessInvokeArguments,
   ModelSlot,
 } from '@soforge/harness-protocol'
@@ -131,7 +132,8 @@ export interface AgentPreset {
  *
  * `{{path}}` 之外多一种显式兜底写法 `{{path ?? 兜底文案}}`——「有则用、无则跳」的载体。
  * 取值缺失/为空，或所引步骤本轮被自己的 `when` 守卫跳过时，落兜底文案，而不是留一处空白
- * （执行器面）或一句「由你前序轮次的分析结果提供」（自主循环面）：默认会话态已是创作模式，
+ * （执行器面）或一句「由你前序轮次的分析结果提供」（自主循环面）：章节提取步带 `when: 'input.chapterText'`，
+ * 本轮没有资料文本时常态不执行（1114 D-01 前这句写的是「默认会话态已是创作模式」），
  * 章节提取步常态不执行，两种旧写法都会把「没跑过」写成「好像跑过」，模型据此虚构提取结果。
  * `renderTemplate` 与 `loop.ts` 的 `renderHistoricalText` 都读这里，不再各写一份正则。
  */
@@ -199,7 +201,7 @@ export function toolWhitelistOf(steps: readonly AgentPlanStep[]): string[] {
 /**
  * 1098 I-02：可调子智能体集自检——返回「首个问题串」，无问题返回 `undefined`。
  *
- * 形制照 `run-modes.ts` 的 `agentRunModeTableProblem`：纯函数、不抛错，供判据脚本与单测调用。
+ * 形制照既有自检纯函数：返回「首个问题串」、不抛错，供判据脚本与单测调用。
  * 三类问题即 DESIGN §5.16 的编译期判据：集合内成员必须在册、不得含自身、不得命中本角色禁集。
  * 「声明可调用性 ≠ 授权」（DESIGN §6 禁止项 4）：本函数只判集合形状合法，拒一次真实调起
  * 属已落码的调度执行面（实施方案 I-06…I-10，宿主 `callTool` 的调度支）。
@@ -351,6 +353,21 @@ export interface AgentPolicy {
   assertCanRun(userId: string, preset: AgentPreset): void
 }
 
+/** 1114 D-06：一次补全的增量回调——正文道与推理道分开送达，调用方不 await 其返回值。 */
+export type AgentTextDeltaHandler = (delta: { channel: AgentTokenChannel; text: string }) => void
+
+/**
+ * 1114 D-05／R-05：文本补全的结算读数。
+ *
+ * `text` 仍是整段终稿（与改前的字符串返回逐字同义）；`reasoning` 与 `incomplete` **缺席即不写键**——
+ * 上游没给推理字段时不该在界面凭空长出空的思考区，流完整收满时也不该给正常回复打上残缺标记。
+ */
+export interface AgentTextCompletion {
+  text: string
+  reasoning?: string
+  incomplete?: boolean
+}
+
 /** 宿主网关：执行器对宿主能力的唯一访问面（llm/技能运行/持久化都被收敛在此）。 */
 export interface AgentGateway {
   currentUser(): string
@@ -365,12 +382,17 @@ export interface AgentGateway {
    * 1076b：主循环新增送 `sessionId`（来自运行载荷 `AgentRunInput.sessionId`，本文件不解析它）。
    * 宿主据此把「本会话选的模型连接」解析成适配器；缺省或空串＝该调用面无会话归属，继续走全局默认链。
    * 只传会话标识，不传端点与密钥（红线同上）。
+   *
+   * 1114 D-06：`onDelta` 是**逐段增量**回调（正文道／推理道分开），返回体仍是整段结果——刻意不做异步
+   * 迭代器，那会把两条链与全部假件重排一遍（方案评估 D-06）。增量的去向只有推送腿，落盘仍只发生在
+   * 结算：宿主实现必须自己保证「收到 N 次回调只产生一次 `persistStep`」，回调里抛错不得让一次补全变红。
+   * 返回类型由 `Promise<string>` 收成 `AgentTextCompletion`：推理原文与残缺标记只能随结算出来（R-05／R-12）。
    */
   completeText(
     messages: readonly { role: 'system' | 'user' | 'assistant'; content: string }[],
     signal: AbortSignal,
-    options?: { slot?: ModelSlot; sessionId?: string },
-  ): Promise<string>
+    options?: { slot?: ModelSlot; sessionId?: string; onDelta?: AgentTextDeltaHandler },
+  ): Promise<AgentTextCompletion>
   /** 技能调用：走 HarnessRuntime 既有链；wait() 轮询至终态 */
   invokeSkill(
     args: {
@@ -392,6 +414,11 @@ export interface AgentGateway {
   persistStep(userId: string, agentRunId: string, step: AgentStepSnapshot): Promise<void>
   /** 步骤事件出口（transport 投影 agent/step） */
   onStep?(agentRunId: string, step: AgentStepSnapshot): void
+  /**
+   * 1114 D-04：token 级增量出口（transport 投影 agent/token）——**只推送、不落盘**，
+   * 与 `onStep` 同为呈现腿。`chunk` 不带 `agentRunId`（由本出口补齐），`stepId` 指向当前 llm 步骤。
+   */
+  onToken?(agentRunId: string, chunk: { stepId: string; channel: AgentTokenChannel; text: string }): void
   audit(entry: { client: string; action: string; agentId: string; agentRunId?: string; status?: string; errorCode?: HarnessErrorCode }): void
   /**
    * 1093 I-02b：受控工具出口——执行面可持工具句柄，但每次调用都必须从

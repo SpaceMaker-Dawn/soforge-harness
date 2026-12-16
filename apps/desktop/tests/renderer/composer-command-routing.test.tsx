@@ -34,13 +34,7 @@ function composerProps(overrides: Record<string, unknown> = {}) {
     seatSource: 'manual' as const,
     seatLocked: false,
     onSeatPick: vi.fn(),
-    agentMode: 'create' as const,
-    onModeSwitch: vi.fn(),
-    onModeUndo: vi.fn(),
-    modeUndo: null,
     onChapterImport: vi.fn(),
-    chapterLoaded: false,
-    onChapterClear: vi.fn(),
     organizePrompt: false,
     onOrganizePromptChange: vi.fn(),
     onRunAgent: vi.fn(),
@@ -149,9 +143,10 @@ describe('1101a I-05：提交路由（锁座指令 / 直通态 / 智能体原始
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' })
     expect(onSubmit).not.toHaveBeenCalled()
     expect(onRunAgent).toHaveBeenCalledTimes(1)
+    // 1114 D-01：原对象里还有 `mode: 'create'`（形态轴随 `onRunAgent` 透传），该位整枚退场，
+    // 载荷只剩「归属 + 原文 + 来源 + 请求快照」四件。
     expect(onRunAgent.mock.calls[0]![0]).toMatchObject({
       presetId: 'agent-character',
-      mode: 'create',
       text: '第一行\n第二行',
       source: 'manual',
     })

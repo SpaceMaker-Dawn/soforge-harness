@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { GenerationRequest } from '@desktop/shared/workspace'
-import { resolveComposerDispatch, type ComposerDispatchPlan } from '@/workspace/composerMode'
+import { resolveComposerDispatch, type ComposerDispatchPlan } from '@/workspace/composerOwnership'
 import {
   draftGenerationRequest,
   parsePromptDraftCommand,
@@ -10,10 +10,12 @@ import {
 /**
  * 1089 第三批（B1）：`PromptDraftStore.begin` 的决策链改为**必填**（缺省链会默认「确认即放行」，
  * 属 fail-open）。测试显式复刻提交面的未确认解析，不再依赖生产代码的缺省值。
+ * 1114 D-01：入参键 `mode` 随形态轴退场换成归属轴 `ownership`（值域只剩 `agent | free`，本夹具取 `free`）；
+ * `skillId: req.mode` 是技能位、与被退场的形态轴无关，按 1114 口径原样保留。
  */
 function unconfirmedChain(req: GenerationRequest): ComposerDispatchPlan {
   return resolveComposerDispatch({
-    mode: 'free',
+    ownership: 'free',
     agentId: null,
     skillId: req.mode,
     confirmed: false,

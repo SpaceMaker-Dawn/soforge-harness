@@ -109,5 +109,7 @@ export {
   type AgentSuggestedCall,
   type AgentStepContext,
   type AgentStepImage,
+  type AgentTextCompletion,
+  type AgentTextDeltaHandler,
   type AgentToolCallToken,
 } from './preset.ts'

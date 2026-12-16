@@ -239,7 +239,6 @@
       "empty": "表示できる Agent プリセットはありません。",
       "note": "有効化は引き続き「エージェント管理」ページで行います。このページはプリセットを一覧し、選択した 1 件をこのワークスペースの既定にできますが、項目の編集はできません。",
       "count": "{count} 件",
-      "metaForms": "利用可能な形態",
       "metaSessionShape": "セッション連鎖",
       "metaCallable": "呼び出し可能なサブエージェント",
       "callableNone": "なし",
@@ -820,18 +819,6 @@
       "note": "無効なエージェントは新規実行できません。変更は即時反映され、再起動は不要です。",
       "explainLink": "エージェントの説明",
       "howToLink": "使い方",
-      "defaultModeTitle": "このワークスペースの既定のセッション状態",
-      "defaultModeScope": "適用範囲：{name}",
-      "defaultModeScopeUnknown": "適用範囲：現在のワークスペース",
-      "defaultModeLabel": "既定のセッション状態",
-      "defaultModeNote": "このワークスペースで今後作成するセッションにのみ適用されます。既存のセッションは自身の状態を維持します。",
-      "defaultModeReset": "内蔵の既定値に戻す",
-      "defaultModeEffective": "現在有効な値",
-      "defaultModeSourceWorkspace": "由来：このワークスペースの既定値",
-      "defaultModeSourceBuiltin": "由来：内蔵の既定値",
-      "defaultModeSourceRegistry": "由来：登録リストの先頭",
-      "defaultModeStale": "保存済みの「{value}」は無効のため{name}に降格しました",
-      "defaultModeBuiltin": "内蔵：{name}",
       "defaultSeatTitle": "このワークスペースの既定の Agent プリセット",
       "defaultSeatLabel": "既定の Agent プリセット",
       "defaultSeatNote": "このワークスペースで今後作成するセッションにのみ適用されます。既存のセッションは選択済みの Agent プリセットを維持します。",
@@ -1038,25 +1025,15 @@
       "body": "このセッションは {current} に固定されているため、{next} には切り替えられません。新しいセッションで {next} を使用してください。",
       "confirm": "新しいセッションで {next} を使用"
     },
-    "form": {
-      "analyze": "分析モード",
-      "create": "創作モード"
-    },
-    "formHint": {
-      "analyze": "資料を貼り付けてエージェントが分析",
-      "create": "創作指示を書き、エージェントがゼロから生成"
-    },
     "free": {
       "organize": "LLM 整理"
     },
     "input": {
-      "chapterPlaceholder": "小説の章テキストを貼り付け…",
       "instructionPlaceholder": "創作指示（例：サイバーパンク世界の義体少女剣士）",
       "presetHint": "一致したプリセットプロンプト"
     },
     "error": {
       "noAgent": "利用可能なエージェントがありません",
-      "needChapter": "章テキストを貼り付けてから分析を開始できます",
       "needInstruction": "創作指示または章テキストを入力してください",
       "disabled": "このエージェントは設定で無効になっています"
     },
@@ -1065,8 +1042,9 @@
       "progress": "第 {turn} ラウンド · このラウンドの呼び出し {calls} 回",
       "interruptedHint": "実行は中断されました：アプリ再起動時に中断として記録され、既存の成果物は保持されています。",
       "copyInput": "入力内容をコピー",
-      "imageMissing": "現在の ComfyUI 出力フォルダーに {filename} が見つかりません",
-      "formTitle": "入力モード"
+      "thinkingTitle": "思考プロセス",
+      "answerIncomplete": "回答は未完了です（途中で停止）。受信できた分のみ表示しています。",
+      "imageMissing": "現在の ComfyUI 出力フォルダーに {filename} が見つかりません"
     },
     "kind": {
       "llm": "創作",

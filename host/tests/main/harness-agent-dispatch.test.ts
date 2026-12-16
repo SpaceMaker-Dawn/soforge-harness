@@ -76,13 +76,35 @@ function makeGateway(options: {
   db?: unknown
 } = {}) {
   const auditSink: HarnessAuditEntry[] = []
+  const complete = options.llm ?? (async () => ({ text: '{"calls":[]}' }))
   const gateway = createAgentGateway(
     // 调度支不触达 runtime（§4.3 第 3 条：起的是**运行**，不是绕过管道的工具执行）
     {} as never,
-    { configured: true, model: 'test-model', complete: options.llm ?? (async () => ({ text: '{"calls":[]}' })) } as never,
+    {
+      configured: true,
+      model: 'test-model',
+      complete,
+      /**
+       * 1114 D-06：宿主的会话补全统一走流式腿。整段回一次增量＝「上游忽略 stream」的形制；
+       * 替身缺这枚成员会把用例变成 TypeError 而不是可见断言。
+       */
+      completeStreaming: async (
+        request: unknown,
+        onDelta: (delta: { channel: string; text: string }) => void,
+      ) => {
+        const result = await complete(request as { messages: unknown[] })
+        onDelta({ channel: 'content', text: result.text })
+        return result
+      },
+    } as never,
     { currentUserId: () => USER } as never,
     { write: (entry: HarnessAuditEntry) => void auditSink.push(entry) },
-    { db: (options.db ?? { listAgentSettings: () => [] }) as never, license: { requireAccess: () => ({ userId: USER }) }, broadcastStep: vi.fn() },
+    {
+      db: (options.db ?? { listAgentSettings: () => [] }) as never,
+      license: { requireAccess: () => ({ userId: USER }) },
+      broadcastStep: vi.fn(),
+      broadcastToken: vi.fn(),
+    },
     undefined,
     options.dispatch,
   )
@@ -246,7 +268,13 @@ describe('1098 I-09 调度支：拒止臂逐条锁 §4.2', () => {
 })
 
 describe('1098 I-09 调度支：合法调起的载荷与档位', () => {
-  it('分析形态目标：文本落 chapterText、父档位原样透传（D-05 不升档）、正文含子运行 id', async () => {
+  /**
+   * 1114 D-01：这两位原先按「分析形态／创作形态」称呼——那是随轴退场的用户可选形态。
+   * 载荷位的选择面没变，变的是依据：`dispatchRunInputOf` 现读**目标预设首步是否引用
+   * `input.chapterText`**，据此在 `{chapterText}` 与 `{instruction}` 之间分流，且不再随载荷带形态值
+   * （原断言是 `toEqual({ mode: 'analyze', chapterText })`，多出的 `mode` 一枚即本批的删除面）。
+   */
+  it('首步引用资料位的目标：文本落 chapterText、父档位原样透传（D-05 不升档）、正文含子运行 id', async () => {
     const recorder = makeRunRecorder()
     const { gateway } = makeGateway({ dispatch: { run: recorder.run, registry: productionRegistry } })
     const invocation = await gateway.callTool(
@@ -258,7 +286,7 @@ describe('1098 I-09 调度支：合法调起的载荷与档位', () => {
     expect(recorder.runs).toHaveLength(1)
     const [only] = recorder.runs
     expect(only!.params.presetId).toBe('agent-ecommerce')
-    expect(only!.params.input).toEqual({ mode: 'analyze', chapterText: '给这款咖啡做主图建议' })
+    expect(only!.params.input).toEqual({ chapterText: '给这款咖啡做主图建议' })
     expect(only!.params.dispatchedByRunId).toBe('run-parent')
     expect(only!.client).toBe('agent')
     expect(only!.policy).toEqual({ policyOverride: 'ask', policyReason: 'auth.tier.ask-every-time' })
@@ -269,7 +297,7 @@ describe('1098 I-09 调度支：合法调起的载荷与档位', () => {
     expect(outcome.content).toContain('不等待其终态')
   })
 
-  it('创作形态目标（storyboard）落 instruction 位；缺省档位＝空覆盖对象，不注入 deny', async () => {
+  it('首步不引用资料位的目标（storyboard）落 instruction 位；缺省档位＝空覆盖对象，不注入 deny', async () => {
     const recorder = makeRunRecorder()
     const registry = productionRegistry()
     registry.registerSource({ list: () => [callerFixture('创作腿夹具', 'agent-create-caller', ['agent-storyboard'])] })
@@ -279,7 +307,7 @@ describe('1098 I-09 调度支：合法调起的载荷与档位', () => {
       asToolArgs({ presetId: 'agent-storyboard', text: '把这场戏拆成 8 个镜头' }),
       asToken({ callerPresetId: 'agent-create-caller' }),
     )
-    expect(recorder.runs[0]!.params.input).toEqual({ mode: 'create', instruction: '把这场戏拆成 8 个镜头' })
+    expect(recorder.runs[0]!.params.input).toEqual({ instruction: '把这场戏拆成 8 个镜头' })
     expect(recorder.runs[0]!.policy).toEqual({})
   })
 })
@@ -307,7 +335,7 @@ describe('1098 I-09/I-10 效力层：生产路径的异步调起（AC-14）', ()
     })
     const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun: () => {} } })
     executorRef = executor
-    const parent = executor.run({ presetId: 'agent-retail-ops', input: { mode: 'create', instruction: '占位' } }, 'desktop')
+    const parent = executor.run({ presetId: 'agent-retail-ops', input: { instruction: '占位' } }, 'desktop')
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(executor.getRun(parent.agentRunId).status).toBe('running')
 
@@ -358,7 +386,7 @@ describe('1098 I-09/I-10 效力层：生产路径的异步调起（AC-14）', ()
     })
     const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun: () => {} } })
     executorRef = executor
-    const parent = executor.run({ presetId: 'agent-retail-ops', input: { mode: 'create', instruction: '整理今日上新' } }, 'desktop')
+    const parent = executor.run({ presetId: 'agent-retail-ops', input: { instruction: '整理今日上新' } }, 'desktop')
     await new Promise((resolve) => setTimeout(resolve, 20))
 
     const parentFinal = executor.getRun(parent.agentRunId)
@@ -433,7 +461,7 @@ describe('1106 DISPATCH-P C3：父子运行落盘与列表透出', () => {
     })
     const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun: () => {} } })
     executorRef = executor
-    const parent = executor.run({ presetId: 'agent-retail-ops', input: { mode: 'create', instruction: '整理今日上新' } }, 'desktop')
+    const parent = executor.run({ presetId: 'agent-retail-ops', input: { instruction: '整理今日上新' } }, 'desktop')
     await new Promise((resolve) => setTimeout(resolve, 80))
     expect(executor.getRun(parent.agentRunId).status).toBe('succeeded')
     expect(executor.getRun(childIds[0]!).status).toBe('succeeded')
@@ -479,7 +507,7 @@ describe('1106 DISPATCH-P C3：父子运行落盘与列表透出', () => {
     const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
     const { gateway } = makeGateway({ db })
     const executor = new AgentExecutor({ gateway, registry: productionRegistry(), policy: { assertCanRun: () => {} } })
-    const top = executor.run({ presetId: 'agent-retail-ops', input: { mode: 'create', instruction: '只跑顶层' } }, 'desktop')
+    const top = executor.run({ presetId: 'agent-retail-ops', input: { instruction: '只跑顶层' } }, 'desktop')
     await new Promise((resolve) => setTimeout(resolve, 60))
     expect(executor.getRun(top.agentRunId).status).toBe('succeeded')
     await new Promise((resolve) => setTimeout(resolve, 30))

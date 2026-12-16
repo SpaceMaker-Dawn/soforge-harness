@@ -174,16 +174,19 @@ test('未配置时可达性探测直接返回 not_configured 且不发请求', a
 
 // ── 1111 R-04：远端型号列表读侧 ──────────────────────────────────────────
 
-test('适配器形状锁：listModels 是第五员且不并进补全契约', () => {
+test('适配器形状锁：listModels 是第五员且不并进补全契约，流式腿与整段腿同数', () => {
   const llm = createOpenAiCompatibleLlm(base)
   assert.deepEqual(Object.keys(llm).sort(), [
     'complete',
+    'completeStreaming',
     'configured',
     'listModels',
     'model',
     'testConnection',
   ])
   assert.equal(typeof llm.listModels, 'function')
+  // 1114 D-06：带回调的完成方法是 `LlmService` 成员、不是 `LlmModelListSource` 那种侧挂读侧
+  assert.equal(llm.completeStreaming.length, 2)
 })
 
 test('列表用 GET 打 /models、带鉴权头、不送请求体，只收字符串 id 且逐字沿用远端序（去重在宿主投影）', async () => {
@@ -317,4 +320,286 @@ test('调用方取消映射为 aborted，而不是伪装成上游故障', async 
     () => pending,
     (error: unknown) => error instanceof LlmError && error.code === 'aborted',
   )
+})
+
+// ── 1114 D-06／R-05／R-12：流式补全与推理透传 ────────────────────────────
+
+const encoder = new TextEncoder()
+
+function frame(content?: string, reasoning?: string): string {
+  const delta: Record<string, string> = {}
+  if (content !== undefined) delta.content = content
+  if (reasoning !== undefined) delta.reasoning_content = reasoning
+  return `data: ${JSON.stringify({ model: 'demo-live', choices: [{ delta }] })}\n\n`
+}
+
+/** 逐块入队的 SSE 体；`stall` 用来模拟「首块之后连接不再产出」的断流／取消形制。 */
+function sseBody(frames: readonly string[], opts: { stall?: boolean; signal?: AbortSignal | null } = {}) {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const item of frames) controller.enqueue(encoder.encode(item))
+      if (opts.stall) {
+        opts.signal?.addEventListener('abort', () => {
+          controller.error(opts.signal?.reason ?? new Error('aborted'))
+        })
+        return
+      }
+      controller.close()
+    },
+  })
+}
+
+function streamLlm(body: ReadableStream<Uint8Array>, timeoutMs?: number) {
+  return createOpenAiCompatibleLlm({
+    ...base,
+    timeoutMs,
+    fetchImpl: (async () => new Response(body, { status: 200 })) as unknown as typeof fetch,
+  })
+}
+
+/** 需要「按请求信号把断流演出来」的臂（超时／取消）：假件在 abort 时把主体 error 掉。 */
+function streamingLlm(
+  bodyOf: (signal: AbortSignal | null | undefined) => ReadableStream<Uint8Array>,
+  timeoutMs?: number,
+) {
+  return createOpenAiCompatibleLlm({
+    ...base,
+    timeoutMs,
+    fetchImpl: (async (_u: string, init: RequestInit) =>
+      new Response(bodyOf(init.signal), { status: 200 })) as unknown as typeof fetch,
+  })
+}
+
+const ask = { messages: [{ role: 'user' as const, content: 'hi' }] }
+
+test('多帧正文按到达序重组等于整段，且每帧回调一次（R-06 的逐字增长面）', async () => {
+  const deltas: Array<{ channel: string; text: string }> = []
+  const llm = streamLlm(new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"你"}}]}\n\n'))
+      // 一枚 JSON 拆两块到达：半截帧不得被当成内容
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"好"}}]}\n'))
+      controller.enqueue(encoder.encode('\ndata: '))
+      controller.enqueue(encoder.encode('{"choices":[{"delta":{"content":"，少女"}}]}\n\ndata: [DONE]\n\n'))
+      controller.close()
+    },
+  }))
+
+  const result = await llm.completeStreaming(ask, (delta) => deltas.push(delta))
+
+  assert.equal(result.text, '你好，少女')
+  assert.deepEqual(deltas, [
+    { channel: 'content', text: '你' },
+    { channel: 'content', text: '好' },
+    { channel: 'content', text: '，少女' },
+  ])
+  assert.equal(result.incomplete, undefined)
+  // 这批帧没带 model 字段 ⇒ 回落适配器自身的型号，而不是留空串
+  assert.equal(result.model, 'demo')
+})
+
+test('请求体带 stream:true 且沿用整段腿的鉴权头与模型名', async () => {
+  let init: RequestInit | null = null
+  const llm = createOpenAiCompatibleLlm({
+    ...base,
+    fetchImpl: (async (_u: string, i: RequestInit) => {
+      init = i
+      return new Response(sseBody([frame('ok'), 'data: [DONE]\n\n']), { status: 200 })
+    }) as unknown as typeof fetch,
+  })
+  await llm.completeStreaming({ ...ask, temperature: 0.2, maxTokens: 64 }, () => {})
+  const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+  assert.equal(body.stream, true)
+  assert.equal(body.model, 'demo')
+  assert.equal(body.temperature, 0.2)
+  assert.equal(body.max_tokens, 64)
+  assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer k')
+})
+
+test('推理道与正文道分离回调，终稿同时给出 text 与 reasoning', async () => {
+  const seen: Array<string> = []
+  const llm = streamLlm(
+    sseBody([frame(undefined, '先想'), frame('再答'), frame(undefined, '，再想'), 'data: [DONE]\n\n']),
+  )
+  const result = await llm.completeStreaming(ask, (delta) => {
+    seen.push(`${delta.channel}:${delta.text}`)
+  })
+  assert.equal(result.text, '再答')
+  assert.equal(result.reasoning, '先想，再想')
+  assert.deepEqual(seen, ['reasoning:先想', 'content:再答', 'reasoning:，再想'])
+})
+
+test('上游不给推理字段时 reasoning 键缺席；同一假件注入推理后即在场（防空壳的配对锁）', async () => {
+  const without = await streamLlm(sseBody([frame('只有正文'), 'data: [DONE]\n\n'])).completeStreaming(ask, () => {})
+  assert.equal('reasoning' in without, false)
+  assert.equal(without.reasoning, undefined)
+
+  const withReasoning = await streamLlm(
+    sseBody([frame('同样正文', '有推理'), 'data: [DONE]\n\n']),
+  ).completeStreaming(ask, () => {})
+  assert.equal(withReasoning.reasoning, '有推理')
+})
+
+test('流未收到 [DONE] 就结束 ⇒ 半截正文照实落定并标 incomplete', async () => {
+  const result = await streamLlm(sseBody([frame('半句'), frame('就断了')])).completeStreaming(ask, () => {})
+  assert.equal(result.text, '半句就断了')
+  assert.equal(result.incomplete, true)
+})
+
+test('畸形帧不污染正文：内容仍等于完好帧之和，结果标 incomplete', async () => {
+  const result = await streamLlm(
+    sseBody([frame('甲'), 'data: {不是合法JSON\n\n', frame('乙'), 'data: [DONE]\n\n']),
+  ).completeStreaming(ask, () => {})
+  assert.equal(result.text, '甲乙')
+  assert.equal(result.incomplete, true)
+})
+
+test('CRLF 分帧与尾随空格：data: 后的空格、行尾 \\r 都不进正文', async () => {
+  const body = sseBody([
+    'data:  {"choices":[{"delta":{"content":"干净"}}]} \r\n\r\n',
+    'data: [DONE]\r\n\r\n',
+  ])
+  const result = await streamLlm(body).completeStreaming(ask, () => {})
+  assert.equal(result.text, '干净')
+  assert.equal(result.incomplete, undefined)
+})
+
+test('忽略 stream:true 的端点按整段应答兜住：给一次增量、不标 incomplete', async () => {
+  const deltas: Array<{ channel: string; text: string }> = []
+  const whole = JSON.stringify({ model: 'demo-plain', choices: [{ message: { content: '整段回', reasoning_content: '整段想' } }] })
+  const llm = createOpenAiCompatibleLlm({
+    ...base,
+    fetchImpl: (async () => new Response(whole, { status: 200 })) as unknown as typeof fetch,
+  })
+  const result = await llm.completeStreaming(ask, (delta) => deltas.push(delta))
+  assert.equal(result.text, '整段回')
+  assert.equal(result.reasoning, '整段想')
+  assert.equal(result.incomplete, undefined)
+  assert.equal(result.model, 'demo-plain')
+  assert.deepEqual(deltas, [
+    { channel: 'reasoning', text: '整段想' },
+    { channel: 'content', text: '整段回' },
+  ])
+})
+
+test('既无 SSE 帧又非合法 JSON ⇒ invalid_response，不静默给空正文', async () => {
+  await assert.rejects(
+    () => streamLlm(sseBody(['<html>502 bad gateway</html>'])).completeStreaming(ask, () => {}),
+    (error: unknown) => error instanceof LlmError && error.code === 'invalid_response',
+  )
+})
+
+test('流式腿沿用同一错误码闭集：401/429/500 在收帧之前抛出，不受半截落定影响', async () => {
+  const cases: Array<[number, string]> = [
+    [401, 'unauthorized'],
+    [403, 'unauthorized'],
+    [429, 'rate_limited'],
+    [500, 'upstream_error'],
+  ]
+  for (const [status, code] of cases) {
+    const llm = createOpenAiCompatibleLlm({
+      ...base,
+      fetchImpl: (async () => new Response('nope', { status })) as unknown as typeof fetch,
+    })
+    await assert.rejects(
+      () => llm.completeStreaming(ask, () => {}),
+      (error: unknown) => error instanceof LlmError && error.code === code && error.status === status,
+      `status ${status}`,
+    )
+  }
+})
+
+test('未配置时流式腿同样报 not_configured', async () => {
+  const llm = createOpenAiCompatibleLlm({})
+  await assert.rejects(
+    () => llm.completeStreaming(ask, () => {}),
+    (error: unknown) => error instanceof LlmError && error.code === 'not_configured',
+  )
+})
+
+test('计时是空闲口径：帧持续到达时总时长超过 timeoutMs 也不被掐', async () => {
+  const frames = Array.from({ length: 6 }, (_v, i) => frame(`段${i}`)).concat(['data: [DONE]\n\n'])
+  let index = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      return new Promise<void>((resolve) => {
+        setTimeout(() => {
+          if (index < frames.length) controller.enqueue(encoder.encode(frames[index++]))
+          else controller.close()
+          resolve()
+        }, 15)
+      })
+    },
+  })
+  const result = await streamLlm(body, 40).completeStreaming(ask, () => {})
+  assert.equal(result.text, '段0段1段2段3段4段5')
+  assert.equal(result.incomplete, undefined)
+})
+
+test('静默超过 timeoutMs 才判超时；已有半截时按不完整落定（两臂）', async () => {
+  const settled = await streamingLlm(
+    (signal) => sseBody([frame('已收到')], { stall: true, signal }),
+    20,
+  ).completeStreaming(ask, () => {})
+  assert.equal(settled.text, '已收到')
+  assert.equal(settled.incomplete, true)
+
+  const silent = streamingLlm((signal) => sseBody([], { stall: true, signal }), 20)
+  await assert.rejects(
+    () => silent.completeStreaming(ask, () => {}),
+    (error: unknown) => error instanceof LlmError && error.code === 'timeout',
+  )
+})
+
+test('用户取消：已有半截正文落定，一帧未收才抛 aborted（R-12 的取消臂）', async () => {
+  async function streaming(signal: AbortSignal | null | undefined, first: string | null) {
+    const llm = createOpenAiCompatibleLlm({
+      ...base,
+      fetchImpl: (async () =>
+        new Response(
+          sseBody(first === null ? [] : [first], { stall: true, signal }),
+          { status: 200 },
+        )) as unknown as typeof fetch,
+    })
+    return llm.completeStreaming({ ...ask, signal: signal ?? undefined }, () => {})
+  }
+
+  const controller = new AbortController()
+  const partial = streaming(controller.signal, frame('取消前已看到'))
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  controller.abort()
+  const settled = await partial
+  assert.equal(settled.text, '取消前已看到')
+  assert.equal(settled.incomplete, true)
+
+  const cold = new AbortController()
+  const nothing = streaming(cold.signal, null)
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  cold.abort()
+  await assert.rejects(
+    () => nothing,
+    (error: unknown) => error instanceof LlmError && error.code === 'aborted',
+  )
+})
+
+test('回调自身抛错不影响补全结果：结算记录仍是完整正文', async () => {
+  const llm = streamLlm(sseBody([frame('甲'), frame('乙'), 'data: [DONE]\n\n']))
+  const result = await llm.completeStreaming(ask, () => {
+    throw new Error('渲染层合并失败')
+  })
+  assert.equal(result.text, '甲乙')
+  assert.equal(result.incomplete, undefined)
+})
+
+test('流式腿的 usage 只在帧里带时才投影，缺省不写键', async () => {
+  const plain = await streamLlm(sseBody([frame('ok'), 'data: [DONE]\n\n'])).completeStreaming(ask, () => {})
+  assert.equal('usage' in plain, false)
+
+  const withUsage = await streamLlm(
+    sseBody([
+      'data: {"choices":[{"delta":{"content":"ok"}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}\n\n',
+      'data: [DONE]\n\n',
+    ]),
+  ).completeStreaming(ask, () => {})
+  assert.deepEqual(withUsage.usage, { promptTokens: 5, completionTokens: 2 })
 })

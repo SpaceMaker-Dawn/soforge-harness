@@ -82,7 +82,7 @@ function liveGateway(options: {
     {} as never,
     { currentUserId: () => 'user-1' } as never,
     { write: (entry: HarnessAuditEntry) => options.audit.push(entry) },
-    { db: { projectSession: () => ({ plan: { known: false } }) }, broadcastStep: vi.fn() } as never,
+    { db: { projectSession: () => ({ plan: { known: false } }) }, broadcastStep: vi.fn(), broadcastToken: vi.fn() } as never,
   )
 }
 
@@ -95,7 +95,7 @@ function captureGateway() {
       return packageBody
     },
   } as never
-  return { seen, gateway: createAgentGateway(runtime, {} as never, { currentUserId: () => 'user-1' } as never, { write: () => {} }, { db: { projectSession: () => ({ plan: { known: false } }) }, broadcastStep: vi.fn() } as never) }
+  return { seen, gateway: createAgentGateway(runtime, {} as never, { currentUserId: () => 'user-1' } as never, { write: () => {} }, { db: { projectSession: () => ({ plan: { known: false } }) }, broadcastStep: vi.fn(), broadcastToken: vi.fn() } as never) }
 }
 
 describe('装载支的档位形制：网关把覆盖并进 loadSkill 的 context（1097 第 20 轮 R2）', () => {

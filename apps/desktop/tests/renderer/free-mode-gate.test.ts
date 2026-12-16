@@ -2,29 +2,23 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { AGENT_RUN_MODES } from '@desktop/shared/ipc'
+import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
 import {
-  AGENT_RUN_MODE_SPECS,
-  agentRunModeTableProblem,
-} from '../../../../packages/harness-agent/src/run-modes'
-import {
-  BUILTIN_DEFAULT_MODE,
-  COMPOSER_MODES,
-  COMPOSER_MODE_MIN_COUNT,
-  PROTOCOL_MODE_IDS,
-  chainableComposerModeIds,
-  composerDirectModeId,
-  composerModeOf,
-  composerModeTableProblem,
-  defaultableComposerModes,
-  selectableComposerModes,
-} from '@/workspace/composerModes'
+  CHAIN_COMPOSER_OWNERSHIPS,
+  FREE_COMPOSER_OWNERSHIP,
+  FREE_SKILL_IDS,
+  composerOwnershipOf,
+  composerRunPayload,
+  isDirectDispatchOwnership,
+} from '@/workspace/composerOwnership'
 
 /**
- * 1099 D-18 起的 free 直调链代码级门禁（原 1089 门禁：AC-11 零泄漏 + Q-06 必过确认门 + Q-01 归一收口），
- * 其中 Q-03「模式芯片」一节按 1094 的座位重构重判为「芯片退场 + hero 座位就位」。
- * 1099 D-09：形态轴两值化，`extract` 删除、`minimal` 改名 `free` 且不再做别名归一；
- * 末节 T1/T2 是死名锁与两值注册表自检。用源码形状断言，与 host/tests 既有 readFileSync 做法一致，不依赖浏览器实点。
+ * 1099 D-18 起的 free 直调链代码级门禁（原 1089 门禁：AC-11 零泄漏 + Q-06 必过确认门 + Q-01 归一收口）。
+ *
+ * 1114 D-01 形态轴整体退场后，本文件同时是**退场反证锁的载体**（`docs/REQUIREMENTS.md` §10 第 8 条
+ * 指定的那枚）：T1 扫已删标识符与词条零残留，Q-06／Q-03／D-18 三节守「放行点唯一 + 座位只剩归属 +
+ * 直调闭集 t2i/edit」——它们原先都带形态轴半边，现按退场后的实物翻正。用源码形状断言，
+ * 与 host/tests 既有 readFileSync 做法一致，不依赖浏览器实点。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -44,6 +38,9 @@ function tsFiles(dir: string, out: string[] = []): string[] {
   }
   return out
 }
+
+/** 六语 locale 目录（`desktop.json` / `workspace.json` 两份词条面） */
+const LOCALE_DIRS = ['zh-CN', 'en-US', 'ja-JP', 'ko-KR', 'de-DE', 'zh-TW']
 
 /**
  * 取渲染层处理器（顶层组件内的函数固定 4 空格缩进）。
@@ -71,6 +68,27 @@ function codeOnly(text: string): string {
   return withoutComments(text)
     .replace(/`[\s\S]*?`/g, "''")
     .replace(/['"][^'"\n]*['"]/g, "''")
+}
+
+/**
+ * 从对象字面量文本里取**字段名集**（`{ presetId, source }` 与 `{ presetId: locked, source }` 同解）。
+ * 落账字段集是契约，顺序与换行不是——1094 帧 19 ③ 改判沿用的口径。
+ */
+function objectLiteralFields(text: string): string[] {
+  return text
+    .replace(/[{}]/g, '')
+    .split(',')
+    .map((part) => part.split(':')[0]!.trim())
+    .filter(Boolean)
+}
+
+/**
+ * 取一处 `writeAgentContext(<键>, { … })` 调用里**对象字面量的字段名集**。
+ * 判定对象只有第二实参：整段调用文本会把 `session.id` 这类实参当成字段名，锁就恒假。
+ */
+function agentContextFields(text: string, sessionIdArg: RegExp = /[^,()]+/): string[] | null {
+  const matched = new RegExp(`writeAgentContext\\(${sessionIdArg.source},\\s*\\{([^}]*)\\}`).exec(text)
+  return matched ? objectLiteralFields(matched[1]) : null
 }
 
 /**
@@ -114,17 +132,9 @@ function cssBlocks(text: string, selectorPattern: RegExp): string[] {
 }
 
 /**
- * B5 收窄后的 AC-11 判定口径（原来对全部非渲染层源扫 `/\bminimal\b/i`，任何注释或
- * 文案里的英文单词 "minimal" 都会撑爆门禁）：只认两类真实泄漏形态——
- * ① 剥掉注释与字符串后仍然出现的**标识符**（`minimalMode` / `MINIMAL_*` / `minimal:` 键）；
- * ② 引号包裹的**契约值** `'minimal'`（枚举/联合取值的写法）。
- * 明确记录的代价：字符串里的英文短语（如 `'minimal setup'`）不再被拦——那是文案问题，不是协议泄漏。
+ * AC-11 扫描面：协议/领域/内核包、宿主、客户端核心、桌面的共享契约与预加载（1104：`ui/` 整包已删）
+ * 加渲染层——1114 的退场是「全退场（协议＋界面＋用例）」，故渲染层也在死名扫描面内。
  */
-const CONTRACT_VALUE = /['"`]minimal['"`]/i
-const IDENTIFIER = /[A-Za-z0-9_$]*minimal[A-Za-z0-9_$]*/i
-const IDENTIFIER_ALL = new RegExp(IDENTIFIER.source, 'gi')
-
-/** AC-11 扫描面：协议/领域/内核包、宿主、客户端核心、桌面的共享契约与预加载（1104：`ui/` 整包已删） */
 const NON_RENDERER_TREES = [
   'packages',
   'host/src',
@@ -135,6 +145,9 @@ const NON_RENDERER_TREES = [
 
 describe('1099 D-09：minimal 只存在于渲染层运行上下文（非渲染层与契约值零残留）', () => {
   test('协议/领域/宿主/核心的非测试 TS 源没有 minimal 标识符或契约值', () => {
+    const CONTRACT_VALUE = /['"`]minimal['"`]/i
+    const IDENTIFIER = /[A-Za-z0-9_$]*minimal[A-Za-z0-9_$]*/i
+    const IDENTIFIER_ALL = new RegExp(IDENTIFIER.source, 'gi')
     const hits: string[] = []
     for (const dir of NON_RENDERER_TREES) {
       for (const file of tsFiles(join(ROOT, dir))) {
@@ -153,30 +166,6 @@ describe('1099 D-09：minimal 只存在于渲染层运行上下文（非渲染�
       }
     }
     expect(hits).toEqual([])
-  })
-
-  test('1099 D-09／D-18：协议形态值域是两值闭集 analyze/create，字面量只剩元组一处', () => {
-    // 1094 会话态可扩展轮改判：三值原先直接写在 `AgentRunInputMode` 的 union 行上，本批把值集
-    // 收进唯一增员点 `AGENT_RUN_MODES` 元组、union 改为派生。断言对象随之从「union 行含三值」
-    // 变成①元组恰两值 ②union 确由元组派生 ③全文件只有一处形态字面量声明
-    // （第三件才是这条锁真正要守的：出现第二处＝又分叉出一个事实源，加形态会漏改）。
-    const protocol = source('packages/harness-protocol/src/index.ts')
-    const lines = protocol.split(/\r?\n/)
-    const tuple = lines.find((item) => item.includes('AGENT_RUN_MODES = ['))
-    expect(tuple, '未找到 AGENT_RUN_MODES 元组').toBeDefined()
-    expect(tuple).toContain("'analyze'")
-    expect(tuple).toContain("'create'")
-    expect(tuple, '1099 D-09：extract 已删除、不做别名归一').not.toContain("'extract'")
-    expect(tuple, '1099 D-18：内部直调标记 free 不进协议').not.toContain("'free'")
-    expect(tuple, '1093 I-06 后形态轴不再有极简值').not.toContain("'minimal'")
-    expect([...AGENT_RUN_MODES]).toEqual(['analyze', 'create'])
-    const alias = lines.find((item) => item.includes('type AgentRunInputMode ='))
-    expect(alias, '未找到 AgentRunInputMode 定义').toBeDefined()
-    expect(alias).toContain('(typeof AGENT_RUN_MODES)[number]')
-    const declared = lines.filter((item) => /^\s*(?:export\s+)?(?:const|type)\s.*['"]analyze['"]/.test(item))
-    expect(declared.map((item) => item.trim()), '形态值域出现第二处字面量声明').toEqual([tuple.trim()])
-    // 桌面侧共享契约整体复用协议，不含本地附加的形态值
-    expect(source('apps/desktop/src/shared/ipc.ts')).toContain("export * from '@soforge/harness-protocol'")
   })
 
   test('渲染层发往 agents:run 的服务面与卡片映射不带旧极简值', () => {
@@ -247,48 +236,18 @@ describe('1089 Q-06：自由模式直调链未确认不得发起生成调用', (
     expect(runner).not.toMatch(/\bllm\b/)
     expect(runner).not.toMatch(/comfy/i)
     expect(runner).not.toMatch(/secret/i)
-    // 形态只可能是可发往 agents:run 的值；载荷字段改判如下——
-    // 1094 帧 15 ⑤ 第 5 行 / 帧 16 注册表：原先本行钉的是那条
-    // `mode === 'analyze' ? { chapterText: input } : { instruction: input }` 三元，
-    // 而三元正是「加形态要改的第 5 处」。现载荷由 `composerRunPayload(mode, input)` 按
-    // `payloadField` 生成，锁的方向跟着翻：出现按形态名分支的三元即回潮。
-    expect(runner).toContain('mode: AgentFormMode')
-    expect(runner).toContain('composerRunPayload(mode, input)')
-    // 1095 评审建议 2 改判：原判词 `composerWireMode(mode) ?? mode` 的右腿是「把表外值原样发出去」，
-    // 宿主 `VALID_MODES` 收到只会整条拒——那不是兜底。现在锁的是「取值版」：查不到行就落内置层。
-    expect(runner).toContain('mode: composerSubmitWireMode(mode)')
-    expect(runner, '提交面又拿原始值当协议值').not.toMatch(/\?\?\s+mode/)
-    expect(runner, '载荷映射又变成按形态名分支').not.toMatch(/mode === '/)
-    expect(runner).not.toMatch(/['"](?:analyze|create|extract|minimal)['"]/)
+    /**
+     * 1114 D-01：提交载荷恒只有一枚落点。原锁钉的是 `composerRunPayload(mode, input)` 按表取字段
+     * （以及更早的 `mode === 'analyze' ? { chapterText: input } : { instruction: input }` 三元），
+     * 两者都随形态轴退场。现在守的是同一件事的现形：载荷由 `composerRunPayload(input)` 给出，
+     * 且**不得**再按归属或历史形态名分支——出现 `chapterText` 写入位即回潮。
+     */
+    expect(runner).toContain('...composerRunPayload(input)')
+    expect(runner).not.toMatch(/mode === '/)
+    expect(runner).not.toContain('chapterText')
+    expect(runner, '提交面又按归属分叉载荷').not.toMatch(/ownership === '/)
+    expect(composerRunPayload('一段正文')).toEqual({ instruction: '一段正文' })
     expect(source('apps/desktop/src/renderer/src/services/agents.ts')).not.toMatch(/secret/i)
-  })
-})
-
-describe('1099 D-09：不做别名归一，宿主按两值白名单拒绝 extract', () => {
-  test('渲染层不在任何分支判 extract：水合只取生效默认值', () => {
-    // 1094 帧 17 改判：水合面的兜底从「恒为 analyze」换成「生效默认值」后，签名多了工作区一枚参数，
-    // 整行串比对的原文此已变（判定对象不变：历史值不归一，视图不各写一份）。
-    const view = source('apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
-    expect(view).toContain('mode: hydrateAgentMode(doc.mode, activeWorkspaceIdRef.current)')
-    expect(view).not.toMatch(/===\s*'extract'/)
-    expect(view).not.toMatch(/===\s*'minimal'/)
-    const composer = source('apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx')
-    expect(composer).not.toMatch(/'extract'/)
-    expect(composer).not.toMatch(/'minimal'/)
-  })
-
-  test('宿主 agents:run 入口按协议两值白名单拒 extract，白名单由协议元组派生', () => {
-    const ipc = source('host/src/main/bindings/ipc/agent-ipc.ts')
-    // 1094 路线 (b) 改判：本行原写整行源码串比 `new Set(['analyze', 'create', 'extract'])`——
-    // 那把「宿主自己抄了一份值集」当成了契约，恰恰是本批要消灭的副本。现断言**派生关系**：
-    // 值集来自 `AGENT_RUN_MODES`，宿主侧不再出现形态字面量（协议增员即白名单自动跟随）。
-    expect(ipc).toContain('const VALID_MODES = new Set<string>(AGENT_RUN_MODES)')
-    expect(ipc).toContain("import { AGENT_RUN_MODES, IPC } from '@soforge/harness-protocol'")
-    // `'create'` 在本文件只可能来自手抄值集（历史归一分支已随 1099 D-09 删除）：命中即副本回来了。
-    expect(ipc, '宿主白名单仍在手抄形态值集').not.toContain("'create'")
-    expect(ipc, '1099 D-09：extract 归一分支应已删除').not.toContain('normalizeRunInput')
-    expect(ipc, '宿主入口不得再按形态名分支改写').not.toMatch(/input\.mode === '/)
-    expect(ipc).toContain('运行输入形态不合法')
   })
 })
 
@@ -305,24 +264,25 @@ describe('1094 Q-03：hero 行座位取代形态芯片（工具位与来源徽�
     expect(composer).not.toContain('composer-mode-select')
     expect(composer).not.toContain('composer-mode-shell')
     expect(composer).not.toContain('composer-agent-modes')
-    // 形态下拉的行内图标表随芯片一起退场（数据轴仍由 composerMode.ts 服务确认卡/审计）
+    // 形态下拉的行内图标表随芯片一起退场
     expect(composer).not.toContain('COMPOSER_RUN_MODE_ICONS')
     /**
-     * 1094 帧 19 改判：本行原锁 `not.toContain('composerModeName')`。当年它是「芯片文案」的证据，
-     * 但同一个函数一度是撤销条的唯一取名入口，点名函数名会误伤合法用法——
-     * 芯片退场的真证据由上面三行类名锁 + 下一行 icon 锁承载。
+     * 1095 D-05 复位（按帧 12 C-08 的原判据）：撤销条改名后不再需要取名函数，所以本文件对
+     * `composerModeName` 的计数回到 0；守的仍是「文案只能取表」。
      *
-     * 1095 D-05 复位（按帧 12 C-08 的原判据）：撤销条改名后**不再需要**那个函数，
-     * 所以本文件对 `composerModeName` 的计数回到 0；守的仍是「文案只能取表」——
-     * 组件里出现拼出来的 `agents.form.*` 键即硬编码，撤销条必须喂注册表行的 `labelKey`。
-     * 1095 D-02 的载体在同一条锁里：播报对象是 `switchedTo`（切后那档），不是 `mode`（切前那档）。
+     * 1114 D-01：撤销条与它的 `switchedTo` 播报对象整条退场，原先那两条正向锚点
+     * （`composerModeOf(modeUndo.switchedTo)` 与 `{ name: t(modeUndoRow.labelKey) }`）失去载体，
+     * 改由下面三条类名／键名退场锁承担同一件事：输入框上不再有任何形态控件，也不再有点名形态的词条。
      */
     expect(composer).not.toContain('composerModeName')
-    expect(composer).toContain('composerModeOf(modeUndo.switchedTo)')
-    expect(composer).toContain("{ name: t(modeUndoRow.labelKey) }")
-    expect(composer).not.toMatch(/['"]agents\.form\./)
-    expect(composer).toContain('t(row.labelKey)')
+    expect(composer).not.toContain('composer-mode-undo')
+    expect(composer).not.toContain('modeUndo')
+    expect(composer).not.toContain('composer-form-chip')
+    expect(composer).not.toContain('composer-form-readonly')
+    expect(composer).not.toMatch(/['"]agents\.form/)
     expect(css).not.toContain('.composer-agent-mode')
+    expect(css).not.toContain('composer-mode-undo')
+    expect(css).not.toContain('composer-form-chip')
   })
 
   /**
@@ -359,24 +319,16 @@ describe('1094 Q-03：hero 行座位取代形态芯片（工具位与来源徽�
    * （座位派生常量 / 模型位词条）都能在对应用例里被认出来。
    *
    * 行为修正批（用户 2026-12-16 拍板「退场下拉，附件驱动参考图轮」）：工具位下拉整枚退场——
-   * 直调链的技能位改由「附件驱动」（挂参考图即本轮走参考图编辑）与预设的描述符 forms 决定，
+   * 直调链的技能位改由「附件驱动」（挂参考图即本轮走参考图编辑）与座位归属决定，
    * 所以本节的身份表只剩两枚，工具位那一枚改用「不存在」锁守退场。
    */
   test('B3 收口：composer 的两枚下拉都直传「用途 · 当前值」可访问名', () => {
-    // 1104 换判据：本节原先还读 `ui/react-ui` 的 UiSelect 源码（类型白名单含 'aria-label'、
-    // 解构后只落 `role="combobox"`）与 `ui/react-ui/dist/components/UiSelect.d.ts`。那两条锁的是
-    // **上游组件的内部写法**，不是本仓契约，且从一开始就不是稳定锁：
-    // ① 形制随上游重构漂移——包侧已把闭合的 `Pick<AriaAttributes, …>` 换成 `HTMLAttributes` 派生，
-    //    旧正则必红，而可访问名链路本身完好（`SoSelect.js` 仍把 `aria-label` 落进触发按钮）；
-    // ② `dist/` 是 gitignore 的构建产物，未构建即 `readFileSync` 抛错、构建过期则按旧代次判定，
-    //    绿与红都不反映现态。照搬形制去指 `node_modules` 内部同样不取（包升级即失效）。
-    // 现判据只落在 app 侧调用面：座位件确实来自框架，且每枚下拉都显式传 `aria-label`。
+    // 1104 换判据：本节原先还读 `ui/react-ui` 的 UiSelect 源码与 `ui/react-ui/dist/components/UiSelect.d.ts`。
+    // 那两条锁的是**上游组件的内部写法**，不是本仓契约，且从一开始就不是稳定锁；`dist/` 又是
+    // gitignore 的构建产物。现判据只落在 app 侧调用面：座位件确实来自框架，且每枚下拉都显式传 `aria-label`。
     // 「名字真落到触发节点」这一腿不在本文件证——既有挂载态用例已在 jsdom 现读
-    // `workspace-view-hydrate-send-dom.test.tsx` 的 `D-06`（断 `[role=combobox]` 上的 `aria-label`
-    // 「用途 · 当前值」形制），包侧若把可访问名挪出触发器，那条先红；静态串锁不再冒充运行时可达性。
+    // `workspace-view-hydrate-send-dom.test.tsx` 的 `D-06`；静态串锁不再冒充运行时可达性。
     expect(composer).toMatch(/import\s*\{[^}]*\bSoSelect\b[^}]*\}\s*from\s*'soforge-design'/)
-    // ③ composer 的每枚下拉都必须带可访问名（1095 B4 ③ 由「行号数 == 3」改判为逐枚判名）。
-    //    座位走派生常量、模型位直写模板串——每枚的**身份**才是契约，枚数不是。
     const labels = selectAriaLabels(composer)
     expect(labels.length, '组件里已不存在 <SoSelect，本用例空转').toBeGreaterThan(0)
     for (const [index, label] of labels.entries()) {
@@ -396,8 +348,6 @@ describe('1094 Q-03：hero 行座位取代形态芯片（工具位与来源徽�
     expect(composer).toMatch(
       /const seatAriaLabel\s*=\s*`\$\{t\('composer\.agentSeat\.label'\)\} · \$\{seatLabel\}`/,
     )
-    // 模板串里的「用途 · 当前值」分隔口径：新增的下拉若漏写当前值，上面逐枚判名会放它过去，
-    // 故这里只要求**已识别的**直写站点带上 ` · ${` 插值，不再数站点枚数。
     for (const site of ['composer.model.label']) {
       expect(labels.some((label) => label.includes(site) && label.includes(' · ${')), `${site} 的下拉可访问名未带当前值`).toBe(
         true,
@@ -413,7 +363,14 @@ describe('1094 Q-03：hero 行座位取代形态芯片（工具位与来源徽�
    */
   test('窄屏无让位对象：座位、「+」与张数步进永不折叠（徽章与工具位族已随行为修正批退场）', () => {
     // 退场族用「不存在」锁：类名在组件与两份样式表里都归零，才不会有「CSS 0 规则的僵尸类名」
-    for (const gone of ['composer-seat-badge', 'composer-tool-select', 'ComposerAdvancedDrawer']) {
+    // 1114 D-01：形态芯片与撤销条两族同批入表（组件 + 两侧样式表三条臂都校）
+    for (const gone of [
+      'composer-seat-badge',
+      'composer-tool-select',
+      'ComposerAdvancedDrawer',
+      'composer-form-chip',
+      'composer-mode-undo',
+    ]) {
       expect(composer, `组件里仍有 .${gone}`).not.toContain(gone)
       expect(css, `样式表里仍有 .${gone} 的残留规则`).not.toContain(gone)
     }
@@ -480,22 +437,23 @@ describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () =>
   /**
    * 行为修正批（用户 2026-12-16 拍板「退场下拉，附件驱动参考图轮」）：座位右端的工具位下拉整枚退场——
    * 原「`FREE_SKILL_IDS.map` 逐枚成行 + 点击上抛 `onModeChange(target)`」的选人面改由附件给出：
-   * 挂上参考图即本轮按 `edit` 直调提交（`roundEdit`），未挂图沿用描述符 `forms[0]` 与「+」菜单的会话态。
+   * 挂上参考图即本轮走参考图编辑（`roundEdit`），未挂图沿用当前技能位。
    * 「直调只开放 t2i/edit」这条收敛本身没变，仍由 `clampSkillSlot` 保证（下两条），故本例改判为退场锁。
    */
   test('工具位下拉退场：本轮工具面由附件给出，直调闭集仍是 t2i / edit', () => {
-    expect(composer).not.toContain('FREE_SKILL_IDS')
     expect(composer).not.toContain('freeTool')
     expect(composer).not.toContain('onModeChange')
     expect(composer).not.toMatch(/MINIMAL_SKILL_IDS/)
-    // 替代腿：附件在场 = 本轮走参考图编辑，提交面据此改 mode 与 references 取值
+    // 替代腿：附件在场 = 本轮走参考图编辑，提交面据此改技能位与 references 取值
     expect(composer).toContain('const roundEdit = attachFiles.length > 0 && !isCustom && !isArchive')
     expect(composer).toContain("mode: roundEdit ? 'edit' : mode")
-    // 闭集只在注册表一处定义，视图侧夹取按它判定（界面不再重复列举）
-    expect(source('apps/desktop/src/renderer/src/workspace/composerMode.ts')).toContain(
+    // 闭集只在归属门面一处定义（1114 D-01：`composerMode.ts` 更名归位为 `composerOwnership.ts`），
+    // 视图侧夹取按它判定（界面不再重复列举）
+    expect(source('apps/desktop/src/renderer/src/workspace/composerOwnership.ts')).toContain(
       "FREE_SKILL_IDS = ['t2i', 'edit']",
     )
     expect(view).toContain('!isFreeSkillId(id)')
+    expect([...FREE_SKILL_IDS]).toEqual(['t2i', 'edit'])
   })
 
   test('A2：技能位只有一个写入者，越界值在落位前被夹回 t2i', () => {
@@ -530,7 +488,7 @@ describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () =>
     // 会话复原与远端刷新都走 applySkillSlot，不再各自内联三元
     expect(view).toContain('applySkillSlot(current.mode)')
     expect(view).toContain('applySkillSlot(session.mode)')
-    // 自查补上的两处：解除智能体归属（重置工作区 / 清空线程）后形态变直调，技能位必须同步夹取
+    // 自查补上的两处：解除智能体归属（重置工作区 / 清空线程）后归属变直调，技能位必须同步夹取
     // 判定对象：`applySkillSlot(modeRef.current)` 这一**固定语句**的出现次数（不是任意 clamp 调用）。
     // 语义：解除智能体归属的两个出口（重置工作区 / 清空线程）都必须自愈技能位。
     // 何时必须变：两个出口合并成一个（降为 1）或再增一处「解除归属」出口（升为 3）时同步改数字。
@@ -610,19 +568,16 @@ describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管�
     const runner = functionBody(view, 'startAgentFromComposer')
     expect(runner).toContain("source: AgentSeatSource = 'manual'")
     /**
-     * 1094 帧 19 ③ 改判：原先整行串比 `writeAgentContext(session.id, { presetId, mode, source })`——
-     * 本批给它加了第四个字段（`modeSource`）并换行，整行串必然断，而契约从来不是「写成一行」。
-     * 现按落账对象的**字段集**校（多一字段少一字段都红），顺序与换行不再参与判定。
+     * 1094 帧 19 ③ 改判：原先整行串比对，契约从来不是「写成一行」，故按落账对象的**字段集**校。
+     * 1114 D-01：`modeSource` 字段随形态轴退场——本行原先那两条
+     * （`expect(written).toContain('modeSource: readAgentModeSource(session.id)')` 与
+     * `expect(written).not.toMatch(/modeSource:\s*'manual'/)`）失去对象，字段集收成归属两枚；
+     * 守的仍是「提交不是用户改态」：来源只原样透传参数，不在这里改账。
      */
     const writeAt = runner.indexOf('writeAgentContext(session.id, {')
     expect(writeAt, 'runner 里找不到 writeAgentContext 调用').toBeGreaterThanOrEqual(0)
-    const written = runner.slice(writeAt, runner.indexOf('})', writeAt))
-    expect(written.replace(/\s+/g, ' ')).toContain('presetId,')
-    expect(written.replace(/\s+/g, ' ')).toContain('mode,')
-    expect(written.replace(/\s+/g, ' ')).toContain('source,')
-    // 提交不是用户改态：形态来源只能原样透传，不得在这里写 manual
-    expect(written).toContain('modeSource: readAgentModeSource(session.id)')
-    expect(written).not.toMatch(/modeSource:\s*'manual'/)
+    const written = runner.slice(writeAt, runner.indexOf('}', writeAt) + 1)
+    expect(agentContextFields(written), '提交落账的字段集不是「归属 + 来源」两枚').toEqual(['presetId', 'source'])
     /**
      * 1095 B1（必修 1）：**记账必须排在运行成功之后**。
      * 判定对象是同一函数体内两个语句的先后，不是文案——原先顺序相反，运行失败只弹提示直接 return，
@@ -663,14 +618,12 @@ describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管�
      * 那一支（回「自动」只写归属轴、不清行）。座位下拉只剩 presetId 一种取值后该分支整体退场，
      * `pickSeat` 收敛成「失效直通 + 转交 selectAgent」两行；「把来源记回 auto」这件事现在只发生在
      * 解除归属的两处重置里（`resetWorkspaceState` / `clearThreadState` 各落一次 `setSeatSource('auto')`）。
-     * 存储侧「auto + 空 presetId + 未手选形态才清行」的等价证据仍在 `agent-context-prefs.test.ts`。
+     * 存储侧「auto + 空 presetId 才清行」的等价证据仍在 `agent-context-prefs.test.ts`。
      */
     const pick = functionBody(view, 'pickSeat')
     expect(pick, 'pickSeat 已不再把改选转交 selectAgent').toContain('selectAgent(')
     expect(pick).not.toContain('AGENT_SEAT_AUTO')
     expect(pick).not.toContain('clearAgentContext(')
-    // 跨轴写仍然禁止：改座位只由 selectAgent 透传形态来源，不得在这里顺手写 manual
-    expect(pick).not.toMatch(/modeSource:\s*'manual'/)
     expect(view, '解除归属后来源无处回到 auto').toContain("setSeatSource('auto')")
     // 水合面：历史记录缺 source 读成 manual，无记录才是 auto
     expect(source('apps/desktop/src/renderer/src/services/agent-context-prefs.ts')).toContain(
@@ -694,106 +647,140 @@ describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管�
     // `lockedAgentOf()` 只留给「投影复原出已绑定 preset」那一条路（syncLockedAgent），
     // 它表达的是「绑定了谁」，表达不了「会话已开始」，不能拿来当座位锁。
     expect(lockLine).not.toContain('lockedAgentOf')
+    /**
+     * 1114 D-01：`syncLockedAgent` 的记账只剩归属两枚字段。原锁里那两条
+     * （`modeSource: readAgentModeSource(sessionId)` 透传与 `not.toMatch(/modeSource:\s*'manual'/)`）
+     * 守的是「水合补算只纠归属、不改形态来源」——形态来源这枚状态已不存在，
+     * 跨轴误写的对象随之消失，本例只留「来源来自记忆行」这条正向锁。
+     */
     expect(functionBody(view, 'syncLockedAgent')).toContain('const source = readAgentSeatSource(sessionId)')
-    // 1094 帧 19 ③ 改判：原判词 `'source })'` 是把「归属轴单独落账」的写法当锚点，
-    // 本批同一行加了 `modeSource` 透传（锁值水合只纠归属，不改形态来源），锚点随之失效。
-    // 守的仍是那件事：来源来自记忆行，且形态来源不被这次写入改动。
     const lockedWrite = functionBody(view, 'syncLockedAgent').match(/writeAgentContext\(sessionId, \{[^}]*\}/)
     expect(lockedWrite, 'syncLockedAgent 不再写归属行').not.toBeNull()
-    expect(lockedWrite![0]).toContain('source,')
-    expect(lockedWrite![0]).toContain('modeSource: readAgentModeSource(sessionId)')
-    expect(lockedWrite![0]).not.toMatch(/modeSource:\s*'manual'/)
+    expect(agentContextFields(lockedWrite![0]), '水合补算的落账字段集变了').toEqual(['presetId', 'source'])
+    expect(lockedWrite![0], '水合补算又写回归属之外的第二轴').not.toMatch(/modeSource|defaultMode/)
   })
 })
 
-// 1093 I-06：档位轴退场后非渲染层不再有 minimal 的合法落点，1090 P-20 的「轴声明 + 符号白名单」
-// 豁免面随之删除——任何一棵非渲染层树重新出现 minimal 标识符或契约值都直接转红。
-// 自检口径：本文件自身不参与扫描（tsFiles 跳过 tests 目录）。
-
 /**
- * 1099 D-09／D-18 · T1：死名锁。
+ * 1114 D-01 · T1 死名锁（形态轴全退场：协议 + 界面 + 用例）。
  *
- * 判据公式（与 1099 拆批口径一致，只锁本轮删掉的形态轴旧名，不扫裸 `extract` 子串）：
- * ① 运行期值域：协议元组恰两值、声明表同集且无 extract、注册表无旧行、直调行只有 free；
- * ② 生产源码（排除 test/tests 目录）的**标识符**里零命中旧 helper/字段名；
- * ③ 生产源码的**词条键**里零命中 `agents.minimal`；
- * ④ 生产源码的**引号契约值** `'extract'` / `'minimal'` 零命中——唯一豁免是工作流计划步骤键
- *    `key: 'extract'`（`packages/harness-agent/src/preset-kit.ts`，与形态轴无关的合法残留；
- *    同族的 `extractSystem` / `extractInstruction` / `{{steps.extract.parsed}}` 不在本锁词表里）。
+ * 判据公式（沿用 1099 的拆批口径，只锁本轮删掉的标识符与词条，不扫裸 `mode` / 裸 `forms` 子串——
+ * `GenerationRequest.mode` 是技能位、`theme.defaultMode` 是主题档、`spec.forms` 是家具/菜品形态词表，
+ * 三者都与被退场的会话形态轴无关）：
+ * ① 生产源码（排除 test/tests 目录，含渲染层）的**标识符**里零命中被删符号；
+ * ② 生产源码的**词条键**里零命中 `agents.form` / `agents.formHint` / `agents.mode.*` / `composer.modeUndo`；
+ * ③ 六语 `desktop.json` 的**叶子键名**里零命中本轮删掉的六枚键；
+ * ④ 领域卡片文档类型不再声明 `mode` 字段位（读侧只保留零消费，见 `core/tests/domain.test.ts`）。
  */
-describe('1099 D-09／D-18 · T1 死名锁', () => {
-  test('协议元组恰两值，声明表同集且没有 extract 行', () => {
-    expect([...AGENT_RUN_MODES]).toEqual(['analyze', 'create'])
-    const specModes = AGENT_RUN_MODE_SPECS.map((spec) => String(spec.mode))
-    expect(specModes).not.toContain('extract')
-    expect(specModes.sort()).toEqual(['analyze', 'create'])
-    expect(agentRunModeTableProblem()).toBeUndefined()
-  })
+describe('1114 D-01 · T1 形态轴死名锁', () => {
+  const DEAD_IDENTIFIER =
+    /AGENT_RUN_MODES|AgentRunInputMode|AgentFormMode|AgentRunModeSpec|AGENT_RUN_MODE_SPECS|agentRunModeSpecOf|agentRunModeTableProblem|normalizeRunInput|normalizeInputForm|analyzeLabel|analyzePlaceholder|analyzeEmptyError|composerModeOf|composerModes|composerModeLabelKey|composerModeHintKey|composerModeName|composerModePlaceholder|composerModeEmptyError|composerWireMode|composerSubmitWireMode|directDispatchMode|composerDirectModeId|COMPOSER_MODES|COMPOSER_MODE_MIN_COUNT|PROTOCOL_MODE_IDS|selectableComposerModes|defaultableComposerModes|chainableComposerModeIds|composerModeTableProblem|BUILTIN_DEFAULT_MODE|hydrateAgentMode|agentFormOf|agentModeAfterPick|planComposerMode|switchComposerMode|applyComposerMode|undoComposerMode|onModeSwitch|onModeUndo|modeUndo|ComposerModeUndo|AgentModeSource|readAgentModeSource|writeAgentModeSource|defaultComposerMode|writeWorkspaceDefaultMode|readWorkspaceDefaultMode|chapterLoaded|onChapterClear|payloadField|wireMode|requiresPayload/g
 
-  test('注册表无 extract/minimal 旧行；free 是唯一非智能体直调行且对用户面不可见', () => {
-    const ids = COMPOSER_MODES.map((row) => String(row.id))
-    expect(ids).not.toContain('extract')
-    expect(ids).not.toContain('minimal')
-    expect(ids).toContain('free')
-    expect(composerModeOf('extract')).toBeNull()
-    expect(composerModeOf('minimal')).toBeNull()
-    expect([...PROTOCOL_MODE_IDS].map(String)).toEqual(['analyze', 'create', 'free'])
-    expect(COMPOSER_MODES.filter((row) => !row.runsAgent).map((row) => String(row.id))).toEqual(['free'])
-    expect(composerDirectModeId()).toBe('free')
-    const free = composerModeOf('free')
-    expect(free).toMatchObject({
-      runsAgent: false,
-      selectable: false,
-      defaultable: false,
-      requiresPayload: false,
-    })
-    expect(free?.emptyErrorKey).toBeUndefined()
-    expect(selectableComposerModes().map((row) => String(row.id))).not.toContain('free')
-    expect(defaultableComposerModes().map((row) => String(row.id))).not.toContain('free')
-    expect(chainableComposerModeIds().map(String)).toContain('free')
-  })
-
-  test('生产源码旧名零残留（仅豁免工作流计划步骤键 key: \'extract\'）', () => {
-    const DEAD_IDENTIFIER =
-      /normalizesTo|normalizeRunInput|extractLabel|extractPlaceholder|extractEmptyError|MINIMAL_SKILL_IDS|MinimalSkillId|isMinimalSkillId|composeMinimalPrompt|composeMinimalNegative|minimalTool/g
-    const DEAD_KEY = /agents\.minimal(?![A-Za-z0-9_])/
-    const OLD_MODE_VALUE = /['"](?:extract|minimal)['"]/
-    const PLAN_STEP_EXCEPTION = 'packages/harness-agent/src/preset-kit.ts'
+  test('生产源码零被删符号（含渲染层；协议元组与注册表整面归零）', () => {
     const hits: string[] = []
     const trees = [...NON_RENDERER_TREES, 'apps/desktop/src/renderer']
     for (const dir of trees) {
       for (const file of tsFiles(join(ROOT, dir))) {
         const rel = file.slice(ROOT.length + 1).split(sep).join('/')
-        const text = readFileSync(file, 'utf8')
-        for (const match of codeOnly(text).matchAll(DEAD_IDENTIFIER)) {
-          hits.push(`${rel} 标识符 ${match[0]}`)
-        }
-        for (const line of withoutComments(text).split(/\r?\n/)) {
-          const key = DEAD_KEY.exec(line)?.[0]
-          if (key) hits.push(`${rel} 词条键 ${key}`)
-          const value = OLD_MODE_VALUE.exec(line)?.[0]
-          if (value) {
-            const allowed = rel === PLAN_STEP_EXCEPTION && line.includes("key: 'extract'")
-            if (!allowed) hits.push(`${rel} 契约值 ${value}`)
-          }
-        }
+        const identifiers = new Set(
+          [...codeOnly(readFileSync(file, 'utf8')).matchAll(new RegExp(DEAD_IDENTIFIER.source, 'g'))].map(
+            (match) => match[0],
+          ),
+        )
+        if (identifiers.size) hits.push(`${rel} 标识符 ${[...identifiers].join(', ')}`)
       }
     }
     expect(hits).toEqual([])
   })
+
+  test('六语 desktop.json / workspace.json 零形态轴键与被退场文案（与生产源码同一扫描面）', () => {
+    // 键名取本轮实际删掉的那几枚（`git diff` 删除行复算），逐枚以 `"key"` 形制判定
+    const DEAD_KEYS = [
+      '"metaForms"',
+      '"defaultModeTitle"',
+      '"defaultModeScope"',
+      '"defaultModeScopeUnknown"',
+      '"defaultModeLabel"',
+      '"defaultModeNote"',
+      '"defaultModeReset"',
+      '"defaultModeEffective"',
+      '"defaultModeSourceWorkspace"',
+      '"defaultModeSourceBuiltin"',
+      '"defaultModeSourceRegistry"',
+      '"defaultModeStale"',
+      '"defaultModeBuiltin"',
+      '"form"',
+      '"formHint"',
+      '"formTitle"',
+      '"chapterPlaceholder"',
+      '"modeGroup"',
+      '"modeCurrent"',
+      '"modeUndo"',
+      '"chapterOff"',
+      '"chapterOffHint"',
+      '"noChapterStep"',
+      '"unknownMode"',
+    ]
+    // 「已切到」不入锁：1113 授权档位 announce 也用这一句（zh-CN/zh-TW workspace.json 各两处），
+    // 那是档位轴的活文案；形态轴的退场由上面四枚词面钉住即可。
+    const DEAD_COPY = ['分析模式', '创作模式', '输入形态', '会话态注册表']
+    for (const locale of LOCALE_DIRS) {
+      for (const file of ['desktop.json', 'workspace.json']) {
+        const text = source(`apps/desktop/src/renderer/src/locales/${locale}/${file}`)
+        for (const key of DEAD_KEYS) {
+          expect(text, `${locale}/${file} 仍有形态轴键 ${key}`).not.toContain(key)
+        }
+        for (const copy of DEAD_COPY) {
+          expect(text, `${locale}/${file} 仍有被退场的形态文案 ${copy}`).not.toContain(copy)
+        }
+      }
+    }
+    // 下限：本锁真扫到内容（六语两份共 12 份、每份非空），空读会让上面两组断言真空通过
+    expect(LOCALE_DIRS.length * 2).toBe(12)
+    expect(source('apps/desktop/src/renderer/src/locales/zh-CN/desktop.json').length).toBeGreaterThan(1000)
+  })
+
+  test('卡片文档类型不再声明形态字段位，历史键只作零消费残留', () => {
+    const domain = source('packages/harness-domain/src/types/workspace.ts')
+    const doc = /interface WorkspaceAgentMessageDoc \{[\s\S]*?\n\}/.exec(domain)
+    expect(doc, '未找到 WorkspaceAgentMessageDoc').not.toBeNull()
+    expect(doc![0], '卡片文档类型仍声明形态字段位').not.toMatch(/^\s+mode\??:/m)
+    // 协议侧同样归零：AgentRunInput 的输入位只剩 instruction
+    const protocol = source('packages/harness-protocol/src/index.ts')
+    const runInput = /interface AgentRunInput \{[\s\S]*?\n\}/.exec(protocol)
+    expect(runInput, '未找到 AgentRunInput').not.toBeNull()
+    expect(runInput![0], '协议输入位仍带形态字段').not.toMatch(/^\s+mode\??:/m)
+  })
 })
 
 /**
- * 1099 D-18 · T2：两值化后的注册表自检与下限。
- * 三件：行数下限仍是 2 且可选形态不少于 2；直调行恰一枚；表自检无问题。
+ * 1114 D-01 · T2：归属轴两值闭集与门面自检。
+ * 三件：归属值域恰两枚且含 free；free 只存在于渲染层（不进协议/领域/宿主）；载荷落点唯一。
  */
-describe('1099 D-18 · T2 两值注册表自检', () => {
-  test('COMPOSER_MODE_MIN_COUNT = 2、可选≥2、直调行恰一枚、自检通过', () => {
-    expect(COMPOSER_MODE_MIN_COUNT).toBe(2)
-    expect(selectableComposerModes().length).toBeGreaterThanOrEqual(COMPOSER_MODE_MIN_COUNT)
-    expect(selectableComposerModes().length).toBeGreaterThanOrEqual(2)
-    expect(COMPOSER_MODES.filter((row) => !row.runsAgent)).toHaveLength(1)
-    expect(composerModeTableProblem()).toBeUndefined()
-    expect(defaultableComposerModes().some((row) => row.id === BUILTIN_DEFAULT_MODE)).toBe(true)
+describe('1114 D-01 · T2 归属轴值域自检', () => {
+  test('归属值域＝agent / free，free 是直调标记且只作渲染层运行上下文', () => {
+    expect([...CHAIN_COMPOSER_OWNERSHIPS]).toEqual(['agent', 'free'])
+    expect(FREE_COMPOSER_OWNERSHIP).toBe('free')
+    expect(composerOwnershipOf(true)).toBe('agent')
+    expect(composerOwnershipOf(false)).toBe(FREE_COMPOSER_OWNERSHIP)
+    expect(isDirectDispatchOwnership('free')).toBe(true)
+    expect(isDirectDispatchOwnership('agent')).toBe(false)
+    // 退场的注册表门面不再有任何一处生产代码引用（模块文件本身已删）
+    expect(() => source('apps/desktop/src/renderer/src/workspace/composerModes.ts')).toThrow()
+    expect(() => source('apps/desktop/src/renderer/src/workspace/composerMode.ts')).toThrow()
+  })
+
+  test('描述符与内置清单都不带 forms 字段（15 枚逐条复算）', () => {
+    const protocol = source('packages/harness-protocol/src/index.ts')
+    const descriptor = /interface AgentPresetDescriptor \{[\s\S]*?\n\}/.exec(protocol)
+    expect(descriptor, '未找到 AgentPresetDescriptor').not.toBeNull()
+    expect(descriptor![0], '描述符仍声明 forms').not.toMatch(/^\s+forms\??:/m)
+    expect(AGENT_PRESET_MANIFEST.length).toBeGreaterThan(0)
+    for (const entry of AGENT_PRESET_MANIFEST) {
+      expect(
+        (entry.preset.descriptor as { forms?: unknown }).forms,
+        `${entry.preset.descriptor.presetId} 仍带 forms`,
+      ).toBeUndefined()
+    }
   })
 })

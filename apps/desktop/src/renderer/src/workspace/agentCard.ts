@@ -1,5 +1,4 @@
 import type { AgentRunSnapshot, AgentStepSnapshot, PromptIntent } from '@desktop/shared/ipc'
-import type { AgentFormMode } from '@/workspace/composerMode'
 import type {
   WorkspaceAgentImageRefDoc,
   WorkspaceAgentMessage,
@@ -50,16 +49,25 @@ function imageRefOf(value: unknown): WorkspaceAgentImageRefDoc | null {
 }
 
 function stepDocsOf(steps: readonly AgentStepSnapshot[]): WorkspaceAgentStepDoc[] {
-  return steps.map((step) => ({
-    key: step.key,
-    kind: step.kind,
-    title: step.title ?? step.key,
-    status: step.status,
-    ...(typeof step.durationMs === 'number' && step.durationMs > 0 ? { durationMs: step.durationMs } : {}),
-    ...(step.error ? { error: step.error.message } : {}),
-    ...(typeof step.turnIndex === 'number' ? { turnIndex: step.turnIndex } : {}),
-    ...(typeof step.callIndex === 'number' ? { callIndex: step.callIndex } : {}),
-  }))
+  return steps.map((step) => {
+    // 1114 I-08：正文与推理原文取自**结算步 output**（D-04：推送腿不是事实源），三枚都缺席即不写键——
+    // 空串会让界面长出一个空气泡或一个空的思考区（AC-09 的「无空壳」判据）。
+    const output = (step.output ?? {}) as { text?: unknown; reasoning?: unknown; incomplete?: unknown }
+    return {
+      key: step.key,
+      kind: step.kind,
+      title: step.title ?? step.key,
+      status: step.status,
+      ...(typeof step.durationMs === 'number' && step.durationMs > 0 ? { durationMs: step.durationMs } : {}),
+      ...(step.error ? { error: step.error.message } : {}),
+      ...(typeof step.turnIndex === 'number' ? { turnIndex: step.turnIndex } : {}),
+      ...(typeof step.callIndex === 'number' ? { callIndex: step.callIndex } : {}),
+      ...(step.stepId ? { stepId: step.stepId } : {}),
+      ...(typeof output.text === 'string' && output.text ? { text: output.text } : {}),
+      ...(typeof output.reasoning === 'string' && output.reasoning ? { reasoning: output.reasoning } : {}),
+      ...(output.incomplete === true ? { incomplete: true } : {}),
+    }
+  })
 }
 
 function imageRefsOf(snapshot: AgentRunSnapshot): WorkspaceAgentImageRefDoc[] {
@@ -160,8 +168,6 @@ export interface AgentCardSeed {
   time: string
   presetId: string
   agentName: string
-  /** 1099 D-09：书写面只用 analyze/create（历史值不再归一，水合时按生效默认值展示，不再新写入） */
-  mode: AgentFormMode
   input: string
   promptPresetIds?: readonly string[]
 }
@@ -176,7 +182,6 @@ export function beginAgentMessage(seed: AgentCardSeed, snapshot: AgentRunSnapsho
     agentRunId: snapshot.agentRunId,
     presetId: seed.presetId,
     agentName: seed.agentName,
-    mode: seed.mode,
     input: seed.input,
     status: snapshot.status as WorkspaceAgentRunStatus,
     steps: stepDocsOf(snapshot.steps),
@@ -216,7 +221,63 @@ export function applyAgentSnapshot(
         && step.turnIndex === previous.turnIndex
         && step.callIndex === previous.callIndex
         && step.error === previous.error
+        // 1114 I-08：正文与推理是气泡的内容源，只变它们也必须重渲染，否则字停在上一帧
+        && step.text === previous.text
+        && step.reasoning === previous.reasoning
+        && step.incomplete === previous.incomplete
     }) &&
     next.images.every((image, index) => image.filename === message.images[index]?.filename)
   return unchanged ? message : next
+}
+
+/** 1114 I-08／FE-04：气泡呈现形状。 */
+export interface AgentAnswerView {
+  text: string
+  /** 结算记录标注为半截正文（取消／失败）；`pending` 为真的在途增量不算「未完整」——它本来就还在长 */
+  incomplete: boolean
+  /** 正文只来自增量推送、尚未被结算记录校平 */
+  pending: boolean
+}
+
+/** 增量按 (`agentRunId`, `stepId`) 合并后的在途读数（生产方是 `services/agent-stream.ts`，此处只声明消费面）。 */
+export interface AgentStreamView {
+  stepId: string
+  text: string
+  reasoning: string
+}
+
+/** 倒序取最后一步携带的非空字符串字段——多轮里只有完成轮与中断轮写 `text`。 */
+function lastStepTextOf(
+  steps: readonly WorkspaceAgentStepDoc[],
+  field: 'text' | 'reasoning',
+): WorkspaceAgentStepDoc | null {
+  for (let index = steps.length - 1; index >= 0; index -= 1) {
+    const step = steps[index]
+    const value = step?.[field]
+    if (step && typeof value === 'string' && value) return step
+  }
+  return null
+}
+
+/**
+ * 正文气泡（AC-08）：结算记录优先，记录缺席且该运行在途时才退回增量合并结果——
+ * 顺序反过来会让界面出现「比记录多一段」的乐观尾巴（FE-03）。
+ */
+export function agentAnswerOf(
+  message: WorkspaceAgentMessage,
+  live?: AgentStreamView | null,
+): AgentAnswerView | null {
+  const settled = lastStepTextOf(message.steps, 'text')
+  if (settled?.text) return { text: settled.text, incomplete: settled.incomplete === true, pending: false }
+  return live?.text ? { text: live.text, incomplete: false, pending: true } : null
+}
+
+/** 思考区（AC-09）：与气泡同口径；两道都空返回 null，由调用方整块不渲染（不留空壳、不放占位文案）。 */
+export function agentThinkingOf(
+  message: WorkspaceAgentMessage,
+  live?: AgentStreamView | null,
+): string | null {
+  const settled = lastStepTextOf(message.steps, 'reasoning')
+  if (settled?.reasoning) return settled.reasoning
+  return live?.reasoning ? live.reasoning : null
 }

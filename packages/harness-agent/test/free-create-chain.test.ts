@@ -13,6 +13,7 @@ import {
   AgentError,
   type AgentGateway,
   type AgentStepImage,
+  type AgentTextCompletion,
   type AgentToolCallToken,
 } from '../src/preset.ts'
 import { artistPreset } from '../src/presets/artist.ts'
@@ -51,28 +52,42 @@ interface ToolInvocation {
   wait(): Promise<{ status: string; images: AgentStepImage[]; error?: string; content?: string }>
 }
 
+/**
+ * 1114 D-06：夹具的第三枚入参直接取真实 seam 的形状，不另写一份——
+ * 手写副本会让「channel 是闭集」这一约束在测试里静默放宽（`string` 比 `AgentTokenChannel` 宽）。
+ */
+type CompleteTextOptions = NonNullable<Parameters<AgentGateway['completeText']>[2]>
+
 interface GatewayOptions {
   replies?: readonly string[]
   completeText?: (
     messages: readonly { role: 'system' | 'user' | 'assistant'; content: string }[],
     signal: AbortSignal,
-    options?: { slot?: string; sessionId?: string },
-  ) => Promise<string> | string
+    options?: CompleteTextOptions,
+  ) => Promise<AgentTextCompletion> | AgentTextCompletion
   callTool?: (
     name: string,
     args: Record<string, unknown>,
     token: AgentToolCallToken,
   ) => Promise<ToolInvocation> | ToolInvocation
   artifacts?: Record<string, { bytes: Uint8Array; mimeType: string }>
+  /** 1114 D-13：分析步返回前先推这批增量（推送腿是否真挂上的读数来源） */
+  deltas?: readonly { channel: 'content' | 'reasoning'; text: string }[]
+  /** 1114 R-05／R-12：结算读数携带的推理原文与残缺标记（缺席即不写键） */
+  reasoning?: string
+  incomplete?: boolean
 }
 
 function makeGateway(options: GatewayOptions = {}) {
   let sequence = 0
+  const pushed: Array<{ stepId: string; channel: string; text: string }> = []
+  /** 1114 D-04：按 stepId 累计落库次数——增量推送再多也不得把一次结算变成 N 次写 */
+  const writes = new Map<string, number>()
   const calls = {
     llm: 0,
     llmRequests: [] as {
       messages: readonly { role: string; content: string }[]
-      options: { slot?: string; sessionId?: string } | undefined
+      options: CompleteTextOptions | undefined
     }[],
     tools: [] as ToolCallRecord[],
     artifacts: [] as { runId: string; index: number }[],
@@ -92,7 +107,13 @@ function makeGateway(options: GatewayOptions = {}) {
       calls.llm += 1
       calls.llmRequests.push({ messages, options: textOptions })
       if (options.completeText) return options.completeText(messages, signal, textOptions)
-      return options.replies?.[calls.llm - 1] ?? suggestionJson()
+      for (const delta of options.deltas ?? []) textOptions?.onDelta?.(delta)
+      const text = options.replies?.[calls.llm - 1] ?? suggestionJson()
+      return {
+        text,
+        ...(options.reasoning ? { reasoning: options.reasoning } : {}),
+        ...(options.incomplete ? { incomplete: true } : {}),
+      }
     },
     async invokeSkill() {
       throw new Error('unused invokeSkill')
@@ -102,7 +123,9 @@ function makeGateway(options: GatewayOptions = {}) {
       return options.artifacts?.[`${runId}:${index}`] ?? { bytes: new Uint8Array([1, 2, 3]), mimeType: 'image/png' }
     },
     async persistRun() {},
-    async persistStep() {},
+    async persistStep(_userId, _agentRunId, step) {
+      writes.set(step.stepId, (writes.get(step.stepId) ?? 0) + 1)
+    },
     async callTool(name, args, token) {
       const argsRecord = args as unknown as Record<string, unknown>
       calls.tools.push({ name, args: argsRecord, token })
@@ -122,11 +145,14 @@ function makeGateway(options: GatewayOptions = {}) {
     onStep(agentRunId, step) {
       calls.steps.push({ agentRunId, step: { ...step } })
     },
+    onToken(_agentRunId, chunk) {
+      pushed.push(chunk)
+    },
     audit(entry) {
       calls.audits.push(entry as (typeof calls.audits)[number])
     },
   }
-  return { gateway, calls }
+  return { gateway, calls, pushed, writes }
 }
 
 function makeChainRun(gateway: AgentGateway, overrides: Partial<FreeCreateChainOptions> = {}) {
@@ -135,7 +161,7 @@ function makeChainRun(gateway: AgentGateway, overrides: Partial<FreeCreateChainO
   const options: FreeCreateChainOptions = {
     gateway,
     preset: artistPreset,
-    input: { mode: 'create', instruction: '一张雪夜城门的高落差俯视图' },
+    input: {instruction: '一张雪夜城门的高落差俯视图' },
     agentRunId: 'run-chain-1',
     signal: new AbortController().signal,
     emitStep: (step) => emitted.push({ ...step }),
@@ -226,9 +252,7 @@ test('parseFreeCreateSuggestion：围栏/前后杂文、缺 positive/summary、�
 test('runFreeCreateChain approve：分析→确认→文生图→改图 skipped→角色档案，步序/标题/无轮次字段与模板槽', async () => {
   const { gateway, calls } = makeGateway()
   let gateStep: AgentStepSnapshot | undefined
-  const input: AgentRunInput = {
-    mode: 'create',
-    instruction: '雪夜城门俯视图',
+  const input: AgentRunInput = {instruction: '雪夜城门俯视图',
     promptPresetText: '预设风格原样带入',
     sessionId: 'sess-1',
   }
@@ -285,7 +309,8 @@ test('runFreeCreateChain approve：分析→确认→文生图→改图 skipped�
   assert.ok(request.messages[1]?.content.includes('预设风格原样带入'))
   assert.ok(request.messages[1]?.content.includes('雪夜城门俯视图'))
   assert.equal(request.messages[1]?.content.includes('{{input.'), false)
-  assert.deepEqual(request.options, { sessionId: 'sess-1' })
+  assert.equal(request.options?.sessionId, 'sess-1')
+  assert.deepEqual(Object.keys(request.options ?? {}).sort(), ['onDelta', 'sessionId'])
 
   // 建议卡：gate 步 output 含 confirmText 与规范化 suggestion
   const confirmSpec = artistPreset.steps.find((step) => step.key === 'confirm') as { confirmText?: string }
@@ -298,7 +323,9 @@ test('runFreeCreateChain approve：分析→确认→文生图→改图 skipped�
     revisePrompt: '',
   })
   const analyzeSucceeded = emitted.find((step) => step.key === 'analyze' && step.status === 'succeeded')!
+  // 1114 D-14 新增 `text`（原断言只有一枚 `suggestion` 键）：正文与卡片同源，逐字段取上面那枚已解析的建议
   assert.deepEqual(analyzeSucceeded.output, {
+    text: '正向：雪夜城门高落差俯视图，蓝灰冷调，电影感体积光\n反向：模糊，畸变\n总结：一张雪夜城门的高落差俯视成图',
     suggestion: {
       positive: '雪夜城门高落差俯视图，蓝灰冷调，电影感体积光',
       negative: '模糊，畸变',
@@ -332,7 +359,7 @@ test('runFreeCreateChain approve：有 revisePrompt 时以首张成图为参考�
     replies: [suggestionJson({ revisePrompt: '把城门灯笼改成暖红光', negative: '' })],
   })
   const { options, emitted } = makeChainRun(gateway, {
-    input: { mode: 'create', instruction: '雪夜城门' },
+    input: {instruction: '雪夜城门' },
   })
   await runFreeCreateChain(options)
 
@@ -352,7 +379,8 @@ test('runFreeCreateChain approve：有 revisePrompt 时以首张成图为参考�
       'archive:succeeded',
     ],
   )
-  assert.deepEqual(calls.llmRequests[0]?.options, {})
+  assert.equal('sessionId' in (calls.llmRequests[0]?.options ?? {}), false)
+  assert.deepEqual(Object.keys(calls.llmRequests[0]?.options ?? {}), ['onDelta'])
   const t2i = calls.tools[0]!
   const edit = calls.tools[1]!
   assert.equal(t2i.name, T2I_TOOL)
@@ -509,7 +537,7 @@ test('runFreeCreateChain dispatches：越集/自身/空文本过滤，失败记 
   })
   const policy: AgentRunPolicy = { policyOverride: 'ask', policyReason: 'auth.tier.standard' }
   const { options, emitted } = makeChainRun(gateway, {
-    input: { mode: 'create', instruction: '雪夜城门', sessionId: 'sess-9' },
+    input: {instruction: '雪夜城门', sessionId: 'sess-9' },
     dispatchedByRunId: 'parent-run',
     policy,
   })
@@ -610,7 +638,7 @@ test('原画预设五步、AGENT.md 镜像与导出：analyze/confirm/generate/r
 test('执行器确认门：approve 放行后继续到 succeeded，审计含 agents.run.settled', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: { mode: 'create', instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
   const waiting = executor.getRun(run.agentRunId)
   const gateStep = waiting.steps.find((step) => step.key === 'confirm')
@@ -635,7 +663,7 @@ test('执行器确认门：approve 放行后继续到 succeeded，审计含 agen
 test('执行器确认门：reject 后无 generate 步、状态 cancelled、审计含 agents.run.cancel，confirm 不写 failed', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: { mode: 'create', instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
   const rejected = await executor.confirmGate(run.agentRunId, 'reject')
   assert.equal(rejected.status, 'cancelled')
@@ -663,7 +691,7 @@ test('执行器确认门：reject 后无 generate 步、状态 cancelled、审�
 test('执行器确认门：等待中 cancelRun 同口径（无 generate、cancelled、agents.run.cancel）', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: { mode: 'create', instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
   const cancelled = await executor.cancelRun(run.agentRunId)
   assert.equal(cancelled.status, 'cancelled')
@@ -696,7 +724,7 @@ test('执行器确认门竞态：analyze 成功后、进入确认门前 cancelRu
   const baseOnStep = gateway.onStep
   let cancelled: Promise<unknown> | undefined
   const run = executor.run(
-    { presetId: 'agent-artist', input: { mode: 'create', instruction: '雪夜城门' } },
+    { presetId: 'agent-artist', input: {instruction: '雪夜城门' } },
     'desktop',
   )
   gateway.onStep = (agentRunId, step) => {
@@ -760,7 +788,7 @@ test('执行器确认门竞态：dispatch 成功后 cancelRun → 不写 awaitin
   const baseOnStep = gateway.onStep
   let cancelled: Promise<unknown> | undefined
   const run = executor.run(
-    { presetId: 'agent-artist', input: { mode: 'create', instruction: '雪夜城门' } },
+    { presetId: 'agent-artist', input: {instruction: '雪夜城门' } },
     'desktop',
   )
   gateway.onStep = (agentRunId, step) => {
@@ -814,12 +842,12 @@ test('执行器确认门竞态：dispatch 成功后 cancelRun → 不写 awaitin
 test('执行器确认门：无等待门 confirmGate 抛 invalid_arguments（消息保持兼容）', async () => {
   const { gateway } = makeGateway({
     completeText: (_messages, signal) =>
-      new Promise<string>((_resolve, reject) => {
+      new Promise<AgentTextCompletion>((_resolve, reject) => {
         signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true })
       }),
   })
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: { mode: 'create', instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'running', '运行中未到确认门')
   await assert.rejects(
     () => executor.confirmGate(run.agentRunId, 'approve'),
@@ -834,9 +862,9 @@ test('执行器确认门：无等待门 confirmGate 抛 invalid_arguments（消�
 test('执行器排队：等待确认占用并发槽，放行后同账号排队运行被拉起', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const first = executor.run({ presetId: 'agent-artist', input: { mode: 'create', instruction: '第一张' } }, 'desktop')
+  const first = executor.run({ presetId: 'agent-artist', input: {instruction: '第一张' } }, 'desktop')
   await waitFor(() => executor.getRun(first.agentRunId).status === 'awaiting-confirmation', '首个运行进入等待确认')
-  const second = executor.run({ presetId: 'agent-artist', input: { mode: 'create', instruction: '第二张' } }, 'desktop')
+  const second = executor.run({ presetId: 'agent-artist', input: {instruction: '第二张' } }, 'desktop')
   assert.equal(second.status, 'queued')
   assert.equal(executor.getRun(second.agentRunId).status, 'queued')
   assert.equal(executor.getRun(second.agentRunId).queuePosition, 1)
@@ -860,9 +888,9 @@ test('执行器排队：等待确认占用并发槽，放行后同账号排队�
 test('执行器排队：等待中取消后同账号排队运行被拉起', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const first = executor.run({ presetId: 'agent-artist', input: { mode: 'create', instruction: '第一张' } }, 'desktop')
+  const first = executor.run({ presetId: 'agent-artist', input: {instruction: '第一张' } }, 'desktop')
   await waitFor(() => executor.getRun(first.agentRunId).status === 'awaiting-confirmation', '首个运行进入等待确认')
-  const second = executor.run({ presetId: 'agent-artist', input: { mode: 'create', instruction: '第二张' } }, 'desktop')
+  const second = executor.run({ presetId: 'agent-artist', input: {instruction: '第二张' } }, 'desktop')
   assert.equal(second.status, 'queued')
   const cancelled = await executor.cancelRun(first.agentRunId)
   assert.equal(cancelled.status, 'cancelled')
@@ -877,4 +905,123 @@ test('执行器排队：等待中取消后同账号排队运行被拉起', async
     () => calls.audits.some((entry) => entry.action === 'agents.run.settled' && entry.agentRunId === second.agentRunId),
     '第二个运行取消收尾',
   )
+})
+
+/**
+ * 1114 D-13：流式射程覆盖**两条执行链**。上面的既有用例只驱动 `runFreeCreateChain` 本身，
+ * 不证明这枚出口在生产路径上挂着——`agent-artist` 是经 `AgentExecutor` 起运行的，完整一条腿是
+ * 「链 → 执行器注入的 emitToken → gateway.onToken」，所以下面这组的读数一律从网关的 `onToken`
+ * 出口取、运行一律由执行器发起（只测循环链不证 `agent-artist` 挂上）。
+ */
+test('1114 D-13：自由创作链的分析步增量经执行器抵达网关出口，多帧只产生一次结算写', async () => {
+  const json = suggestionJson()
+  const chunks = [json.slice(0, 14), json.slice(14, 32), json.slice(32)]
+  const { gateway, pushed, writes } = makeGateway({
+    deltas: chunks.map((text) => ({ channel: 'content' as const, text })),
+  })
+  const executor = makeExecutor(gateway)
+  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '自由创作链进入确认门')
+  const analyze = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!
+  assert.deepEqual(pushed.map((frame) => frame.channel), ['content', 'content', 'content'])
+  assert.equal(new Set(pushed.map((frame) => frame.stepId)).size, 1, '一轮补全的增量只属于一枚步骤')
+  assert.equal(pushed[0]!.stepId, analyze.stepId)
+  assert.equal(pushed.map((frame) => frame.text).join(''), json)
+  assert.equal(writes.get(analyze.stepId), 2, '落库只有开步与结算两次，推送帧不得追加')
+  await executor.cancelRun(run.agentRunId)
+})
+
+test('1114 D-06：自由创作链的正文道与推理道分开送达，推理帧不并进正文', async () => {
+  const { gateway, pushed } = makeGateway({
+    deltas: [
+      { channel: 'reasoning', text: '先定机位与冷调' },
+      { channel: 'content', text: '{"positive": "雪夜城门' },
+    ],
+  })
+  const executor = makeExecutor(gateway)
+  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  await waitFor(() => pushed.length === 2, '两帧各按道推送')
+  assert.deepEqual(pushed.map((frame) => `${frame.channel}:${frame.text}`), [
+    'reasoning:先定机位与冷调',
+    'content:{"positive": "雪夜城门',
+  ])
+  const analyze = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!
+  // 结算正文取网关的返回体而非推送帧的拼接：半截 content 帧不得污染建议卡
+  assert.equal(
+    (analyze.output as { suggestion?: { positive?: string } }).suggestion?.positive,
+    '雪夜城门高落差俯视图，蓝灰冷调，电影感体积光',
+  )
+  assert.equal((analyze.output as { reasoning?: string }).reasoning, '先定机位与冷调')
+  await executor.cancelRun(run.agentRunId)
+})
+
+test('1114 R-05／R-12：自由创作链的推理原文与残缺标记随结算落盘，缺席即不写键', async () => {
+  const withMeta = makeGateway({ replies: [suggestionJson()], reasoning: '先定主体，再定冷调与机位', incomplete: true })
+  const drafted = makeChainRun(withMeta.gateway)
+  await runFreeCreateChain(drafted.options)
+  const settled = drafted.emitted.find((step) => step.key === 'analyze' && step.status === 'succeeded')!
+  assert.deepEqual(Object.keys(settled.output ?? {}).sort(), ['incomplete', 'reasoning', 'suggestion', 'text'])
+
+  const plain = makeGateway({ replies: [suggestionJson()] })
+  const clean = makeChainRun(plain.gateway)
+  await runFreeCreateChain(clean.options)
+  const settledClean = clean.emitted.find((step) => step.key === 'analyze' && step.status === 'succeeded')!
+  // 1114 D-14：正文自今批恒在场（解析成功即有 `positive`／`summary`），「不写键」只管推理与残缺两枚
+  assert.deepEqual(Object.keys(settledClean.output ?? {}).sort(), ['suggestion', 'text'])
+  assert.equal((settledClean.output as { reasoning?: unknown }).reasoning, undefined)
+})
+
+/**
+ * 1114 D-14（用户 2026-12-17 拍板「补正文气泡」）：正文与建议卡**同源**——逐字段读同一枚已解析的
+ * `suggestion`，空字段整行省略。原形制是结算步只写 `suggestion`，`agent-artist` 因此长不出正文气泡
+ * （AC-19 停在 14/15）；重新解析模型原文会另生一条读法，卡片与气泡可能不一致，故此处按构造排除。
+ */
+test('1114 D-14：分析步正文逐字段取建议卡，负向为空即整行省略', async () => {
+  const withNegative = makeGateway({ replies: [suggestionJson()] })
+  const first = makeChainRun(withNegative.gateway)
+  await runFreeCreateChain(first.options)
+  const settled = first.emitted.find((step) => step.key === 'analyze' && step.status === 'succeeded')!
+  const card = (settled.output as { suggestion: { positive: string; negative: string; summary: string } })
+    .suggestion
+  assert.deepEqual((settled.output as { text: string }).text.split('\n'), [
+    `正向：${card.positive}`,
+    `反向：${card.negative}`,
+    `总结：${card.summary}`,
+  ])
+
+  const noNegative = makeGateway({ replies: [suggestionJson({ negative: '' })] })
+  const second = makeChainRun(noNegative.gateway)
+  await runFreeCreateChain(second.options)
+  const settledNoNegative = second.emitted.find(
+    (step) => step.key === 'analyze' && step.status === 'succeeded',
+  )!
+  assert.deepEqual((settledNoNegative.output as { text: string }).text.split('\n'), [
+    `正向：${card.positive}`,
+    `总结：${card.summary}`,
+  ])
+})
+
+test('1114 AC-18：自由创作链在半截之后取消，已推送的正文随 cancelled 步骤落定并标不完整', async () => {
+  const half = '{"positive": "雪夜城门'
+  const { gateway, pushed, writes } = makeGateway({
+    completeText: (_messages, signal, textOptions) => {
+      textOptions?.onDelta?.({ channel: 'content', text: half })
+      return new Promise<AgentTextCompletion>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true })
+      })
+    },
+  })
+  const executor = makeExecutor(gateway)
+  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  await waitFor(() => pushed.length > 0, '分析步推送了半截正文')
+  const analyzeStepId = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!.stepId
+  await executor.cancelRun(run.agentRunId)
+  // 取消路径会把在途步骤就地改成 cancelled，「状态已是 cancelled」不证明 catch 分支的补写发生过——
+  // 判据取第二次落库（开步 + 半截正文结算写），否则这条用例随时序抖动
+  await waitFor(() => writes.get(analyzeStepId) === 2, '分析步随取消补写了半截正文')
+  const analyze = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!
+  assert.equal(analyze.status, 'cancelled')
+  assert.equal((analyze.output as { text?: string }).text, half)
+  assert.equal((analyze.output as { incomplete?: boolean }).incomplete, true)
+  assert.equal(pushed[0]!.stepId, analyze.stepId)
 })

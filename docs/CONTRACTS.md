@@ -52,28 +52,20 @@ Origin/Host 校验）暴露且仅暴露四个工具；`skillId` 语义保持，�
 `agents.list/run/run.get/run.cancel` 与 `agent/step` 已由宿主实现（1070；桌面 IPC 投影
 `agents:list/run/run-get/run-cancel/step-event`，另有账号级 `agents:settings-list/put`、
 `agents:runs-list`）；`agents.*` 仍不对 MCP 暴露；`sessions.list` 保持类型级声明（对应会话批次）。
-运行输入 `AgentRunInput = { mode: AgentRunInputMode, sessionId?, chapterText?, instruction?, toolId?, promptPresetText?, promptPresetNegative?, promptPresetIds? }`（`mode` 值域即 `AGENT_RUN_MODES` 元组，本文件不再内联抄写枚举）；
+运行输入 `AgentRunInput = { sessionId?, chapterText?, instruction?, toolId?, promptPresetText?, promptPresetNegative?, promptPresetIds? }`；
+**1114 D-01（2026-12-16）形态轴退场后入参不再有 `mode` 位**——`instruction` 是唯一写入位，「是否必须给输入」改由 `packages/harness-agent/src/identity.ts` 的 `payloadRequired` 表达（执行面的拒因在 `packages/harness-agent/src/executor.ts` 的 `validateInput`）；
 1079/1090 只增可选字段，旧调用方无需变更。`sessionId?` 为 1093 I-02 新增的会话归属（只进桌面 IPC 面，
 不进 MCP 工具快照）；`toolId?` 是 1090 历史字段（极简档出图工具身份），1093 I-06 档位轴取消后
 执行面零消费，字段保留为历史书写面。
-1093 I-06（2026-12-07）：档位轴退场，界面不再有「极简」第三态。形态轴按 1099 终版 D-09／D-18 两值化（1100a 落地）：
-协议值域的唯一事实源是 `packages/harness-protocol/src/index.ts` 的 `export const AGENT_RUN_MODES = ['analyze', 'create'] as const`
-（`AgentRunInputMode` 由该元组派生）；`extract` 已从协议元组、`AGENT_RUN_MODE_SPECS`、宿主 `normalizeRunInput` 归一腿、
-领域 `mode` 联合、渲染层 `COMPOSER_MODES` 与 `extract*` hints 中**删除**，不设只读别名、不做归一。宿主 `agents:run` 白名单
-`VALID_MODES` 从元组构造，执行器按 `packages/harness-agent` 的 `AGENT_RUN_MODE_SPECS` 声明表校验（`payloadField` / `requiresPayload`），
-表与元组的一致性由 `agentRunModeTableProblem` 复算。
-渲染层内部值 `minimal` 只改名为 `free`（1099 D-18）：`apps/desktop/src/renderer/src/workspace/composerModes.ts` 的
-`PROTOCOL_MODE_IDS = [...AGENT_RUN_MODES, 'free']`，`free` 行 `runsAgent: false`／`selectable: false`／`defaultable: false`／
-`requiresPayload: false`，**只是直调链标记**——不进协议、不发 `agents:run`、不可选不可默认，是 `COMPOSER_MODES` 中唯一不进
-`agents:run` 的行（不设 `emptyErrorKey`，空正向由 `runStartBlocker` 的 `emptyPrompt` 拦截）；每行 `wireMode` 命中协议两值。
-MCP 四工具快照零差异。
+**形态轴的处置史（现已整面退场，本节只留溯源）**：1093 I-06（2026-12-07）取消档位轴后，形态轴按 1099 终版 D-09／D-18 两值化（1100a 落地），协议值域曾由 `packages/harness-protocol/src/index.ts` 的 `AGENT_RUN_MODES = ['analyze', 'create'] as const` 单源承载，`AgentRunInputMode` 由该元组派生，宿主 `agents:run` 白名单 `VALID_MODES` 从元组构造，执行器曾按 `packages/harness-agent` 的 `AGENT_RUN_MODE_SPECS` 声明表（`payloadField`／`requiresPayload`）校验、由 `agentRunModeTableProblem` 复算表与元组一致性。**1114 D-01 把这条轴连同上述全部标识符删除**：元组、派生类型、`AgentRunInput.mode`、描述符 `forms`、三枚 `analyze*` 提示字段、`AGENT_RUN_MODE_SPECS` 与 `run-modes.ts` 整件、渲染层 `apps/desktop/src/renderer/src/workspace/composerModes.ts` 注册表，不设别名回退、不做过渡期双读；这次删除是走 `AGENTS.md` 第 6 节取得的**点名授权**，不延伸到其它字段或枚举。
+渲染层的直调标记随 `packages/harness-agent/src/identity.ts` 一侧继续存在，但换了载体：`apps/desktop/src/renderer/src/workspace/composerOwnership.ts` 的 `ComposerOwnership = 'agent' | 'free'` 与 `FREE_COMPOSER_OWNERSHIP`／`composerOwnershipOf`／`isDirectDispatchOwnership`——`free` 仍是**只是直调链标记**（不进协议、不发 `agents:run`），复算面在 `apps/desktop/tests/renderer/composer-ownership.test.ts`。
+MCP 四工具快照零差异（`node scripts/contract-snapshot.mjs --check` 退出码 0 复算）。
 
-**「新增会话态＝五处写点」已收口，不是新增形态的开放门**：1094 会话态可扩展轮登记的五处写点——`AGENT_RUN_MODES` 元组、
-`AGENT_RUN_MODE_SPECS` 声明表、`packages/harness-domain/src/types/workspace.ts` 的 `mode` 联合、渲染层 `composerModes.ts` 注册表、
-六语 `agents.form.*` 与 `agents.formHint.*`——现只承载协议两值 `['analyze', 'create']` 与渲染层内部 `free` 标记，**不用于新增会话形态／身份模式**。
-新增身份模式走 1099 D-19 的身份单源 `packages/harness-agent/src/identity.ts`（1102 落，当时 12 条记录；1107 尾追加三员后现读 15 条，复算
-`grep -c "^    id: 'agent-" packages/harness-agent/src/identity.ts`，含 `forms`／`sessionShape` 等字段，
-外加不可派生的 `agents/<short>/AGENT.md` 与夹具），协议形态轴不随身份模式扩张，各身份模式的 `forms` 只取协议两值。
+**流式增量是推送腿，不是新契约面**（1114 D-04／D-06）：协议事件闭集 `packages/harness-protocol/src/index.ts` 的 `HarnessEvent` 增 `'agent/token'`，载荷 `AgentTokenDelta = { agentRunId, stepId, channel, text }`，`channel` 取 `AgentTokenChannel = 'content' | 'reasoning'`（正文道与推理道分离，互不并入）；桌面 IPC 投影是 `packages/harness-protocol/src/desktop-ipc.ts` 的 `agentTokenEvent: 'agents:token-event'`，宿主只向存活窗口广播。**该腿一律不落盘**：不进 `persistStep`、不进会话事件、不进审计与日志、不进任务快照；`agent/step` 仍是整步快照且**只有它**是事实源，其 `output` 自 1114 起带 `text`／`reasoning`／`incomplete` 三枚可选字段（推理原文只进本机 SQLite，不进 MCP 面）。渲染层按合并窗口归并（现读 `apps/desktop/src/renderer/src/services/agent-stream.ts` 的 `AGENT_STREAM_FLUSH_MS`），运行进入终态即作废在途读数。通道名三点（协议声明 → 宿主发送 → 预加载订阅）由 `host/tests/main/agent-token-leg.test.ts` 与 `apps/desktop/tests/renderer/agent-token-assembly.test.ts` 复算。
+
+**「新增会话态＝五处写点」不再是开放门（该门已随 1114 D-01 关闭）**：1094 会话态可扩展轮登记的五处写点——`AGENT_RUN_MODES` 元组、`AGENT_RUN_MODE_SPECS` 声明表、`packages/harness-domain/src/types/workspace.ts` 的 `mode` 联合、渲染层 `composerModes.ts` 注册表、六语 `agents.form.*` 与 `agents.formHint.*`——**五处现盘均已不存在**。新增预设差异只走 1099 D-19 的身份单源 `packages/harness-agent/src/identity.ts`（1102 落，当时 12 条记录；1107 尾追加三员后现读 15 条，复算
+`grep -c "^    id: 'agent-" packages/harness-agent/src/identity.ts`，含 `sessionShape`／`payloadRequired` 等字段，
+外加不可派生的 `agents/<short>/AGENT.md` 与夹具）；不再有「形态」这一差异轴，差异表现为可用能力面、入参必填位与提示词不同。
 1093 I-04（2026-12-07）：`AgentRunStatus` 不增枚举，`interrupted` 由声明变为**可达**——启动装配时
 `WorkspaceDb.interruptActiveAgentRuns()` 把本库内在途（queued/running/awaiting-confirmation）运行统一标为
 `interrupted` 并保留 `outputs`；不提供跨重启续跑，旧库中的历史运行随整库重建失效、不批量改写。
@@ -126,10 +118,9 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
 - **直通标识是轮级内存态**：由「引用」置位、一次性、发送即消费（细则见 1099 D-15／D-16）；只在本轮生效，
   **不进会话锁判据**（不影响 `seatLocked`），**不落 prefs**（如 `apps/desktop/src/renderer/src/services/agent-context-prefs.ts`），
   **不落 SQLite**。
-- **`free` 只是渲染层直调链标记**：不在 `AGENT_RUN_MODES`、不进协议、不发 `agents:run`；`COMPOSER_MODES` 的 `free` 行
-  `runsAgent: false`／`selectable: false`／`defaultable: false`／`requiresPayload: false`，是唯一不进 `agents:run` 的行。
+- **`free` 只是渲染层直调链标记**：不进协议、不发 `agents:run`；1114 D-01 之后它的载体是 `apps/desktop/src/renderer/src/workspace/composerOwnership.ts` 的 `FREE_COMPOSER_OWNERSHIP` 与 `isDirectDispatchOwnership`（原 `AGENT_RUN_MODES` 元组与渲染层 `COMPOSER_MODES` 注册表已随形态轴一并删除，`runsAgent`／`selectable`／`defaultable` 这类行字段不再由形态表承载，直调分叉依据见下）；
   座位表末位「直接生成（不归属智能体）」走该直调链：它只是工具位，不是第五个座位、不是模式，不叫自由模式；
-  **自由模式只指角色③（`agent-artist`）的会话形态**（1099 D-21）。
+  **自由模式只指角色③（`agent-artist`）的自由创作链**（1099 D-21）。
   **［2026-12-16 行为修正批］** 该行与「自动（按需求）」一并从座位下拉删除，座位下拉只剩预设那一组（`apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries`＝启用 ∧ `available` ∧ 可调集非空，分组判据 `apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor`），`free` 直调链改由附件／自定义技能／归档导入进入
   （`apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` 的 `roundEdit`，分叉依据＝`apps/desktop/src/renderer/src/workspace/agentRouting.ts` 的 `resolveAgentSeat` 返回的 `runsAgent`），不再由座位选；
   现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条。

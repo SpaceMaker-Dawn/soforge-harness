@@ -38,16 +38,17 @@ describe('斜杠面板智能体筛选', () => {
 })
 
 /**
- * 行为修正批（用户 2026-12-16 拍板）：座位名单＝「Agent 预设」那一组，判据与设置页分组同源
- * （`isRolePresetDescriptor`＝可调集非空）。原话是「之前的子智能体，现在的 skill 技能，只作为预设 Agent 调用」，
- * 所以资产子智能体即便排在目录**首位**也不得成为默认座位——`resolveAgentSeat` 的兜底就是名单首枚。
- * 启停与 `available` 两层同批收紧：停用的预设不列，防「设置里选得出、座位绑不上」的假开关。
+ * 1114 Q-01（用户 2026-12-17 拍板「放开到全部 15 枚」）：座位取值域＝目录内**全部**启用且 `available`
+ * 的预设，不再按可调集筛除——15 枚都具备基础对话能力，`isRolePresetDescriptor` 只服务设置页分组。
+ * 原断言（行为修正批 2026-12-16）：`agent-asset-empty`／`agent-asset-none` 两枚被挡，名单只给
+ * `['agent-role-1', 'agent-role-2']`；现断言：同一夹具给目录全序，资产行按原位置在场。
+ * 启停与 `available` 两层同批保留：「设置里选得出、座位绑不上」的假开关仍要挡。
  */
-describe('行为修正批：座位名单只收启用中的预设智能体', () => {
+describe('1114 Q-01：座位名单放开到目录内全部启用且可用的预设', () => {
   const preset = (presetId: string, overrides: Partial<AgentPresetDescriptor> = {}) =>
     agent(presetId, { callablePresets: ['agent-asset'], ...overrides })
 
-  test('可调集为空／缺省的资产行即使排在首位也不入名单', () => {
+  test('可调集为空／缺省的资产行按目录序入名单', () => {
     const catalog = [
       agent('agent-asset-empty', { callablePresets: [] }),
       agent('agent-asset-none'),
@@ -55,6 +56,8 @@ describe('行为修正批：座位名单只收启用中的预设智能体', () =
       preset('agent-role-2'),
     ]
     expect(selectableAgentEntries(catalog, {}).map((item) => item.presetId)).toEqual([
+      'agent-asset-empty',
+      'agent-asset-none',
       'agent-role-1',
       'agent-role-2',
     ])
@@ -68,14 +71,18 @@ describe('行为修正批：座位名单只收启用中的预设智能体', () =
     ])
   })
 
-  test('停用与 available:false 的预设都不列', () => {
+  test('停用与 available:false 的行都不列（与可调集无关）', () => {
     const catalog = [
       preset('agent-role-off'),
       preset('agent-role-down', { available: false }),
+      agent('agent-asset-off'),
+      agent('agent-asset-down', { available: false }),
       preset('agent-role-on'),
     ]
     expect(
-      selectableAgentEntries(catalog, { 'agent-role-off': false }).map((item) => item.presetId),
+      selectableAgentEntries(catalog, { 'agent-role-off': false, 'agent-asset-off': false }).map(
+        (item) => item.presetId,
+      ),
     ).toEqual(['agent-role-on'])
   })
 })

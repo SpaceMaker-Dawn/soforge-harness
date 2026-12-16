@@ -68,10 +68,7 @@ function composerProps(overrides: Record<string, unknown> = {}) {
     seatSource: 'auto' as const,
     seatLocked: false,
     onSeatPick: vi.fn(),
-    agentMode: 'analyze' as const,
     onChapterImport: vi.fn(),
-    chapterLoaded: false,
-    onChapterClear: vi.fn(),
     organizePrompt: false,
     onOrganizePromptChange: vi.fn(),
     onRunAgent: vi.fn(),
@@ -341,7 +338,6 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
           activeAgentId: 'agent-character',
           seatSource: 'manual' as const,
           seatLocked: true,
-          agentMode: 'create' as const,
           value: '把主角改成短发',
           onSeatPick,
         })}
@@ -379,7 +375,6 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
           activeAgentId: 'agent-character',
           seatSource: 'manual' as const,
           seatLocked: true,
-          agentMode: 'create' as const,
           value: '把主角改成短发',
           onRunAgent,
           onSubmit,
@@ -389,16 +384,15 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
     await user.click(container.querySelector('.send-btn') as HTMLElement)
     expect(onRunAgent).toHaveBeenCalledTimes(1)
     // 1101a I-05：agent 分支新增 `request` 字段（prompt 用输入框原文、不套 composeFreePrompt）。
+    // 1114 D-01：载荷的形态位 `mode`（原断 `mode: 'create'`）随轴退场，只剩归属／原文／来源／快照四件。
     const payload = onRunAgent.mock.calls[0]?.[0] as {
       presetId: string
-      mode: string
       text: string
       source: string
       request?: { mode: string; prompt: string; negative: string }
     }
     expect(payload).toMatchObject({
       presetId: 'agent-character',
-      mode: 'create',
       text: '把主角改成短发',
       source: 'manual',
     })
@@ -411,87 +405,20 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
   })
 
   /**
-   * 1095 B2：`analyze` 形态只随「导入章节文本」写入，框里没正文时它必须**粘不住**——
-   * 短指令改按 `{instruction}` 发，并明说本轮不跑章节提取步；真有正文时照旧走 `{chapterText}`。
+   * 1114 D-01 随形态轴删除的三条（逐字登记，不留空壳）——
+   * - 「无章节正文的 analyze 落回创作指令并明提示；有正文时仍按章节发」（1095 B2）：
+   *   前半 `expect(sticky).toHaveBeenCalledWith(expect.objectContaining({ mode: 'create' }))` +
+   *   `expect(toastStore.get().message).toContain('本轮不跑章节提取步')`，后半
+   *   `expect(chapter).toHaveBeenCalledWith(expect.objectContaining({ mode: 'analyze' }))` +
+   *   同句 `not.toContain`。粘住的形态位与「章节提取步」话术都不存在了；智能体分支的空值拦截
+   *   只剩一枚恒定文案 `agents.error.needInstruction`，可见面判据在
+   *   `seat-forms.test.tsx` 的「N1 第三腿：空框回车被指令位空值文案拦下，不发起运行」。
+   * - 「「+」菜单给出与「导入章节文本」对称的回切入口，点击上抛 `onChapterClear`」：
+   *   `screen.findByText('改用创作指令')`、说明含「正文保留」不含「清空」、点击上抛一次、菜单收起。
+   *   回切入口与 `onChapterClear` 这一整族 prop 都不再存在——单框模型下章节导入只是把正文并进输入框。
+   * - 「无章节正文时菜单项说明改口为『本轮不跑章节提取步』」：夹具位 `agentMode`／`chapterLoaded`
+   *   与上面同一族，随轴删除。
    */
-  test('无章节正文的 analyze 落回创作指令并明提示；有正文时仍按章节发', async () => {
-    const user = userEvent.setup()
-    agentCatalogStore.set([catalog('agent-character', '角色设计')])
-    const sticky = vi.fn()
-    const { unmount } = render(
-      <WorkspaceComposer
-        {...composerProps({
-          activeAgentId: 'agent-character',
-          seatSource: 'manual' as const,
-          agentMode: 'analyze' as const,
-          chapterLoaded: false,
-          value: '给主角加一句台词',
-          onRunAgent: sticky,
-        })}
-      />,
-    )
-    await user.type(screen.getByRole('textbox', { name: '提示词' }), '{Enter}')
-    expect(sticky).toHaveBeenCalledTimes(1)
-    expect(sticky).toHaveBeenCalledWith(expect.objectContaining({ mode: 'create' }))
-    expect(toastStore.get().message).toContain('本轮不跑章节提取步')
-    unmount()
-
-    const chapter = vi.fn()
-    agentCatalogStore.set([catalog('agent-character', '角色设计')])
-    const loaded = render(
-      <WorkspaceComposer
-        {...composerProps({
-          activeAgentId: 'agent-character',
-          seatSource: 'manual' as const,
-          agentMode: 'analyze' as const,
-          chapterLoaded: true,
-          value: '第三章：他推门而入……',
-          onRunAgent: chapter,
-        })}
-      />,
-    )
-    // 提示条是模块级 store，上一半的落点会留到下一半：先复位再断言「有正文即不打扰」
-    toastStore.set({ visible: false, message: '' })
-    await user.type(loaded.getByRole('textbox', { name: '提示词' }), '{Enter}')
-    expect(chapter).toHaveBeenCalledWith(expect.objectContaining({ mode: 'analyze' }))
-    expect(toastStore.get().message).not.toContain('本轮不跑章节提取步')
-  })
-
-  test('「+」菜单给出与「导入章节文本」对称的回切入口，点击上抛 onChapterClear', async () => {
-    const user = userEvent.setup()
-    const onChapterClear = vi.fn()
-    const { container } = render(
-      <WorkspaceComposer
-        {...composerProps({
-          agentMode: 'analyze' as const,
-          chapterLoaded: true,
-          onChapterClear,
-        })}
-      />,
-    )
-    // 创作形态下不给这枚入口（没有可回切的东西）
-    expect(screen.queryByText('改用创作指令')).toBeNull()
-    await user.click(container.querySelector('.composer-add') as HTMLElement)
-    const item = await screen.findByText('改用创作指令')
-    // 1095 验收第 2 轮 N1：有正文时说明改口为「正文保留…」——单框模型下这枚入口不得承诺清空
-    expect(item.parentElement?.textContent).toContain('正文保留')
-    expect(item.parentElement?.textContent).not.toContain('清空')
-    await user.click(item.closest('button') as HTMLElement)
-    expect(onChapterClear).toHaveBeenCalledTimes(1)
-    // 回切后菜单收起，不留下一个点不动的死入口
-    expect(container.querySelector('.composer-add-menu')).toBeNull()
-  })
-
-  test('无章节正文时菜单项说明改口为「本轮不跑章节提取步」', async () => {
-    const user = userEvent.setup()
-    const { container } = render(
-      <WorkspaceComposer {...composerProps({ agentMode: 'analyze' as const, chapterLoaded: false })} />,
-    )
-    await user.click(container.querySelector('.composer-add') as HTMLElement)
-    const item = await screen.findByText('改用创作指令')
-    expect(item.parentElement?.textContent).toContain('本轮不跑章节提取步')
-    expect(item.parentElement?.textContent).not.toContain('正文保留')
-  })
 
   /**
    * 1095 B1 复核（评审要求评估的那条）：智能体分支排在 `if (running)` 之前**不能改**。
@@ -509,7 +436,6 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
         {...composerProps({
           activeAgentId: 'agent-character',
           seatSource: 'manual' as const,
-          agentMode: 'create' as const,
           running: true,
           value: '给主角换一身铠甲',
           onRunAgent,

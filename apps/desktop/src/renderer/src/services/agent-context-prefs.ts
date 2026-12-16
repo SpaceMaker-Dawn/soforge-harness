@@ -1,31 +1,28 @@
 import { prefsService } from '@/services/prefs'
-import { BUILTIN_DEFAULT_MODE, composerCanonicalMode, composerModeOf, firstComposerMode } from '@/workspace/composerModes'
-import type { AgentFormMode } from '@/workspace/composerModes'
 import type { AgentSeatSource } from '@/workspace/agentRouting'
 
 /**
- * 1088：输入框当前选中的智能体与输入形态按会话记忆。
+ * 1088：输入框当前选中的智能体按会话记忆。
  *
  * 只写本机偏好（渲染层 prefs 的插件命名空间），不进 WorkspaceSessionDoc：
  * 会话文档会随云同步上行，而「这次想用哪个智能体」是本机 UI 状态，不属于账号数据。
  * 会话标识本身是 ULID，跨账号不会相撞；切账号后由 pruneAgentContext 清掉不属于当前账号的条目。
  *
- * 1089：三态模式里的「极简」等价于「本框无智能体」，因此记忆面仍只存
- * `智能体 + 智能体形态（analyze/create）`——无记录即直调，不需要新增字段值。
- * 1099 D-09／D-18：形态轴只剩两值 analyze/create；历史存值（如 `extract`）不做读侧别名归一，
- * 查表未命中即按下一层默认值/`stale` 处理（不迁移、不改写已存值）。
+ * 1089：三态模式里的「极简」等价于「本框无智能体」，因此记忆面只存 `智能体`——
+ * 无记录即直调，不需要新增字段值。
+ * 1114 D-01：形态轴（`mode` / `modeSource`）整体退场，本文件不再读写它；
+ * 历史行里残留的 `mode` 键原样留在盘上（不改写、不迁移），读侧零消费。
  *
  * 1094 Q-08（已授权的存储形状变更）：值再加一个 `source: 'auto' | 'manual'`，
- * 用来区分「默认链/名单兜底落位」与「用户在座位下拉手选」。行为修正批起徽章面退场，
+ * 用来区分「默认链落位」与「用户在座位下拉手选」。行为修正批起徽章面退场，
  * 本值只留在记忆行里供回读，不再参与界面判定。
  * 只加不减：`readAgentContext` 的返回形状不变（老调用点不受影响），
  * 来源经 `readAgentSeatSource` 单独读；缺 `source` 字段的老记录按 `manual` 读，
  * 完全没有记录 = 从未手选过 = 由默认链落位。
  *
- * 1107 第二批 WP-DEFAULT：座位轴也进「默认会话态」那条链——工作区行加 `defaultSeat` 字段，
- * 取数入口是 `resolveEffectiveSeat`（会话记忆 > 工作区层 > 内置层）。本文件因此成为
- * 形态轴与座位轴默认值的共同宿主，两轴各写各的字段、互不覆盖（见 `patchWorkspaceDefault`）；
- * 冷重载首帧的补算读同一条链（`hydratedAgentSeat`），本文件之外不再另设座位取数入口。
+ * 1107 第二批 WP-DEFAULT：座位轴进「默认会话态」那条链——工作区行加 `defaultSeat` 字段，
+ * 取数入口是 `resolveEffectiveSeat`（会话记忆 > 工作区层 > 内置层）。
+ * 帧 17 预告的「同一行再加字段」在形态轴退场后只剩座位一轴，写侧仍按字段合并。
  */
 
 const NAMESPACE = 'soforge.agentRunContext'
@@ -37,31 +34,19 @@ const KEY_PREFIX = 'session.'
  * 故属「命名空间内键布局」变更而非接口变更——老版本读到 `ws.*` 只当普通键透传，可回退。
  */
 const WS_PREFIX = 'ws.'
-/** 工作区行里的默认形态字段 */
-const DEFAULT_MODE_FIELD = 'defaultMode'
 /**
  * 1107 第二批 WP-DEFAULT：工作区行里的默认座位字段。
- * 与 `defaultMode` 同一行（帧 17 预告的「同一行再加字段，届时仍属『只增』」就是这个动作），
- * 因此写侧必须**按字段合并**，不能再整行覆盖——否则改默认座位会抹掉已配的默认形态，反之亦然。
+ * 写侧仍**按字段合并**，不整行覆盖：形态轴（`defaultMode`）自 1114 D-01 起不再由本文件读写，
+ * 但历史行里可能仍带该键，整行覆盖会把它抹掉——按字段合并因此继续成立。
  */
 const DEFAULT_SEAT_FIELD = 'defaultSeat'
 /** 1089 Q-07：无智能体直调时是否用 LLM 整理提示词——全局本机偏好，与按会话记忆的模式分开存 */
 const ORGANIZE_KEY = 'promptOrganize'
 
-/** 会话态轴的记账：auto = 生效默认值给的，manual = 用户显式改过（资料导入或「会话态」菜单点选） */
-export type AgentModeSource = 'auto' | 'manual'
-
 export interface AgentContextChoice {
   presetId: string
-  /** 帧 16 注册表里的可发往 `agents:run` 的形态 */
-  mode: AgentFormMode
   /** 1094 Q-08：座位来源；省略按 `manual` 记（既有调用点都是手选路径） */
   source?: AgentSeatSource
-  /**
-   * 1094 帧 19 ③：会话态来源。**只增**：缺字段 = `auto`（老记录不回填、不改写），
-   * 只有用户显式改过形态才写 `manual`——座位动作因此不会连带清掉一条手选形态。
-   */
-  modeSource?: AgentModeSource
 }
 
 
@@ -81,62 +66,37 @@ function seatSourceOf(entry: Record<string, unknown>): AgentSeatSource {
   return entry.source === 'auto' ? 'auto' : 'manual'
 }
 
-/** 帧 19 ③ 读缺省：只认显式 `manual`，其余（含老数据缺字段）都是「默认值给的」 */
-function modeSourceOf(entry: Record<string, unknown>): AgentModeSource {
-  return entry.modeSource === 'manual' ? 'manual' : 'auto'
-}
-
-export function readAgentContext(
-  sessionId: string | null | undefined,
-  workspaceId?: string | null,
-): AgentContextChoice | null {
+export function readAgentContext(sessionId: string | null | undefined): { presetId: string } | null {
   if (!sessionId) return null
   const value = prefsService.readPluginValue(NAMESPACE, keyOf(sessionId))
   if (!value || typeof value !== 'object') return null
-  const entry = value as { presetId?: unknown; mode?: unknown }
+  const entry = value as { presetId?: unknown }
   if (typeof entry.presetId !== 'string' || !entry.presetId) return null
-  // 1099 D-09：查表未命中（含已退役的历史形态）不做别名归一，走生效默认值
-  // 第三批（B6）：mode 非法只丢 mode（与水合面 hydrateAgentMode 同口径），
-  // 不能把用户记的 presetId 一并丢掉——那会让「记得的智能体」因一个坏字段凭空消失。
-  // 1094 Q-18：降级目标由「恒为 analyze」改为**生效默认值**（会话层此刻无值 → 工作区层 > 内置层 > 注册表首项），
-  // 否则同一坏值在水合面与记忆面会读出两种形态（帧 17 末段点名的现存不一致）。
-  const mode = composerCanonicalMode(entry.mode) ?? resolveEffectiveMode(null, workspaceId ?? null).mode
-  return { presetId: entry.presetId, mode }
+  // 1114 D-01：行里残留的历史形态键零消费，读侧只回归属
+  return { presetId: entry.presetId }
 }
 
 export function writeAgentContext(sessionId: string, choice: AgentContextChoice): void {
   if (!sessionId) return
   const source: AgentSeatSource = choice.source === 'auto' ? 'auto' : 'manual'
-  // 帧 19 ③：只把 `manual` 写进盘（缺字段 = auto），既有的 `{ presetId, mode, source }` 行字节不变
-  const modeSource: AgentModeSource = choice.modeSource === 'manual' ? 'manual' : 'auto'
   const presetId = choice.presetId || ''
   // 没带 preset 又记成 `auto` = 本轮没有归属：清掉记忆回到默认链，不留无意义行。
-  // 1095 B4 登记的「本分支生产不可达」在本批继续成立且更彻底——原 `pickSeat` 自动档与
-  // `selectAgent(null)` 两枚入口都随关键词腿退场，现仅由单测覆盖，暂不删除。
-  // 帧 19 ③ 的例外：会话态若是用户手选过（`modeSource: 'manual'`）就必须留行，否则座位退默认链时形态记忆被连带清掉。
-  if (!presetId && source === 'auto' && modeSource !== 'manual') {
+  // 1095 B4 登记的「本分支生产不可达」继续成立——原 `pickSeat` 自动档与 `selectAgent(null)`
+  // 两枚入口都随关键词腿退场，现仅由单测覆盖，暂不删除。
+  if (!presetId && source === 'auto') {
     clearAgentContext(sessionId)
     return
   }
-  const mode = composerCanonicalMode(choice.mode)
-  if (!mode) return
   const stored = rawEntry(sessionId)
   // 手动选「直接生成」要留行（presetId 空 + source manual）：复原后才能与「未判定」区分
   if (
     stored &&
     typeof stored.presetId === 'string' &&
     stored.presetId === presetId &&
-    (composerCanonicalMode(stored.mode) ?? null) === mode &&
-    seatSourceOf(stored) === source &&
-    modeSourceOf(stored) === modeSource
+    seatSourceOf(stored) === source
   )
     return
-  prefsService.writePluginValue(NAMESPACE, keyOf(sessionId), {
-    presetId,
-    mode,
-    source,
-    ...(modeSource === 'manual' ? { modeSource } : {}),
-  })
+  prefsService.writePluginValue(NAMESPACE, keyOf(sessionId), { presetId, source })
 }
 
 /**
@@ -186,25 +146,15 @@ export function writePromptOrganizeEnabled(enabled: boolean): void {
 }
 
 /**
- * 1094 会话态可扩展轮 · 第 3 步（帧 17 Q-15/Q-16/Q-18 已签字）：默认会话态的**用户层**。
+ * 1107 第二批 WP-DEFAULT · 第 3 步（帧 17 Q-15/Q-16 已签字）：默认值的**用户层**按工作区存。
  *
- * 形状：`ws.<workspaceId>` = `{ defaultMode: string }`（值取注册表 id）。
- * 之所以是对象而不是裸串：帧 17 的 L2（preset 建议形态）以后要在同一行再加字段，届时仍属「只增」。
+ * 形状：`ws.<workspaceId>` = `{ defaultSeat: string }`。之所以是对象而不是裸串：同一行以后
+ * 还要再加字段，届时仍属「只增」。1114 D-01 之前这一行还带 `defaultMode`（形态轴的用户层），
+ * 那半枚链（`readWorkspaceDefaultMode` / `writeWorkspaceDefaultMode` / `resolveEffectiveMode`）
+ * 随形态轴整体退场，盘上历史键不改写、零消费。
  * 兜底链**不抛错、不改写已存值**（与 1089 B6 同一条口径）：坏值只是「这一层不生效」，
- * 越界值（已退役或表里没有的串）降级到内置层并带 `stale` 提示，绝不落 `no-default` 异常。
+ * 越界值降级到内置层并带 `stale` 提示，绝不落 `no-default` 异常。
  */
-
-/** 生效默认值的落点层（帧 17 的四层链；`registry` 只在注册表把内置项删光时才走得到） */
-export type EffectiveModeSource = 'session' | 'workspace' | 'builtin' | 'registry'
-
-export interface EffectiveModeResolution {
-  mode: AgentFormMode
-  /** 命中的层——设置页的「当前生效」徽章与撤销条文案都读这一枚 */
-  source: EffectiveModeSource
-  /** 存着的值认不出来被降级读过（`=true` 时 `staleValue` 有原始串）：只提示，不回填 */
-  stale: boolean
-  staleValue?: string
-}
 
 function wsKeyOf(workspaceId: string): string {
   return `${WS_PREFIX}${workspaceId}`
@@ -222,7 +172,7 @@ function rawWorkspaceField(workspaceId: string | null | undefined, field: string
 }
 
 /**
- * 只改工作区行里的一个字段，同行其它字段原样保留；两轴字段都撤掉才删键（传 `null` = 恢复内置）。
+ * 只改工作区行里的一个字段，同行其它字段原样保留；行内字段全撤掉才删键（传 `null` = 恢复内置）。
  * 删键而非写 `null`：老版本压根不认 `ws.*` 前缀，读到只当普通键透传，因此可回退。
  */
 function patchWorkspaceDefault(workspaceId: string, field: string, value: string | null): void {
@@ -234,32 +184,6 @@ function patchWorkspaceDefault(workspaceId: string, field: string, value: string
     wsKeyOf(workspaceId),
     Object.keys(next).length === 0 ? undefined : next,
   )
-}
-
-function rawWorkspaceDefault(workspaceId: string | null | undefined): unknown {
-  return rawWorkspaceField(workspaceId, DEFAULT_MODE_FIELD)
-}
-
-/** 工作区层读侧：非可选/非可默认的形态（含表外旧值）按「未配置」读 */
-export function readWorkspaceDefaultMode(workspaceId: string | null | undefined): AgentFormMode | null {
-  const raw = rawWorkspaceDefault(workspaceId)
-  const mode = composerCanonicalMode(raw)
-  if (!mode) return null
-  return composerModeOf(mode)?.defaultable ? mode : null
-}
-
-/** 传 null = 「恢复内置」：撤的是本轴字段，同行的默认座位不受影响；两轴都空才删键 */
-export function writeWorkspaceDefaultMode(workspaceId: string, mode: AgentFormMode | null): void {
-  if (!workspaceId) return
-  if (mode === null) {
-    if (rawWorkspaceDefault(workspaceId) === undefined) return
-    patchWorkspaceDefault(workspaceId, DEFAULT_MODE_FIELD, null)
-    return
-  }
-  const next = composerCanonicalMode(mode)
-  if (!next || !composerModeOf(next)?.defaultable) return
-  if (readWorkspaceDefaultMode(workspaceId) === next) return
-  patchWorkspaceDefault(workspaceId, DEFAULT_MODE_FIELD, next)
 }
 
 /**
@@ -276,63 +200,13 @@ export function pruneWorkspaceDefaults(validWorkspaceIds: Iterable<string>): voi
   }
 }
 
-/**
- * 默认会话态的唯一取数入口（帧 17：会话记忆 > 用户层 > 内置层 > 注册表首项）。
- * 纯读、无副作用；调用点（含 `defaultComposerMode` / 水合面）一律经它，不各自拼链。
- *
- * `stale` 的口径是「**存着值但这一层认不出来**」（未知串、已退役或表外形态、
- * 或不可作默认的形态），命中即降级到下一层并让调用方能提示一次；
- * 1099 D-09：不做别名归一——历史值（`extract`／`minimal`）查表未命中即记 `stale` 并落下一层，
- * 绝不改写已存值。
- */
-export function resolveEffectiveMode(
-  sessionId: string | null | undefined,
-  workspaceId: string | null | undefined,
-): EffectiveModeResolution {
-  const sessionRaw = rawEntry(sessionId)?.mode
-  if (typeof sessionRaw === 'string' && sessionRaw) {
-    const mode = composerCanonicalMode(sessionRaw)
-    if (mode) return { mode, source: 'session', stale: false }
-    return { ...lowerModeLayers(workspaceId), stale: true, staleValue: sessionRaw }
-  }
-  return lowerModeLayers(workspaceId)
-}
-
-/** 会话层以下三层（工作区用户层 > 内置层 > 注册表首项） */
-function lowerModeLayers(workspaceId: string | null | undefined): EffectiveModeResolution {
-  const wsRaw = rawWorkspaceDefault(workspaceId)
-  if (typeof wsRaw === 'string' && wsRaw) {
-    const mode = composerCanonicalMode(wsRaw)
-    if (mode && composerModeOf(mode)?.defaultable) return { mode, source: 'workspace', stale: false }
-    return { ...builtinLayer(), stale: true, staleValue: wsRaw }
-  }
-  return builtinLayer()
-}
-
-function builtinLayer(): EffectiveModeResolution {
-  const builtin = composerCanonicalMode(BUILTIN_DEFAULT_MODE)
-  if (builtin && composerModeOf(builtin)?.defaultable) return { mode: builtin, source: 'builtin', stale: false }
-  const first = firstComposerMode()
-  if (first) return { mode: first, source: 'registry', stale: false }
-  return { mode: BUILTIN_DEFAULT_MODE, source: 'builtin', stale: true }
-}
-
-/**
- * 帧 19 ③ / C-20 ①：会话态来源。无记录 = 从未显式改过 = `auto`（默认值给的）。
- * 座位动作（默认链落位 / 手选 preset）不得连带改写它——由交互面保证，本函数只读。
- */
-export function readAgentModeSource(sessionId: string | null | undefined): AgentModeSource {
-  const entry = rawEntry(sessionId)
-  return entry ? modeSourceOf(entry) : 'auto'
-}
-
 
 /**
  * 1107 第二批 WP-DEFAULT：默认**Agent 预设（座位）**的用户层（概念原称「会话模式」）。
  *
- * 形状：`ws.<workspaceId>.defaultSeat` = preset id 串，与 `defaultMode` 同一行的「只增」字段。
- * 取数链与 `resolveEffectiveMode` 同形，但**只到三层**：会话记忆 > 工作区层 > 内置层。
- * 第四层（注册表首项）在本轴没有落点——形态轴的内置值是枚具体形态，注册表把它删光时要有替代。
+ * 形状：`ws.<workspaceId>.defaultSeat` = preset id 串。
+ * 取数链**只到三层**：会话记忆 > 工作区层 > 内置层。第四层（注册表首项）在本轴没有落点——
+ * 形态轴时代的落点随 1114 D-01 退场，本轴的内置值即「可落座名单首枚」。
  *
  * 内置层的口径在本批翻正（用户 2026-12-16 拍板，行为修正批）：原「内置层 = 关键词自动分派」随自动腿
  * 退场，改为**可落座名单首枚**（`knownSeatIds[0]`，即启用且 `available` 的描述符按目录序）。
