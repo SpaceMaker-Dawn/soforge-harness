@@ -364,6 +364,12 @@ describe('1107 第二批 WP-DEFAULT：默认 Agent 预设下拉由目录驱动�
    * 面板直接把裸 presetId 投给用户）。词面判据只能逐语取本语现词：en 的 "session mode" 指形态轴、zh 的
    * 「Agent 预设」（原「会话模式」）指座位轴，轴名跨语倒置 ⇒ 六语同词反而是错的。插值位判据与 `SettingsAgentsPanel.tsx` 的
    * `t('settings.agents.defaultSeatStale', { name: knownNames.get(...) ?? 原值 })` 同名，改一侧必红另一侧。
+   *
+   * **2026-12-16 B-4.2 加注**：上面「与本节标题的 …／session role／セッション役割 断裂」和「轴名跨语倒置 ⇒ 六语同词反而是错的」
+   * 是**该轮改前／改后**的历史读数，不再描述现盘——用户已裁定「四语全翻 Agent 预设族」，en／ja／ko／de 的
+   * `defaultSeat*` 已随批翻成 `Agent preset`／`Agent プリセット`／`Agent 프리셋`／`Agent-Preset`，座位轴六语词形同族；
+   * **仍成立的只有形态轴那半句**（`defaultModeLabel` 依 `docs/REQUIREMENTS.md` §10 第 7 条末段保持本语旧词形，不随翻）。
+   * 词形同族这条判据由本节末尾新增用例「六语座位轴词形与本语「Agent 预设」页名同族，形态轴不串入」钉住，本注释的历史句不作现态断言。
    */
   test('六语 defaultSeatStale：与本语座位轴词面同轴，插值位是 `{name}` 而非裸 id 的 `{value}`', () => {
     for (const locale of LOCALES) {
@@ -376,6 +382,28 @@ describe('1107 第二批 WP-DEFAULT：默认 Agent 预设下拉由目录驱动�
       expect(stale, `${locale} 失效行没带 {name} 位`).toContain('{name}')
       expect(stale, `${locale} 失效行仍投 {value} = 界面打裸 presetId`).not.toContain('{value}')
       expect(lower, `${locale} 失效行串到了形态轴词面`).not.toContain(String(agents.defaultModeLabel).toLowerCase())
+    }
+  })
+
+  /**
+   * B-4.2 词形闭合（2026-12-16 用户裁定「四语全翻 Agent 预设族」）：座位轴的词形必须与本语
+   * 「Agent 预设」页名同族，否则更名批翻正过的页面与这张卡片又分叉。词形**从本语现词派生**、
+   * 不硬编码六语词表——取 `settings.agentPresets.title` 小写后去掉结尾一个 `s`（en／de 的复数形），
+   * 要求它逐字落在 `settings.agents.defaultSeatLabel` 里；把四语翻回 session role 族即红。
+   * 同一条派生词形**不得**出现在形态轴 `defaultModeLabel` 里——那是用户同时裁的「形态轴保持本语旧词形」。
+   */
+  test('六语座位轴词形与本语「Agent 预设」页名同族，形态轴不串入', () => {
+    for (const locale of LOCALES) {
+      const settings = desktopJson(locale).settings as {
+        agents?: Record<string, string>
+        agentPresets?: Record<string, string>
+      }
+      const page = String(settings.agentPresets?.title ?? '').toLowerCase().replace(/s$/, '')
+      const seat = String(settings.agents?.defaultSeatLabel ?? '').toLowerCase()
+      const mode = String(settings.agents?.defaultModeLabel ?? '').toLowerCase()
+      expect(page.length, `${locale} 缺 settings.agentPresets.title，判据失去派生源`).toBeGreaterThan(2)
+      expect(seat, `${locale} 座位轴词形没取本语页名「${page}」`).toContain(page)
+      expect(mode, `${locale} 形态轴词形串进了座位轴页名「${page}」`).not.toContain(page)
     }
   })
 })
