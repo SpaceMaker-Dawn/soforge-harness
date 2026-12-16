@@ -130,6 +130,9 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
   `runsAgent: false`／`selectable: false`／`defaultable: false`／`requiresPayload: false`，是唯一不进 `agents:run` 的行。
   座位表末位「直接生成（不归属智能体）」走该直调链：它只是工具位，不是第五个座位、不是模式，不叫自由模式；
   **自由模式只指角色③（`agent-artist`）的会话形态**（1099 D-21）。
+  **［2026-12-16 行为修正批］** 该行与「自动（按需求）」一并从座位下拉删除，座位下拉只剩预设那一组（`apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries`＝启用 ∧ `available` ∧ 可调集非空，分组判据 `apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor`），`free` 直调链改由附件／自定义技能／归档导入进入
+  （`apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` 的 `roundEdit`，分叉依据＝`apps/desktop/src/renderer/src/workspace/agentRouting.ts` 的 `resolveAgentSeat` 返回的 `runsAgent`），不再由座位选；
+  现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条。
 - **1099 当时不抬 `SCHEMA_VERSION`**：`host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION` 当时保持现读值（6）；旧记录遗留形态值查表未命中落默认，
   不改写盘上值、不迁移（1099 D-09／D-18）。1106 DISPATCH-P 已按用户授权将其抬至 `7`（见「能力工具与技能绑定」节父运行落库条），与形态值无关。
 

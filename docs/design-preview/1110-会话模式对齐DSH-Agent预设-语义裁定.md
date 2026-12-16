@@ -88,6 +88,7 @@
 
 - **能多工作区各自默认** ✅——但「新任务默认」这句话在 DSH 是全局语气，我们的是**每工作区**语气。⇒ 卡片 badge 文案必须带作用域（现成词条 `settings.agents.defaultModeScope = "作用域：{name}"` 可借形制），否则用户会在 A 工作区看到 badge、切到 B 工作区消失而以为坏了。
 - 未显式配过时生效值是 `builtin` 层＝自动分派 ⇒ **没有任何一张卡该亮**。Phase 1 的读法：`layer === 'workspace'` 才在对应卡上亮 badge；`layer === 'builtin'` 时在页头 hint 位显示「当前默认：自动分派」（复用 `defaultSeatSourceBuiltin` 字面）。
+  **［2026-12-16 行为修正批翻正］** 本条的 `builtin` 层语义已换轴：`resolveEffectiveSeat` 的内置层现在＝**可落座名单首枚启用预设**（名单判据自本批起再收一层：`enabledAgentEntries` ∧ `available` ∧ 可调集非空，见 `apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries`；不再有「自动分派」这一取值），所以「没有任何一张卡该亮」不再成立——生效座位总有一枚，Phase 1 的 badge／页头 hint 读法须按「`builtin` 层也亮在名单首枚那张卡上」重排，措辞取现成字面 `settings.agents.defaultSeatSourceBuiltin`（zh-CN 现为「来源：内置默认（名单首枚启用预设）」，复算 `grep -n "defaultSeatSourceBuiltin" apps/desktop/src/renderer/src/locales/zh-CN/desktop.json`）。签样页 `docs/design-preview/1110-会话模式对齐DSH-Agent预设-设计预览.html` 里 `settings-head-hint` 的「当前默认：自动分派」同批按本条改口，落码时以本条为准（现态口径另见 `docs/REQUIREMENTS.md` §10 第 8 条）。
 - 与「智能体管理」页的默认座位编辑面**并存**⇒ 同一状态两个入口。1110 若也提供写侧（Q-03 选项 b），必须写同一枚 `writeWorkspaceDefaultSeat`，不得新增第二存储面（1107 的教训：假开关来自「界面能选、判定核不认」）。
 
 **5.2 两 tab 的文案源。** 见 §4 末两行：「模式说明」有源（现字段组合），「如何使用」**无源**。仓内既有的同类先例是 `inputHints`——预设自带的中文输入位文案，协议注释明写「这里不做六语词条，界面仅在缺省时回退到 i18n」。⇒ 若用户坚持要「如何使用」，**推荐按 (a) 预设自带中文**（与 `name`／`description` 同口径，不产生 90 条六语债），但那是跨包批。

@@ -315,6 +315,7 @@ preset = 一组能力面与配置的声明）。
   `runsAgent: false`，**只是渲染层直调链标记**（不进协议、不发 `agents:run`、不落库），不复活极简档，也不作为对外档位；
   把它做成对外档位仍会撞 `apps/desktop/tests/domain/tier-axis-retired.test.ts` 的退役锁（依据 `docs/news/01` §4.3 的「输入形态」格）。
   座位表末位「直接生成（不归属智能体）」走这条直调链，只是工具位，不是第五个座位、不是模式，也不叫自由模式；**自由模式只指角色③的会话形态**（1099 D-21）。
+  **［2026-12-16 行为修正批］** 该末位行与「自动（按需求）」一并从座位下拉删除，`free` 直调链改由附件／自定义技能／归档导入进入（现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条），本句作为当时态描述照录。
 - **`steps` 要点**（5 步，含技能步）：`refine`（llm，糙词先给一版专业改写并说明改了什么）→
   `confirm`（gate）→ `generate`（skill `t2i`）→ `revise`（skill `edit`，`optional: true` ＋ `when: 'steps.refine.revisePrompt'`，
   遵守 §13.1 第 4 条「可选与条件两处一致」）→ `archive`（persist）。
@@ -429,6 +430,7 @@ preset = 一组能力面与配置的声明）。
 `agent-retail-ops` 依次排在 `agent-furniture` 之后），现有 8 员**仍逐条直显**、不折叠、不分组（旧口径「现有 8 员」＝写入时基线；本批落码后同一条直显规则覆盖 12 员，现读记录第 9–12 条即这四枚、顺序与本句一致（复算：`grep -n "^    id: 'agent-" packages/harness-agent/src/identity.ts` 的末七行——末四枚属 1098、末三枚属 1107）。
 **1107 按同一裁定延伸**：`agent-video-blogger`、`agent-ad-creative`、`agent-novelist` 依次排在 `agent-retail-ops` 之后，仍逐条直显、不折叠、不分组——本节不新增第二份座位名单，也不为分层改渲染层判据（前端对接面见 [1107 前端对接文档](02-需求/1107-会话模式角色扩展/1107-会话模式角色扩展-前端对接文档.md) §3 的 FE-02／FE-06）。
 非预设的两项位置不变：「自动」在首、末位工具位「直接生成（不归属智能体）」在尾（该工具位走 `free` 直调链，不是第五个座位、不是模式，也不叫自由模式；1099 D-21）。
+**［2026-12-16 行为修正批翻正］** 这一句已失效：两枚非预设行整体退场，座位下拉只列**启用中且可用**的预设（单一名单源＝`apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries`；「预设」这层取设置页同一分组判据 `apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor`＝可调集非空，其余只被预设调起的资产子智能体不再作座位），未显式设默认时座位取该名单首枚；路由提示条、来源徽章与工具位下拉同批撤除，现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条。
 
 依据（三条都是现读事实，不是偏好）：
 
@@ -460,7 +462,7 @@ grep -rniE 'subagent|sub_agent|callablePreset|allowedPreset|orchestrat' apps pac
 > 且无任何调度工具／子运行入口」（口径见 §12 `G-09` 的能力面清单复算）。
 > **2026-12-15 更正**：那句「届时」已到，且替代判据同样不成立——现读命中集合里除 `callablePresets` 外还有
 > `packages/harness-agent/src/tools/dispatch-tools.ts` 的 `AGENT_DISPATCH_TOOL_ID`／`DISPATCH_TOOL_IDS` 与宿主 `host/src/main/harness-agent-host.ts` 的调度支。
-> 本命令自此不再作「无编排面」的证据；现态口径改读 §12 的 `G-09`（执行面已落，残余是取消不级联／子终态不回传／无自动分派三面）。
+> 本命令自此不再作「无编排面」的证据；现态口径改读 §12 的 `G-09`（执行面已落，残余是取消不级联／子终态不回传／无自动分派三面；2026-12-16 追加：座位侧的关键词自动分派腿同批退场，见 `docs/REQUIREMENTS.md` §10 第 8 条）。
 
 
 ## 6. 智能体的通用职责与禁止项

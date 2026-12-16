@@ -91,6 +91,10 @@
   1102 起全部描述符可选带 `forms`／`sessionShape`／`routingKeywords` 投影（直取 `src/identity.ts` 记录，随 `agents:list` 到客户端；
   `CALLABLE_PRESET_BANS` 由 `banFamilies` 族属派生），渲染层 `apps/desktop/src/renderer/src/workspace/agentRouting.ts` 不持本地词表、
   按描述符投影路由；目录未就绪（`AgentCatalogStatus` 非 `ready`）时自动分派不可用且提交被门禁拦住，不静默退化直调或直接生成；
+  **［2026-12-16 行为修正批翻正］** 本句的「自动分派」面已退场：座位不再消费 `routingKeywords` 投影（该投影与 `resolveAgentRouting` 仍在位但无生产消费方），
+  座位恒取 `apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries` 名单首枚（名单＝启用中、`available` 且**可调集非空**的预设，分组判据是 `apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor`；条数不在本文钉死，复算 `grep -c "callableOverride: \[" packages/harness-agent/src/identity.ts` 与 `grep -c "callableOverride: null,"` 同文件，前者即座位数、后者是只被预设经 `dispatch_agent` 调起的资产子智能体，不再作座位）；「目录未就绪即拦住提交」这半句仍是现态
+  （`apps/desktop/src/renderer/src/workspace/agentRouting.ts` 的 `resolveAgentSeat` 在 `catalogReady: false` 时返回 `loading` 且 `runsAgent: false`，composer 同帧禁用发送），
+  现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条；
   执行面经封闭 `AgentGateway` 访问宿主能力（9 枚闭集，含可选 `onStep` 与受控出口 `callTool`；工具调用一律先过 `policy → approval → guard → exec` 管道；`store` 只以当前 workspace/session 的只读白名单端口开放，写仍走宿主），单测断言无 `secrets`/`store`/`comfy`/`llm` 句柄）。
 - **能力工具层（2026-12-02 落地；2026-12-03 正名 1087 I-05；2026-12-07 按 1093 I-02 收敛为「可调用能力」）**：
   `packages/harness-tool/src/tools.ts` 定义四个能力工具 id
