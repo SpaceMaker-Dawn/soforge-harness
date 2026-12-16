@@ -21,7 +21,7 @@ import {
  * 内置视觉创作智能体预设结构测试（不依赖宿主）。
  *
  * 1078 定式（2026-12-02 起五个智能体一致）：统一五步、统一 { info, mainPrompt, detailPrompt, negativePrompt } 输出约定；
- * 1092 I-06 起预设不再是独立包：一份 preset 一个 `packages/harness-agent/src/presets/<id>.ts`（1098 起现读 12 份，本测试只取五员视觉骨架），
+ * 1092 I-06 起预设不再是独立包：一份 preset 一个 `packages/harness-agent/src/presets/<id>.ts`（现读 15 份、连 `index.ts` 共 16 个文件；1098 增员时是 12 份。本测试只取五员视觉骨架），
  * 本测试从公开子路径 `@soforge/harness-agent/presets` 取预设校验。
  * 断言口径对齐 1078 实施方案 §4.4 与 D-08/D-09（该五件套已清理出仓，`git log --oneline -- 'docs/02-需求/1078-*'` 回溯）。
  */

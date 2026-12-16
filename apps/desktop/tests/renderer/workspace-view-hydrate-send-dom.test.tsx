@@ -9,7 +9,9 @@ import { authStore } from '@/services/auth'
 import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
 import { fallbackModelState } from '@/services/models'
-import { writeAgentContext, writePromptOrganizeEnabled, writeWorkspaceDefaultMode } from '@/services/agent-context-prefs'
+import { writeAgentContext, writePromptOrganizeEnabled, writeWorkspaceDefaultMode, writeWorkspaceDefaultSeat } from '@/services/agent-context-prefs'
+// 1107 收口第二轮 G1/G2：回落腿是否真跑、换账号是否真重载，都要一枚不被座位读数污染的对照面——工作区指针正是那两条腿自己写的
+import { readLastWorkspace, writeLastWorkspace } from '@/services/prefs'
 import { hydratedComposerMode, selectableComposerModes } from '@/workspace/composerMode'
 // 2026-12-14 项 2：用量替身只加计数读不到「写进 map 的读数」，NaN 污染必须看 `sessionContextUsage`
 import { clearAllUsage, sessionContextUsage } from '@/workspace/contextUsage'
@@ -56,6 +58,16 @@ const stub = vi.hoisted(() => ({
    * 缺省空数组：其余用例的水合面与本改动前逐字同形。
    */
   docs: [] as unknown[],
+  /**
+   * 1107 第二批收口 X2：把宿主投影里的会话锁值钉成一枚 preset（`agent/select` 事件的读法）。
+   * 缺省 null = 沿用 `projectSession([])` 的「未绑定」投影，其余用例的锁面与本改动前逐字同形。
+   */
+  lock: null as string | null,
+  /**
+   * 1107 收口第二轮 G1：按用例覆写宿主登记的工作区记录（缺省 null = 单枚默认区，其余用例的记录面与本改动前逐字同形）。
+   * 「删空默认区后自动回落」那条腿要有第二枚可见工作区才走得动。
+   */
+  records: null as null | unknown[],
 }))
 
 /**
@@ -95,13 +107,13 @@ const bridgeNamed = new Proxy<Record<string, unknown>>(
   {
     agentsRun: (...args: unknown[]) => stub.agentsRun?.(...args),
     agentsList: async () => ({ ok: true, data: { agents: stub.agents } }),
-    workspaceList: async () => ({ ok: true, data: [makeRecord()] }),
+    workspaceList: async () => ({ ok: true, data: (stub.records as unknown[]) ?? [makeRecord()] }),
     workspaceEnsureDefault: async () => ({ ok: true, data: makeRecord() }),
     workspaceEnv: async () => ({ ok: true, data: { id: 'local', name: stub.envName ?? '本机', path: ENV_PATH } }),
     info: async () => ({ ok: true, data: { version: '0', platform: 'win32', isPackaged: false } }),
     modelsList: async () => ({ ok: true, data: fallbackModelState() }),
     // 空投影走 domain 真工厂（`plan.known === false`），替身不复制一遍投影形状
-    sessionProjection: async () => ({ ok: true, data: projectSession([]) }),
+    sessionProjection: async () => ({ ok: true, data: projectSession(stub.lock ? [lockEvent(stub.lock)] : []) }),
     sessionPlanSet: async () => ({ ok: true, data: projectSession([]) }),
     /**
      * 2026-12-13：LLM 整理改默认开启后，直调链提交真的会打 `llmPromptOrganize`。
@@ -200,6 +212,19 @@ function makeReplayDoc(prompt: string) {
   }
 }
 
+/**
+ * 1107 第二批收口 X2：会话锁的唯一真入口是 `agent/select` 事件，故夹具交一枚真事件给 domain 的折叠函数，
+ * 不手写 `selection` 形状（`known` / `derivedFromSeq` 的语义由被冒充层自己算）。
+ */
+function lockEvent(agentPresetId: string) {
+  return {
+    seq: 1,
+    kind: 'agent/select',
+    payload: { agentPresetId },
+    createdAt: new Date().toISOString(),
+  }
+}
+
 /** 视图里 `loadSessions` 用 `storeRef.current` 自比收敛陈旧响应：夹具必须复用同一枚 store 引用 */
 const STORE: WorkspaceSessionStore = {
   persistent: false,
@@ -215,11 +240,16 @@ const STORE: WorkspaceSessionStore = {
   close: () => {},
 }
 
-function mountView() {
-  return render(
+/**
+ * 1107 收口第二轮 G2：视图元素的构造从 `mountView` 里拆出来，使同一条用例能以**不同 userId 重挂同一实例**
+ * （`rerender` 不换组件实例、也不换 ref）——宿主侧 `App.tsx` 没给 `WorkspaceView` 挂 key，换账号的真实形制就是这一支。
+ * 缺省入参与拆前逐字同形，其余用例的挂载面不变。
+ */
+function viewElement(props?: { store?: WorkspaceSessionStore; userId?: string }) {
+  return (
     <WorkspaceView
-      store={STORE}
-      userId={USER_ID}
+      store={props?.store ?? STORE}
+      userId={props?.userId ?? USER_ID}
       memberActive
       onOpenSettings={vi.fn()}
       onLogout={vi.fn()}
@@ -228,8 +258,13 @@ function mountView() {
       onMembershipRequired={vi.fn()}
       onLoginRequired={vi.fn()}
       onSignIn={vi.fn()}
-    />,
+    />
   )
+}
+
+/** 挂载视图：`viewElement` 的默认形制；其余用例沿用无参调用，与本改动前逐字同形 */
+function mountView(props?: { store?: WorkspaceSessionStore; userId?: string }) {
+  return render(viewElement(props))
 }
 
 /** 注册表里吃资料文本位的那一枚（导入章节的落点）与第一枚不吃资料位的形态 */
@@ -303,6 +338,18 @@ afterEach(() => {
   stub.organize = null
   stub.organizeCalls = 0
   stub.docs = []
+  /**
+   * 1107 第二批收口 X1：`PrefsService` 是内存态单例，`localStorage.clear()` 复位不了它——
+   * 默认座位写进 `ws.<id>.defaultSeat` 若不清，后面的直调链用例会水合出一枚真归属，
+   * 「锁定 + 未分派」那些判据（`.composer-seat-label` 文案、`heroComboboxes`）会串成假红/假绿。
+   */
+  writeWorkspaceDefaultSeat(WS_ID, null)
+  // 1107 收口第二轮 G1/G2：本轮夹具新增的三面（第二枚记录、第二枚区的默认座位、工作区指针）同批复位。
+  // 指针复位对本文件其余用例是惰性的：单枚记录夹具里 `visibleRecords.find(id === stored)` 落空后取 `visibleRecords[0]`，仍是 WS_ID。
+  writeWorkspaceDefaultSeat(WS2_ID, null)
+  stub.records = null
+  writeLastWorkspace(USER_ID, null)
+  stub.lock = null
   usageProbe.calls = []
   usageProbe.usage = []
   bridgeCache.clear()
@@ -331,6 +378,236 @@ test('N3-01 让位面：用户手选过的形态不得被水合补算覆写', as
   expect(hydratedComposerMode(WS_ID, 'session-memo', plainRow.id, false)).toBeNull()
   // 反面：无记忆、未手选 → 补算到工作区默认
   expect(hydratedComposerMode(WS_ID, null, plainRow.id, false)).toBe(payloadRow.id)
+})
+
+/**
+ * 1107 第二批收口 X1（验收 S0）：默认座位此前只有纯函数层（`agent-context-prefs.test.ts`）与设置页层
+ * （`settings-agents-callable-dom.test.tsx`）的证据——「工作区默认座位在水合到位后落到用户脸上」这条
+ * 用户可见结论在挂载态一次没跑过，删掉视图里那段补算 effect 全仓不红。下面三条与形态轴 N3-01 同形制：
+ * 真挂载、真异步、只读 DOM 现值，不点名判定的中间态与 preset 字面量以外的链。
+ */
+const DEFAULT_SEAT = 'agent-ws-seat'
+const HAND_SEAT = 'agent-hand'
+const LOCK_SEAT = 'agent-locked'
+// 1107 收口第二轮 G1：回落腿的目标工作区与它配的默认座位；G2：同机换账号用的第二枚账号 id
+const WS2_ID = 'ws-user-2'
+const WS2_SEAT = 'agent-ws2-seat'
+const OTHER_USER = 'user-2'
+
+/** 第二枚登记记录：非默认（隐藏规则只作用在默认那枚上），故删空默认区后它接得住回落 */
+function makeSecondRecord() {
+  const now = Date.now()
+  return {
+    ...makeRecord(),
+    id: WS2_ID,
+    remoteId: WS2_ID,
+    name: '工作区二',
+    path: '/tmp/ws-2',
+    isDefault: false,
+    lastOpenedAt: now - 1000,
+  }
+}
+
+/** 座位夹具：只给「能进下拉」必需的位（`available` + 档名 + 描述符说明），其余按描述符缺省读 */
+function seatRow(presetId: string, name: string) {
+  return {
+    presetId,
+    name,
+    version: '1',
+    capabilities: ['image'],
+    available: true,
+    skillScope: [],
+    toolWhitelist: [],
+    forms: ['create'],
+    description: `${name}的描述符说明`,
+  }
+}
+
+/** 未锁定那支的当前座位（下拉触发位文本＝现座位名，未落座时是「自动（按需求）」） */
+const seatTriggerText = () => document.querySelector('[data-testid="agent-seat"]')?.textContent ?? ''
+/** 已锁定那支的当前座位（FE-15 后座位只出只读标签，`agent-seat` 整枚退场） */
+const seatLabelText = () => document.querySelector('.composer-seat-label')?.textContent ?? ''
+
+/**
+ * 目录重新到货 = 水合 effect 的依赖变化（`[activeWorkspaceId, agentCatalog, agentSettings]`）。
+ * 宿主面同步更新，否则后续任何一次再取目录会把旧名单回灌进来，触发就不再是「同一条」。
+ */
+function bumpCatalog(list: unknown[]) {
+  stub.agents = list
+  act(() => agentCatalogStore.set(list as never))
+}
+
+/** X1 三条的共同前置：目录两员、工作区配过默认座位、挂载到位（座位控件在场） */
+async function mountSeatFixture() {
+  stub.agents = [seatRow(DEFAULT_SEAT, '工作区默认员'), seatRow(HAND_SEAT, '手选员')]
+  await signIn()
+  writeWorkspaceDefaultSeat(WS_ID, DEFAULT_SEAT)
+  mountView()
+  await screen.findByTestId('agent-seat')
+}
+
+test('X1①：工作区默认座位在水合到位后落进座位下拉（删掉视图那段补算即红在自动分派）', async () => {
+  await mountSeatFixture()
+  await waitFor(() => expect(seatTriggerText()).toContain('工作区默认员'))
+})
+
+/**
+ * X1②：座位轴的让位面（与形态轴 N3-01 让位面同一条判据）。触发与下面那条对照臂**完全同一条**
+ * （`bumpCatalog` 换数组引用 ⇒ deps 变），夹具差别只在「本视图有没有手选过座位」——
+ * 于是「仍停在手选那枚」只能由 `seatTouchedRef` 解释：注掉 `selectAgent` 里的置位，本条当场红、对照臂仍绿。
+ */
+test('X1② 让位面：手选过座位后，目录重算不得把工作区默认补算回去', async () => {
+  await mountSeatFixture()
+  await waitFor(() => expect(seatTriggerText()).toContain('工作区默认员'))
+  const seat = await screen.findByTestId('agent-seat')
+  await userEvent.click(seat.querySelector('[role="combobox"]') as HTMLElement)
+  const listbox = await screen.findByRole('listbox')
+  const option = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]')).find((el) =>
+    (el.textContent ?? '').includes('手选员'),
+  )
+  expect(option, '座位下拉里没有目录项').toBeTruthy()
+  await userEvent.click(option as HTMLElement)
+  await waitFor(() => expect(seatTriggerText()).toContain('手选员'))
+  // 默认那枚从目录里消失（停用／退役）⇒ 链按 `knownSeatIds` 夹一次，认不出来就降级；手选过则原样保留
+  bumpCatalog([seatRow(HAND_SEAT, '手选员')])
+  await nextTick()
+  expect(seatTriggerText(), '水合把用户手选的座位覆写成了工作区默认').toContain('手选员')
+})
+
+/**
+ * X1② 对照臂：同一夹具、同一触发，只是不手选——座位确实跟着重算走（默认那枚已不在名单里，
+ * 按 1076「停用行不列」的口径回到自动分派）。本条若绿而 X1② 也绿，说明触发根本没走到水合腿，
+ * 让位面那条红证是假红；故两条必须成对读。
+ */
+test('X1② 对照臂：未手选过时同一条触发确会重算座位', async () => {
+  await mountSeatFixture()
+  await waitFor(() => expect(seatTriggerText()).toContain('工作区默认员'))
+  bumpCatalog([seatRow(HAND_SEAT, '手选员')])
+  await nextTick()
+  expect(seatTriggerText(), '对照臂没动 = 触发没走到水合腿，让位面的判据无从谈起').not.toContain('工作区默认员')
+  expect(seatTriggerText()).toContain('自动（按需求）')
+})
+
+/**
+ * 1107 第二批收口 X2（评审 S3）：`syncLockedAgent` 此前不置 `seatTouchedRef`，于是存在一个可复现窗口——
+ * 会话锁在场但 `session.<id>` 行不在（该函数只在 `ownsMode` 时写盘，本夹具正是「无行」那一支：
+ * `already` 为假、`readAgentContext` 读不到 presetId）⇒ 水合腿只认链的 `session` 层，目录再到货那一次
+ * 会把锁值换成工作区默认（水合腿体内只改归属与来源、不写盘），并令下一次真用户动作的记账按错的那枚
+ * 落（V3-01 的错误归因）。夹具沿用必修 5 的重放文档：它自带一条 user
+ * 消息，于是 `seatLocked` 为真、座位出只读标签——锁定态才是这条缺陷的作用面。
+ */
+test('X2 回归：锁态 + 该会话无记账行 + 目录再到货，座位仍为投影锁值', async () => {
+  stub.docs = [makeReplayDoc('庭院逆光下的银发少女，高质量')]
+  stub.lock = LOCK_SEAT
+  stub.agents = [seatRow(LOCK_SEAT, '锁值员'), seatRow(DEFAULT_SEAT, '工作区默认员')]
+  await signIn()
+  writeWorkspaceDefaultSeat(WS_ID, DEFAULT_SEAT)
+  mountView()
+  const sessionRow = await waitFor(() => {
+    const row = document.querySelector('.ws-session')
+    expect(row, '水合没把带 user 消息的会话列出来，锁定态无从谈起').toBeTruthy()
+    return row as HTMLElement
+  })
+  await userEvent.click(sessionRow)
+  // 投影到货：锁值钉回座位，`agent-seat` 退场、只读标签在场
+  await waitFor(() => expect(seatLabelText()).toContain('锁值员'))
+  expect(document.querySelector('[data-testid="agent-seat-locked"]'), '锁定态没出只读标签').toBeTruthy()
+  // 与 X1② 两条臂同一条触发：默认那枚从名单里退场，链会降级到内置层——唯一拦住补算的是锁值处的置位
+  bumpCatalog([seatRow(LOCK_SEAT, '锁值员')])
+  await nextTick()
+  expect(seatLabelText(), '锁值被工作区默认覆写 = 下一次记账还会按错的那枚落').toContain('锁值员')
+})
+
+/**
+ * 1107 收口第二轮 G1（评审 F-1）：「活动工作区因默认空工作区隐藏而自动回落」那条腿换了 `activeWorkspaceId`
+ * 却不写座位，座位纠偏只剩水合补算那一支；而补算让位给「本视图动过座位」那枚标记——选中带锁会话时
+ * `syncLockedAgent` 已把标记置上（1107 第二批收口 X2），于是删掉该会话、落到配了默认座位的另一枚工作区后，
+ * 界面一直显上一个会话的锁值，要到点「新会话」或选中某会话才被纠正。夹具走真序列：两枚登记记录（默认区带
+ * 一枚已锁会话 + 非默认区配了自己的默认座位）→ 选中会话让投影落锁值 → 真删除入口删掉它 → 断回落与落座。
+ * 上面那条工作区指针读数只用来钉「回落腿真跑了」，与座位断言不同源，注掉复位时它仍绿。
+ */
+test('G1 回归：删空默认区致工作区自动回落，新工作区的默认座位当场落位', async () => {
+  stub.docs = [makeReplayDoc('庭院逆光下的银发少女，高质量')]
+  stub.lock = LOCK_SEAT
+  stub.records = [makeRecord(), makeSecondRecord()]
+  stub.agents = [
+    seatRow(LOCK_SEAT, '锁值员'),
+    seatRow(DEFAULT_SEAT, '工作区一默认员'),
+    seatRow(WS2_SEAT, '工作区二默认员'),
+  ]
+  await signIn()
+  writeWorkspaceDefaultSeat(WS_ID, DEFAULT_SEAT)
+  writeWorkspaceDefaultSeat(WS2_ID, WS2_SEAT)
+  writeLastWorkspace(USER_ID, WS_ID)
+  mountView()
+  const sessionRow = await waitFor(() => {
+    const row = document.querySelector('.ws-session')
+    expect(row, '水合没把带 user 消息的会话列出来，锁定态无从谈起').toBeTruthy()
+    return row as HTMLElement
+  })
+  await userEvent.click(sessionRow)
+  // 投影到货：锁值钉回座位（只读标签那支），并把「本视图动过座位」交上去——本例的起点
+  await waitFor(() => expect(seatLabelText()).toContain('锁值员'))
+  await userEvent.click(document.querySelector('.session-more') as HTMLElement)
+  await screen.findByRole('menu')
+  const item = Array.from(document.querySelectorAll('.ws-session-menu-item')).find((el) =>
+    (el.textContent ?? '').includes('删除'),
+  )
+  expect(item, '会话菜单里没有删除项').toBeTruthy()
+  await userEvent.click(item as HTMLElement)
+  const copy = await waitFor(() => {
+    const node = document.querySelector('.ws-delete-copy')
+    expect(node, '无在途运行时确认框该弹').toBeTruthy()
+    return node as Element
+  })
+  expect(copy.textContent).toContain('重放会话')
+  await userEvent.click(screen.getByRole('button', { name: '删除' }))
+  // 前置：会话真从列表里没了（否则隐藏规则不会触发，下面的落座断言无从谈起）
+  await waitFor(() => expect(document.querySelectorAll('.ws-session')).toHaveLength(0))
+  await waitFor(() => expect(readLastWorkspace(USER_ID), '删空默认区后没回落到另一枚工作区 = 回落腿根本没跑').toBe(WS2_ID))
+  await waitFor(() =>
+    expect(
+      seatTriggerText(),
+      '回落后的默认座位没落位 = 上一会话留下的「动过座位」标记闸住了水合补算',
+    ).toContain('工作区二默认员'),
+  )
+})
+
+/**
+ * 1107 收口第二轮 G2（评审 F-2）：宿主侧没给 `WorkspaceView` 挂 key ⇒ 同机换账号不重挂视图，而
+ * `resetWorkspaceState()` 把座位与形态都清零了却不清「本视图动过座位」那枚标记 ⇒ 新账号工作区配的默认座位
+ * 永远闸在自动分派那一档（要点一次「新会话」才被纠正）。夹具用 `rerender` 换 `userId`：同一组件实例、
+ * 同一枚 ref，正是 `storeSignature` 那条腿的真实形制。
+ * 口径说明：工作区默认座位按 `ws.<id>.defaultSeat` 存、不按账号分（本机偏好），故换账号后读到的仍是同一枚
+ * 配置——本例钉的是标记复位，不是账号隔离。
+ */
+test('G2 回归：同机换账号（视图不重挂）后工作区默认座位重新落位', async () => {
+  stub.agents = [seatRow(DEFAULT_SEAT, '工作区默认员'), seatRow(HAND_SEAT, '手选员')]
+  await signIn()
+  writeWorkspaceDefaultSeat(WS_ID, DEFAULT_SEAT)
+  const { rerender } = mountView()
+  await waitFor(() => expect(seatTriggerText()).toContain('工作区默认员'))
+  // 真手选入口（不是投影锁值）置位，与 selectAgent 那两处手选同一条：本例只要求标记为真
+  const seat = await screen.findByTestId('agent-seat')
+  await userEvent.click(seat.querySelector('[role="combobox"]') as HTMLElement)
+  const listbox = await screen.findByRole('listbox')
+  const option = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]')).find((el) =>
+    (el.textContent ?? '').includes('手选员'),
+  )
+  expect(option, '座位下拉里没有手选项').toBeTruthy()
+  await userEvent.click(option as HTMLElement)
+  await waitFor(() => expect(seatTriggerText()).toContain('手选员'))
+  // 换账号：authStore 与 userId prop 一起换，实例不动 ⇒ loadSessions 从头重载（座位被清零、工作区重新水合）
+  authStore.set({ session: { user: { id: OTHER_USER, role: 'user' }, token: 't-2' } as never })
+  writeLastWorkspace(OTHER_USER, WS_ID)
+  rerender(viewElement({ userId: OTHER_USER }))
+  await waitFor(() => expect(document.querySelectorAll('.ws-session')).toHaveLength(0))
+  await waitFor(() =>
+    expect(
+      seatTriggerText(),
+      '换账号后默认座位没落回来 = 上一账号留下的置位闸住了水合补算',
+    ).toContain('工作区默认员'),
+  )
 })
 
 /** 登录 + 目录里一枚 character + 可数且**故意慢半拍**的 `agents:run`：在途窗口得真实存在，否则测不到守卫 */

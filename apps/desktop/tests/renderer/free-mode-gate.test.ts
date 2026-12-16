@@ -325,15 +325,23 @@ describe('1094 Q-03：hero 行座位取代形态芯片，工具位收在座位�
     expect(css).not.toContain('.composer-agent-mode')
   })
 
-  test('座位取值域＝自动 + preset 名单 + 纯生成，逐项带一行说明', () => {
+  test('座位取值域＝自动 + preset 名单 + 纯生成，逐项带可截断的说明行', () => {
     expect(composer).toContain('value: AGENT_SEAT_AUTO')
     expect(composer).toContain('seatAgents.map((agent) => ({')
     expect(composer).toContain('value: AGENT_SEAT_GENERATE')
-    expect(composer).toContain("description: t('composer.agentSeat.autoHint')")
-    expect(composer).toContain("description: t('composer.agentSeat.generateHint')")
-    expect(composer).toContain("description: agent.disabled ? agent.description : t('composer.agentSeat.pickManual')")
+    // 第二批 WP-UI（方案 A）：四行说明都过 `seatOptionDesc`——它给说明节点挂 `title` 与两行截断的钩子类
+    expect(composer).toContain("description: seatOptionDesc(t('composer.agentSeat.autoHint'))")
+    expect(composer).toContain("description: seatOptionDesc(t('composer.agentSeat.generateHint'))")
+    // preset 行的说明是描述符现文，不是界面侧写死的那句「手动」；描述符没给这句话就不落第二行
+    expect(composer).toContain('description: agent.description ? seatOptionDesc(agent.description) : undefined')
+    expect(composer).not.toContain("description: t('composer.agentSeat.pickManual')")
     // 名单外的历史 preset 补一枚只读项，保证受控值恒在表内（SoSelect 的 renderValue 前提）
     expect(composer).toContain('if (seat.presetId && !listed.has(seat.presetId))')
+    // 补行的说明仍取注册表：目录里有描述符就用现文，词条只作目录也没有时的兜底
+    expect(composer).toContain('agentCatalog.find((item) => item.presetId === seat.presetId)?.description ??')
+    // 浮层 Portal 到 body ⇒ 截断样式必须挂浮层自有的钩子类，且落不带 `.ws-page` 作用域的样式表
+    expect(composer).toContain("classNames={{ menu: 'composer-seat-menu' }}")
+    expect(css).toMatch(/\.composer-seat-desc\s*\{[^}]*-webkit-line-clamp:\s*2/)
   })
 
   /**

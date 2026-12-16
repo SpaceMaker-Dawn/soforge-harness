@@ -31,16 +31,21 @@ vi.mock('@/services/prefs', () => ({ prefsService: fakes.prefsService }))
 
 import {
   clearAgentContext,
+  hasWorkspaceDefaultSeat,
+  hydratedAgentSeat,
   pruneAgentContext,
   pruneWorkspaceDefaults,
   readAgentContext,
   readAgentModeSource,
   readAgentSeatSource,
   readPromptOrganizeEnabled,
+  readWorkspaceDefaultSeat,
   resolveEffectiveMode,
+  resolveEffectiveSeat,
   writeAgentContext,
   writePromptOrganizeEnabled,
   writeWorkspaceDefaultMode,
+  writeWorkspaceDefaultSeat,
 } from '@/services/agent-context-prefs'
 import { BUILTIN_DEFAULT_MODE, agentFormOf, defaultableComposerModes } from '@/workspace/composerMode'
 import { COMPOSER_MODES } from '@/workspace/composerModes'
@@ -487,5 +492,159 @@ describe('1094 C-20 ②：modeSource 的存储形状（只增、缺字段读作 
     clearAgentContext('seat')
     expect(readAgentContext('seat')).toBeNull()
     expect(resolveEffectiveMode(null, 'ws-seat').source).toBe('workspace')
+  })
+})
+
+/**
+ * 1107 第二批 WP-DEFAULT：默认**会话模式（座位）**的用户层。
+ * 判定对象同样是落库形状 + 链的取数结果，不是源码字符串。四层链在座位轴只剩三层
+ * （内置层是「自动分派」，任何目录状态下都成立，故不存在形态轴那种「内置值被删光」的入口）——
+ * 本节的①②即把这条差异钉住：默认只作用无会话记录的那一段。
+ */
+describe('1107 第二批：默认会话模式的用户层与取数链', () => {
+  const row = (workspaceId: string): Record<string, unknown> | undefined =>
+    fakes.prefsService.pluginValues(NAMESPACE)[`ws.${workspaceId}`] as Record<string, unknown> | undefined
+
+  test('①无会话记录才下探工作区层；绑到的座位按 manual 记（auto + presetId 判定核不认领）', () => {
+    expect(resolveEffectiveSeat(null, 'ws-plain')).toEqual({
+      presetId: null,
+      layer: 'builtin',
+      seatSource: 'auto',
+      stale: false,
+    })
+    writeWorkspaceDefaultSeat('ws-plain', 'agent-x')
+    expect(resolveEffectiveSeat(null, 'ws-plain')).toEqual({
+      presetId: 'agent-x',
+      layer: 'workspace',
+      seatSource: 'manual',
+      stale: false,
+    })
+    // 无工作区（未进区/换账号复位）= 用户层缺席，仍落内置的自动座位
+    expect(resolveEffectiveSeat('never', null)).toMatchObject({ presetId: null, layer: 'builtin' })
+  })
+
+  test('②会话行在场就是会话层的显式决定：手选座位与「直接生成」的空 presetId 都不下探', () => {
+    writeWorkspaceDefaultSeat('ws-p', 'agent-x')
+    writeAgentContext('seat-keep', { presetId: 'agent-y', mode: 'create', source: 'manual' })
+    expect(resolveEffectiveSeat('seat-keep', 'ws-p')).toEqual({
+      presetId: 'agent-y',
+      layer: 'session',
+      seatSource: 'manual',
+      stale: false,
+    })
+    // 手动「直接生成」：行在场、presetId 空——它显式压掉了默认座位，不能被工作区层复活
+    writeAgentContext('seat-generate', { presetId: '', mode: 'create', source: 'manual' })
+    expect(resolveEffectiveSeat('seat-generate', 'ws-p')).toEqual({
+      presetId: null,
+      layer: 'session',
+      seatSource: 'manual',
+      stale: false,
+    })
+    // 老数据缺 source 仍按 manual 认（与原 `readAgentSeatSource` 逐字同值）
+    fakes.prefsService.writePluginValue(NAMESPACE, 'session.legacy-seat', { presetId: 'agent-legacy', mode: 'create' })
+    expect(resolveEffectiveSeat('legacy-seat', 'ws-p')).toMatchObject({
+      layer: 'session',
+      seatSource: 'manual',
+    })
+    expect(resolveEffectiveSeat('legacy-seat', 'ws-p').seatSource).toBe(readAgentSeatSource('legacy-seat'))
+  })
+
+  test('③两轴共用一行：按字段合并，撤一轴不动另一轴，两轴都撤才删键', () => {
+    writeWorkspaceDefaultMode('ws-merge', 'analyze')
+    writeWorkspaceDefaultSeat('ws-merge', 'agent-x')
+    expect(row('ws-merge')).toEqual({ defaultMode: 'analyze', defaultSeat: 'agent-x' })
+    expect(resolveEffectiveMode(null, 'ws-merge').source).toBe('workspace')
+    expect(resolveEffectiveSeat(null, 'ws-merge').layer).toBe('workspace')
+    writeWorkspaceDefaultMode('ws-merge', null)
+    expect(row('ws-merge')).toEqual({ defaultSeat: 'agent-x' })
+    expect(resolveEffectiveMode(null, 'ws-merge').source).toBe('builtin')
+    expect(resolveEffectiveSeat(null, 'ws-merge').presetId).toBe('agent-x')
+    writeWorkspaceDefaultSeat('ws-merge', null)
+    expect(row('ws-merge')).toBeUndefined()
+    // 反向：先撤座位再撤形态，键同样只在两轴都空时消失
+    writeWorkspaceDefaultSeat('ws-merge2', 'agent-x')
+    writeWorkspaceDefaultMode('ws-merge2', 'analyze')
+    writeWorkspaceDefaultSeat('ws-merge2', null)
+    expect(row('ws-merge2')).toEqual({ defaultMode: 'analyze' })
+  })
+
+  test('④脏值与名单外 preset 只降级不回填；名单未到货（null）时不夹', () => {
+    writeWorkspaceDefaultSeat('ws-clamp', 'agent-x')
+    expect(resolveEffectiveSeat(null, 'ws-clamp', ['agent-x', 'agent-y']).presetId).toBe('agent-x')
+    const gone = resolveEffectiveSeat(null, 'ws-clamp', ['agent-y'])
+    expect(gone).toMatchObject({ presetId: null, layer: 'builtin', seatSource: 'auto', stale: true, staleValue: 'agent-x' })
+    expect(resolveEffectiveSeat(null, 'ws-clamp', null).presetId).toBe('agent-x')
+    // 空数组＝「名单已到货且一枚可落座的都没有」→ 不绑（调用点用 `null` 表示「还没名单」，见 ①的 ws-plain）
+    expect(resolveEffectiveSeat(null, 'ws-clamp', [])).toMatchObject({ presetId: null, stale: true })
+    // 非串脏值：认不出来 → 内置层 + stale，且不改写已存值
+    fakes.prefsService.writePluginValue(NAMESPACE, 'ws.ws-junk', { defaultSeat: 7 })
+    expect(resolveEffectiveSeat(null, 'ws-junk')).toMatchObject({ presetId: null, stale: true, staleValue: '7' })
+    expect(row('ws-junk')).toEqual({ defaultSeat: 7 })
+    // 空串按「未配置」读（写侧不落空串，同步回来的脏值不该吵用户）
+    fakes.prefsService.writePluginValue(NAMESPACE, 'ws.ws-empty', { defaultSeat: '' })
+    expect(resolveEffectiveSeat(null, 'ws-empty')).toMatchObject({ presetId: null, layer: 'builtin', stale: false })
+  })
+
+  test('⑤写侧只认非空串、同值短路；恢复内置在未配置时零写入', () => {
+    const idle = fakes.writes.length
+    writeWorkspaceDefaultSeat('ws-idle', null)
+    writeWorkspaceDefaultSeat('ws-idle', '')
+    expect(fakes.writes).toHaveLength(idle)
+    expect(hasWorkspaceDefaultSeat('ws-idle')).toBe(false)
+    writeWorkspaceDefaultSeat('ws-idle', 'agent-x')
+    expect(hasWorkspaceDefaultSeat('ws-idle')).toBe(true)
+    expect(readWorkspaceDefaultSeat('ws-idle')).toBe('agent-x')
+    const before = fakes.writes.length
+    writeWorkspaceDefaultSeat('ws-idle', 'agent-x')
+    expect(fakes.writes).toHaveLength(before)
+    // 作用域：只写自己那一行，既不动会话层也不动他区
+    writeWorkspaceDefaultSeat('ws-other', 'agent-z')
+    expect(readWorkspaceDefaultSeat('ws-idle')).toBe('agent-x')
+    expect(
+      Object.keys(fakes.prefsService.pluginValues(NAMESPACE)).filter((key) => key.startsWith('session.')),
+    ).toEqual([])
+    // 会话删除/换账号的收敛仍按前缀各扫各的，默认座位行随工作区删除一起清
+    pruneWorkspaceDefaults(['ws-idle'])
+    expect(readWorkspaceDefaultSeat('ws-other')).toBeNull()
+    expect(readWorkspaceDefaultSeat('ws-idle')).toBe('agent-x')
+  })
+
+  /**
+   * ⑥冷重载首帧的补算面（与形态轴 `hydratedComposerMode` 的让位条件同形）：默认座位要能自己走进
+   * 新会话的第一帧，但只在「工作区已到 + 没手选过 + 本会话无记忆」那一档动手，且只在值真变时返回结果。
+   */
+  test('⑥水合补算只在无会话记忆、未手选、工作区已到且值真不同时返回；名单到货后按名单复夹', () => {
+    writeWorkspaceDefaultSeat('ws-hydrate', 'agent-x')
+    expect(hydratedAgentSeat('ws-hydrate', null, null, false, ['agent-x'])).toMatchObject({
+      presetId: 'agent-x',
+      layer: 'workspace',
+      seatSource: 'manual',
+    })
+    // 让位 1：工作区号还没水合（首帧）→ 不猜
+    expect(hydratedAgentSeat(null, null, null, false, ['agent-x'])).toBeNull()
+    // 让位 2：本视图已手选过座位 → 绝不覆写
+    expect(hydratedAgentSeat('ws-hydrate', null, null, true, ['agent-x'])).toBeNull()
+    // 让位 3：会话行已记账（含手选「直接生成」的空 presetId）→ 会话层优先
+    writeAgentContext('session-seat', { presetId: 'agent-y', mode: 'create', source: 'manual' })
+    expect(hydratedAgentSeat('ws-hydrate', 'session-seat', null, false, ['agent-x', 'agent-y'])).toBeNull()
+    // 让位 4：现值已等于链值 → 不做无谓 setState（幂等）
+    expect(hydratedAgentSeat('ws-hydrate', null, 'agent-x', false, ['agent-x'])).toBeNull()
+    // 名单到货复夹：配过的座位不在目录可落座名单里 → 补算结果是「回到内置」并带失效提示
+    writeWorkspaceDefaultSeat('ws-hydrate', 'agent-gone')
+    expect(hydratedAgentSeat('ws-hydrate', null, 'agent-gone', false, ['agent-x'])).toMatchObject({
+      presetId: null,
+      layer: 'builtin',
+      seatSource: 'auto',
+      stale: true,
+      staleValue: 'agent-gone',
+    })
+    // 名单未到货（null）那一轮不夹：先按存值补算，等目录到货再复夹（上一条）
+    expect(hydratedAgentSeat('ws-hydrate', null, null, false, null)).toMatchObject({
+      presetId: 'agent-gone',
+      stale: false,
+    })
+    // 反面：什么都没配 → 链落内置层且现值同为 null → 无副作用
+    writeWorkspaceDefaultSeat('ws-hydrate', null)
+    expect(hydratedAgentSeat('ws-hydrate', null, null, false, ['agent-x'])).toBeNull()
   })
 })

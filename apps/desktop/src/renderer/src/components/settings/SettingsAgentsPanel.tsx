@@ -1,14 +1,19 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { SoSelect, SoSwitch, type SoSelectOption } from 'soforge-design'
 import { useI18n } from '@/i18n'
 import type { AgentPresetDescriptor } from '@desktop/shared/ipc'
+import { enabledAgentEntries } from '@desktop/shared/agents'
 import { listWorkspaces } from '@/services/desktop'
 import { readLastWorkspace } from '@/services/prefs'
 import {
+  hasWorkspaceDefaultSeat,
   resolveEffectiveMode,
+  resolveEffectiveSeat,
   writeWorkspaceDefaultMode,
+  writeWorkspaceDefaultSeat,
   type EffectiveModeResolution,
 } from '@/services/agent-context-prefs'
+import { AGENT_SEAT_AUTO } from '@/workspace/agentRouting'
 import {
   BUILTIN_DEFAULT_MODE,
   agentFormOf,
@@ -135,12 +140,22 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
     setDefaultLayer(readDefaultModeLayer(workspaceId, defaultLayer?.workspaceName ?? null))
   }
 
+  /**
+   * 1107 第二批 WP-DEFAULT：默认座位写的是同一行 `ws.<id>` 的另一个字段（`patchWorkspaceDefault` 按字段合并），
+   * 所以改座位不会抹掉已配的默认形态，反之亦然。`AGENT_SEAT_AUTO` = 撤配置（删字段，回到内置的自动分派）。
+   */
+  function writeDefaultSeat(value: string | null) {
+    const workspaceId = defaultLayer?.workspaceId
+    if (!workspaceId) return
+    writeWorkspaceDefaultSeat(workspaceId, value)
+    setDefaultLayer(readDefaultModeLayer(workspaceId, defaultLayer?.workspaceName ?? null))
+  }
+
   /** 下拉只列注册表 `defaultable` 项：加一行注册表 = 这里自动多一项（帧 20 ① 第 5 步的判据） */
   const defaultModeOptions: SoSelectOption[] = defaultableComposerModes().map((row) => {
     const mode = agentFormOf(row.id)
     return { label: composerModeName(mode, t), value: mode, description: t(row.hintKey) }
   })
-
   const defaultMode = defaultLayer?.resolution
   const defaultModeSourceKey =
     defaultMode?.source === 'workspace'
@@ -161,6 +176,49 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
     : ''
 
   const knownNames = new Map(agents.map((agent) => [agent.presetId, agent.name]))
+
+  /**
+   * 1107 第二批 WP-DEFAULT：默认座位下拉的行数由目录复算——「自动」一枚 + 目录里可落座的 preset，
+   * 停用（账号级）与 `available: false` 的行都不列（与 composer 的 `onSeatSelect` 同一把夹子，
+   * 免得出现「设置里选得出、座位绑不上」的假开关）。加一枚预设 = 这里自动多一行。
+   */
+  const seatEntries = useMemo(
+    () => enabledAgentEntries(agents, settings).filter((agent) => agent.available),
+    [agents, settings],
+  )
+  // 生效值不缓存：`writeDefaultSeat` 之后本组件靠 `setDefaultLayer` 重渲染，纯读一条链即可。
+  // 名单为空（目录还没到货）时传 `null` = 这一轮不夹，避免首屏把配过的默认座位误报成失效。
+  const seatIds = useMemo(() => seatEntries.map((agent) => agent.presetId), [seatEntries])
+  const defaultSeat = resolveEffectiveSeat(
+    null,
+    defaultLayer?.workspaceId ?? null,
+    seatIds.length > 0 ? seatIds : null,
+  )
+  const defaultSeatOptions: SoSelectOption[] = [
+    {
+      value: AGENT_SEAT_AUTO,
+      label: t('composer.agentSeat.auto'),
+      description: t('composer.agentSeat.autoHint'),
+    },
+    ...seatEntries.map((agent) => ({
+      value: agent.presetId,
+      label: agent.name,
+      description: agent.description ?? undefined,
+    })),
+  ]
+  const defaultSeatName = defaultSeat.presetId
+    ? knownNames.get(defaultSeat.presetId) ?? defaultSeat.presetId
+    : t('composer.agentSeat.auto')
+  const defaultSeatSourceKey =
+    defaultSeat.layer === 'workspace' ? 'settings.agents.defaultSeatSourceWorkspace' : 'settings.agents.defaultSeatSourceBuiltin'
+  /** 存着但这一层认不出来（停用／退役／脏值）时在来源行尾追加一次说明——只提示，绝不回填（与形态轴同口径） */
+  const defaultSeatSourceText =
+    t(defaultSeatSourceKey) +
+    (defaultSeat.stale && defaultSeat.staleValue
+      ? ` · ${t('settings.agents.defaultSeatStale', {
+          name: knownNames.get(defaultSeat.staleValue) ?? defaultSeat.staleValue,
+        })}`
+      : '')
 
   return (
     <section className="settings-page" aria-label={t('settings.agents.aria')} style={style}>
@@ -285,6 +343,61 @@ export function SettingsAgentsPanel({ style }: SettingsAgentsPanelProps) {
                   {t('settings.agents.defaultModeBuiltin', {
                     name: composerModeName(agentFormOf(BUILTIN_DEFAULT_MODE), t),
                   })}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1107 第二批 WP-DEFAULT：默认会话模式（座位）——与会话态那节同形，读同一条链的工作区层以下 */}
+      {defaultLayer?.workspaceId && (
+        <div className="settings-section">
+          <div className="settings-section-head">
+            <h2>{t('settings.agents.defaultSeatTitle')}</h2>
+            <span>
+              {defaultLayer.workspaceName
+                ? t('settings.agents.defaultModeScope', { name: defaultLayer.workspaceName })
+                : t('settings.agents.defaultModeScopeUnknown')}
+            </span>
+          </div>
+          <div className="settings-card">
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <b>{t('settings.agents.defaultSeatLabel')}</b>
+                <small>{t('settings.agents.defaultSeatNote')}</small>
+              </div>
+              <div className="settings-agents-value">
+                <SoSelect
+                  className="settings-row-select"
+                  size="small"
+                  aria-label={t('settings.agents.defaultSeatLabel')}
+                  options={defaultSeatOptions}
+                  value={defaultSeat.presetId ?? AGENT_SEAT_AUTO}
+                  onValueChange={(value) => {
+                    if (typeof value === 'string') writeDefaultSeat(value === AGENT_SEAT_AUTO ? null : value)
+                  }}
+                />
+                <button
+                  type="button"
+                  className="settings-badge"
+                  data-testid="settings-default-seat-reset"
+                  disabled={!hasWorkspaceDefaultSeat(defaultLayer.workspaceId)}
+                  onClick={() => writeDefaultSeat(null)}
+                >
+                  {t('settings.agents.defaultSeatReset')}
+                </button>
+              </div>
+            </div>
+            <div className="settings-row" data-testid="settings-default-seat-effective">
+              <div className="settings-row-copy">
+                <b>{t('settings.agents.defaultSeatEffective')}</b>
+                <small>{defaultSeatSourceText}</small>
+              </div>
+              <div className="settings-agents-value">
+                <span className="settings-badge is-accent">{defaultSeatName}</span>
+                <span className="settings-badge is-muted">
+                  {t('settings.agents.defaultSeatBuiltin', { name: t('composer.agentSeat.auto') })}
                 </span>
               </div>
             </div>

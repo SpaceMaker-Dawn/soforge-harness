@@ -193,7 +193,7 @@ export function writeWorkspaceDefaultTier(tier: AuthTierId | null): void {
 
 /** 会话删除 / 换账号后收敛（与 `pruneAgentContext` 同一条诚实口径：靠 prune，不靠「ULID 不相撞」搪塞）。第 23b 轮补一条：宿主位是**进程级单值**，若被删掉的会话正是当前镜像那一档，删完必须重镜像生效链默认层——否则唯一选了 `full-access` 的会话被删后，外部链会一直免应答下去。第 29 轮 B1 把这条例收严成「删完仍有存活会话持同一档就不重镜像」，B2/A2 之后镜像源按最后一次**成功**推送认定。第 33 轮落盘后同一条循环扫的是「内存键 ∪ 盘上键」；第 34 轮给它加两条闸：M-1 只删 `owner` 命中当下账号的盘上行（别账号的行不是本轮的对象），S-2 名单为空且盘上有行时整轮跳过（那是「名单取不到」不是「会话删光」）。 */
 export function pruneSessionTiers(validSessionIds: Iterable<string>): void {
-  const valid = new Set(validSessionIds) // 1097 第 34 轮 S-2：空名单不再读成「会话全被删光」——`WorkspaceView.tsx:1430` 那条腿在无桥 / 工作区同步失败时传进来的就是 `[]`，照删会把盘上会话行抹光
+  const valid = new Set(validSessionIds) // 1097 第 34 轮 S-2：空名单不再读成「会话全被删光」——`WorkspaceView.tsx` 里 `applySessionDocs()` 体内那行 `pruneSessionTiers` 在无桥 / 工作区同步失败时传进来的就是 `[]`，照删会把盘上会话行抹光
   let droppedMirror = false; const storedIds = storedSessionTierIds(); if (!valid.size && storedIds.length) return // 名单为空 + 盘上有行 ⇒ 判「名单取不到」，整轮跳过（内存与盘都不动），等下一次拿到非空名单再收敛
   for (const sessionId of [...new Set([...sessionTiers.keys(), ...storedIds])]) if (!valid.has(sessionId)) { if (sessionTiers.get(sessionId) === pushedTier) droppedMirror = true; sessionTiers.delete(sessionId); dropOwnedSessionTier(sessionId) } // 1097 第 34 轮 M-1：内存键照删（本就是当下账号的工作集），盘上行只收 `owner === 当下 uid` 的那批——第 33 轮那句「盘上行的归属只是载盘过滤条件，不作为保留理由」是越界删别账号授权行的理由，已作废
   if (droppedMirror && ![...sessionTiers.values()].some((survivor) => survivor === pushedTier)) pushExternalConfirmPolicy(resolveEffectiveTier(null).tier) // 1097 第 29 轮 B1：删掉的那会话之外若仍有存活会话正持同一档，宿主位就不是被删空的，此时重镜像会把存活会话的档位冲掉（界面显示完全访问、外部链照旧逐次问）
@@ -410,11 +410,11 @@ export function hasTierScope(): boolean {
  *
  * 生效默认层自第 33 轮起随 `tierScopeId()` 变（`:113` 的读侧、`:247` 的作用域解析），但镜像的触发面原本只有
  * 四处：`:104` 芯片写、`:137` 设置页写、`:145` 会话 prune 重镜像、`:152` 复位。**工作区指针是第五个能改变
- * 生效链的输入**却没挂重镜像——`WorkspaceView.tsx:2437-2451` 的 `selectWorkspace()`（`:2443` 写指针）与
- * `:824` 那条自动回落都不复位、不重推 ⇒ 从配了 `full-access` 的工作区切到未配的工作区，芯片与设置页都说
+ * 生效链的输入**却没挂重镜像——`WorkspaceView.tsx` 的 `selectWorkspace()`（体内那枚工作区指针写点）与
+ * 同文件「活动工作区不可见时自动切到首枚可见区」那条 effect 都不复位、不重推 ⇒ 从配了 `full-access` 的工作区切到未配的工作区，芯片与设置页都说
  * 「逐次确认」，宿主位仍停在上一工作区推上去的 `{ policyOverride: 'allow' }`，外部技能链继续免应答（fail-open）。
  *
- * 形制照模式轴同源做法（`WorkspaceView.tsx:2355` 在换线程态时重取 `defaultComposerMode(activeWorkspaceIdRef.current)`）：
+ * 形制照模式轴同源做法（`WorkspaceView.tsx` 的 `clearThreadState()` 在换线程态时重取 `defaultComposerMode(activeWorkspaceIdRef.current)`）：
  * 谁动指针谁就地重取生效层。调用点是等行扩写，装配线源码锁见 `tests/renderer/auth-tier-storage.test.ts` 的 ⑤ 组（describe `:328`「落盘 ⑤」，七枚 needle 在 `:377` 那例；⑥ 组是效力层）。
  */
 export function syncAuthTierMirror(): void {

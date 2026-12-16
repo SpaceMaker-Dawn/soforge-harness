@@ -20,6 +20,11 @@ import type { AgentSeatSource } from '@/workspace/agentRouting'
  * 只加不减：`readAgentContext` 的返回形状不变（老调用点不受影响），
  * 来源经 `readAgentSeatSource` 单独读；缺 `source` 字段的老记录按 `manual` 读，
  * 完全没有记录 = 从未手选过 = 自动座位。
+ *
+ * 1107 第二批 WP-DEFAULT：座位轴也进「默认会话态」那条链——工作区行加 `defaultSeat` 字段，
+ * 取数入口是 `resolveEffectiveSeat`（会话记忆 > 工作区层 > 内置层）。本文件因此成为
+ * 形态轴与座位轴默认值的共同宿主，两轴各写各的字段、互不覆盖（见 `patchWorkspaceDefault`）；
+ * 冷重载首帧的补算读同一条链（`hydratedAgentSeat`），本文件之外不再另设座位取数入口。
  */
 
 const NAMESPACE = 'soforge.agentRunContext'
@@ -33,6 +38,12 @@ const KEY_PREFIX = 'session.'
 const WS_PREFIX = 'ws.'
 /** 工作区行里的默认形态字段 */
 const DEFAULT_MODE_FIELD = 'defaultMode'
+/**
+ * 1107 第二批 WP-DEFAULT：工作区行里的默认座位字段。
+ * 与 `defaultMode` 同一行（帧 17 预告的「同一行再加字段，届时仍属『只增』」就是这个动作），
+ * 因此写侧必须**按字段合并**，不能再整行覆盖——否则改默认座位会抹掉已配的默认形态，反之亦然。
+ */
+const DEFAULT_SEAT_FIELD = 'defaultSeat'
 /** 1089 Q-07：无智能体直调时是否用 LLM 整理提示词——全局本机偏好，与按会话记忆的模式分开存 */
 const ORGANIZE_KEY = 'promptOrganize'
 
@@ -196,11 +207,34 @@ function wsKeyOf(workspaceId: string): string {
   return `${WS_PREFIX}${workspaceId}`
 }
 
-function rawWorkspaceDefault(workspaceId: string | null | undefined): unknown {
-  if (!workspaceId) return undefined
+/** 工作区行的原始对象（两轴共用一行；非对象形状按「没配过」读） */
+function rawWorkspaceRow(workspaceId: string | null | undefined): Record<string, unknown> | null {
+  if (!workspaceId) return null
   const value = prefsService.readPluginValue(NAMESPACE, wsKeyOf(workspaceId))
-  if (!value || typeof value !== 'object') return undefined
-  return (value as Record<string, unknown>)[DEFAULT_MODE_FIELD]
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null
+}
+
+function rawWorkspaceField(workspaceId: string | null | undefined, field: string): unknown {
+  return rawWorkspaceRow(workspaceId)?.[field]
+}
+
+/**
+ * 只改工作区行里的一个字段，同行其它字段原样保留；两轴字段都撤掉才删键（传 `null` = 恢复内置）。
+ * 删键而非写 `null`：老版本压根不认 `ws.*` 前缀，读到只当普通键透传，因此可回退。
+ */
+function patchWorkspaceDefault(workspaceId: string, field: string, value: string | null): void {
+  const next = { ...(rawWorkspaceRow(workspaceId) ?? {}) }
+  if (value === null) delete next[field]
+  else next[field] = value
+  prefsService.writePluginValue(
+    NAMESPACE,
+    wsKeyOf(workspaceId),
+    Object.keys(next).length === 0 ? undefined : next,
+  )
+}
+
+function rawWorkspaceDefault(workspaceId: string | null | undefined): unknown {
+  return rawWorkspaceField(workspaceId, DEFAULT_MODE_FIELD)
 }
 
 /** 工作区层读侧：非可选/非可默认的形态（含表外旧值）按「未配置」读 */
@@ -211,18 +245,18 @@ export function readWorkspaceDefaultMode(workspaceId: string | null | undefined)
   return composerModeOf(mode)?.defaultable ? mode : null
 }
 
-/** 传 null = 「恢复内置」：删键而非写 `null`，读侧与老版本一致（老版本压根不认这个前缀） */
+/** 传 null = 「恢复内置」：撤的是本轴字段，同行的默认座位不受影响；两轴都空才删键 */
 export function writeWorkspaceDefaultMode(workspaceId: string, mode: AgentFormMode | null): void {
   if (!workspaceId) return
   if (mode === null) {
     if (rawWorkspaceDefault(workspaceId) === undefined) return
-    prefsService.writePluginValue(NAMESPACE, wsKeyOf(workspaceId), undefined)
+    patchWorkspaceDefault(workspaceId, DEFAULT_MODE_FIELD, null)
     return
   }
   const next = composerCanonicalMode(mode)
   if (!next || !composerModeOf(next)?.defaultable) return
   if (readWorkspaceDefaultMode(workspaceId) === next) return
-  prefsService.writePluginValue(NAMESPACE, wsKeyOf(workspaceId), { defaultMode: next })
+  patchWorkspaceDefault(workspaceId, DEFAULT_MODE_FIELD, next)
 }
 
 /**
@@ -289,3 +323,121 @@ export function readAgentModeSource(sessionId: string | null | undefined): Agent
   return entry ? modeSourceOf(entry) : 'auto'
 }
 
+
+/**
+ * 1107 第二批 WP-DEFAULT：默认**会话模式（座位）**的用户层。
+ *
+ * 形状：`ws.<workspaceId>.defaultSeat` = preset id 串，与 `defaultMode` 同一行的「只增」字段。
+ * 取数链与 `resolveEffectiveMode` 同形，但**只到三层**：会话记忆 > 工作区层 > 内置层。
+ * 第四层（注册表首项）在本轴没有落点——形态轴的内置值是枚具体形态，注册表把它删光时要有替代；
+ * 座位轴的内置值是「自动分派」，任何目录状态下都成立，因此不存在「内置值失效」的入口。
+ * 若后续要「新会话默认落到目录首枚」，那是产品口径变更（会把默认从自动分派改成绑死一员），需单独拍板。
+ *
+ * 兜底链同一条纪律：**不抛错、不改写已存值**，越界值只降级并带 `stale` 提示。
+ */
+
+/** 默认座位的落点层（`registry` 在本轴无落点，故链止于 `builtin`） */
+export type EffectiveSeatLayer = 'session' | 'workspace' | 'builtin'
+
+export interface EffectiveSeatResolution {
+  /** 生效座位的 presetId；`null` = 自动分派座位（与「无记录」同形） */
+  presetId: string | null
+  /** 命中的层——设置页的「当前生效」徽章读它 */
+  layer: EffectiveSeatLayer
+  /**
+   * 座位轴的记账值：默认层绑到的座位必须按 `manual` 记，否则 `resolveAgentSeat` 走自动分派、
+   * 把 `presetId` 整枚忽略——「界面能选、判定核不认」的假开关就是这么产生的。
+   */
+  seatSource: AgentSeatSource
+  stale: boolean
+  staleValue?: string
+}
+
+/** 工作区层读侧：只认非空串（写侧只落目录里选过的那枚，故这里不再校验注册表） */
+export function readWorkspaceDefaultSeat(workspaceId: string | null | undefined): string | null {
+  const raw = rawWorkspaceField(workspaceId, DEFAULT_SEAT_FIELD)
+  return typeof raw === 'string' && raw ? raw : null
+}
+
+/** 工作区层是否显式配过默认座位（设置页的「恢复内置」按钮读它） */
+export function hasWorkspaceDefaultSeat(workspaceId: string | null | undefined): boolean {
+  return readWorkspaceDefaultSeat(workspaceId) !== null
+}
+
+/** 传 null = 「恢复内置」（撤本轴字段，同行的默认形态原样保留）；空串与脏值一律不认领 */
+export function writeWorkspaceDefaultSeat(workspaceId: string, presetId: string | null): void {
+  if (!workspaceId) return
+  if (presetId === null) {
+    if (rawWorkspaceField(workspaceId, DEFAULT_SEAT_FIELD) === undefined) return
+    patchWorkspaceDefault(workspaceId, DEFAULT_SEAT_FIELD, null)
+    return
+  }
+  if (!presetId) return
+  if (readWorkspaceDefaultSeat(workspaceId) === presetId) return
+  patchWorkspaceDefault(workspaceId, DEFAULT_SEAT_FIELD, presetId)
+}
+
+/**
+ * 默认座位的唯一取数入口（会话记忆 > 工作区层 > 内置层）。纯读、无副作用。
+ *
+ * 会话层的判定形制与既有水合面逐字对齐：只要 `session.<id>` 行在场就用它的 `presetId`
+ * （空串 = 用户手选「直接生成」或自动未判定，都是**会话层的显式决定**，不下探工作区默认），
+ * 来源缺省仍按 `seatSourceOf` 认老数据。因此本函数替换的是「无行」那一段，不是「有行」那一段。
+ *
+ * `knownSeatIds` 是目录到货后的 presetId 名单：工作区层配过的座位若已停用／退役，按「这一层认不出来」
+ * 降级到内置层并带 `stale`（与形态轴同口径）。目录未到货时传 `null`/省略——首屏不按空名单误清，
+ * 这条时序与 1089 R-08 的坏 preset 夹取一致。
+ */
+export function resolveEffectiveSeat(
+  sessionId: string | null | undefined,
+  workspaceId: string | null | undefined,
+  knownSeatIds?: readonly string[] | null,
+): EffectiveSeatResolution {
+  const entry = rawEntry(sessionId)
+  if (entry) {
+    const raw = entry.presetId
+    return {
+      presetId: typeof raw === 'string' && raw ? raw : null,
+      layer: 'session',
+      seatSource: seatSourceOf(entry),
+      stale: false,
+    }
+  }
+  const stored = rawWorkspaceField(workspaceId, DEFAULT_SEAT_FIELD)
+  // 写侧不落空串（`AGENT_SEAT_AUTO` = 撤配置），但同步回来/旧版本写下的空串按「未配置」读，不报失效
+  if (stored !== undefined && stored !== '') {
+    if (typeof stored === 'string' && stored && (!knownSeatIds || knownSeatIds.includes(stored))) {
+      return { presetId: stored, layer: 'workspace', seatSource: 'manual', stale: false }
+    }
+    return {
+      presetId: null,
+      layer: 'builtin',
+      seatSource: 'auto',
+      stale: true,
+      staleValue: typeof stored === 'string' ? stored : String(stored),
+    }
+  }
+  return { presetId: null, layer: 'builtin', seatSource: 'auto', stale: false }
+}
+
+/**
+ * 1107 第二批 WP-DEFAULT：座位轴的水合补算口径，与形态轴的 `hydratedComposerMode`（1096 第 3 轮 N3-01）同形。
+ * **唯一取数入口仍是上面那条链**，本函数只回答一件事——「水合到位后这次重算该不该发生」：
+ * - 工作区还没水合（null/undefined）→ 不猜，返回 null，等下一次到货；
+ * - 用户在本视图里手选过座位（`touched`）→ 让位，绝不覆写；
+ * - 会话行已记账（链落在 `session` 层）→ 会话态优先于工作区默认，让位；
+ * - 现值与链值同值也返回 null（视图层因此不需要点名任何 preset id 字面量）。
+ * `knownSeatIds` 由调用点按目录复算后传入（未到货传 null = 这一轮不夹）；名单到货后同一处 effect 会再算一次。
+ */
+export function hydratedAgentSeat(
+  workspaceId: string | null | undefined,
+  sessionId: string | null | undefined,
+  currentPresetId: string | null | undefined,
+  touched: boolean,
+  knownSeatIds: readonly string[] | null,
+): EffectiveSeatResolution | null {
+  if (!workspaceId || touched) return null
+  const resolved = resolveEffectiveSeat(sessionId ?? null, workspaceId, knownSeatIds)
+  if (resolved.layer === 'session') return null
+  return resolved.presetId === (currentPresetId ?? null) ? null : resolved
+}

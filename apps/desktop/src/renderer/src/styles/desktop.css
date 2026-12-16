@@ -5800,7 +5800,18 @@ body:has(.so-modal-overlay) .so-select__menu {
   max-width: min(430px, calc(100vw - 24px));
 }
 
+/* 1107 第二批 WP-SEC-FORM A1（只改这两处形制）：档位行改成「名在上、说明在下」的堆叠——
+ * 与模式轴的下拉（库侧 `.so-option__body{flex-direction:column}`）同一种读法。仍只覆写档位弹层，
+ * 1094「+」菜单保持 D-16-01 钉住的单行形制。`order` 让说明整段落到第二行，勾选位因此留在第一行右侧；
+ * ✓ 另给显式居中与右靠声明（行改成堆叠后 baseline/紧跟档名都会让它错位）。本块零色值。 */
+.auth-tier-menu .auth-tier-row {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+
 .auth-tier-menu .auth-tier-row small {
+  order: 1;
+  flex: 0 0 100%;
   min-width: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -5834,6 +5845,13 @@ body:has(.so-modal-overlay) .so-select__menu {
   width: 13px;
   height: 13px;
   color: var(--cyan);
+}
+
+/* 1107 第二批 WP-SEC-FORM A1 的第二点：✓ 位在堆叠形制里必须自己声明对齐与右靠
+ *（第一行只有 图标 + 档名 + ✓，说明已 `order` 到第二行）。色值原样沿用 `--cyan`，本批不动（B1 未授权）。 */
+.auth-tier-menu .auth-tier-check {
+  align-self: center;
+  margin-left: auto;
 }
 
 /* Q-05 已签（2026-12-09）：高危档的行内一次确认——就地展开两枚按钮，不叠 `SoModal` */
@@ -6036,4 +6054,32 @@ body:has(.so-drawer-overlay) .so-select__menu {
 
 .settings-row .model-enabled-switch {
   flex: none;
+}
+/* ── 1107 第二批 WP-UI：座位下拉的「档名 + 说明」两行形制 ─────────────────────
+ * 浮层由 SoSelect Portal 到 body，`.ws-page` 作用域够不到，故与 `.composer-mode-option`
+ * （1089 同一条）和 D-16-01 一样挂不带作用域的选择器；`classNames.menu` 注入的钩子类落在浮层自身。
+ * 说明折到两行、超两行才截断（全文另有 `title` 兜底），宽度钉成上限而非定值，
+ * 使窄栏既不溢出也不把整张菜单撑成段落面板。零新增 sprite、零硬编码色值（本块不含颜色声明）。 */
+.composer-seat-menu {
+  width: min(360px, 84vw);
+  max-width: min(360px, calc(100vw - 24px));
+}
+
+.composer-seat-menu .so-option__label b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-seat-desc {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  overflow-wrap: break-word;
 }

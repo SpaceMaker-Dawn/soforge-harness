@@ -82,7 +82,7 @@ export interface AuthTierDescriptor {
   redLineKeys: readonly AuthRedLineKey[]
   /** 是否出现在档位菜单里 */
   selectable: boolean
-  /** 能否被设为默认档位（设置页下拉的过滤器；L2-② 未落码 ⇒ 本批只作 UI 形状镜像，不落盘） */
+  /** 能否被设为默认档位（设置页下拉的过滤器；L2-② 自 2026-12-09 授权后**已落码**：写侧校验与生效链都读它，值随工作区层落盘） */
   defaultable: boolean
   /** 选中前要不要一次行内确认（Q-05：完全访问；载体是行内展开，不是第二层模态） */
   confirmOnSelect?: boolean

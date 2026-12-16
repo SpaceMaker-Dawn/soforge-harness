@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react'
 import { SoSelect } from 'soforge-design'
 import type { SoSelectOption, SoSelectValue } from 'soforge-design'
@@ -179,6 +180,19 @@ function planCommandOf(text: string): 'enter' | 'exit' | null {
   if (command === '/plan') return 'enter'
   if (command === '/plan off') return 'exit'
   return null
+}
+
+/**
+ * 1107 第二批 WP-UI：座位菜单说明行的承载节点——两行截断 + 悬停 `title` 全文。
+ * `SoSelect` 的说明节点由包侧渲染、不给它挂 `title`，所以全文挂在自有的内层 span 上；
+ * 浮层 Portal 到 body，截断样式因此落 `desktop.css` 的 `.composer-seat-desc`（不能挂 `.ws-page` 作用域）。
+ */
+function seatOptionDesc(text: string): ReactNode {
+  return (
+    <span className="composer-seat-desc" title={text}>
+      {text}
+    </span>
+  )
 }
 
 interface AttachedReferenceImage {
@@ -378,12 +392,15 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     }, [agentCatalogStatus])
 
     /**
-     * 座位下拉的取值域：自动（默认）+ preset 名单 + 纯生成（帧 1）。
-     * 两处硬约束：
+     * 座位下拉的取值域：自动（默认）+ preset 名单 + 纯生成（帧 1）。行数由 `seatAgents` 复算，
+     * 组件不点名条数——加一枚预设 = 这里自动多一行。三处硬约束：
      * - `SoSelect` 对不在 options 内的值会直显原始值（`renderValue` 失效），所以受控值
      *   必须恒为表内项——`resolveAgentSeat` 的 `value` 即按此约束给出；
-     * - preset 行**不显图标**（15 条 preset 的 `descriptor.icon` 恒未赋值；1107 增员后复算：`grep -rn "icon" packages/harness-agent/src/` 零命中），行内说明取
-     *   「手动」，避免与自动项的说明混成两句。
+     * - preset 行**不显图标**（15 条 preset 的 `descriptor.icon` 恒未赋值；1107 增员后复算：`grep -rn "icon" packages/harness-agent/src/` 零命中），整张菜单零新增 sprite；
+     * - 每行都是「档名 + 说明」两行结构。preset 行的说明取 `descriptor.description` 现文
+     *   （1107 第二批 WP-UI = 方案 A：说明由身份记录单源给出，界面不再写「手动」）；停用行也取同一枚
+     *   `description`——`unavailableReason` 在协议描述符里有键无生产者（15 员 `description` 实测全非空），
+     *   下面那枚 `??` 只是跨包预留；六语长度不齐 ⇒ 两行截断 + 悬停全文。
      */
     const seatSelectOptions: SoSelectOption[] = useMemo(() => {
       const listed = new Set(seatAgents.map((agent) => agent.presetId))
@@ -398,12 +415,14 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
               <b>{t('composer.agentSeat.auto')}</b>
             </span>
           ),
-          description: t('composer.agentSeat.autoHint'),
+          description: seatOptionDesc(t('composer.agentSeat.autoHint')),
         },
         ...seatAgents.map((agent) => ({
           value: agent.presetId,
           label: <b>{agent.name}</b>,
-          description: agent.disabled ? agent.description : t('composer.agentSeat.pickManual'),
+          // 方案 A：说明＝该 preset 的描述符现文（停用行同字段；`unavailableReason` 无生产者，上面的 `??` 是跨包预留）；
+          // 描述符没给这句话时该行只有档名一行，不编界面侧兜底文案。
+          description: agent.description ? seatOptionDesc(agent.description) : undefined,
           disabled: agent.disabled,
         })),
         {
@@ -416,7 +435,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
               <b>{t('composer.agentSeat.generate')}</b>
             </span>
           ),
-          description: t('composer.agentSeat.generateHint'),
+          description: seatOptionDesc(t('composer.agentSeat.generateHint')),
         },
       ]
       // 锁定/复原出的 preset 可能不在启用名单里（切号、停用），补一枚只读项让受控值始终有归属
@@ -424,11 +443,15 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
         options.splice(1, 0, {
           value: seat.presetId,
           label: <b>{seatNames.get(seat.presetId) ?? seat.presetId}</b>,
-          description: t('composer.agentSeat.pickManual'),
+          // 目录里查得到描述符仍取现文；只有目录也没有（退役／跨账号）才落「手动指定该智能体」那句
+          description: seatOptionDesc(
+            agentCatalog.find((item) => item.presetId === seat.presetId)?.description ??
+              t('composer.agentSeat.pickManual'),
+          ),
         })
       }
       return options
-    }, [seat.presetId, seatAgents, seatNames, t])
+    }, [agentCatalog, seat.presetId, seatAgents, seatNames, t])
 
     /** 座位触发器与锁定标签的显示值（帧 5/6/7 的四种文本）与图标 */
     const seatLabel = !seat.presetId
@@ -1004,6 +1027,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
               <span ref={seatShellRef} className="composer-agent-seat" data-testid="agent-seat" title={seatTitle}>
                 <SoSelect
                   className={`composer-seat-select${seat.presetId ? '' : ' is-soft'}`}
+                  classNames={{ menu: 'composer-seat-menu' }}
                   size="small"
                   value={seat.value}
                   options={seatSelectOptions}

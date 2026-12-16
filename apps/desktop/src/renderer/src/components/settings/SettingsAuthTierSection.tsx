@@ -28,9 +28,12 @@ export function SettingsAuthTierSection() {
   const [resolution, setResolution] = useState(() => resolveEffectiveTier(null))
   const stored = hasWorkspaceDefaultTier(); const scoped = hasTierScope() // 1097 第 34 轮 S-1：无工作区作用域时用户层落不进盘（`writeWorkspaceDefaultTier` 的 `:135` 走进程内标量那一条），界面上的「按工作区存本机」就是假话——那一下不承诺存储，下拉置灰
   // 选项与档位名一律来自注册表：本文件不出现任何档位名字面量
+  // 1107 第二批 WP-SEC-FORM A2：说明位取注册表 `descKey` 现文——档位下拉与模式轴（`defaultModeOptions`）
+  // 同形制后，库侧 `.so-option__body` 自动走「名在上、说明在下」的堆叠；零新键、零新 CSS。
   const options: SoSelectOption[] = tierDefaultOptions().map((id) => ({
     value: id,
     label: t(authTierView(id).labelKey),
+    description: t(authTierView(id).descKey),
   }))
 
   function commit(tier: AuthTierId | null) {

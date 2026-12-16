@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
  * **M-1** 两条 prune 此前全程不看 `owner`，u2 名下会把 u1 的授权行连盘抹掉（越界删别人的数据）；
  * **M-2** 生效默认层随 `tierScopeId()` 变，但镜像触发面只有四写一复位，**工作区指针没挂重镜像**——
  * 从配了 `full-access` 的区切到未配的区，界面与设置页都说「逐次确认」而宿主位仍停在 `allow`（fail-open）；
- * **S-2** 名单为空被读成「全删光」，而 `WorkspaceView.tsx:1430` 在无桥 / 同步失败那条腿上传的就是 `[]`；
+ * **S-2** 名单为空被读成「全删光」，而 `WorkspaceView.tsx` 里 `applySessionDocs()` 体内那行 prune 在无桥 / 同步失败时传的就是 `[]`；
  * **S-1/S-4** 界面前置判据与「同值重写」的可观测性（旧断言在「吞写」下同样为真，锁不住）。
  *
  * 假件形状与 `tests/renderer/agent-context-prefs.test.ts` 同一口径（prefs 是内存 Map，`readLastWorkspace`
@@ -126,7 +126,7 @@ describe('1097 第 33 轮 · 落盘 ①：写一次盘，复位那条腿之后�
     })
     await flushPushes()
     mocks.setExternalConfirmPolicy.mockClear()
-    resetAuthTierMemory() // 等价于刷新 / 重启后 `WorkspaceView.tsx:1100` 那条腿
+    resetAuthTierMemory() // 等价于刷新 / 重启后 `WorkspaceView.tsx` 的 `storeSignature` effect 那条腿
     expect(readSessionTier('sess-33')).toBe('full-access')
     expect(resolveEffectiveTier('sess-33')).toEqual({
       tier: 'full-access',
@@ -401,7 +401,7 @@ describe('1097 第 34 轮 · 落盘 ⑥：M-2 作用域触发面、S-2 护栏、
     writeWorkspaceDefaultTier('full-access')
     await flushPushes()
     expect(pushes().at(-1)).toMatchObject({ policyOverride: 'allow' })
-    mocks.scope = 'ws-beta' // 模拟 `WorkspaceView.tsx:2443` 只写指针的那一下
+    mocks.scope = 'ws-beta' // 模拟 `WorkspaceView.tsx` 的 `selectWorkspace()` 只写指针的那一下
     expect(resolveEffectiveTier(null).source).toBe('builtin') // 生效链当场就变了……
     await flushPushes()
     expect(pushes().at(-1), '未调重镜像时宿主位不该已经变了——这条断言钉的是缺陷形状本身（改判后 M-2 的对照步）').toMatchObject({
@@ -449,7 +449,7 @@ describe('1097 第 34 轮 · 落盘 ⑥：M-2 作用域触发面、S-2 护栏、
     pruneWorkspaceTierDefaults([])
     await flushPushes()
     expect(JSON.stringify(Object.fromEntries(mocks.rows))).toBe(before)
-    expect(authTierMemorySize(), '内存工作集也不该被一次取不到的名单清掉（`WorkspaceView.tsx:1430` 那条腿传的就是 `[]`）').toBe(1)
+    expect(authTierMemorySize(), '内存工作集也不该被一次取不到的名单清掉（`WorkspaceView.tsx` 里 `applySessionDocs()` 那行 prune 传的就是 `[]`）').toBe(1)
     expect(mocks.writePluginValue.mock.calls).toHaveLength(0)
     expect(pushes(), '跳过本轮就不该有任何重镜像').toHaveLength(0)
   })

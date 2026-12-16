@@ -1,10 +1,17 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { SettingsAgentsPanel } from '@/components/settings/SettingsAgentsPanel'
+import { enabledAgentEntries } from '@desktop/shared/agents'
+import {
+  resolveEffectiveMode,
+  writeWorkspaceDefaultMode,
+  writeWorkspaceDefaultSeat,
+} from '@/services/agent-context-prefs'
 
 /**
  * 1106 AUTH-3 · I-09：设置页只读「可调用的子智能体」摘要段（DOM 结构判据）。
@@ -16,6 +23,8 @@ import { SettingsAgentsPanel } from '@/components/settings/SettingsAgentsPanel'
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
+/** 会话记忆与工作区默认值共用的插件命名空间（`agent-context-prefs.ts` 的 `NAMESPACE`） */
+const NAMESPACE = 'soforge.agentRunContext'
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'] as const
 const CALLABLE_KEYS = ['callableTitle', 'callableEmpty', 'callableUnknown', 'callableHint'] as const
 
@@ -31,6 +40,16 @@ function agentCopy(locale: string): Record<string, string> {
 }
 
 const ZH = agentCopy('zh-CN')
+
+/** 座位轴的显示名与「自动」那行取 workspace.json（面板复用 composer 的同一条词条，不另立新词） */
+function seatCopy(locale: string): Record<string, string> {
+  const json = JSON.parse(
+    readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/workspace.json`), 'utf8'),
+  ) as { composer?: { agentSeat?: Record<string, string> } }
+  return json.composer?.agentSeat ?? {}
+}
+
+const ZH_SEAT = seatCopy('zh-CN')
 
 const fakes = vi.hoisted(() => {
   const values = new Map<string, Record<string, unknown>>()
@@ -227,6 +246,132 @@ describe('1106 AUTH-3 I-09：只读可调子智能体摘要段', () => {
         expect(value.length, `${locale}.${key} 空白`).toBeGreaterThan(1)
         expect(value, `${locale}.${key} 含内部标识/路径`).not.toMatch(/[\\/]|settings\.agents\.|agent-[a-z]/)
       }
+    }
+  })
+})
+
+/**
+ * 1107 第二批 WP-DEFAULT：设置页「本工作区默认会话模式（座位）」那半张卡。
+ * 复用上面的桥夹具（目录四员、启停全默认）——判据按注册表复算行数，期望值不在本文件手抄条数；
+ * 另一半判据是**落库形状**：默认座位与默认形态共用 `ws.<id>` 一行，两轴各写各的字段。
+ */
+const SEAT_KEYS = [
+  'defaultSeatTitle',
+  'defaultSeatLabel',
+  'defaultSeatNote',
+  'defaultSeatReset',
+  'defaultSeatEffective',
+  'defaultSeatSourceWorkspace',
+  'defaultSeatSourceBuiltin',
+  'defaultSeatStale',
+  'defaultSeatBuiltin',
+] as const
+
+describe('1107 第二批 WP-DEFAULT：默认会话模式下拉由目录驱动，且与工作区层的默认形态共行', () => {
+  test('行数＝「自动」一枚 + 目录里可落座的 preset；preset 行说明取描述符现文', async () => {
+    const user = userEvent.setup()
+    render(<SettingsAgentsPanel />)
+    await waitFor(() => expect(screen.getByTestId('settings-default-seat-effective')).toBeTruthy())
+    const trigger = screen.getByRole('combobox', { name: ZH.defaultSeatLabel })
+    await user.click(trigger)
+    const listbox = await screen.findByRole('listbox')
+    const expected = enabledAgentEntries(CATALOG as unknown as Parameters<typeof enabledAgentEntries>[0], {}).filter((agent) => agent.available)
+    const options = Array.from(listbox.querySelectorAll('[role="option"]'))
+    // 加一枚预设 = 这里自动多一行；此处不点名条数（点名数组在目录增员时会假绿）
+    expect(options).toHaveLength(expected.length + 1)
+    const labels = options.map((node) => node.textContent ?? '')
+    expect(labels[0]).toContain(ZH_SEAT.auto)
+    for (const [index, agent] of expected.entries()) {
+      expect(labels[index + 1], `${agent.presetId} 没显出目录给的名称`).toContain(agent.name)
+      if (agent.description) {
+        expect(labels[index + 1], `${agent.presetId} 的说明行没取描述符现文`).toContain(agent.description)
+      }
+    }
+    // 目录里没给描述语的那员（丁智能体）不留一行假说明
+    const nameless = expected.find((agent) => !agent.description)
+    expect(nameless).toBeDefined()
+    expect(labels.some((text) => text.includes(nameless!.name))).toBe(true)
+    // 界面文案全走词条：不得把 preset id 当标签、也不得出现裸键名
+    expect(labels.join('')).not.toMatch(/settings\.agents\.defaultSeat/)
+  })
+
+  test('点选默认座位只写自己的字段（同行的默认形态原样保留），生效徽章随目录取名', async () => {
+    const user = userEvent.setup()
+    writeWorkspaceDefaultMode('ws-dom-callable', 'analyze')
+    render(<SettingsAgentsPanel />)
+    const trigger = await screen.findByRole('combobox', { name: ZH.defaultSeatLabel })
+    await user.click(trigger)
+    const listbox = await screen.findByRole('listbox')
+    const beta = Array.from(listbox.querySelectorAll('[role="option"]')).find((node) =>
+      (node.textContent ?? '').includes('乙智能体'),
+    ) as HTMLElement
+    await user.click(beta)
+    expect(fakes.values.get(NAMESPACE)?.['ws.ws-dom-callable']).toEqual({
+      defaultMode: 'analyze',
+      defaultSeat: 'agent-beta',
+    })
+    const effective = await screen.findByTestId('settings-default-seat-effective')
+    expect(effective.textContent).toContain('乙智能体')
+    expect(effective.textContent).toContain(ZH.defaultSeatSourceWorkspace)
+    // 形态轴不受牵连（同一行的另一字段）
+    expect(resolveEffectiveMode(null, 'ws-dom-callable').mode).toBe('analyze')
+  })
+
+  test('「恢复内置默认」撤的是 defaultSeat：defaultMode 留在行里，两轴都空才删键', async () => {
+    const user = userEvent.setup()
+    writeWorkspaceDefaultMode('ws-dom-callable', 'analyze')
+    writeWorkspaceDefaultSeat('ws-dom-callable', 'agent-alpha')
+    render(<SettingsAgentsPanel />)
+    const reset = await screen.findByTestId('settings-default-seat-reset')
+    expect(reset).not.toBeDisabled()
+    await user.click(reset)
+    expect(fakes.values.get(NAMESPACE)?.['ws.ws-dom-callable']).toEqual({ defaultMode: 'analyze' })
+    expect((await screen.findByTestId('settings-default-seat-effective')).textContent).toContain(
+      ZH.defaultSeatSourceBuiltin,
+    )
+    // 撤空后按钮置灰（没有可撤的存值就不给动作）
+    expect(screen.getByTestId('settings-default-seat-reset')).toBeDisabled()
+  })
+
+  test('六语 defaultSeat* 键集合一致且非空（每语现文都得说得通本轴）', () => {
+    const reference = [...SEAT_KEYS].sort()
+    for (const locale of LOCALES) {
+      const agents = agentCopy(locale)
+      expect(reference.every((key) => key in agents), `${locale} 缺 defaultSeat* 键`).toBe(true)
+      expect(
+        Object.keys(agents).filter((key) => key.startsWith('defaultSeat')).sort(),
+        `${locale} 的 defaultSeat* 键集与基准不齐`,
+      ).toEqual(reference)
+      for (const key of SEAT_KEYS) {
+        const value = String(agents[key] ?? '').trim()
+        expect(value.length, `${locale}.${key} 空白`).toBeGreaterThan(1)
+        expect(value, `${locale}.${key} 含内部标识/路径`).not.toMatch(/[\/]|settings\.agents\./)
+      }
+    }
+    // zh-CN 的新词条不得与形态轴那行同名（两轴同页并存，同名即歧义）
+    expect(ZH.defaultSeatLabel).toBeTruthy()
+    expect(ZH.defaultSeatLabel).not.toBe(ZH.defaultModeLabel)
+    expect(ZH.defaultSeatTitle).not.toBe(ZH.defaultModeTitle)
+  })
+
+  /**
+   * 1107 第二批收口 X5：座位轴失效行的两条判据。**改前六语全红**（现文写的是「座位／seat／シート／좌석／
+   * Sitzplatz」那一套，与本节标题的「会话模式／session role／セッション役割」断裂；插值位是 `{value}` =
+   * 面板直接把裸 presetId 投给用户）。词面判据只能逐语取本语现词：en 的 "session mode" 指形态轴、zh 的
+   * 「会话模式」指座位轴，轴名跨语倒置 ⇒ 六语同词反而是错的。插值位判据与 `SettingsAgentsPanel.tsx` 的
+   * `t('settings.agents.defaultSeatStale', { name: knownNames.get(...) ?? 原值 })` 同名，改一侧必红另一侧。
+   */
+  test('六语 defaultSeatStale：与本语座位轴词面同轴，插值位是 `{name}` 而非裸 id 的 `{value}`', () => {
+    for (const locale of LOCALES) {
+      const agents = agentCopy(locale)
+      const stale = String(agents.defaultSeatStale ?? '')
+      const lower = stale.toLowerCase()
+      expect(lower, `${locale} 失效行找不到本语座位轴词面「${agents.defaultSeatLabel}」`).toContain(
+        String(agents.defaultSeatLabel).toLowerCase(),
+      )
+      expect(stale, `${locale} 失效行没带 {name} 位`).toContain('{name}')
+      expect(stale, `${locale} 失效行仍投 {value} = 界面打裸 presetId`).not.toContain('{value}')
+      expect(lower, `${locale} 失效行串到了形态轴词面`).not.toContain(String(agents.defaultModeLabel).toLowerCase())
     }
   })
 })

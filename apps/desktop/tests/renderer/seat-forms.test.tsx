@@ -9,6 +9,8 @@ import type { ComposerEnvironment } from '@/components/WorkspaceComposer'
 import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
 import { selectableComposerModes } from '@/workspace/composerMode'
+// 1107 第二批收口 X4：真实目录的一行锁——按内置清单复算，不手写条数与档名
+import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
 
 vi.mock('@/services/agents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/agents')>()
@@ -90,16 +92,93 @@ afterEach(() => {
 })
 
 describe('1101a I-01：智能体描述符 forms 驱动形态控件', () => {
-  test('座位下拉选项 = 自动 + 12 枚描述符 + 纯生成，末项文案「直接生成（不归属智能体）」', async () => {
+  test('座位下拉选项 = 自动 + 夹具每枚描述符 + 纯生成，末项文案「直接生成（不归属智能体）」', async () => {
     agentCatalogStore.set(TWELVE as never)
     const { container } = render(<WorkspaceComposer {...composerProps()} />)
     const trigger = container.querySelector('[data-testid="agent-seat"] [role="combobox"]') as HTMLElement
     fireEvent.click(trigger)
     const listbox = await screen.findByRole('listbox')
     const options = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'))
-    expect(options).toHaveLength(14)
+    // 行数按夹具复算（自动 + 每枚 preset + 纯生成）：写死条数时目录增员这里是假绿
+    expect(options).toHaveLength(TWELVE.length + 2)
     expect(options[0]!.textContent).toContain('自动（按需求）')
     expect(options.at(-1)!.textContent).toContain('直接生成（不归属智能体）')
+    await userEvent.keyboard('{Escape}')
+  })
+
+  test('1107 第二批 WP-UI：preset 行说明取描述符现文，截断钩子带 `title` 全文', async () => {
+    const longText = '这是一句刻意写长的描述语，用来验证说明行只占两行而全文仍可悬停取到'.repeat(3)
+    const THREE = [
+      { ...agent('agent-long', '长说明员', ['create']), description: longText },
+      { ...agent('agent-short', '短说明员', ['create']), description: '短句说明' },
+      agent('agent-bare', '无说明员', ['create']),
+    ]
+    agentCatalogStore.set(THREE as never)
+    const { container } = render(<WorkspaceComposer {...composerProps()} />)
+    fireEvent.click(container.querySelector('[data-testid="agent-seat"] [role="combobox"]') as HTMLElement)
+    const listbox = await screen.findByRole('listbox')
+    const rows = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'))
+    // 行数按夹具复算（自动 + 每枚 preset + 纯生成）：改前这里写死 5，与上面那句注释互打
+    expect(rows).toHaveLength(THREE.length + 2)
+    const rowOf = (name: string) => rows.find((row) => (row.textContent ?? '').includes(name)) as HTMLElement
+    for (const name of ['长说明员', '短说明员']) {
+      const desc = rowOf(name).querySelector<HTMLElement>('.composer-seat-desc') as HTMLElement
+      expect(desc, `${name} 的说明行没挂上截断钩子`).toBeTruthy()
+      expect(desc.getAttribute('title'), `${name} 的说明行没有悬停全文`).toBe(desc.textContent)
+    }
+    expect(rowOf('长说明员').querySelector('.composer-seat-desc')?.textContent).toBe(longText)
+    expect(rowOf('短说明员').querySelector('.composer-seat-desc')?.textContent).toBe('短句说明')
+    // 说明来自注册表，不是界面侧写死的那句「手动」；描述符没给这句话就不落第二行
+    expect(rowOf('长说明员').textContent).not.toContain('手动指定')
+    expect(rowOf('无说明员').querySelector('.so-option__description')).toBeNull()
+    // 自动/纯生成两行同形制（同一枚钩子），浮层自身带上样式够得到的类
+    expect(rows[0].querySelector('.composer-seat-desc')?.getAttribute('title')).toBeTruthy()
+    expect(document.querySelector('.so-select__menu.composer-seat-menu')).toBeTruthy()
+    await userEvent.keyboard('{Escape}')
+  })
+
+  /**
+   * 1107 第二批收口 X4：上面两枚条数锁读的是手写夹具，真实目录（内置清单 15 枚）与三枚新角色
+   * 从下拉里缺席也不会红。本例把夹具换成 `AGENT_PRESET_MANIFEST` 的逐枚投影——条数与名单同源，
+   * 三枚新 id 再逐枚点名一次（档名 + 描述符说明都得在那一行上）。
+   */
+  test('1107 第二批收口 X4：真实目录逐枚进座位下拉，三枚新角色点名在场', async () => {
+    const catalog = AGENT_PRESET_MANIFEST.map((entry) => {
+      const descriptor = entry.preset.descriptor
+      return {
+        presetId: descriptor.presetId,
+        name: descriptor.name,
+        version: descriptor.version,
+        capabilities: descriptor.capabilities,
+        available: descriptor.available,
+        description: descriptor.description,
+        forms: descriptor.forms,
+      }
+    })
+    agentCatalogStore.set(catalog as never)
+    const { container } = render(<WorkspaceComposer {...composerProps()} />)
+    fireEvent.click(container.querySelector('[data-testid="agent-seat"] [role="combobox"]') as HTMLElement)
+    const listbox = await screen.findByRole('listbox')
+    const rows = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'))
+    // 条数由清单复算（自动 + 每枚 preset + 纯生成）：本例的目录是测试自己按 manifest 铺进下拉的，
+    // 红只证明「渲染层把 manifest 逐枚铺进下拉」；宿主装配腿与 `agents:list` 出参形状不在本例射程内，
+    // 装配完整性另见 tests/domain/agent-preset-manifest.test.ts。
+    expect(rows).toHaveLength(AGENT_PRESET_MANIFEST.length + 2)
+    const listed = rows.map((row) => row.textContent ?? '').join('\n')
+    for (const entry of AGENT_PRESET_MANIFEST) {
+      expect(listed, `座位下拉里没有 ${entry.pluginId} 的档名`).toContain(entry.preset.descriptor.name)
+    }
+    for (const presetId of ['agent-video-blogger', 'agent-ad-creative', 'agent-novelist']) {
+      const entry = AGENT_PRESET_MANIFEST.find((item) => item.pluginId === presetId)
+      expect(entry, `内置清单里没有 ${presetId}`).toBeTruthy()
+      const name = String(entry!.preset.descriptor.name)
+      const row = rows.find((node) => (node.textContent ?? '').includes(name)) as HTMLElement
+      expect(row, `座位下拉里没有 ${presetId} 那一行`).toBeTruthy()
+      // 1107 收口第二轮 F-6：toContain('') 恒真，说明位为空时上一枚断言会静默放行——先钉下限再比子串
+      const desc = String(entry!.preset.descriptor.description)
+      expect(desc.length, `${presetId} 的描述符没有说明`).toBeGreaterThan(0)
+      expect(row.textContent, `${presetId} 那行没带描述符说明`).toContain(desc)
+    }
     await userEvent.keyboard('{Escape}')
   })
 

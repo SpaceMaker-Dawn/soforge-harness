@@ -69,6 +69,7 @@ import {
 import { showToast } from '@/services/toast'
 import {
   clearAgentContext,
+  hydratedAgentSeat,
   pruneAgentContext,
   pruneWorkspaceDefaults,
   readAgentContext,
@@ -76,6 +77,7 @@ import {
   readAgentSeatSource,
   readPromptOrganizeEnabled,
   resolveEffectiveMode,
+  resolveEffectiveSeat,
   writeAgentContext,
   writePromptOrganizeEnabled,
   type AgentModeSource,
@@ -92,6 +94,7 @@ import {
 } from '@/services/agents'
 import { loadPromptPresets } from '@/services/prompt-presets'
 import { resolvePromptPresets, sessionProjectionMessages } from '@desktop/shared/workspace'
+import { enabledAgentEntries } from '@desktop/shared/agents'
 import { agentGateSuggestionOf, applyAgentSnapshot, beginAgentMessage, isActiveAgentRun, isTerminalAgentRun } from '@/workspace/agentCard'
 import { lockedAgentOf, useAgentLockGuard } from '@/workspace/agentLock'
 import {
@@ -408,6 +411,30 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     const passThroughArmedValue = usePassThroughArmed(activeSessionId)
     const agentCatalog = useAgentCatalog()
     const agentSettings = useAgentSettings()
+    /**
+     * 1107 第二批 WP-DEFAULT：座位轴是否被用户在本视图真动过（两处手选入口 = `selectAgent` 与
+     * `pickSeat` 的自动分派分支）；下面的水合补算据此让位，与形态轴的 `modeTouchedRef` 同处置位。
+     */
+    const seatTouchedRef = useRef(false)
+    /**
+     * 1107 第二批 WP-DEFAULT：默认座位的水合补算——`activeWorkspaceId`（上面那枚异步恢复）与智能体目录
+     * 都是到货才有的，首帧只能落在内置层（自动分派），设了工作区默认座位的用户每次重启后要点一次「新会话」才纠正。
+     * 形态轴的同一问题由 1096 第 3 轮 N3-01 补过，这里按同一条链补座位轴：手选过（`seatTouchedRef`）或本会话
+     * 已记账（链落 `session` 层）都原样保留；取数口径只在 `hydratedAgentSeat` 里，本文件不点名 preset id 字面量。
+     * 目录/启停名单也参与依赖：名单到货后按同一把 `selectableSeatIds` 夹取一次（未到货那轮不夹，见该函数）。
+     */
+    useEffect(() => {
+      const seat = hydratedAgentSeat(
+        activeWorkspaceId,
+        activeSessionIdRef.current,
+        activeAgentIdRef.current,
+        seatTouchedRef.current,
+        selectableSeatIds(),
+      )
+      if (!seat) return
+      setActiveAgentId(seat.presetId)
+      setSeatSource(seat.seatSource)
+    }, [activeWorkspaceId, agentCatalog, agentSettings])
     const agentRunState = useAgentRunState()
     // FE-15：已绑定会话不原地换智能体——先弹确认面，确认后新建会话再落目标 preset。
     // 锁值只读投影，写门禁仍在宿主；这里不新增任何锁定复检。
@@ -474,6 +501,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       setActiveAgentId(presetId)
       // Q-08：座位一动即记为手动改选，锁定态据此显「手动改选」徽章
       setSeatSource('manual')
+      seatTouchedRef.current = true // 1107 第二批 WP-DEFAULT：手选与记账同处置位，水合补算不得覆写用户这一轮的选座
       if (!presetId) {
         const modeSource = sessionId ? readAgentModeSource(sessionId) : 'auto'
         // 1094：手选「直接生成」与「从未判定」要分得开——这里留 manual + 空 presetId 的行
@@ -524,6 +552,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         }
         setActiveAgentId(null)
         setSeatSource('auto')
+        seatTouchedRef.current = true // 1107 第二批 WP-DEFAULT：「改回自动」同样是手选，工作区默认不得再把它补算回去
         requestAnimationFrame(() => composerRef.current?.focusInput())
         return
       }
@@ -922,6 +951,11 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         setView('welcome')
         setStageTitleText(null)
         setStageState(null)
+        // 1107 收口第二轮 G1：本腿换了活动工作区却不写座位，座位纠偏此前只由上面那条水合补算承担，
+        // 而补算让位给「本视图动过座位」那枚标记——离开被删空的默认工作区时必须把它交回去，否则新
+        // 工作区配的默认座位永远落不下来（要到点「新会话」或选中某会话才被纠正）。不走整段清线程态，
+        // 那条会连带清投影与正文位，本批只要这一枚复位。
+        seatTouchedRef.current = false
       }
     }, [activeWorkspaceId, sessions, workspaces, setActiveSessionId, setActiveWorkspaceId, setMessages, setStageState, setStageTitleText, setView])
 
@@ -979,6 +1013,11 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         setActiveAgentId(locked)
         setComposerMode(mode)
       }
+      // 1107 第二批收口 X2：投影把座位钉回锁值也算「本视图动过座位」，必须与两处手选入口同处置位。
+      // 漏置位时存在一个窗：锁在场但 `session.<id>` 行不在（本函数只在 `ownsMode` 时写盘）⇒ 上面的
+      // 默认座位水合腿只认链的 `session` 层，目录到货那一次重算会把锁值换成工作区默认（水合腿体内只
+      // 改归属与来源、不写盘），并令下一次真用户动作的记账按错的那枚落。
+      seatTouchedRef.current = true
       // Q-08：投影把归属钉回锁值时，来源也按本机记忆重读（缺字段的老记录读作 manual）
       const source = readAgentSeatSource(sessionId)
       setSeatSource(source)
@@ -1480,6 +1519,10 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       // 那一层 = 内置兜底，正是换账号 / 退出工作区时该落的位；`clearThreadState` 同函数名但工作区仍在，读工作区层。
       setComposerMode(defaultComposerMode(activeWorkspaceIdRef.current))
       setSeatSource('auto')
+      // 1107 收口第二轮 G2：本函数把座位与形态都清零了，「本视图动过座位」那枚标记必须同批清零——
+      // 换账号不重挂视图（宿主侧没给 `WorkspaceView` 挂 key），留着上一账号的置位会把新账号工作区配的
+      // 默认座位一直闸在自动分派那一档。形态轴的同款不对称按 G4 只挂账，本批不顺手改。
+      seatTouchedRef.current = false
       dismissModeUndo()
       // 1095 B1/B2：会话与线程都要归零，在途窗口与「框里有章节正文」都不该跟到下一个会话
       setAgentRunStarting(null)
@@ -1548,7 +1591,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           sorted.find((item) => item.isDefault)?.id ??
           null
         setActiveWorkspaceId(activeId)
-        if (activeId) { writeLastWorkspace(targetUserId, activeId); syncAuthTierMirror() } // 1097 第 36 轮 R-1：换账号重载后指针被重设 ⇒ 同批重镜像。载盘不排在这条腿后面：`resetAuthTierMemory` 那条复位腿（调用点在 `:1100`，这里故意不带括器写——`tests/renderer/auth-tier-host-mirror-reset.test.ts:186` 是按整文件串计数 WV 调用点的，注释里出现同名带括号的串会把它算成第二处）同步跑完「清内存 → 按新归属载盘 → 推镜像」才轮到 `loadSessions`，且用户层读侧 `rawWorkspaceTier()` 每次实时读盘（`services/auth-tier-prefs.ts:290-294`）⇒ 这里挂重镜像不会推一个「尚未载盘」的默认值
+        if (activeId) { writeLastWorkspace(targetUserId, activeId); syncAuthTierMirror() } // 1097 第 36 轮 R-1：换账号重载后指针被重设 ⇒ 同批重镜像。载盘不排在这条腿后面：`resetAuthTierMemory` 那条复位腿（调用点在本文件 `storeSignature` effect 体内、`loadSessions` 之前那一行，这里故意不带括器写——`tests/renderer/auth-tier-host-mirror-reset.test.ts` 里源码锁⑤那条按整文件串计数 WV 调用点的，注释里出现同名带括号的串会把它算成第二处）同步跑完「清内存 → 按新归属载盘 → 推镜像」才轮到 `loadSessions`，且用户层读侧 `rawWorkspaceTier()`（`services/auth-tier-prefs.ts` 体内，每次实时读盘）⇒ 这里挂重镜像不会推一个「尚未载盘」的默认值
         applySessionDocs(docs.filter((doc) => known.has(doc.workspaceId)), true)
         const lastId = prefsService.state.restoreLastSession
           ? readLastSession(targetUserId)
@@ -2454,10 +2497,14 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       setProjection(null)
       setMessages([])
       setPrompt('')
-      setActiveAgentId(null)
-      // 清空线程仍留在本工作区：形态回到**该工作区**配的默认会话态（帧 17 的用户层）
+      // 清空线程仍留在本工作区：形态与座位都回到**该工作区**配的默认值（帧 17 的用户层）。
+      // 1107 第二批 WP-DEFAULT：座位接同一条链——没配默认座位时 `presetId` 为 null、来源仍是 auto，
+      // 即用户可见行为与本行改前逐字一致；配过的才落那一枚。
+      const threadDefault = resolveEffectiveSeat(null, activeWorkspaceIdRef.current, selectableSeatIds())
+      setActiveAgentId(threadDefault.presetId)
+      // 原「形态回到该工作区配的默认会话态」的口径由 `defaultComposerMode` 继续承载
       setComposerMode(defaultComposerMode(activeWorkspaceIdRef.current))
-      setSeatSource('auto')
+      setSeatSource(threadDefault.seatSource)
       dismissModeUndo()
       // 1095 B1/B2：与 `resetWorkspaceState` 同口径——在途窗口与章节正文位一起归零
       setAgentRunStarting(null)
@@ -2737,6 +2784,18 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       }
     }
 
+    /**
+     * 1107 第二批 WP-DEFAULT：默认座位可认领的名单基准——与 composer 的 `enabledAgentEntries` +
+     * `onSeatSelect`（拒 `!available` 行）、设置页的默认座位下拉同源，目录未到货时返回 `null`
+     * 表示「这一轮不夹」（首屏不得按空名单误清，与 1089 R-08 同一条时序）。
+     */
+    function selectableSeatIds(): readonly string[] | null {
+      if (agentCatalog.length === 0) return null
+      return enabledAgentEntries(agentCatalog, agentSettings)
+        .filter((item) => item.available)
+        .map((item) => item.presetId)
+    }
+
     function selectSession(session: WorkspaceSession, silent = false) {
       if (session.workspaceId !== activeWorkspaceIdRef.current) {
         setActiveWorkspaceId(session.workspaceId)
@@ -2759,7 +2818,11 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         && agentCatalog.length > 0
         && !agentCatalog.some((item) => item.presetId === remembered?.presetId)
       if (staleAgent) clearAgentContext(session.id)
-      setActiveAgentId(staleAgent ? null : remembered?.presetId ?? null)
+      // 1107 第二批 WP-DEFAULT：座位取值收进唯一入口 `resolveEffectiveSeat`（会话记忆 > 工作区层 > 内置层）。
+      // 会话行在场时它逐字复述原水合口径（含「手选直接生成」的空 presetId = 会话层的显式决定，不下探），
+      // 变化只在**无行**那一段：坏 preset 清行后与新会话一样落本工作区配的默认座位，没配仍是自动分派。
+      const seatResolution = resolveEffectiveSeat(session.id, workspaceId, selectableSeatIds())
+      setActiveAgentId(seatResolution.presetId)
       // 1094 会话态可扩展轮（帧 17 Q-18 已拍）：形态取值收进唯一入口 `resolveEffectiveMode`——
       // 会话记忆 > 工作区层 > 内置层 > 注册表首项；坏 preset 清行后自然落到下面的层。
       // 原「无记忆即默认创作」的口径由「内置层 = create」继续承载，不再是函数恒值。
@@ -2777,7 +2840,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       }
       // 1094 Q-08：来源随会话记忆一起恢复（无记录 = 从未手选 = auto；老行缺字段 = manual）。
       // 必须排在 `clearAgentContext` 之后读——坏 preset 清行后应回到自动座位。
-      setSeatSource(readAgentSeatSource(session.id))
+      // 第二批 WP-DEFAULT：改读上面那条链的 `seatSource`（会话层与原 `readAgentSeatSource` 逐字同值；
+      // 工作区默认层绑到的座位按 manual 记，因为 auto + presetId 在判定核里恒被忽略）。
+      setSeatSource(seatResolution.seatSource)
       // Q-05 + 1089 第三批（A2）：极简报有历史越界技能的会话回到文生图，夹取只在 applySkillSlot 一处判
       applySkillSlot(session.mode)
       setView('thread')

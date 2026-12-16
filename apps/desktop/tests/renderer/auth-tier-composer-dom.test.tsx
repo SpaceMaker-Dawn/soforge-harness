@@ -572,6 +572,53 @@ describe('1097 第 18c 轮 D-16-01 弹层说明行两行折行与 title 兜底',
     // 反证：共享的单行形制没被顺手改掉（1094「+」菜单的行数与高度由它承担）
     const shared = ruleBody(css, '.composer-add-item small {')
     expect(shared).toContain('white-space: nowrap')
+    const sharedRow = ruleBody(css, '.composer-add-item {')
+    expect(sharedRow, '1094「+」菜单的行不该被一起改成换行').not.toContain('flex-wrap')
+  })
+
+  /**
+   * 1107 第二批 WP-SEC-FORM A1：档位行从「名右侧折两行」改成「名在上、说明在下」的堆叠。
+   * jsdom 不跑真实布局（同 D-16-01 的取舍），故判据落产物层 CSS 文本：整段占满一行 + 说明排第二行 +
+   * ✓ 自声明对齐与右靠；三条都只在 `.auth-tier-menu` 作用域内生效（反证同上，仍钉共享规则未被顺带动过）。
+   */
+  test('档位行形制：说明整段占行尾（order 到第二行）、✓ 自声明居中与右靠', () => {
+    const css = readFileSync(join(RENDERER, 'styles/desktop.css'), 'utf8')
+    const row = ruleBody(css, '.auth-tier-menu .auth-tier-row {')
+    expect(row).toContain('flex-wrap: wrap')
+    const desc = ruleBody(css, '.auth-tier-menu .auth-tier-row small {')
+    expect(desc).toMatch(/order:\s*1/)
+    expect(desc).toMatch(/flex:\s*0 0 100%/)
+    // 两行上限这条是本批叠在旧形制上的，不是替换：丢了它 D-16-01 的实拍结论就回退
+    expect(desc).toMatch(/-webkit-line-clamp:\s*2/)
+    const check = ruleBody(css, '.auth-tier-menu .auth-tier-check {')
+    expect(check).toContain('align-self: center')
+    expect(check).toContain('margin-left: auto')
+  })
+
+  /**
+   * 1107 第二批 WP-SEC-FORM A2：设置页档位下拉补说明位——库侧只在 `option.description` 非空时渲染第二行，
+   * 所以「第二行在场」本身就是判据；期望文案与行数都取注册表（`defaultableAuthTiers()`），零新键零新 CSS。
+   */
+  test('设置页档位下拉每行都带说明位，文案取注册表 descKey 现文', async () => {
+    const user = userEvent.setup()
+    render(<SettingsAgentsPanel />)
+    const trigger = screen
+      .getByTestId('settings-default-tier-select')
+      .querySelector('[role="combobox"]') as HTMLButtonElement
+    await user.click(trigger)
+    const listbox = await screen.findByRole('listbox')
+    const rows = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'))
+    const expected = defaultableAuthTiers()
+    // 行数由注册表复算：档位表加一行 defaultable = 这里自动多一行（点名条数在改表时会假绿）
+    expect(rows).toHaveLength(expected.length)
+    for (const [index, row] of expected.entries()) {
+      const copyKey = row.descKey.replace(/^authTier\./, '')
+      const desc = rows[index].querySelector('.so-option__description')
+      expect(desc, `${row.id} 的说明位没渲染 ⇒ 库侧拿不到 description`).toBeTruthy()
+      expect(desc?.textContent, `${row.id} 的说明位不是注册表现文`).toBe(tierCopy[copyKey])
+      expect(rows[index].textContent).toContain(tierCopy[`${row.id}.label`])
+    }
+    await user.keyboard('{Escape}')
   })
 })
 

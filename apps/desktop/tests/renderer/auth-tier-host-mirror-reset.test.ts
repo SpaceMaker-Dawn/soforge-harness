@@ -35,12 +35,12 @@ import { authTierPolicyOverride, BUILTIN_DEFAULT_TIER, type AuthTierId } from '@
  *   桥面**真的**收到复位值 `{ policyOverride: 'ask' }`，且不残留 `policyReason`、不出现档名字符串。
  *
  * 回退探针（结果写回报告）：删掉 `App.tsx` 的两处接线行 ⇒ 第 1/2 例红；把 `pruneSessionTiers()`
- * 退回「只删键不重推」的原形 ⇒ 第 5 例红；把 `WorkspaceView.tsx:1369` 的调用删掉 ⇒ 第 3 例红。**第 25 轮追加两枚**：把 `writeSessionTier()` 的同值早退补回来 ⇒ R-1 效力例红（其余例不受影响）；拆掉 `handleAuthExpired()` 里那句复位 ⇒ 锁①的计数锁与锁④同时红。三枚探针都是整行替换，行号零位移。**第 29 轮追加三枚**：拆掉 `WorkspaceView.tsx` 的换账号复位接线 ⇒ 锁⑤红；去掉 `pruneSessionTiers()` 的存活会话那一眼 ⇒ B1 反证 B 红；把 `pushedTier` 的赋值搬回结算前 ⇒ A2 效力例红（三枚也都是整行替换）。
+ * 退回「只删键不重推」的原形 ⇒ 第 5 例红；把 `WorkspaceView.tsx` 里 `applySessionDocs()` 体内那行 prune 删掉 ⇒ 第 3 例红。**第 25 轮追加两枚**：把 `writeSessionTier()` 的同值早退补回来 ⇒ R-1 效力例红（其余例不受影响）；拆掉 `handleAuthExpired()` 里那句复位 ⇒ 锁①的计数锁与锁④同时红。三枚探针都是整行替换，行号零位移。**第 29 轮追加三枚**：拆掉 `WorkspaceView.tsx` 的换账号复位接线 ⇒ 锁⑤红；去掉 `pruneSessionTiers()` 的存活会话那一眼 ⇒ B1 反证 B 红；把 `pushedTier` 的赋值搬回结算前 ⇒ A2 效力例红（三枚也都是整行替换）。
  */
 
 // tests/renderer → apps/desktop → apps → 仓根：四跳（上跳数同 `tests/renderer/external-confirm-wait.test.ts`、`tests/renderer/auth-tier-registry.test.ts` 的 ROOT）
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('//')).join('\n') // 第 36 轮 N-4：本件五枚源码锁（锁①②③④⑤）的 `toContain` 与全文本计数一律改走「代码面」——把 `App.tsx:501` 或 `WorkspaceView.tsx:1100` 整行加 `// ` 前缀，旧口径下文本仍在：计数不掉、同形串仍命中 ⇒ 接线被注释掉也全绿。口径同 `auth-tier-storage.test.ts`：只剔 trimStart 后以 // 开头的整行，不剥「// 到行尾」
+const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('//')).join('\n') // 第 36 轮 N-4：本件五枚源码锁（锁①②③④⑤）的 `toContain` 与全文本计数一律改走「代码面」——把 `App.tsx:501` 或 `WorkspaceView.tsx` 的 `storeSignature` effect 那处复位整行加 `// ` 前缀，旧口径下文本仍在：计数不掉、同形串仍命中 ⇒ 接线被注释掉也全绿。口径同 `auth-tier-storage.test.ts`：只剔 trimStart 后以 // 开头的整行，不剥「// 到行尾」
 const APP = 'apps/desktop/src/renderer/src/App.tsx'
 const WORKSPACE = 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'
 

@@ -780,7 +780,7 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
         system: '你是资深的视频平台起号操盘手与长线选题策划。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
         instruction: `请读下面的账号现状与热点素材，做一次起号诊断，严格输出 JSON 对象，字段约定：
 {
-  "accountStage": "账号阶段：冷启动 / 涨粉期 / 瓶颈期，各附一句依据",
+  "accountStage": "账号阶段：冷启动 / 涨粉期 / 瓶颈期，各附一句依据；素材不足以判账号阶段时标「待用户确认」",
   "routePlan": "起号路线：主打赛道、差异化位置与前三个月里程碑",
   "topicBoard": ["选题排期条目：选题、可跟的热点窗口与可复用角度"],
   "openingGuards": ["开场抓手：前几秒凭什么留人，逐条"],
@@ -832,7 +832,8 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     /**
      * 可溯源（video-blogger 独占）：起号路线 / 选题排期 / 更新节奏 / 账号现状 / 开场抓手 / 长线选题
      *   出处：packages/harness-agent/src/presets/video-blogger.ts、agents/video-blogger/AGENT.md
-     *   （复算结论：「热点」「运营」单字形制跨多份语料 → 只取复合形制；「钩子」按帧 10 归属 script，
+     *   （复算结论：「运营」单字形制跨 retail-ops 与本角色、不可作独占词；「热点」只命中本角色自家语料，
+     *   本记录仍不把单字形制放进一级词、语料里一律写复合形制（「热点窗口」「热点素材」）；「钩子」按帧 10 归属 script，
      *   本角色语料一律说「开场抓手」，不写「钩子」，否则撞 C-09b 的跨职责词判据）
      */
     routingKeywords: {
@@ -892,7 +893,8 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
      * 可溯源（ad-creative 独占）：创意概念 / 主视觉方向 / 广告脚本 / 广告创意 / 产品视觉广告 / 卖点提炼
      *   出处：packages/harness-agent/src/presets/ad-creative.ts、agents/ad-creative/AGENT.md
      *   （复算结论：「卖点」与「商品资料」已在 agent-retail-ops 的占位文案同现、单字形制进不了一级 →
-     *   只取「卖点提炼」；「投放」「转化」归 ecommerce，本角色语料一律写「广告位」「买量」；
+     *   只取「卖点提炼」；「投放」是 ecommerce 的可溯源独占词，而「转化」只在 ecommerce 的口语别名与二级线索
+     *   里出现（本文件 `context` 槽）、合并语料面 0 命中——两边语料都不写它，本角色一律写「广告位」「买量」；
      *   「分镜脚本」「画幅」归 storyboard，本角色改说「广告脚本」「尺寸比例」）
      */
     routingKeywords: {
