@@ -11,6 +11,7 @@ import type {
 import { authService, authStore } from '@/services/auth'
 import { authTierRunPolicy } from '@/services/auth-tier-prefs'
 import { hasDesktopBridge } from '@/services/desktop'
+import { settleDraftModelPromotion } from '@/services/models'
 import { desktopBridge } from '@/runtime/adapters/electron/bridge'
 import { isActiveAgentRun } from '@/workspace/agentCard'
 
@@ -169,6 +170,9 @@ export async function startAgentRun(agentId: string, input: AgentRunInput): Prom
   if (!b) throw new Error('桌面桥接不可用')
   const scope = accountScope()
   if (!scope.userId) throw new AgentRequestError('forbidden', '未登录，无法运行智能体')
+  // 1111 收口批：草稿模型选行在会话诞生时异步转交，宿主是按会话 id 现读的——
+  // 不等落账就先起运行，首轮会按默认链取数（选了却没用上）。转交失败不阻断，回落生效链。
+  await settleDraftModelPromotion()
   const snapshot = unwrap<AgentRunSnapshot>(
     await b.agentsRun({
       presetId: agentId,

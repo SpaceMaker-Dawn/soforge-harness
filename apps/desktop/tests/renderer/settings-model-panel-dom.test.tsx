@@ -61,11 +61,20 @@ vi.mock('@/services/models', () => ({
   setModelEnabled: vi.fn(async () => fakes.snapshot.state),
   deleteModel: vi.fn(async () => fakes.snapshot.state),
   saveModel: vi.fn(async () => fakes.snapshot.state),
+  // 1111 R-04 的读侧替身：默认回空清单，用例各自 mockResolvedValueOnce/mockRejectedValueOnce
+  listRemoteModels: vi.fn(async () => ({ models: [] as string[], truncated: false })),
 }))
 
 vi.mock('@/services/toast', () => ({ showToast: vi.fn() }))
 
-import { deleteModel, ensureModelsLoaded, probeModel, saveModel, setModelEnabled } from '@/services/models'
+import {
+  deleteModel,
+  ensureModelsLoaded,
+  listRemoteModels,
+  probeModel,
+  saveModel,
+  setModelEnabled,
+} from '@/services/models'
 import { SettingsModelPanel } from '@/components/settings/SettingsModelPanel'
 
 function connectionOf(overrides: Partial<ModelConnectionPublic> = {}): ModelConnectionPublic {
@@ -212,7 +221,7 @@ beforeEach(() => {
 })
 
 describe('模型设置面板（外壳拆除 / 抽屉表单 / 接入方式联动）', () => {
-  test('① 「模型连接」外壳已删：连接行与「全局默认」同卡，开关 + 三枚动作仍在卡内', () => {
+  test('① 页面只剩一张连接卡：「全局默认」整层退场，卡尾只留一句无按钮的说明', () => {
     render(<SettingsModelPanel />)
     // 全页只剩一个小节、一张卡
     expect(document.querySelectorAll('.settings-page .settings-section')).toHaveLength(1)
@@ -221,12 +230,18 @@ describe('模型设置面板（外壳拆除 / 抽屉表单 / 接入方式联动�
     expect(screen.queryByRole('heading', { name: '模型连接' })).toBeNull()
     expect(screen.queryByText('MODEL CONNECTIONS')).toBeNull()
     expect(card.textContent).not.toContain('支持 OpenAI')
-    // 小节改口为「全局默认」（1076b 激活入口退场后，这一栏只描述没人显式选时的取数链）
-    expect(screen.getByRole('heading', { name: '全局默认' })).toBeInTheDocument()
-    expect(screen.getByText('GLOBAL DEFAULT')).toBeInTheDocument()
+    // 1111 V-01／V-03：小节头（标题 + mono）、来源徽章行与「测试全局默认」按钮整枚退场，
+    // 且不以任何次要形态回归（文档级筛，不限卡内）
+    expect(screen.queryByRole('heading', { name: '全局默认' })).toBeNull()
+    expect(screen.queryByText('GLOBAL DEFAULT')).toBeNull()
     expect(screen.queryByText('当前生效')).toBeNull()
+    expect(screen.queryByRole('button', { name: '测试全局默认' })).toBeNull()
     expect(within(card).queryByText('全局默认')).toBeNull()
-    expect(within(card).getByRole('button', { name: '测试全局默认' })).toBeInTheDocument()
+    // 默认链说明搬到卡尾一句 `foot-note`（复用退场前那行现文，零新键）
+    const note = card.querySelector<HTMLElement>('.foot-note')
+    expect(note, '卡尾缺默认链说明').not.toBeNull()
+    expect(note?.textContent).toContain('会话区的模型选择只作用当前会话')
+    expect(note?.querySelector('button')).toBeNull()
     // 两条连接行都并进同一张卡（行内含各自的开关与三枚动作钮）
     expect(connectionRows(card)).toHaveLength(2)
     for (const name of ['工作机 Ollama', '备用 DeepSeek']) {
@@ -368,7 +383,7 @@ describe('模型设置面板（外壳拆除 / 抽屉表单 / 接入方式联动�
     const user = userEvent.setup()
     render(<SettingsModelPanel />)
     const dialog = await openDrawer(user)
-    await user.type(within(dialog).getByLabelText('模型 ID'), 'qwen2.5-coder')
+    await user.type(within(dialog).getByLabelText(/模型 ID/), 'qwen2.5-coder')
     await user.click(within(dialog).getByRole('button', { name: /本地服务/ }))
     expect(within(dialog).queryByLabelText('API Key')).toBeNull()
     await user.click(within(dialog).getByRole('button', { name: '保存' }))
@@ -433,7 +448,7 @@ describe('模型设置面板（外壳拆除 / 抽屉表单 / 接入方式联动�
     expect(within(add).getByRole('heading', { name: '添加模型连接' })).toBeInTheDocument()
     expect(within(add).getByLabelText('名称')).toHaveValue('')
     expect(within(add).getByLabelText('接口地址')).toHaveValue('')
-    expect(within(add).getByLabelText('模型 ID')).toHaveValue('')
+    expect(within(add).getByLabelText(/模型 ID/)).toHaveValue('')
     expect(within(add).getByLabelText('API Key')).toHaveValue('')
     // hasKey 属于上一条连接，不该带进新增表单（「清除已保存的密钥」勾选随之消失）
     expect(within(add).queryByLabelText('清除已保存的密钥')).toBeNull()
@@ -663,7 +678,7 @@ describe('模型设置面板（加载态三支 / 接入方式落库）', () => {
     const user = userEvent.setup()
     render(<SettingsModelPanel />)
     const dialog = await openDrawer(user)
-    await user.type(within(dialog).getByLabelText('模型 ID'), 'qwen2.5-coder')
+    await user.type(within(dialog).getByLabelText(/模型 ID/), 'qwen2.5-coder')
     await user.click(within(dialog).getByRole('button', { name: /本地服务/ }))
     const input = await saveDraftOf(user, dialog)
     expect(input).toMatchObject({ kind: 'local', baseUrl: 'http://127.0.0.1:11434/v1' })
@@ -836,7 +851,7 @@ describe('模型设置面板（新建不点卡：方式现算，点过卡才粘�
     const user = userEvent.setup()
     render(<SettingsModelPanel />)
     const dialog = await openDrawer(user)
-    await user.type(within(dialog).getByLabelText('模型 ID'), 'llama3')
+    await user.type(within(dialog).getByLabelText(/模型 ID/), 'llama3')
     await user.type(within(dialog).getByLabelText('接口地址'), 'http://192.168.1.5:11434/v1')
     // 前置：该地址既没命中预设、也不是环回，只有「地址形状」这一级能判对
     expect(matchModelPreset('http://192.168.1.5:11434/v1'), '前置：地址竟命中了预设').toBe(CUSTOM_PROVIDER_ID)
@@ -853,7 +868,7 @@ describe('模型设置面板（新建不点卡：方式现算，点过卡才粘�
     const user = userEvent.setup()
     render(<SettingsModelPanel />)
     const dialog = await openDrawer(user)
-    await user.type(within(dialog).getByLabelText('模型 ID'), 'gpt-4o-mini')
+    await user.type(within(dialog).getByLabelText(/模型 ID/), 'gpt-4o-mini')
     await user.type(within(dialog).getByLabelText('接口地址'), 'https://api.openai.com/v1')
     expect(matchModelPreset('https://api.openai.com/v1'), '前置：地址须命中 openai 预设').toBe('openai')
     expect(providerValueText(dialog)).toContain('OpenAI')
@@ -903,6 +918,414 @@ describe('模型设置面板（新建不点卡：方式现算，点过卡才粘�
     expect(matchModelPreset(baseUrl.value), '前置：新地址须未命中预设').toBe(CUSTOM_PROVIDER_ID)
     const input = await saveDraftOf(user, dialog)
     expect(input).toMatchObject({ id: 'conn-stored-remote', kind: 'remote', baseUrl: 'https://gateway.example.com/v1' })
+  })
+})
+
+describe('模型设置面板（1111 型号候选区 / 批量新增 / 手填兜底）', () => {
+  const DEEPSEEK_URL = 'https://api.deepseek.com/v1'
+  const SECRET = 'sk-candidate-secret'
+
+  /** 候选取数带 320ms 防抖，`waitFor` 默认 1s 窗口够用 */
+  async function fillRemote(
+    user: ReturnType<typeof userEvent.setup>,
+    dialog: HTMLElement,
+    url = DEEPSEEK_URL,
+    key = SECRET,
+  ) {
+    await user.type(within(dialog).getByLabelText('接口地址'), url)
+    await user.type(within(dialog).getByLabelText('API Key'), key)
+    await waitFor(() => expect(listRemoteModels).toHaveBeenCalledTimes(1))
+  }
+
+  function modelsBox(dialog: HTMLElement): HTMLElement | null {
+    return dialog.querySelector<HTMLElement>('.models')
+  }
+
+  function candidateRows(dialog: HTMLElement): HTMLElement[] {
+    return Array.from(dialog.querySelectorAll<HTMLElement>('.models .mrow')).filter(
+      (node) => node.querySelector('.cbx'),
+    )
+  }
+
+  function headerText(dialog: HTMLElement): string {
+    return modelsBox(dialog)?.querySelector<HTMLElement>('.models-h')?.textContent ?? ''
+  }
+
+  function checkedIds(dialog: HTMLElement): string[] {
+    return candidateRows(dialog)
+      .filter((row) => row.querySelector('.cbx')?.getAttribute('aria-checked') === 'true')
+      .map((row) => row.querySelector('.cbx')?.getAttribute('aria-label') ?? '')
+  }
+
+  test('M1 地址与 Key 填齐就自动拉一次：候选行给型号名 + 原始 id，密钥不回显', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockResolvedValueOnce({
+      models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+      truncated: false,
+    })
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    // 未填齐时给的是「填好这两格就会自动取」的引导，不是「不支持列表」的误判
+    expect(headerText(dialog)).toContain('填好接口地址与 API Key 后自动获取可用型号')
+    await fillRemote(user, dialog)
+    const rows = candidateRows(dialog)
+    expect(rows.map((row) => row.querySelector('.txt small')?.textContent)).toEqual([
+      'deepseek-v4-flash',
+      'deepseek-v4-pro',
+    ])
+    expect(rows[0]?.querySelector('.txt b')?.textContent, '首行要有可读型号名').toBeTruthy()
+    expect(headerText(dialog)).toContain('共 2 个 · 已选 2 个')
+    // 出参只有型号 id：候选区任何一处都不得回显刚敲进去的密钥
+    expect(dialog.textContent).not.toContain(SECRET)
+    // 请求形制：一次 draft 取数，model 位刻意留空（用户正是先列再挑）
+    expect(listRemoteModels).toHaveBeenCalledWith({
+      draft: { name: '', baseUrl: DEEPSEEK_URL, model: '', apiKey: SECRET },
+    })
+  })
+
+  test('M2 本机方式不列候选（不拿远端 GET 打 127.0.0.1）', async () => {
+    const user = userEvent.setup()
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await user.click(within(dialog).getByRole('button', { name: /本地服务/ }))
+    await user.type(within(dialog).getByLabelText('接口地址'), 'http://127.0.0.1:11434/v1')
+    expect(modelsBox(dialog)).toBeNull()
+    expect(listRemoteModels).not.toHaveBeenCalled()
+    // 手填位仍是唯一入口（V-08）
+    expect(within(dialog).getByLabelText(/模型 ID/)).toBeInTheDocument()
+  })
+
+  test('M3 编辑态不列候选：那一腿的主键是这一行自己的型号', async () => {
+    const user = userEvent.setup()
+    render(<SettingsModelPanel />)
+    await user.click(within(rowOf(pageCard(), '备用 DeepSeek')).getByRole('button', { name: '编辑' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('API Key')).toHaveValue('')
+    expect(modelsBox(dialog)).toBeNull()
+    await waitFor(() => expect(listRemoteModels).not.toHaveBeenCalled())
+    // 编辑态标签回到「模型 ID」，页脚三件事也不出现（批量语义只属于新增）
+    expect(within(dialog).getByLabelText('模型 ID')).toBeInTheDocument()
+    expect(dialog.querySelector('.model-form-tally')).toBeNull()
+  })
+
+  test('M4 取数在途：只出加载中文案，不把手填位收掉', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockReturnValueOnce(new Promise(() => {}))
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    expect(headerText(dialog)).toContain('正在获取模型列表…')
+    expect(within(dialog).getByLabelText(/模型 ID/)).toBeInTheDocument()
+  })
+
+  test('M5 失败腿不阻塞保存：给重试入口，手填一枚照样能存（V-08）', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockRejectedValueOnce(new Error('远端 503'))
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    expect(headerText(dialog)).toContain('模型列表获取失败')
+    await user.click(within(dialog).getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(listRemoteModels).toHaveBeenCalledTimes(2))
+    await user.type(within(dialog).getByLabelText(/模型 ID/), 'deepseek-v4-flash')
+    const input = await saveDraftOf(user, dialog)
+    expect(input).toMatchObject({ model: 'deepseek-v4-flash', models: ['deepseek-v4-flash'] })
+  })
+
+  test('R6 勾两枚＝一次批量调用：载荷带 models 两位，model 取首枚', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockResolvedValueOnce({
+      models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+      truncated: false,
+    })
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    // 首次成功自动代勾（R-05），且未越过剩余额度
+    expect(checkedIds(dialog)).toEqual(['deepseek-v4-flash', 'deepseek-v4-pro'])
+    expect(dialog.querySelector('.model-form-tally')?.textContent).toContain('本次添加 2 条')
+    await user.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(saveModel).toHaveBeenCalledTimes(1))
+    const input = saveModel.mock.calls[0]?.[0]
+    expect(input).toMatchObject({
+      model: 'deepseek-v4-flash',
+      models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+      baseUrl: DEEPSEEK_URL,
+      kind: 'remote',
+    })
+    expect(input?.id, '新增流不该带 id').toBeUndefined()
+  })
+
+  test('R7 已添加的行标灰不可勾，且不进「本次添加」计数', async () => {
+    const user = userEvent.setup()
+    statusWith('ready', [
+      connectionOf(),
+      connectionOf({
+        id: 'conn-has-flash',
+        name: 'DeepSeek flash 行',
+        baseUrl: DEEPSEEK_URL,
+        model: 'deepseek-v4-flash',
+        hasKey: true,
+        kind: 'remote',
+      }),
+    ])
+    vi.mocked(listRemoteModels).mockResolvedValueOnce({
+      models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+      truncated: false,
+    })
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    const added = candidateRows(dialog)[0]
+    expect(added.className).toContain('is-added')
+    expect(added.querySelector('.cbx')).toBeDisabled()
+    expect(added.querySelector('.tagline')?.textContent).toBe('已添加')
+    expect(checkedIds(dialog)).toEqual(['deepseek-v4-pro'])
+    expect(headerText(dialog)).toContain('共 1 个 · 已选 1 个')
+  })
+
+  test('R8 额度只剩一枚时代勾数收在剩余额度内，页头同步给余量', async () => {
+    const user = userEvent.setup()
+    const many = Array.from({ length: 19 }, (_, index) =>
+      connectionOf({
+        id: `conn-${index}`,
+        name: `连接 ${index + 1}`,
+        baseUrl: `https://api${index}.example.com/v1`,
+        model: `m-${index}`,
+      }),
+    )
+    statusWith('ready', many)
+    vi.mocked(listRemoteModels).mockResolvedValueOnce({
+      models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+      truncated: false,
+    })
+    render(<SettingsModelPanel />)
+    expect(headActions().textContent).toContain('剩余可添加 1 个')
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    expect(checkedIds(dialog)).toEqual(['deepseek-v4-flash'])
+    expect(dialog.querySelector('.model-form-tally')?.textContent).toContain('剩余可添加 1 个')
+  })
+
+  test('R9「全选」在两态之间翻转，取消勾选后计数跟着归零', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockResolvedValueOnce({
+      models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+      truncated: false,
+    })
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    expect(checkedIds(dialog)).toHaveLength(2)
+    await user.click(within(dialog).getByRole('button', { name: '全选' }))
+    expect(checkedIds(dialog)).toHaveLength(0)
+    expect(dialog.querySelector('.model-form-tally')?.textContent).toContain('本次添加 0 条')
+    await user.click(within(dialog).getByRole('button', { name: '全选' }))
+    expect(checkedIds(dialog)).toHaveLength(2)
+    // 单枚取消也只动那一枚
+    await user.click(within(dialog).getByRole('checkbox', { name: 'deepseek-v4-pro' }))
+    expect(checkedIds(dialog)).toEqual(['deepseek-v4-flash'])
+  })
+
+  test('R10 手填一枚未点「加为一条」时明示，点了才并入同一条保存腿', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockResolvedValueOnce({
+      models: ['deepseek-v4-flash'],
+      truncated: false,
+    })
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    const manual = within(dialog).getByLabelText(/模型 ID/) as HTMLInputElement
+    await user.type(manual, 'deepseek-v4-pro')
+    expect(dialog.textContent).toContain('这个型号不在勾选里')
+    await user.click(within(dialog).getByRole('button', { name: '加为一条' }))
+    expect(checkedIds(dialog)).toEqual(['deepseek-v4-flash', 'deepseek-v4-pro'])
+    expect(dialog.querySelector('.model-form-tally')?.textContent).toContain('本次添加 2 条')
+    await user.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(saveModel).toHaveBeenCalledTimes(1))
+    expect(saveModel.mock.calls[0]?.[0]).toMatchObject({
+      models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+    })
+  })
+
+  test('R11 远端型号过多时明示截断，纯手填（一枚未勾）也仍能保存', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockResolvedValueOnce({
+      models: ['deepseek-v4-flash'],
+      truncated: true,
+    })
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    expect(modelsBox(dialog)?.textContent).toContain('远端型号过多，列表已截断')
+    // 手动取消勾选 + 清空手填位 → 校验按「请输入模型 ID」拦住，不会发出空载荷
+    await user.click(within(dialog).getByRole('checkbox', { name: 'deepseek-v4-flash' }))
+    await user.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert').textContent).toContain('请输入模型 ID'),
+    )
+    expect(saveModel).not.toHaveBeenCalled()
+  })
+
+  test('R13 远端行与本机行的控件集合逐字相同（R-03 的「行为一致」落在同一控件集，差异只在数据值）', () => {
+    render(<SettingsModelPanel />)
+    const card = pageCard()
+    // 行名会进开关的 aria-label，归一化掉才比得出「形状」而非「值」
+    const shapeOf = (name: string) => {
+      const row = rowOf(card, name)
+      return Array.from(
+        row.querySelectorAll<HTMLElement>('button, [role="switch"], input, select, a'),
+      ).map((node) => {
+        const raw = (node.getAttribute('aria-label') ?? node.textContent ?? '').replace(/\s+/g, ' ').trim()
+        return [
+          node.tagName.toLowerCase(),
+          node.getAttribute('role') ?? '',
+          raw.split(name).join('<行名>'),
+          node.querySelector('use')?.getAttribute('href') ?? '',
+        ].join('|')
+      })
+    }
+    const local = shapeOf('工作机 Ollama')
+    const remote = shapeOf('备用 DeepSeek')
+    expect(remote.length, `本机 ${local.length} 枚 / 远端 ${remote.length} 枚`).toBe(local.length)
+    expect(remote).toEqual(local)
+    // 下限：至少「开关 + 测试 / 编辑 / 删除」四枚，防两边都空也相等
+    expect(remote.length).toBeGreaterThanOrEqual(4)
+    // 退场项不得在任何一类行上回归
+    for (const name of ['工作机 Ollama', '备用 DeepSeek']) {
+      const row = rowOf(card, name)
+      expect(within(row).queryByRole('button', { name: '激活' })).toBeNull()
+      expect(within(row).queryByRole('button', { name: '测试全局默认' })).toBeNull()
+      expect(row.textContent).not.toContain('统一配置')
+    }
+  })
+
+  test('R12 候选区样式串锁：每条新类名都带父级限定且无 !important（防「类名有 DOM、CSS 0 规则」）', () => {
+    const rules = cssRules(readFileSync(DESKTOP_CSS, 'utf8'))
+    const fam = /(^|[\s.:-])\.(models|models-h|mrow|cbx|txt|tagline|model-manual-row)(?![\w-])/
+    const mine = rules.filter((rule) => fam.test(rule.selector))
+    expect(mine.length, '候选区一条样式都没有').toBeGreaterThanOrEqual(14)
+    for (const rule of mine) {
+      expect(rule.selector, `${rule.selector} 不在 .model-form 作用域内`).toContain('.model-form')
+      expect(classTokens(rule.selector), `${rule.selector} 是裸单类`).toBeGreaterThanOrEqual(2)
+      expect(rule.body).not.toContain('!important')
+      // 零硬编码色值：只用现成 token，三档皮肤都跟得住
+      expect(rule.body).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    }
+    const box = rules.find((rule) => rule.selector === '.model-form .models')
+    expect(box?.body).toContain('max-height')
+    expect(box?.body).toContain('overflow-y: auto')
+    // 计数条粘顶：滚动时表头不消失（列表形制的既有口径）
+    const header = rules.find((rule) => rule.selector === '.model-form .models-h')
+    expect(header?.body).toContain('position: sticky')
+    // 站点裸按钮 reset 会吃掉边框/底色，基础规则必须自己声明两样
+    const cbx = rules.find((rule) => rule.selector === '.model-form .cbx')
+    expect(cbx?.body).toContain('border:')
+    expect(cbx?.body).toContain('background:')
+    const note = rules.find((rule) => rule.selector === '.settings-card .foot-note')
+    expect(note?.body).toContain('border-top')
+    const tally = rules.find((rule) => rule.selector === '.model-form-footer .model-form-tally')
+    expect(tally?.body).toContain('text-align: left')
+  })
+
+  test('P1 拉取失败：给厂商预设兜底候选，并把失败原因明示到界面上', async () => {
+    readyWith([])
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockRejectedValueOnce(
+      new Error('型号列表鉴权失败，请检查密钥'),
+    )
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    await waitFor(() => expect(candidateRows(dialog)).toHaveLength(2))
+    expect(candidateRows(dialog).map((row) => row.querySelector('.txt small')?.textContent)).toEqual(
+      ['deepseek-chat', 'deepseek-reasoner'],
+    )
+    // 兜底行自带来源标签，用户看得见「这不是接口实列」
+    for (const row of candidateRows(dialog)) {
+      expect(row.querySelector('.tagline')?.textContent).toBe('预设')
+    }
+    // 原因必须落在界面上：401 与断网原先共用一句「模型列表获取失败」，只挂在 title 里等于没说
+    expect(dialog.textContent).toContain('失败原因：型号列表鉴权失败，请检查密钥')
+    expect(dialog.querySelector('.models-h [title]'), '原因不该退回悬停才可见').toBeNull()
+    expect(dialog.textContent).toContain('接口未返回型号，以上取自厂商预设')
+    // 兜底行走同一条批量保存腿，与远端勾中没有任何差别
+    await user.click(within(dialog).getByRole('checkbox', { name: 'deepseek-reasoner' }))
+    expect(checkedIds(dialog)).toEqual(['deepseek-reasoner'])
+    await user.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(saveModel).toHaveBeenCalledTimes(1))
+    expect(saveModel.mock.calls[0]?.[0]).toMatchObject({ models: ['deepseek-reasoner'] })
+  })
+
+  test('P2 远端给出型号时不混排预设兜底（兜底只在列表为空时顶上）', async () => {
+    readyWith([])
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockResolvedValueOnce({
+      models: ['deepseek-v4-flash'],
+      truncated: false,
+    })
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog)
+    expect(candidateRows(dialog).map((row) => row.querySelector('.txt small')?.textContent)).toEqual(
+      ['deepseek-v4-flash'],
+    )
+    expect(dialog.textContent).not.toContain('以上取自厂商预设')
+  })
+
+  test('P3 自定义端点不编型号：拉取失败时候选区仍空，只留手填位', async () => {
+    readyWith([])
+    const user = userEvent.setup()
+    vi.mocked(listRemoteModels).mockRejectedValueOnce(new Error('型号列表请求失败（HTTP 404）'))
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await fillRemote(user, dialog, 'https://gateway.example.internal/v1')
+    await waitFor(() => expect(listRemoteModels).toHaveBeenCalledTimes(1))
+    expect(candidateRows(dialog)).toHaveLength(0)
+    expect(dialog.textContent).toContain('失败原因：型号列表请求失败（HTTP 404）')
+  })
+
+  test('P4 本机方式页脚按真要落库那一集计数（旧口径只读勾选集，恒报 0 条）', async () => {
+    readyWith([])
+    const user = userEvent.setup()
+    render(<SettingsModelPanel />)
+    const dialog = await openDrawer(user)
+    await user.click(within(dialog).getByRole('button', { name: /本地服务/ }))
+    const manual = within(dialog).getByLabelText(/模型 ID/) as HTMLInputElement
+    await user.clear(manual)
+    await user.type(manual, 'qwen2.5-7b-instruct')
+    expect(dialog.querySelector('.model-form-tally')?.textContent).toContain('本次添加 1 条')
+  })
+
+  test('P5 排版两锁：抽屉遮罩从标题栏下沿起算、页脚计数串独占一行不断字', () => {
+    const rules = cssRules(readFileSync(DESKTOP_CSS, 'utf8'))
+    // 栏高只有一个取值点：遮罩偏移与 `.window-bar` 必须共用同一枚 token，否则改栏高就重新压栏
+    const bar = rules.find((rule) => rule.selector === '.window-bar')
+    expect(bar?.body).toMatch(/height:\s*var\(--window-bar-h\)/)
+    const token = rules.find((rule) => rule.selector === ':root')?.body.match(
+      /--window-bar-h:\s*(\d+)px/,
+    )
+    expect(token, ':root 未定义 --window-bar-h').toBeTruthy()
+    expect(Number(token?.[1])).toBeGreaterThan(0)
+
+    const overlay = rules.find(
+      (rule) =>
+        rule.selector.includes('.so-drawer-overlay') && rule.selector.includes(':has('),
+    )
+    expect(overlay, '缺抽屉遮罩的下移规则').toBeDefined()
+    expect(overlay?.body).toMatch(/top:\s*var\(--window-bar-h\)/)
+    expect(overlay?.body).not.toContain('!important')
+
+    const footer = rules.find((rule) => rule.selector === '.model-form-footer')
+    expect(footer?.body).toMatch(/flex-wrap:\s*wrap/)
+    const tally = rules.find((rule) => rule.selector === '.model-form-footer .model-form-tally')
+    expect(tally?.body).toMatch(/flex:\s*1 0 100%/, '计数串没独占一行就会被三枚动作挤到逐字断行')
+    const phrase = rules.find(
+      (rule) => rule.selector === '.model-form-footer .model-form-tally span',
+    )
+    expect(phrase?.body).toMatch(/white-space:\s*nowrap/)
+    expect(phrase?.body).not.toContain('!important')
   })
 })
 

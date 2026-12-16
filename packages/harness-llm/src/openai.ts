@@ -1,5 +1,6 @@
 import {
   LlmError,
+  type LlmModelListSource,
   type LlmProbeResult,
   type LlmRequest,
   type LlmResult,
@@ -20,6 +21,11 @@ interface ChatCompletionResponse {
   usage?: { prompt_tokens?: number; completion_tokens?: number }
 }
 
+/** OpenAI 兼容的列表响应形状：只认 `data[].id` 是字符串的那些条目。 */
+interface RemoteModelsResponse {
+  data?: Array<{ id?: unknown }>
+}
+
 const DEFAULT_TIMEOUT_MS = 60_000
 
 function normalizeBaseUrl(value: string | undefined): string {
@@ -33,10 +39,12 @@ function elapsed(started: number): number {
 /**
  * OpenAI 兼容的 `chat/completions` 适配器。
  *
- * 只做单轮/多轮补全，不猜提供商私有字段；错误按可识别分类抛出，
- * 由上层决定是否重试或提示配置。密钥由宿主注入，不落盘。
+ * 补全只按标准字段收发，不猜提供商私有字段；`listModels` 是同前缀下的一次轻量 GET，
+ * 不产生计费。错误按可识别分类抛出，由上层决定是否重试或提示配置。密钥由宿主注入，不落盘。
  */
-export function createOpenAiCompatibleLlm(options: OpenAiCompatibleOptions): LlmService {
+export function createOpenAiCompatibleLlm(
+  options: OpenAiCompatibleOptions,
+): LlmService & LlmModelListSource {
   const baseUrl = normalizeBaseUrl(options.baseUrl)
   const model = options.model?.trim() || null
   const apiKey = options.apiKey?.trim() ?? ''
@@ -162,5 +170,65 @@ export function createOpenAiCompatibleLlm(options: OpenAiCompatibleOptions): Llm
     }
   }
 
-  return { configured, model, complete, testConnection }
+  async function listModels(signal?: AbortSignal): Promise<string[]> {
+    // 列表只依赖地址，不依赖 `model`：抽屉里用户正是要「先列出再挑一枚」
+    if (!baseUrl) {
+      throw new LlmError('not_configured', '未配置接口地址：无法读取型号列表')
+    }
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(new LlmError('timeout', '型号列表请求超时')), timeoutMs)
+    const merged = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+
+    try {
+      const headers: Record<string, string> = { accept: 'application/json' }
+      if (apiKey) headers.authorization = `Bearer ${apiKey}`
+
+      const response = await fetchImpl(`${baseUrl}/models`, {
+        method: 'GET',
+        headers,
+        signal: merged,
+      })
+
+      if (response.status === 401 || response.status === 403) {
+        throw new LlmError('unauthorized', '型号列表鉴权失败，请检查密钥', response.status)
+      }
+      if (response.status === 429) {
+        throw new LlmError('rate_limited', '型号列表请求被限流', response.status)
+      }
+      if (!response.ok) {
+        throw new LlmError(
+          'upstream_error',
+          `型号列表请求失败（HTTP ${response.status}）`,
+          response.status,
+        )
+      }
+
+      let payload: RemoteModelsResponse
+      try {
+        payload = (await response.json()) as RemoteModelsResponse
+      } catch {
+        throw new LlmError('invalid_response', '型号列表返回不是合法 JSON')
+      }
+      if (!Array.isArray(payload.data)) {
+        throw new LlmError('invalid_response', '型号列表缺少 data 数组')
+      }
+      // 只收字符串 id：远端多带一张字段表是常态，非法条目按未提供处理，不为此判整批失败
+      return payload.data
+        .map((item) => (typeof item?.id === 'string' ? item.id.trim() : ''))
+        .filter((id) => id.length > 0)
+    } catch (error) {
+      if (error instanceof LlmError) throw error
+      if (controller.signal.reason instanceof LlmError) throw controller.signal.reason
+      if (merged.aborted) throw new LlmError('aborted', '型号列表请求已取消')
+      throw new LlmError(
+        'upstream_error',
+        error instanceof Error ? error.message : '型号列表请求失败',
+      )
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  return { configured, model, complete, testConnection, listModels }
 }

@@ -1,5 +1,9 @@
 import { IPC } from '@soforge/harness-protocol'
-import type { ModelConnectionInput, ModelProbeRequest } from '@soforge/harness-protocol'
+import type {
+  ModelConnectionInput,
+  ModelProbeRequest,
+  ModelRemoteListRequest,
+} from '@soforge/harness-protocol'
 import type { IpcHandle, IpcServices } from './transport'
 
 export function registerModelsIpc(handle: IpcHandle, services: IpcServices): void {
@@ -24,5 +28,9 @@ export function registerModelsIpc(handle: IpcHandle, services: IpcServices): voi
   })
   handle(IPC.modelsProbe, (event, request) =>
     models().probe(request as ModelProbeRequest, event.signal),
+  )
+  // 1111 R-04：远端型号列表读侧。密钥只随请求体进来、只进请求头，出参只有型号 id 字符串。
+  handle(IPC.modelsListRemote, (event, request) =>
+    models().listRemote(request as ModelRemoteListRequest, event.signal),
   )
 }

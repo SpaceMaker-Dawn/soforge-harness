@@ -171,3 +171,150 @@ test('未配置时可达性探测直接返回 not_configured 且不发请求', a
   assert.equal(probe.latencyMs, 0)
   assert.equal(called, 0)
 })
+
+// ── 1111 R-04：远端型号列表读侧 ──────────────────────────────────────────
+
+test('适配器形状锁：listModels 是第五员且不并进补全契约', () => {
+  const llm = createOpenAiCompatibleLlm(base)
+  assert.deepEqual(Object.keys(llm).sort(), [
+    'complete',
+    'configured',
+    'listModels',
+    'model',
+    'testConnection',
+  ])
+  assert.equal(typeof llm.listModels, 'function')
+})
+
+test('列表用 GET 打 /models、带鉴权头、不送请求体，只收字符串 id 且逐字沿用远端序（去重在宿主投影）', async () => {
+  let url = ''
+  let method = ''
+  let init: RequestInit | null = null
+  const fetchImpl = (async (u: string, i: RequestInit) => {
+    url = u
+    method = i.method ?? ''
+    init = i
+    return new Response(
+      JSON.stringify({
+        object: 'list',
+        data: [
+          { id: ' deepseek-v4-flash ', object: 'model' },
+          { id: 42, object: 'model' },
+          { id: null, object: 'model' },
+          {},
+          { id: '', object: 'model' },
+          { id: 'deepseek-v4-pro', object: 'model' },
+          { id: 'deepseek-v4-flash', object: 'model' },
+        ],
+      }),
+      { status: 200 },
+    )
+  }) as unknown as typeof fetch
+  const llm = createOpenAiCompatibleLlm({ ...base, fetchImpl })
+
+  const models = await llm.listModels()
+
+  assert.equal(url, 'https://llm.example/v1/models')
+  assert.equal(method, 'GET')
+  assert.equal(init?.body, undefined)
+  // 传输层只做「非空字符串 + 去空格」：重复与截断归宿主投影，这里逐字沿用远端序
+  assert.deepEqual(models, ['deepseek-v4-flash', 'deepseek-v4-pro', 'deepseek-v4-flash'])
+  assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer k')
+})
+
+test('本机端点无密钥也可列表：不带 authorization 头而不是带空 Bearer', async () => {
+  let headers: Headers | null = null
+  const fetchImpl = (async (_u: string, init: RequestInit) => {
+    headers = new Headers(init.headers)
+    return new Response(JSON.stringify({ data: [{ id: 'llama3.1:8b' }] }), { status: 200 })
+  }) as unknown as typeof fetch
+  const llm = createOpenAiCompatibleLlm({
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    model: 'llama3.1:8b',
+    fetchImpl,
+  })
+
+  assert.deepEqual(await llm.listModels(), ['llama3.1:8b'])
+  assert.equal(headers?.get('authorization'), null)
+})
+
+test('缺少 baseUrl 时列表返回 not_configured 且不发请求', async () => {
+  let called = 0
+  const fetchImpl = (async () => {
+    called += 1
+    return new Response(JSON.stringify({ data: [] }), { status: 200 })
+  }) as unknown as typeof fetch
+  const llm = createOpenAiCompatibleLlm({ model: 'demo', fetchImpl })
+
+  await assert.rejects(
+    () => llm.listModels(),
+    (error: unknown) => error instanceof LlmError && error.code === 'not_configured',
+  )
+  assert.equal(called, 0)
+})
+
+test('列表 401/403/429/其它状态分别落到既有错误码闭集', async () => {
+  const cases: Array<[number, string]> = [
+    [401, 'unauthorized'],
+    [403, 'unauthorized'],
+    [429, 'rate_limited'],
+    [500, 'upstream_error'],
+  ]
+  for (const [status, code] of cases) {
+    const llm = createOpenAiCompatibleLlm({
+      ...base,
+      fetchImpl: (async () => new Response('nope', { status })) as unknown as typeof fetch,
+    })
+    await assert.rejects(
+      () => llm.listModels(),
+      (error: unknown) =>
+        error instanceof LlmError && error.code === code && error.status === status,
+      `status ${status}`,
+    )
+  }
+})
+
+test('列表响应非 JSON 或缺 data 数组都按 invalid_response，不静默给空表', async () => {
+  const html = createOpenAiCompatibleLlm({
+    ...base,
+    fetchImpl: (async () => new Response('<html>gateway</html>', { status: 200 })) as unknown as typeof fetch,
+  })
+  await assert.rejects(
+    () => html.listModels(),
+    (error: unknown) => error instanceof LlmError && error.code === 'invalid_response',
+  )
+
+  const shaped = createOpenAiCompatibleLlm({
+    ...base,
+    fetchImpl: (async () => new Response(JSON.stringify({ models: ['x'] }), { status: 200 })) as unknown as typeof fetch,
+  })
+  await assert.rejects(
+    () => shaped.listModels(),
+    (error: unknown) => error instanceof LlmError && error.code === 'invalid_response',
+  )
+})
+
+test('列表超时映射为 timeout', async () => {
+  const fetchImpl = ((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+    init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })) as unknown as typeof fetch
+  const llm = createOpenAiCompatibleLlm({ ...base, fetchImpl, timeoutMs: 10 })
+  await assert.rejects(
+    () => llm.listModels(),
+    (error: unknown) => error instanceof LlmError && error.code === 'timeout',
+  )
+})
+
+test('调用方取消映射为 aborted，而不是伪装成上游故障', async () => {
+  const controller = new AbortController()
+  const fetchImpl = ((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+    init.signal?.addEventListener('abort', () => reject(new Error('fetch failed')))
+  })) as unknown as typeof fetch
+  const llm = createOpenAiCompatibleLlm({ ...base, fetchImpl })
+  const pending = llm.listModels(controller.signal)
+  controller.abort()
+  await assert.rejects(
+    () => pending,
+    (error: unknown) => error instanceof LlmError && error.code === 'aborted',
+  )
+})

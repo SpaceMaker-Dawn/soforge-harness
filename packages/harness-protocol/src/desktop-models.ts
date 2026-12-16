@@ -28,6 +28,15 @@ export const MODEL_CONNECTION_LIMITS = {
   apiKey: 4096,
 } as const
 
+/**
+ * 远端型号列表的投影上限（1111 R-04）：条数在宿主投影处截断，界面不承接无界列表。
+ * 逐条长度沿用 `MODEL_CONNECTION_LIMITS.model`——列表里选中的型号最终要落进同一字段，
+ * 两处用同一个数才不会「列出来却存不下」。抬数值属协议数值变更，需单独授权。
+ */
+export const MODEL_REMOTE_LIST_LIMITS = {
+  maxModels: 60,
+} as const
+
 export interface ModelConnectionInput {
   id?: string
   name: string
@@ -45,6 +54,12 @@ export interface ModelConnectionInput {
   apiKey?: string
   /** 编辑时显式清除已存密钥 */
   clearKey?: boolean
+  /**
+   * 批量位（1111 R-06）：非空即「一次添加多枚型号」，宿主按 `[model, ...models]` 去重后展开成
+   * N 条单型号连接（同一 `baseUrl` 与同一密文 key）。只出现在写侧请求体：落库后每行仍是
+   * 一枚型号，本位不回读、不进 `ModelConnectionPublic`。缺席即单条保存，与改造前逐字一致。
+   */
+  models?: string[]
 }
 
 export interface ModelConnectionPublic {
@@ -91,8 +106,44 @@ export interface ModelProbeRequest {
   draft?: ModelConnectionInput
 }
 
+/**
+ * 远端型号列表请求（1111 R-04）：与探测请求同形制——`draft` 给「还没保存的表单」，
+ * `id` 给「已存连接重新拉取」。密钥只随 `draft.apiKey` 出现在**请求体**，出参不含密钥。
+ */
+export interface ModelRemoteListRequest {
+  id?: string
+  draft?: ModelConnectionInput
+}
+
+/** 远端型号列表的有界结果（1111）：条目是型号 id 字符串，顺序沿用远端返回。 */
+export interface ModelRemoteListResult {
+  models: string[]
+  /** 远端返回多于 `MODEL_REMOTE_LIST_LIMITS.maxModels` 时为真——截断必须对用户可见 */
+  truncated: boolean
+}
+
 function trimText(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+/**
+ * 批量位的校验（1111）：只认字符串数组，逐条 trim 后按 `model` 同一长度位收口、按插入序去重。
+ * 形制非法（非数组、条目非字符串、条目超长）当场抛错——那是客户端缺陷，静默吞掉会让用户以为已保存。
+ * 空串条目只丢这一条；空数组与缺省同义（回到单条保存）。**条数不在这里限**：勾选数是用户显式意图，
+ * 超出连接上限要在写侧整批拒（见 `MODEL_CONNECTION_LIMITS.maxConnections`），不能悄悄截掉一半。
+ */
+function normalizeModelIdList(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!Array.isArray(value)) throw new Error('型号列表不合法')
+  const out: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') throw new Error('型号列表含非法条目')
+    const model = item.trim()
+    if (!model) continue
+    if (model.length > MODEL_CONNECTION_LIMITS.model) throw new Error('型号 ID 过长')
+    if (!out.includes(model)) out.push(model)
+  }
+  return out.length ? out : undefined
 }
 
 /** 仅接受 http(s)、无查询串与锚点的地址；去掉尾部斜杠。 */
@@ -143,6 +194,7 @@ export function normalizeModelConnectionInput(value: unknown): ModelConnectionIn
   const model = trimText(record.model)
   if (!model) throw new Error('请输入模型 ID')
   if (model.length > MODEL_CONNECTION_LIMITS.model) throw new Error('模型 ID 过长')
+  const models = normalizeModelIdList(record.models)
 
   const baseUrl = normalizeModelBaseUrl(record.baseUrl)
   if (!baseUrl) throw new Error('请输入合法的 http(s) 接口地址')
@@ -160,6 +212,7 @@ export function normalizeModelConnectionInput(value: unknown): ModelConnectionIn
     protocol: DEFAULT_MODEL_PROTOCOL,
     baseUrl,
     model,
+    ...(models ? { models } : {}),
     ...(kind !== undefined ? { kind } : {}),
     ...(enabled !== undefined ? { enabled } : {}),
     ...(apiKey ? { apiKey } : {}),

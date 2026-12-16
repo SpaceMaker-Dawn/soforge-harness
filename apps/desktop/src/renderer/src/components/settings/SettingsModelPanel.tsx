@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { SoDrawer, SoSelect, SoSwitch } from 'soforge-design'
 import type { SoSelectOption, SoSelectValue } from 'soforge-design'
-import { normalizeModelBaseUrl } from '@desktop/shared/ipc'
-import type {
-  LlmProbeResult,
-  ModelConnectionInput,
-  ModelConnectionPublic,
+import {
+  MODEL_CONNECTION_LIMITS,
+  normalizeModelBaseUrl,
+  type LlmProbeResult,
+  type ModelConnectionInput,
+  type ModelConnectionPublic,
 } from '@desktop/shared/ipc'
 import {
   baseUrlKindOf,
   CUSTOM_PROVIDER_ID,
+  knownModelsOfPreset,
   MODEL_PROVIDER_PRESETS,
   matchModelPreset,
   presetsOfKind,
@@ -18,6 +20,7 @@ import {
 } from '@desktop/shared/model-presets'
 import {
   matchModelBrand,
+  modelConnectionLabel,
   modelDisplayName,
   presetBrand,
 } from '@desktop/shared/model-brand'
@@ -27,6 +30,7 @@ import { showToast } from '@/services/toast'
 import {
   deleteModel,
   ensureModelsLoaded,
+  listRemoteModels,
   probeModel,
   saveModel,
   setModelEnabled,
@@ -52,6 +56,21 @@ interface ModelDraft {
   apiKey: string
   clearKey: boolean
   hasKey: boolean
+}
+
+/**
+ * 候选区取数态（1111 R-05）：与「能否补全」的探测是两件事——失败只把候选区降级成
+ * 「手填仍可用」，绝不阻塞保存，所以不复用 `LlmProbeResult` 的 ok 语义。
+ */
+type CandidatesStatus = 'idle' | 'loading' | 'ready' | 'error'
+
+interface CandidateModel {
+  /** 远端返回的型号 id，逐字作为落库值 */
+  id: string
+  /** 该 (baseUrl, id) 已在档案里 → 标灰不可勾（V-10：以文字而非颜色承载状态） */
+  added: boolean
+  /** 来自厂商预设的兜底行（非远端实列），勾中前该账号是否可用未经验证 */
+  preset?: boolean
 }
 
 function emptyDraft(): ModelDraft {
@@ -123,6 +142,9 @@ function draftSignature(draft: ModelDraft): string {
   ].join('\n')
 }
 
+/** 候选区自动拉取的防抖窗（1111 D-07）：地址与 Key 都是逐字符敲进来的，不等就变成每敲一键一次 GET */
+const LIST_DEBOUNCE_MS = 320
+
 /** 抽屉顶部的两张接入方式卡（SoSegmented 无说明槽，故自绘） */
 const KIND_CARDS: Array<{ id: ModelProviderKind; titleKey: string; descKey: string }> = [
   { id: 'remote', titleKey: 'settings.model.kindRemote', descKey: 'settings.model.kindRemoteDesc' },
@@ -133,7 +155,6 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
   const { t } = useI18n()
   const snapshot = useModels()
   const bridgeReady = snapshot.status === 'ready'
-  const effective = snapshot.state.effective
 
   const [draft, setDraft] = useState<ModelDraft | null>(null)
   // 抽屉的展开态与表单值拆开：关闭只收抽屉，表单值留到退场动画结束，下次打开时整体覆写
@@ -141,11 +162,24 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
   const [baseline, setBaseline] = useState('')
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [probingEffective, setProbingEffective] = useState(false)
-  const [effectiveProbe, setEffectiveProbe] = useState<LlmProbeResult | null>(null)
   const [probingId, setProbingId] = useState<string | null>(null)
   const [probes, setProbes] = useState<Record<string, LlmProbeResult>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
+  // 1111 R-04／R-05：型号候选区只在「新增 + 远端 + 地址合法 + 本次填了 Key」时取数。
+  // 值刻意不进 `ModelDraft`：候选是**该端点的属性**而非这条连接的字段，混进草稿会让脏比对
+  // 把「列表刚返回」算成用户改动（遮罩关闭、Esc 丢弃的判据都会跟着抖）。
+  const [candidateIds, setCandidateIds] = useState<string[]>([])
+  // 用户点过「加为一条」的型号：远端列表里没有它，刷新时要把它留在候选区，否则勾选会隐形
+  const manualIds = useRef<string[]>([])
+  const [candidatesTruncated, setCandidatesTruncated] = useState(false)
+  const [candidatesStatus, setCandidatesStatus] = useState<CandidatesStatus>('idle')
+  const [candidatesError, setCandidatesError] = useState('')
+  const [picked, setPicked] = useState<string[]>([])
+  // 单飞：地址连着敲、Key 粘贴、重试连点都只让**最后一次**请求落地，其余按过期读数丢弃
+  const listSeq = useRef(0)
+  const listAbort = useRef<AbortController | null>(null)
+  // 用户手工勾过之后，后续拉取只保留仍有效的勾选，不再代填（否则「取消全选」会被下一轮拉回来的自动全选盖掉）
+  const picksTouched = useRef(false)
 
   useEffect(() => {
     void ensureModelsLoaded()
@@ -172,6 +206,138 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
   // 本地方式默认只给四条本机预设；但用户手改过非预设地址后 provider 会落 custom，
   // 此时必须把「自定义」留在选项里，否则下拉值无匹配、显示为空。
   const showCustomOption = kind === 'remote' || draft?.provider === CUSTOM_PROVIDER_ID
+
+  // ── 型号候选区（1111 R-04／R-05）：只在「新增 + 远端 + 地址合法 + 本次填了 Key」时取数 ──
+  // 编辑态不列候选：那一腿的主键是**这一行自己的**型号，勾第二枚会把「编辑一行」变成「加一行」，
+  // 与 R-03 的「行行为一致」不是同一件事。要补型号请走新增（同地址会自动沿用已存密钥）。
+  const adding = Boolean(draft && !draft.id)
+  const listBaseUrl =
+    draft && adding && kind === 'remote' ? normalizeModelBaseUrl(draft.baseUrl) ?? '' : ''
+  const listApiKey = draft?.apiKey.trim() ?? ''
+  const canList = Boolean(listBaseUrl && listApiKey)
+
+  /** 去重键与宿主 `saveBatch` 逐字同形：`(baseUrl, model)` 成对，界面不能各算一套 */
+  const addedModels = useMemo(() => {
+    const at = listBaseUrl || normalizeModelBaseUrl(draft?.baseUrl ?? '') || ''
+    return new Set(
+      snapshot.state.connections.filter((item) => item.baseUrl === at).map((item) => item.model),
+    )
+  }, [listBaseUrl, draft?.baseUrl, snapshot.state.connections])
+
+  // 兜底候选：远端一条没给（拉取失败 / 空返回）时，用厂商预设里文档化的稳定 id 顶上，
+  // 免得「选了 DeepSeek 却看不到 Flash / Pro」只剩一个手填框。远端给出即以远端为准，不混排。
+  const presetFallback = useMemo(() => {
+    if (candidateIds.length > 0) return []
+    if (candidatesStatus !== 'error' && candidatesStatus !== 'ready') return []
+    return knownModelsOfPreset(draft?.provider ?? CUSTOM_PROVIDER_ID)
+  }, [candidateIds.length, candidatesStatus, draft?.provider])
+
+  const candidates: CandidateModel[] = useMemo(
+    () =>
+      candidateIds.length > 0
+        ? candidateIds.map((id) => ({ id, added: addedModels.has(id) }))
+        : presetFallback.map((id) => ({ id, added: addedModels.has(id), preset: true })),
+    [candidateIds, addedModels, presetFallback],
+  )
+  const pickable = useMemo(() => candidates.filter((item) => !item.added), [candidates])
+  const usingPresetFallback = candidates.some((item) => item.preset)
+
+  function loadCandidates() {
+    if (!canList) return
+    listAbort.current?.abort()
+    const controller = new AbortController()
+    listAbort.current = controller
+    const seq = (listSeq.current += 1)
+    const at = listBaseUrl
+    const key = listApiKey
+    setCandidatesStatus('loading')
+    setCandidatesError('')
+    void listRemoteModels({ draft: { name: draft?.name ?? '', baseUrl: at, model: '', apiKey: key } })
+      .then((result) => {
+        if (seq !== listSeq.current) return
+        // 手填那一枚不因为一次刷新而消失：它没有远端行，只有 `manualIds` 记得它被加过
+        const pool = [...new Set([...result.models, ...manualIds.current])]
+        setCandidateIds(pool)
+        setCandidatesTruncated(result.truncated)
+        setCandidatesStatus('ready')
+        // 在途期间档案里可能多了同 (baseUrl, model) 的行：`addedModels` 随快照重算，勾选只保留仍可加的
+        const pickableIds = pool.filter((id) => !addedModels.has(id))
+        setPicked((current) => {
+          const alive = current.filter((id) => pickableIds.includes(id))
+          if (picksTouched.current || alive.length > 0) return alive
+          // 首次成功拉取才代勾，且代勾数不越过剩余额度：一进来就撞额度红字不是「自行获取」的诚意
+          return pickableIds.slice(0, Math.max(0, MODEL_CONNECTION_LIMITS.maxConnections - snapshot.state.connections.length))
+        })
+      })
+      .catch((error: unknown) => {
+        if (seq !== listSeq.current) return
+        setCandidatesStatus('error')
+        setCandidatesError(errorText(error, t('settings.model.modelsFailed')))
+      })
+  }
+
+  useEffect(() => {
+    if (!canList) {
+      // 条件一没（地址清空 / Key 删完 / 切本机方式）就整区归零：连勾选一起清，
+      // 否则页脚会报「本次添加 N 条」而列表里一枚都看不见
+      resetCandidates()
+      return
+    }
+    // 防抖：Key 是逐字符敲进来的，每个字符敲一次 GET 会把远端当本地输入法用
+    const timer = setTimeout(loadCandidates, LIST_DEBOUNCE_MS)
+    return () => {
+      clearTimeout(timer)
+      listAbort.current?.abort()
+    }
+  }, [canList, listBaseUrl, listApiKey])
+
+  useEffect(
+    () => () => {
+      listSeq.current += 1
+      listAbort.current?.abort()
+    },
+    [],
+  )
+
+  function toggleCandidate(id: string, next: boolean) {
+    picksTouched.current = true
+    setFormError('')
+    setPicked((current) =>
+      next
+        ? current.includes(id)
+          ? current
+          : [...current, id]
+        : current.filter((item) => item !== id),
+    )
+  }
+
+  function toggleAllCandidates() {
+    picksTouched.current = true
+    setFormError('')
+    setPicked((current) => {
+      const ids = pickable.map((item) => item.id)
+      return ids.length > 0 && ids.every((id) => current.includes(id)) ? [] : ids
+    })
+  }
+
+  /** 手填兜底（V-08）：列表不含用户要的型号时，把输入位那枚加进勾选集，与候选同一条保存腿。 */
+  function addManualCandidate() {
+    const id = draft?.model.trim() ?? ''
+    if (!id) {
+      setFormError(t('settings.model.errorModel'))
+      return
+    }
+    if (id.length > MODEL_CONNECTION_LIMITS.model) {
+      setFormError(t('settings.model.errorModel'))
+      return
+    }
+    picksTouched.current = true
+    setFormError('')
+    if (!manualIds.current.includes(id)) manualIds.current = [...manualIds.current, id]
+    // 没有远端行就先造一行，否则「加为一条」点下去界面没有任何东西被勾上
+    setCandidateIds((current) => (current.includes(id) ? current : [...current, id]))
+    setPicked((current) => (current.includes(id) ? current : [...current, id]))
+  }
 
   const providerOptions: SoSelectOption[] = useMemo(
     () => [
@@ -202,25 +368,6 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
     ],
     [t, kind, showCustomOption],
   )
-
-  const sourceLabel =
-    effective.source === 'user'
-      ? effective.connectionName || t('settings.model.effectiveUser')
-      : effective.source === 'config'
-        ? t('settings.model.effectiveConfig')
-        : t('settings.model.effectiveNone')
-
-  async function probeEffective() {
-    if (probingEffective) return
-    setProbingEffective(true)
-    try {
-      setEffectiveProbe(await probeModel({}))
-    } catch (error) {
-      showToast(errorText(error, t('settings.model.probeFailed')))
-    } finally {
-      setProbingEffective(false)
-    }
-  }
 
   async function testConnection(id: string) {
     if (probingId) return
@@ -267,8 +414,23 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
     }
   }
 
+  /** 候选区随抽屉一起归零：地址与 Key 是上一次的输入，型号列表不该跨开合残留（也不留缓存） */
+  function resetCandidates() {
+    listSeq.current += 1
+    listAbort.current?.abort()
+    listAbort.current = null
+    picksTouched.current = false
+    manualIds.current = []
+    setCandidateIds([])
+    setCandidatesTruncated(false)
+    setCandidatesStatus('idle')
+    setCandidatesError('')
+    setPicked([])
+  }
+
   function openAdd() {
     setFormError('')
+    resetCandidates()
     const next = emptyDraft()
     setDraft(next)
     setBaseline(draftSignature(next))
@@ -277,6 +439,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
 
   function openEdit(connection: ModelConnectionPublic) {
     setFormError('')
+    resetCandidates()
     const next = draftOf(connection)
     setDraft(next)
     setBaseline(draftSignature(next))
@@ -287,6 +450,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
   function closeForm() {
     setFormOpen(false)
     setFormError('')
+    resetCandidates()
     // 抽屉的表单值要留到退场动画放完（内容不能瞬间变空），但明文 Key 不该多活这一帧：
     // ✕/取消立刻清零，退场期间滑出的是 name/baseUrl/model，Key 清零肉眼不可见。
     setDraft((current) => (current ? { ...current, apiKey: '', clearKey: false } : current))
@@ -331,14 +495,40 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
     })
   }
 
+  /**
+   * 待落库的型号集（1111 R-06）：新增流以勾选集为准（候选勾选 + 手填加入，顺序即插入序），
+   * 编辑流仍是输入框那一枚——编辑一行不该顺带新增兄弟行。
+   */
+  function pendingModels(current: ModelDraft): string[] {
+    if (current.id) {
+      const model = current.model.trim()
+      return model ? [model] : []
+    }
+    const typed = current.model.trim()
+    // 一枚都没勾时以手填那一枚为准：纯手填的用户不必先点「加为一条」才能保存
+    if (picked.length === 0) return typed ? [typed] : []
+    return picked.filter((id) => id.trim().length > 0)
+  }
+
+  /** 手填框里还有一枚没并入勾选集——不点明就会被静默丢弃，那是最坏的一种「保存成功」 */
+  const manualPending = Boolean(
+    adding &&
+      picked.length > 0 &&
+      draft?.model.trim() &&
+      !picked.includes(draft?.model.trim() ?? ''),
+  )
+
   function validate(current: ModelDraft): ModelConnectionInput | null {
     const name = current.name.trim()
-    const model = current.model.trim()
-    if (name.length > 60) {
+    const models = pendingModels(current)
+    if (name.length > MODEL_CONNECTION_LIMITS.name) {
       setFormError(t('settings.model.errorName'))
       return null
     }
-    if (!model || model.length > 200) {
+    if (
+      models.length === 0 ||
+      models.some((id) => id.length > MODEL_CONNECTION_LIMITS.model)
+    ) {
       setFormError(t('settings.model.errorModel'))
       return null
     }
@@ -352,12 +542,17 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
     const resolvedKind = current.kind ?? derivedKindOf(current)
     // 本地方式隐藏了 Key 输入：先前留下的残值与清 Key 勾选都不该提交（协议本就允许无 Key）
     const keyVisible = resolvedKind === 'remote'
+    const [head = ''] = models
     return {
       ...(current.id ? { id: current.id } : {}),
-      name: name || model,
+      // 行名基座留空时取首枚型号；批量落库时宿主再逐行补型号后缀
+      name: name || head,
       protocol: 'openai-compatible',
       baseUrl,
-      model,
+      model: head,
+      // 新增流一律带批量位（哪怕只勾一枚）：同地址的密钥沿用与兄弟覆写因此只有一条腿，
+      // 不会因「这次只加一枚」而悄悄换成单条语义。编辑行不带——那是一行自己的事。
+      ...(current.id ? {} : { models }),
       // 方式位随表单提交落库：G-1 的根因是它只活在草稿里，重开编辑只能按地址反推
       kind: resolvedKind,
       ...(keyVisible && current.apiKey.trim() ? { apiKey: current.apiKey.trim() } : {}),
@@ -369,14 +564,26 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
     if (!draft || saving) return
     const input = validate(draft)
     if (!input) return
+    const models = pendingModels(draft)
     setSaving(true)
     try {
       const state = await saveModel(input)
-      const saved = state.connections.find((item) => item.id === input.id) ??
-        state.connections[state.connections.length - 1]
+      // 批量落库时 `models:save` 返回的是整份快照：按 (baseUrl, 勾选集) 回捞本次新增的行，
+      // 而不是猜「最后一条」——同地址已有行排在前面，猜末位只在单条时恰好对
+      const created = state.connections.filter(
+        (item) => item.baseUrl === input.baseUrl && models.includes(item.model),
+      )
       closeForm()
-      showToast(t('settings.model.saved'))
-      if (andTest && saved) void testConnection(saved.id)
+      showToast(
+        created.length > 1
+          ? t('settings.model.savedBatch', { count: created.length })
+          : t('settings.model.saved'),
+      )
+      // 「保存并测试」在批量下只探首行：逐行探测会把一次点击放大成 N 次上游请求
+      const probed = input.id
+        ? state.connections.find((item) => item.id === input.id)
+        : created[0]
+      if (andTest && probed) void testConnection(probed.id)
     } catch (error) {
       const message = errorText(error, t('settings.model.saveFailed'))
       showToast(
@@ -387,9 +594,27 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
     }
   }
 
-  const maxReached = bridgeReady && snapshot.state.connections.length >= 20
+  const maxReached =
+    bridgeReady && snapshot.state.connections.length >= MODEL_CONNECTION_LIMITS.maxConnections
   const canAdd = bridgeReady && !maxReached
   const dirty = formOpen && draft !== null && draftSignature(draft) !== baseline
+
+  // 页脚三件事（V-09）：新增条数 / 剩余额度 / 同地址密钥是否会被覆写——后两件看不见就会后悔
+  const quotaRoom = Math.max(
+    0,
+    MODEL_CONNECTION_LIMITS.maxConnections - snapshot.state.connections.length,
+  )
+  // 计数口径＝**真要落库那一集**（`pendingModels`），不是勾选集：本机方式没有候选区，
+  // 只读 `picked` 会对手填好的那一枚恒报「本次添加 0 条」，而保存实际会落 1 行
+  const willAdd = draft
+    ? pendingModels(draft).filter((id) => !addedModels.has(id)).length
+    : 0
+  const keyOverwrite = Boolean(
+    adding &&
+      listApiKey &&
+      listBaseUrl &&
+      snapshot.state.connections.some((item) => item.baseUrl === listBaseUrl),
+  )
 
   return (
     <section className="settings-page" aria-label={t('settings.model.aria')} style={style}>
@@ -412,71 +637,25 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
             </svg>
             {t('settings.model.add')}
           </button>
-          {maxReached && <p className="settings-head-hint">{t('settings.model.maxReached')}</p>}
+          {maxReached ? (
+            <p className="settings-head-hint">{t('settings.model.maxReached')}</p>
+          ) : (
+            bridgeReady && (
+              <p className="settings-head-hint">
+                {t('settings.model.quotaLeft', { left: quotaRoom })}
+              </p>
+            )
+          )}
         </div>
       </header>
 
-      {/* 第一块＝全局默认（1076b）：本会话没显式选模型时走这一条链（启用的激活连接 → 统一配置 → 无），
-          「测试」按钮测的也是它；行内开关决定谁进可选池，池里才谈得上会话区选择。 */}
+      {/* 连接卡是页面第一块内容（1111 V-01）：「全局默认 / GLOBAL DEFAULT」这一层连同它的
+          「测试全局默认」按钮一起退场。默认链（启用的激活连接 → 统一配置 → 无）不再由界面单列
+          展示，它的说明改到卡尾一句无按钮的 `foot-note`（V-03：该按钮不以任何次要形态回归）。
+          协议字段 `ModelState.effective` 与宿主解析链**不动**——composer 的「当前模型」档仍读它。
+          自本批起 `probeModel({})`（空 body＝探默认链）在应用侧无调用点，宿主用例仍覆盖那条腿。 */}
       <div className="settings-section">
-        <div className="settings-section-head">
-          <h2>{t('settings.model.effectiveTitle')}</h2>
-          <span>{t('settings.model.effectiveMono')}</span>
-        </div>
         <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <b>
-                {effective.model ? (
-                  <span className="model-inline">
-                    <ModelBrandIcon brand={matchModelBrand(effective.model)} />
-                    {modelDisplayName(effective.model)}
-                  </span>
-                ) : (
-                  t('settings.model.unset')
-                )}{' '}
-                <span
-                  className={`settings-badge ${effective.source === 'none' ? 'is-muted' : 'is-accent'}`}
-                >
-                  {sourceLabel}
-                </span>
-              </b>
-              <small>{t('settings.model.effectiveHint')}</small>
-            </div>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={probingEffective}
-              onClick={() => void probeEffective()}
-            >
-              <svg className="icon">
-                <use href="#i-refresh" />
-              </svg>
-              {probingEffective ? t('settings.model.checking') : t('settings.model.probeEffective')}
-            </button>
-          </div>
-          {effectiveProbe && (
-            <div className="settings-row">
-              <div className="settings-row-copy">
-                <b>
-                  {effectiveProbe.ok
-                    ? t('settings.model.online', { latency: effectiveProbe.latencyMs })
-                    : effectiveProbe.error?.code === 'not_configured'
-                      ? t('settings.model.unconfigured')
-                      : t('settings.model.offline')}
-                </b>
-                <small>
-                  {effectiveProbe.error
-                    ? `${effectiveProbe.error.code} · ${effectiveProbe.error.message}`
-                    : `${modelDisplayName(effectiveProbe.model) || '—'} · ${effectiveProbe.sample ?? ''}`}
-                </small>
-              </div>
-              <span className={`settings-badge ${effectiveProbe.ok ? 'is-accent' : 'is-muted'}`}>
-                {effectiveProbe.ok ? 'ONLINE' : 'OFFLINE'}
-              </span>
-            </div>
-          )}
-          {/* 连接行紧凑并入「全局默认」同一张卡：模型连接板块外壳（小节标题 + mono + 说明段）已删 */}
           {snapshot.status === 'loading' && (
             <div className="settings-row">
               <div className="settings-row-copy">
@@ -525,7 +704,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
                       <ModelBrandIcon
                         brand={matchModelBrand(connection.model, connection.baseUrl)}
                       />
-                      <span title={connection.model}>{connection.name}</span>
+                      <span title={connection.model}>{modelConnectionLabel(connection.name, connection.model)}</span>
                     </span>{' '}
                     <span className="settings-badge is-muted">
                       {connection.hasKey ? t('settings.model.hasKey') : t('settings.model.noKey')}
@@ -550,7 +729,7 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
                     className="model-enabled-switch"
                     checked={enabled}
                     disabled={busyId === connection.id}
-                    label={`${connection.name} · ${t('settings.model.enabledLabel')}`}
+                    label={`${modelConnectionLabel(connection.name, connection.model)} · ${t('settings.model.enabledLabel')}`}
                     onCheckedChange={(next) => void toggleEnabled(connection, next)}
                   />
                   <span className="model-row-actions">
@@ -602,6 +781,8 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
               </div>
             </div>
           )}
+          {/* 卡尾一句默认链说明（V-03）：复用退场前那行现文，零新键；只说明，不给按钮 */}
+          <p className="foot-note">{t('settings.model.effectiveHint')}</p>
         </div>
       </div>
 
@@ -616,6 +797,19 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
         className="sf-site"
         footer={
           <div className="settings-field-actions model-form-footer">
+            {adding && (
+              <p className="model-form-tally">
+                <span>{t('settings.model.willAdd', { count: willAdd })}</span>
+                <span aria-hidden="true">·</span>
+                <span>{t('settings.model.quotaLeft', { left: quotaRoom })}</span>
+                {keyOverwrite && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{t('settings.model.keyOverwrite')}</span>
+                  </>
+                )}
+              </p>
+            )}
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -729,25 +923,6 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
               <p className="settings-field-hint">{t('settings.model.baseUrlHint')}</p>
             </div>
 
-            <div className="settings-field">
-              <label className="settings-field-label" htmlFor="modelId">
-                {t('settings.model.modelId')}
-              </label>
-              <div className="settings-input-shell so-control">
-                <input
-                  id="modelId"
-                  value={draft.model}
-                  className="so-control__input"
-                  type="text"
-                  maxLength={200}
-                  spellCheck={false}
-                  autoComplete="off"
-                  placeholder={t('settings.model.modelPlaceholder')}
-                  onChange={(event) => patchDraft({ model: event.target.value })}
-                />
-              </div>
-            </div>
-
             {/* 本地服务免 Key：字段与清除勾选一起隐藏（协议本就允许无 Key，校验不变） */}
             {kind === 'remote' && (
               <div className="settings-field">
@@ -785,6 +960,153 @@ export function SettingsModelPanel({ style }: SettingsModelPanelProps) {
                 )}
               </div>
             )}
+
+            {/* 第三段＝型号候选区（1111 R-04／R-08）：地址与 Key 一填齐就自动拉一次；失败或远端
+                不支持列表都不阻塞保存——下面的手填位始终在（V-08）。本机方式不列候选。 */}
+            {adding && kind === 'remote' && (
+              <div className="settings-field">
+                <span className="settings-field-label" id="modelCandidatesLabel">
+                  {candidatesStatus === 'loading'
+                    ? t('settings.model.modelsLoading')
+                    : candidatesStatus === 'error'
+                      ? t('settings.model.modelsFailed')
+                      : t('settings.model.candidatesTitle')}
+                </span>
+                <div className="models" role="group" aria-labelledby="modelCandidatesLabel">
+                  <div className="models-h">
+                    <span aria-live="polite">
+                      {candidatesStatus === 'ready'
+                        ? t('settings.model.candidateCount', {
+                            total: pickable.length,
+                            picked: picked.filter((id) => !addedModels.has(id)).length,
+                          })
+                        : candidatesStatus === 'loading'
+                          ? t('settings.model.modelsLoading')
+                          : candidatesStatus === 'error'
+                            ? t('settings.model.modelsFailed')
+                            : canList
+                              ? t('settings.model.modelsIdle')
+                              : t('settings.model.modelsNeedKey')}
+                    </span>
+                    {candidatesStatus === 'error' ? (
+                      <em
+                        role="button"
+                        tabIndex={0}
+                        onClick={loadCandidates}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') loadCandidates()
+                        }}
+                      >
+                        {t('settings.model.retry')}
+                      </em>
+                    ) : (
+                      <em
+                        role="button"
+                        tabIndex={candidatesStatus === 'ready' && pickable.length ? 0 : -1}
+                        aria-disabled={candidatesStatus !== 'ready' || pickable.length === 0}
+                        onClick={toggleAllCandidates}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') toggleAllCandidates()
+                        }}
+                      >
+                        {t('settings.model.selectAll')}
+                      </em>
+                    )}
+                  </div>
+                  {candidatesStatus === 'ready' && candidates.length === 0 && (
+                    <div className="mrow is-empty">
+                      <span className="txt">
+                        <b>{t('settings.model.modelsEmpty')}</b>
+                      </span>
+                    </div>
+                  )}
+                  {candidates.map((item) => {
+                    const on = picked.includes(item.id)
+                    return (
+                      <div key={item.id} className={`mrow${item.added ? ' is-added' : ''}`}>
+                        <button
+                          type="button"
+                          className="cbx"
+                          role="checkbox"
+                          aria-checked={on}
+                          disabled={item.added}
+                          aria-label={item.id}
+                          onClick={() => toggleCandidate(item.id, !on)}
+                        >
+                          {on ? '✓' : ''}
+                        </button>
+                        <span className="txt">
+                          <b title={item.id}>{modelDisplayName(item.id)}</b>
+                          <small>{item.id}</small>
+                        </span>
+                        {item.added ? (
+                          <span className="tagline">{t('settings.model.addedTag')}</span>
+                        ) : item.preset ? (
+                          <span className="tagline">{t('settings.model.presetTag')}</span>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                  {candidatesTruncated && (
+                    <div className="mrow is-note">
+                      <span className="txt">
+                        <small>{t('settings.model.modelsTruncated')}</small>
+                      </span>
+                    </div>
+                  )}
+                </div>
+                {/* 失败原因原先只挂在 title 上：401 与断网在界面上是同一句「模型列表获取失败」 */}
+                {candidatesStatus === 'error' && candidatesError && (
+                  <p className="settings-field-hint is-warn">
+                    {t('settings.model.modelsFailedReason', { reason: candidatesError })}
+                  </p>
+                )}
+                {usingPresetFallback && (
+                  <p className="settings-field-hint">{t('settings.model.presetFallbackHint')}</p>
+                )}
+              </div>
+            )}
+
+            {/* 手填位：候选区在场时它是「列表不含这一枚」的兜底，不在场时它就是唯一入口 */}
+            <div className="settings-field">
+              <label className="settings-field-label" htmlFor="modelId">
+                {adding ? t('settings.model.manualModel') : t('settings.model.modelId')}
+              </label>
+              <div className="model-manual-row">
+                <div className="settings-input-shell so-control">
+                  <input
+                    id="modelId"
+                    value={draft.model}
+                    className="so-control__input"
+                    type="text"
+                    maxLength={MODEL_CONNECTION_LIMITS.model}
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder={t('settings.model.modelPlaceholder')}
+                    onChange={(event) => patchDraft({ model: event.target.value })}
+                  />
+                </div>
+                {adding && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={addManualCandidate}
+                  >
+                    {t('settings.model.addOne')}
+                  </button>
+                )}
+              </div>
+              {adding && picked.length > 0 && (
+                <p
+                  className={`settings-field-hint${manualPending ? ' is-warn' : ''}`}
+                  role={manualPending ? 'status' : undefined}
+                >
+                  {manualPending
+                    ? t('settings.model.manualNotPicked')
+                    : t('settings.model.pickedHint', { count: picked.length })}
+                </p>
+              )}
+            </div>
 
             {formError && (
               <p className="settings-field-error" role="alert">

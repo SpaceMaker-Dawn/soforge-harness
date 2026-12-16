@@ -15,13 +15,25 @@ export interface ModelProviderPreset {
   model: string
   /** 缺省即 remote：只有本机服务四条显式标 local，自定义也按 remote 处理 */
   kind?: ModelProviderKind
+  /**
+   * 远端 `/models` 拉不到时的兜底候选，只收该厂商文档化、可直接当请求 id 用的稳定名。
+   * 未声明即取 `model` 那一枚；不给目录型厂商（SiliconFlow / OpenRouter）编 id。
+   */
+  knownModels?: string[]
 }
 
 export const CUSTOM_PROVIDER_ID = 'custom'
 
 export const MODEL_PROVIDER_PRESETS: ModelProviderPreset[] = [
   { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+    // 官方 `/v1/models` 只发这两枚别名（展示名分别是 V4.1 Flash / V4 Pro），列表拉不通时也照它们兜底
+    knownModels: ['deepseek-chat', 'deepseek-reasoner'],
+  },
   { id: 'moonshot', label: 'Moonshot Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
   { id: 'zhipu', label: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
   {
@@ -87,6 +99,16 @@ export function presetsOfKind(kind: ModelProviderKind): ModelProviderPreset[] {
 /** 厂商 id → 接入方式；custom 与未知 id 归 remote（自定义远程接口仍要手填地址） */
 export function providerKindOf(providerId: string): ModelProviderKind {
   return MODEL_PROVIDER_PRESETS.find((preset) => preset.id === providerId)?.kind ?? 'remote'
+}
+
+/**
+ * 远端型号列表拉不通时的兜底候选（自定义端点与未知厂商一律给空——没有可信来源就不编 id）。
+ * 这些值只进候选区当「可勾的一枚」，落库与请求路径与远端拉来的 id 完全同形。
+ */
+export function knownModelsOfPreset(providerId: string): string[] {
+  const preset = MODEL_PROVIDER_PRESETS.find((item) => item.id === providerId)
+  if (!preset) return []
+  return preset.knownModels ?? [preset.model]
 }
 
 /** 回环与本机监听地址；URL 解析出的 IPv6 主机带方括号，两种形制都收。 */

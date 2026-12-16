@@ -166,7 +166,8 @@
       "unsetShort": "Not configured",
       "unsetHint": "Configure a model in Settings → Model Settings",
       "settings": "Model settings…",
-      "settingsHint": "Open Settings → Model Settings"
+      "settingsHint": "Open Settings → Model Settings",
+      "draftHint": "No session yet — your model choice rides into the new session with the first message and is not saved before that"
     },
     "agentSeat": {
       "label": "Agent seat",

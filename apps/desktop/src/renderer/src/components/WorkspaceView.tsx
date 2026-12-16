@@ -180,7 +180,7 @@ import {
   sessionContextUsage,
 } from '@/workspace/contextUsage'
 import { resolveSyncConflictNotice } from '@/workspace/syncNotice'
-import { useModels } from '@/services/models'
+import { promoteDraftModelTo, useModels } from '@/services/models'
 import type {
   ComfyInvocationMode,
   GenerationRequest,
@@ -1934,6 +1934,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       trackMessages(session.id, messagesRef.current)
       setActiveSessionId(session.id)
       promoteDraftTierTo(session.id) // 1113：草稿态芯片选的档位在这里转成会话档——载荷与会话层读同一枚 id（`auth-tier-composer-dom.test.tsx` 的 V5-05 组钉这条）
+      // 1111 收口批：模型草稿选行同形转交。不 await——本函数是发送链的守卫前置，在这里挂起会踩 1096 N3-03；
+      // 落账由发送链在交给宿主前 `settleDraftModelPromotion()` 等一下。
+      void promoteDraftModelTo(session.id)
       setThreadDate(formatDate(new Date(now)))
       writeLastSession(userIdRef.current, session.id)
       return session

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -6,7 +9,13 @@ import { WorkspaceComposer } from '@/components/WorkspaceComposer'
 import type { ComposerEnvironment } from '@/components/WorkspaceComposer'
 import { SettingsModelPanel } from '@/components/settings/SettingsModelPanel'
 import { modelDisplayName } from '@desktop/shared/model-brand'
-import { modelsStore } from '@/services/models'
+import {
+  modelsStore,
+  promoteDraftModelTo,
+  readDraftModel,
+  settleDraftModelPromotion,
+  writeDraftModel,
+} from '@/services/models'
 import { toastStore } from '@/services/toast'
 
 /**
@@ -25,12 +34,18 @@ import { toastStore } from '@/services/toast'
  *     关掉一行后两侧同时减一（用户原话第 2、3 条）；
  * MP3 会话选择走同一条 `models:activate` 的会话腿、只作用本会话（`activeId` 不动），
  *     落值后触发器显示改成本行名称，退回「当前模型」清记录；
- * MP4 无会话标识时不给按下去静默失灵的池选项（与档位芯片同一口径），设置入口仍可点；
+ * MP4 草稿态（无会话标识）照样列可选池：选中只写内存草稿层、不碰桥，副行改说「随第一条消息带走」，
+ *     设置入口仍可点（1111 收口批改判——旧口径是整段藏掉池选项，用户看不见自己添加过的连接）；
  * MP5 空池但有统一配置兜底（`source='config'`）：首档与芯片都报实际在用的模型名，不谎称未配置；
  * MP6 写入被宿主拒绝时显原话并重读，不留假选中值；
  * MP7 池空且无兜底（`source='none'`）才配「未配置模型」+ 既有提示，不新造文案（1076b 必修3 的三条腿）；
  * MP8 POOL-2 闭环：面板新建内网连接不点卡 → 桥替身档案里真落 `kind='local'` → 重开编辑停在本地且无 Key 框
- *     （服务层、store、两个组件都是生产代码，只有桌面桥是替身）。
+ *     （服务层、store、两个组件都是生产代码，只有桌面桥是替身）；
+ * MP9 草稿选行的转交腿：`promoteDraftModelTo()` 写的是那枚新会话的会话选择、转交后清空、可等待落账，
+ *     且无草稿时是纯 no-op（不改全局默认）；
+ * MP10 转交被拒也不阻断发送：草稿已清、`settleDraftModelPromotion()` 仍 resolve，首轮回落生效链；
+ * MP11 自动取名的行（行名＝型号原串，或宿主批量补的 `<型号基座> · <型号>`）在芯片、菜单、设置列表三处
+ *     都按友好名显示，副行/开关可及名跟着走，用户自己填过的行名不被盖掉。
  *
  * 桥替身刻意复刻宿主的三条规则（字段缺席≠false、停用行不再充当全局默认、无记录＝未选择）：
  * 它一旦简化，MP2/MP3 就会跟着简化版走。宿主自身的解析真行为由
@@ -39,6 +54,20 @@ import { toastStore } from '@/services/toast'
 
 const CONFIG_MODEL = 'config-fallback-model'
 const SESSION = 'sess-7'
+
+/**
+ * 装配锁的读面：渲染层源码目录 + 「只剔整行注释」的代码面口径（同 `auth-tier-composer-dom.test.tsx`
+ * 的 V5-05 三枚锁）。草稿层的接线点没有可跑的入口——`WorkspaceView` 要登录门与整套宿主替身，
+ * 服务层单测只能证被包装体自身，证不了「挂上了」，故按 AGENTS.md 的透传红线改走源码面。
+ */
+const RENDERER = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src')
+
+function codeFace(relPath: string): string {
+  return readFileSync(join(RENDERER, relPath), 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith('//'))
+    .join('\n')
+}
 
 /** 可变夹具（工厂在 import 期求值，故状态挂在这里而不是模块顶层常量） */
 const bridge = vi.hoisted(() => ({
@@ -255,6 +284,7 @@ function optionNodeByText(text: string): HTMLElement {
 beforeEach(() => {
   // 夹具字面量与模块常量必须同值：`vi.hoisted` 早于顶层 const 求值，只能各写一份，漂移即假绿
   expect(CONFIG_MODEL, '兜底模型名与 hoisted 夹具字面量漂移').toBe('config-fallback-model')
+  writeDraftModel(null) // 草稿层是模块级 store，不清会把上一例的选行带进下一例
   resetBridge([ZED, MID, ALPHA])
 })
 
@@ -369,8 +399,9 @@ describe('1076b 可选池 ↔ 会话区选择（真服务层 + 桥替身）', ()
     )
   })
 
-  test('MP4 没有会话标识时不给按下去失灵的池选项，设置入口照旧可点', async () => {
+  test('MP4 草稿态照样列可选池：选中只写内存草稿层，不碰桥，副行改说「随第一条消息带走」', async () => {
     const onOpenModelSettings = vi.fn()
+    const { activateModelConnection } = await import('@/services/desktop')
     const { container } = render(
       <div data-testid="composer">
         <WorkspaceComposer {...composerProps({ authTierSessionId: null, onOpenModelSettings })} />
@@ -379,10 +410,120 @@ describe('1076b 可选池 ↔ 会话区选择（真服务层 + 桥替身）', ()
     const composer = container.querySelector('[data-testid="composer"]') as HTMLElement
     await waitFor(() => expect(container.querySelector('.composer-model-select')).toBeInTheDocument())
 
+    // 旧口径是「没有会话标识就把池整段藏掉，只留展示位 + 设置入口」——用户添加过的连接在草稿态一律看不见（症状）
     const options = await openModelOptions(composer)
-    expect(options.map((option) => option.label)).toEqual(['当前模型', '模型设置…'])
+    expect(options.map((option) => option.label)).toEqual([
+      '当前模型',
+      'zzz 局域网',
+      'aaa 云端',
+      '模型设置…',
+    ])
+    expect(options[0]?.description).toBe(
+      '会话还没开始：这里选的模型随第一条消息带进新会话，在那之前不写本机',
+    )
+
+    await userEvent.click(optionNodeByText('aaa 云端'))
+    // 草稿写侧只落内存：一次桥调用都不发，也不动全局默认
+    expect(activateModelConnection).not.toHaveBeenCalled()
+    expect(bridge.sessionModels).toEqual({})
+    expect(bridge.activeId).toBe('row-zed')
+    expect(readDraftModel()).toBe('row-alpha')
+    // 选完立刻在芯片上看见（这一条正是当初用 store 而不是裸模块变量的原因）
+    await waitFor(() =>
+      expect(composer.querySelector('.composer-model-select b')?.textContent).toBe('aaa 云端'),
+    )
+
+    // 首档＝退回默认链：草稿清空，芯片回到生效那一枚
+    await openModelOptions(composer)
+    await userEvent.click(optionNodeByText('当前模型'))
+    expect(readDraftModel()).toBeNull()
+    await waitFor(() =>
+      expect(composer.querySelector('.composer-model-select b')?.textContent).toBe(
+        modelDisplayName('zed-model'),
+      ),
+    )
+
+    await openModelOptions(composer)
     await userEvent.click(optionNodeByText('模型设置'))
     await waitFor(() => expect(onOpenModelSettings).toHaveBeenCalledTimes(1))
+  })
+
+  test('MP9 会话诞生时转交草稿选行：写的是那枚新会话的会话选择，转交后清空且可等待落账', async () => {
+    const { activateModelConnection } = await import('@/services/desktop')
+    writeDraftModel('row-alpha')
+    await expect(settleDraftModelPromotion()).resolves.toBeUndefined() // 没有转交在途时立即返回
+
+    await promoteDraftModelTo('sess-mint')
+    expect(readDraftModel(), '转交后必须清空，否则下一枚会话继承上一枚的选择').toBeNull()
+    await settleDraftModelPromotion()
+    expect(vi.mocked(activateModelConnection).mock.calls).toEqual([['row-alpha', 'sess-mint']])
+    expect(bridge.sessionModels).toEqual({ 'sess-mint': 'row-alpha' })
+    expect(bridge.activeId, '草稿选行不得改写全局默认').toBe('row-zed')
+
+    // 没有草稿选行＝纯 no-op（不给新会话凭空写一条）
+    await promoteDraftModelTo('sess-empty')
+    await settleDraftModelPromotion()
+    expect(activateModelConnection).toHaveBeenCalledTimes(1)
+    expect(bridge.sessionModels).toEqual({ 'sess-mint': 'row-alpha' })
+  })
+
+  test('MP10 转交被宿主拒绝不阻断发送：草稿照样清空，回落生效链', async () => {
+    const { activateModelConnection } = await import('@/services/desktop')
+    vi.mocked(activateModelConnection).mockRejectedValueOnce(new Error('该模型已停用'))
+    writeDraftModel('row-alpha')
+    await promoteDraftModelTo('sess-mint')
+    await expect(settleDraftModelPromotion()).resolves.toBeUndefined()
+    expect(readDraftModel()).toBeNull()
+    expect(bridge.sessionModels).toEqual({})
+  })
+
+  test('MP11 留空自动取名的行按友好名显示，用户自己填过的行名照原样（只改展示层）', async () => {
+    // 缺陷现场（真机读数）：留空名称批量勾两枚后，档案里的行名是宿主补的 `deepseek-chat · deepseek-chat` /
+    // `deepseek-chat · deepseek-reasoner`，芯片与菜单于是只报 `deepseek-chat`，认不出哪枚是 v4.1 flash / pro
+    resetBridge([
+      { ...ALPHA, id: 'row-ds1', name: 'deepseek-chat · deepseek-chat', model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com/v1' },
+      { ...ZED, id: 'row-ds2', name: 'deepseek-chat · deepseek-reasoner', model: 'deepseek-reasoner', baseUrl: 'https://api.deepseek.com/v1' },
+      { ...MID, id: 'row-named', name: '我的备用', model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com/v1', enabled: true },
+    ])
+    const { container } = render(
+      <>
+        <SettingsModelPanel />
+        <div data-testid="composer">
+          <WorkspaceComposer {...composerProps()} />
+        </div>
+      </>,
+    )
+    const composer = container.querySelector('[data-testid="composer"]') as HTMLElement
+    await waitFor(() => expect(container.querySelector('.composer-model-select')).toBeInTheDocument())
+
+    const options = await openModelOptions(composer)
+    expect(options.map((option) => option.label)).toEqual([
+      '当前模型',
+      'DeepSeek-V4.1 Flash',
+      'DeepSeek-V4 Pro',
+      '我的备用',
+      '模型设置…',
+    ])
+    // 副行保留原始 id：友好名不吞掉可直接发给模型的串
+    expect(options.slice(1, -1).map((option) => option.description)).toEqual([
+      'deepseek-chat',
+      'deepseek-reasoner',
+      'deepseek-chat',
+    ])
+    expect(composer.querySelector('.composer-model-select b')?.textContent).toBe(
+      'DeepSeek-V4.1 Flash',
+    )
+
+    // 同一枚行在设置列表里也说同一句话（主行友好名、副行原始 id）；开关的可及名跟着可见名走
+    await waitFor(() => expect(switchOf('我的备用')).toBeInTheDocument())
+    const first = switchOf('DeepSeek-V4.1 Flash').closest('.settings-row') as HTMLElement
+    expect(first.querySelector('.model-inline > span:last-child')?.textContent).toBe(
+      'DeepSeek-V4.1 Flash',
+    )
+    expect(first.textContent, '副行仍要点名原始型号 id').toContain('deepseek-chat')
+    expect(
+      switchOf('DeepSeek-V4 Pro').closest('.settings-row')?.textContent,
+    ).toContain('DeepSeek-V4 Pro')
   })
 
   test('MP5 空池但走统一配置兜底：首档报出实际在用的模型名，不再谎称「未配置模型」', async () => {
@@ -470,7 +611,8 @@ describe('1076b 可选池 ↔ 会话区选择（真服务层 + 桥替身）', ()
     await waitFor(() => expect(switchOf('aaa 云端')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: '添加连接' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText('模型 ID'), 'llama3')
+    // 1111：新增态的标签是「模型 ID（可手填）」，按前缀取以免绑死文案
+    await userEvent.type(within(dialog).getByLabelText(/模型 ID/), 'llama3')
     await userEvent.type(within(dialog).getByLabelText('接口地址'), 'http://192.168.1.5:11434/v1')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() =>
@@ -489,5 +631,38 @@ describe('1076b 可选池 ↔ 会话区选择（真服务层 + 桥替身）', ()
     expect(within(again).getByRole('button', { name: /本地服务/ })).toHaveAttribute('aria-pressed', 'true')
     expect(within(again).getByRole('button', { name: /远程 API/ })).toHaveAttribute('aria-pressed', 'false')
     expect(within(again).queryByLabelText('API Key')).toBeNull()
+  })
+
+  test('MP12 装配锁：草稿转交唯一落在会话诞生点，发送链交给宿主前先等落账', () => {
+    const workspaceView = codeFace('components/WorkspaceView.tsx')
+    const composer = codeFace('components/WorkspaceComposer.tsx')
+    const agentsService = codeFace('services/agents.ts')
+    // ① 转交恰好一处，且挂在 `ensureActiveSession()` 的 mint 分支里（命中现有会话即原样返回那条腿不得再转交）
+    expect(
+      workspaceView.match(/void promoteDraftModelTo\(session\.id\)/g),
+      '草稿模型转交必须恰好一处（多一处就有第二枚会话 id 冒充提交载荷）',
+    ).toHaveLength(1)
+    const mint = workspaceView.indexOf('function ensureActiveSession')
+    expect(mint, 'WorkspaceView 里找不到 ensureActiveSession()').toBeGreaterThan(-1)
+    const handoff = workspaceView.indexOf('void promoteDraftModelTo(session.id)', mint)
+    const born = workspaceView.indexOf('setActiveSessionId(session.id)', mint)
+    expect(born, 'mint 分支里找不到会话诞生点').toBeGreaterThan(-1)
+    expect(handoff, '转交要落在会话诞生之后').toBeGreaterThan(born)
+    expect(
+      workspaceView.indexOf('return session', handoff),
+      '转交要落在会话返回之前，别挂在返回之后的尾巴上',
+    ).toBeGreaterThan(handoff)
+    // ② 唯一发送腿在把请求交给宿主之前等落账；写成「agentsRun 之后再等」等于没等（宿主按会话 id 现读）
+    const settle = agentsService.indexOf('await settleDraftModelPromotion()')
+    const run = agentsService.indexOf('await b.agentsRun(')
+    expect(settle, '发送链没等草稿落账').toBeGreaterThan(-1)
+    expect(run, '发送链的宿主调用点改名了，这条锁要跟着换').toBeGreaterThan(-1)
+    expect(settle).toBeLessThan(run)
+    // ③ 菜单列了就得写得进去：草稿写侧挂在 composer 的无会话标识分支上，且草稿值真被读回界面
+    expect(composer).toContain('writeDraftModel(id)')
+    expect(
+      composer.match(/useDraftModel\(\)/g),
+      '草稿层没被订阅则选完看不见（MP4 的芯片断言随之失效）',
+    ).toHaveLength(1)
   })
 })

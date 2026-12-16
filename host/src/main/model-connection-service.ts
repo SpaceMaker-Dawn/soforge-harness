@@ -1,16 +1,23 @@
 import {
   createOpenAiCompatibleLlm,
+  LlmError,
+  type LlmModelListSource,
   type LlmProbeResult,
   type LlmService,
 } from '@soforge/harness-llm'
 import {
+  MODEL_CONNECTION_LIMITS,
+  MODEL_REMOTE_LIST_LIMITS,
+  normalizeModelBaseUrl,
   normalizeModelConnectionInput,
   type ModelConnectionInput,
   type ModelEffective,
   type ModelProbeRequest,
+  type ModelRemoteListRequest,
+  type ModelRemoteListResult,
   type ModelState,
 } from '@soforge/harness-protocol'
-import type { ModelConnectionStore, StoredModelConnection } from './model-connection-store'
+import { isBatchSaveInput, type ModelConnectionStore, type StoredModelConnection } from './model-connection-store'
 
 export interface ModelFallbackConfig {
   baseUrl?: string
@@ -32,7 +39,9 @@ interface ResolvedModel {
   connectionName: string | null
 }
 
-function adapterOf(config: { baseUrl: string; model: string; apiKey: string }): LlmService {
+function adapterOf(
+  config: { baseUrl: string; model: string; apiKey: string },
+): LlmService & LlmModelListSource {
   return createOpenAiCompatibleLlm(config)
 }
 
@@ -54,6 +63,40 @@ function isEnabled(connection: StoredModelConnection | null): connection is Stor
 
 function sessionIdOf(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+/**
+ * 剔掉不可打印字符（1111 R-04）：控制字符进不了型号 id，也绝不该跟着进界面、审计与档案。
+ * 按码位判而不写字面转义序列——本仓的取证脚本在 shell 里容易被吞掉反斜杠，判据要经得起复算。
+ */
+function stripControlChars(value: string): string {
+  let out = ''
+  for (const ch of value) {
+    const code = ch.codePointAt(0) ?? 0
+    if (code < 0x20 || code === 0x7f) continue
+    out += ch
+  }
+  return out
+}
+
+/**
+ * 远端列表的有界投影（1111 R-04）：条数截断、逐条剔控制字符并按落库长度位收口、按插入序去重。
+ * 远端多带一张字段表、返回几十个条目都是常态，非法条目按未提供处理；但**到上限就停手要让用户
+ * 看见**（`truncated`）——把 60 枚之外的型号吞成「这家只有这些」是静默失真。
+ */
+function projectRemoteModels(raw: readonly string[]): ModelRemoteListResult {
+  const models: string[] = []
+  let truncated = false
+  for (const item of raw) {
+    if (models.length >= MODEL_REMOTE_LIST_LIMITS.maxModels) {
+      truncated = true
+      break
+    }
+    const model = stripControlChars(item).trim().slice(0, MODEL_CONNECTION_LIMITS.model)
+    if (!model || models.includes(model)) continue
+    models.push(model)
+  }
+  return { models, truncated }
 }
 
 /**
@@ -99,7 +142,9 @@ export class ModelConnectionService {
   }
 
   save(input: ModelConnectionInput): ModelState {
-    this.store.save(input)
+    // 批量位只在这一层分流：store 的两条写腿各自完整，服务层负责把「一次勾选」收成一次持久化
+    if (isBatchSaveInput(input)) this.store.saveBatch(input)
+    else this.store.save(input)
     return this.state()
   }
 
@@ -199,6 +244,40 @@ export class ModelConnectionService {
     }
     // 空请求体＝探测**全局默认链**（1076b 后它不再叫「当前激活」）：启用态激活连接 → 统一配置 → 未配置
     return this.adapter().testConnection(signal)
+  }
+
+  /**
+   * 远端型号列表读侧（1111 R-04）：一次 `GET /models`，无计费、无缓存、不落任何凭据。
+   * 两腿与 `probe()` 同形——`draft` 服务「正在填的表单」，`id` 服务「已存连接重新拉取」；
+   * 与探测不同的是**不要求型号 id**（用户正是先列再挑），也**不回落到全局默认链**：
+   * 列表要的是「这一家有什么」，拿别的地址去敲只会列出无关型号。
+   * 密钥只进请求头，出参只有型号 id 字符串。
+   */
+  async listRemote(
+    request: ModelRemoteListRequest | null | undefined,
+    signal?: AbortSignal,
+  ): Promise<ModelRemoteListResult> {
+    const target = request && typeof request === 'object' ? request : {}
+    const draft = target.draft
+    let baseUrl = ''
+    let apiKey = ''
+    if (draft) {
+      baseUrl = normalizeModelBaseUrl(draft.baseUrl) ?? ''
+      const typed = typeof draft.apiKey === 'string' ? draft.apiKey.trim() : ''
+      // 编辑已有行时用户通常不动 Key 框：留空即沿用该行已存的密钥，显式清除则按空处理
+      const stored = draft.id ? this.store.find(draft.id.trim()) : null
+      apiKey = draft.clearKey ? '' : typed || (stored?.apiKey ?? '')
+    } else {
+      const id = typeof target.id === 'string' ? target.id.trim() : ''
+      if (id) {
+        const connection = this.store.find(id)
+        if (!connection) throw new Error('模型连接不存在')
+        baseUrl = connection.baseUrl
+        apiKey = connection.apiKey
+      }
+    }
+    if (!baseUrl) throw new LlmError('not_configured', '请先填写合法的接口地址')
+    return projectRemoteModels(await adapterOf({ baseUrl, model: '', apiKey }).listModels(signal))
   }
 }
 

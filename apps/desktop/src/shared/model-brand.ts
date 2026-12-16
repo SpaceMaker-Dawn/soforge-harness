@@ -109,3 +109,33 @@ export function modelDisplayName(model: string | null | undefined): string {
   if (!id) return ''
   return DISPLAY_NAMES[id.toLowerCase()] ?? id
 }
+
+/** 批量落库时宿主给同名兄弟行补的分隔符（`host/src/main/model-connection-store.ts` 里 `${normalized.name} · ${model}` 那一支） */
+const MODEL_SUFFIX_SEP = ' · '
+
+/** 基座本身就像一枚型号原串（无空格、无中日韩）：说明它是「留空自动取名」派生出来的，不是用户写的词 */
+const MODEL_ID_LIKE = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/
+
+/**
+ * 连接行的显示名：自动取名的行（行名等于型号原串，或宿主批量补的 `<基座> · <型号>` 后缀且基座本身就是型号串）
+ * 改用友好名；用户自己填过的行名一律照原样，只把末尾的型号串换成友好名，不被整行盖掉。
+ * 只作用于展示，存储与协议仍拿原始 id。
+ */
+export function modelConnectionLabel(
+  name: string | null | undefined,
+  model: string | null | undefined,
+): string {
+  const raw = model?.trim() ?? ''
+  const label = name?.trim() ?? ''
+  const friendly = modelDisplayName(raw)
+  if (!label) return friendly || raw
+  if (friendly && friendly !== raw) {
+    if (label === raw) return friendly
+    const suffix = `${MODEL_SUFFIX_SEP}${raw}`
+    if (label.endsWith(suffix)) {
+      const base = label.slice(0, -suffix.length).trim()
+      return !base || MODEL_ID_LIKE.test(base) ? friendly : `${base} · ${friendly}`
+    }
+  }
+  return label
+}

@@ -2,9 +2,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IPC } from '@soforge/harness-protocol'
+import { IPC, MODEL_CONNECTION_LIMITS, MODEL_REMOTE_LIST_LIMITS } from '@soforge/harness-protocol'
+import { LlmError } from '@soforge/harness-llm'
 import type { WorkspaceKeyProtector } from '@host/main/workspace-snapshot'
-import { MODEL_CONNECTIONS_FILE, ModelConnectionStore } from '@host/main/model-connection-store'
+import { isBatchSaveInput, MODEL_CONNECTIONS_FILE, ModelConnectionStore } from '@host/main/model-connection-store'
 import { ModelConnectionService, createModelRouter } from '@host/main/model-connection-service'
 import { registerModelsIpc } from '@host/main/bindings/ipc/models-ipc'
 import type { IpcHandle, IpcServices } from '@host/main/bindings/ipc/transport'
@@ -682,5 +683,348 @@ describe('models:activate 的 IPC 投影（同通道两义的入参收口）', (
     expect(() => activate(undefined, id, 123)).toThrow(/会话标识/)
     expect(() => activate(undefined, id, ['session-2'])).toThrow(/会话标识/)
     expect(service.state().sessionModels).toEqual({ 'session-1': id })
+  })
+})
+
+// ── 1111 R-04／R-06／R-09／R-10：远端列表读侧与批量落库 ──────────────────
+
+describe('ModelConnectionService.listRemote（远端型号列表读侧）', () => {
+  function serviceOf(dir = tempDir()) {
+    const store = new ModelConnectionStore(dir, protector())
+    const service = new ModelConnectionService({
+      store,
+      fallback: {
+        baseUrl: 'https://fallback.example.com/v1',
+        apiKey: 'sk-fallback',
+        model: 'fallback-model',
+      },
+    })
+    return { service, store }
+  }
+
+  /** 替身只记「打了哪、带了什么鉴权头」，返回体由用例给——列表腿不碰补全腿。 */
+  function stubList(payload: unknown, status = 200) {
+    const seen: Array<{ url: string; authorization: string | null }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        seen.push({
+          url: String(url),
+          authorization: new Headers(init.headers).get('authorization'),
+        })
+        return new Response(typeof payload === 'string' ? payload : JSON.stringify(payload), { status })
+      }),
+    )
+    return seen
+  }
+
+  it('草稿腿按输入密钥发一次 GET，出参只有型号与截断位', async () => {
+    const { service } = serviceOf()
+    const seen = stubList({ data: [{ id: 'deepseek-v4-flash' }, { id: 'deepseek-v4-pro' }] })
+
+    const result = await service.listRemote({
+      draft: connection({ model: 'placeholder', apiKey: 'sk-draft-only' }),
+    })
+
+    expect(result).toEqual({ models: ['deepseek-v4-flash', 'deepseek-v4-pro'], truncated: false })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.url).toBe('https://api.deepseek.com/v1/models')
+    expect(seen[0]?.authorization).toBe('Bearer sk-draft-only')
+    // 密钥只出现在请求头这一侧：出参连同其序列化都不带它
+    expect(JSON.stringify(result)).not.toContain('sk-draft-only')
+  })
+
+  it('列表腿不要求型号 id：草稿型号留空也能拉（用户正是先列后挑）', async () => {
+    const { service } = serviceOf()
+    stubList({ data: [{ id: 'gpt-4o-mini' }] })
+
+    const result = await service.listRemote({
+      draft: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: '', apiKey: 'sk-draft-only' },
+    })
+    expect(result.models).toEqual(['gpt-4o-mini'])
+  })
+
+  it('编辑留空 Key 复用该行已存密钥，显式清除则按无密钥请求', async () => {
+    const { service } = serviceOf()
+    const saved = service.save(connection())
+    const id = saved.connections[0]?.id ?? ''
+    const seen = stubList({ data: [{ id: 'deepseek-chat' }] })
+
+    await service.listRemote({
+      draft: { id, name: 'DeepSeek', baseUrl: connection().baseUrl, model: '' },
+    })
+    expect(seen[0]?.authorization).toBe(`Bearer ${SECRET}`)
+
+    seen.length = 0
+    await service.listRemote({
+      draft: { id, name: 'DeepSeek', baseUrl: connection().baseUrl, model: '', clearKey: true },
+    })
+    expect(seen[0]?.authorization).toBeNull()
+  })
+
+  it('已存连接腿复用档案密钥；未知标识按「模型连接不存在」拒，与探测腿同形制', async () => {
+    const { service } = serviceOf()
+    const saved = service.save(connection())
+    const id = saved.connections[0]?.id ?? ''
+    const seen = stubList({ data: [{ id: 'deepseek-chat' }] })
+
+    await expect(service.listRemote({ id })).resolves.toEqual({
+      models: ['deepseek-chat'],
+      truncated: false,
+    })
+    expect(seen[0]?.authorization).toBe(`Bearer ${SECRET}`)
+
+    await expect(service.listRemote({ id: 'no-such-row' })).rejects.toThrow(/模型连接不存在/)
+  })
+
+  it('空请求体与非法地址都归 not_configured，且不敲远端', async () => {
+    const { service } = serviceOf()
+    const seen = stubList({ data: [{ id: 'x' }] })
+
+    await expect(service.listRemote(null)).rejects.toMatchObject({ code: 'not_configured' })
+    await expect(service.listRemote({})).rejects.toMatchObject({ code: 'not_configured' })
+    await expect(
+      service.listRemote({ draft: { name: 'n', baseUrl: 'ftp://nope', model: '' } }),
+    ).rejects.toMatchObject({ code: 'not_configured' })
+    expect(seen).toHaveLength(0)
+  })
+
+  it('上游失败抛出 LlmError 而不是通用码：401 在信封里仍是 unauthorized', async () => {
+    const { service } = serviceOf()
+    const saved = service.save(connection())
+    const id = saved.connections[0]?.id ?? ''
+    stubList('denied', 401)
+
+    await expect(service.listRemote({ id })).rejects.toBeInstanceOf(LlmError)
+    await expect(service.listRemote({ id })).rejects.toMatchObject({ code: 'unauthorized' })
+  })
+
+  it('投影有界：按上限截断并明示 truncated、剔控制字符、按落库长度收口、按插入序去重', async () => {
+    const { service } = serviceOf()
+    const nul = String.fromCharCode(0)
+    const bell = String.fromCharCode(7)
+    const long = 'm'.repeat(MODEL_CONNECTION_LIMITS.model + 40)
+    const many = Array.from({ length: MODEL_REMOTE_LIST_LIMITS.maxModels + 10 }, (_, index) => ({
+      id: `model-${index}`,
+    }))
+    stubList({
+      data: [
+        { id: `deep${nul}seek-v4` },
+        { id: `qwen${bell}-plus` },
+        { id: long },
+        { id: `deep${bell}seek-v4` },
+        ...many,
+      ],
+    })
+
+    const result = await service.listRemote({ draft: connection({ model: '' }) })
+
+    expect(result.models[0]).toBe('deepseek-v4')
+    expect(result.models[1]).toBe('qwen-plus')
+    expect(result.models[2]).toHaveLength(MODEL_CONNECTION_LIMITS.model)
+    // 剔完控制字符后与首条同形 → 按插入序去重，不产生第二枚
+    expect(result.models.filter((id) => id === 'deepseek-v4')).toHaveLength(1)
+    expect(result.truncated).toBe(true)
+    expect(result.models).toHaveLength(MODEL_REMOTE_LIST_LIMITS.maxModels)
+    expect(JSON.stringify(result)).not.toContain(nul)
+    expect(JSON.stringify(result)).not.toContain(bell)
+  })
+
+  it('IPC 投影注册新通道并把 event.signal 透到读侧', async () => {
+    const store = new ModelConnectionStore(tempDir(), protector())
+    const service = new ModelConnectionService({ store, fallback: {} })
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    registerModelsIpc(((channel, fn) => handlers.set(channel, fn)) as unknown as IpcHandle, {
+      models: () => service,
+    } as unknown as IpcServices)
+
+    expect(handlers.has(IPC.modelsListRemote)).toBe(true)
+    const controller = new AbortController()
+    const spy = vi.spyOn(service, 'listRemote').mockResolvedValue({ models: ['a'], truncated: false })
+
+    await handlers.get(IPC.modelsListRemote)?.({ signal: controller.signal }, { id: 'x' })
+
+    expect(spy).toHaveBeenCalledWith({ id: 'x' }, controller.signal)
+  })
+})
+
+describe('ModelConnectionStore.saveBatch（一次勾选展开为多行）', () => {
+  function batch(overrides: Record<string, unknown> = {}) {
+    return connection({
+      model: 'deepseek-v4-flash',
+      models: ['deepseek-v4-pro', 'deepseek-reasoner'],
+      ...overrides,
+    })
+  }
+
+  it('三枚型号落三行、逐枚可会话选择，显式命名时行名带型号后缀', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const created = store.saveBatch(batch())
+
+    expect(created.map((item) => item.model)).toEqual([
+      'deepseek-v4-flash',
+      'deepseek-v4-pro',
+      'deepseek-reasoner',
+    ])
+    expect(created.map((item) => item.name)).toEqual([
+      'DeepSeek · deepseek-v4-flash',
+      'DeepSeek · deepseek-v4-pro',
+      'DeepSeek · deepseek-reasoner',
+    ])
+    expect(new Set(created.map((item) => item.id)).size).toBe(3)
+    // 首条自动成为全局默认，其余进可选池：逐枚都能被会话选中
+    expect(store.snapshot().activeId).toBe(created[0]?.id)
+    for (const item of created) store.setSessionModel('session-1', item.id)
+    expect(store.sessionModelOf('session-1')).toBe(created[2]?.id)
+  })
+
+  it('未填名称时行名就是型号 id，不加后缀', () => {
+    const store = new ModelConnectionStore(tempDir(), protector())
+    const created = store.saveBatch(batch({ name: '   ' }))
+    expect(created.map((item) => item.name)).toEqual([
+      'deepseek-v4-flash',
+      'deepseek-v4-pro',
+      'deepseek-reasoner',
+    ])
+  })
+
+  it('去重按 (baseUrl, model) 成对判：同地址同型号不产生第二行，同型号换地址仍是两条', () => {
+    const store = new ModelConnectionStore(tempDir(), protector())
+    // 预置一行与批量首枚同地址同型号：这一枚不该再落第二行
+    store.save(connection({ model: 'deepseek-v4-flash' }))
+    const created = store.saveBatch(batch())
+
+    expect(created.map((item) => item.model)).toEqual(['deepseek-v4-pro', 'deepseek-reasoner'])
+    expect(
+      store.snapshot().connections.filter((item) => item.model === 'deepseek-v4-flash'),
+    ).toHaveLength(1)
+
+    store.saveBatch({
+      name: '同城另一家',
+      baseUrl: 'https://other.example.com/v1',
+      model: 'deepseek-v4-flash',
+    })
+    expect(
+      store.snapshot().connections.filter((item) => item.model === 'deepseek-v4-flash'),
+    ).toHaveLength(2)
+  })
+
+  it('带新 Key 覆写同地址兄弟行；留空 Key 沿用兄弟密钥；显式清除一起清空', () => {
+    const store = new ModelConnectionStore(tempDir(), protector())
+    const first = store.save(connection())
+
+    store.saveBatch(batch({ apiKey: 'sk-rotated' }))
+    expect(store.find(first.id)?.apiKey).toBe('sk-rotated')
+
+    // 在已存端点上补一枚新型号：不重填 Key，新行沿用该行密钥，旧行不被抹
+    store.saveBatch({
+      name: 'DeepSeek',
+      baseUrl: connection().baseUrl,
+      model: 'deepseek-v4-coder',
+    })
+    const coder = store.snapshot().connections.find((item) => item.model === 'deepseek-v4-coder')
+    expect(coder?.hasKey).toBe(true)
+    expect(store.find(coder?.id ?? '')?.apiKey).toBe('sk-rotated')
+
+    store.saveBatch({
+      name: 'DeepSeek',
+      baseUrl: connection().baseUrl,
+      model: 'deepseek-v4-vm',
+      clearKey: true,
+    })
+    expect(store.find(first.id)?.apiKey).toBe('')
+    const vm = store.snapshot().connections.find((item) => item.model === 'deepseek-v4-vm')
+    expect(store.find(vm?.id ?? '')?.apiKey).toBe('')
+  })
+
+  it('额度不足整批不落：行数与档案文件都不动，报错文案给出剩余位', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const room = 2
+    for (let i = 0; i < MODEL_CONNECTION_LIMITS.maxConnections - room; i += 1) {
+      store.save(connection({ model: `seed-${i}`, name: `seed-${i}` }))
+    }
+    const before = readFileSync(join(dir, MODEL_CONNECTIONS_FILE), 'utf8')
+
+    expect(() => store.saveBatch(batch())).toThrow(/还能添加 2 条/)
+    expect(store.snapshot().connections).toHaveLength(MODEL_CONNECTION_LIMITS.maxConnections - room)
+    expect(readFileSync(join(dir, MODEL_CONNECTIONS_FILE), 'utf8')).toBe(before)
+  })
+
+  it('已存在的行不占额度：额度按「净新增」判，全重复的一批即使满仓也能落', () => {
+    const store = new ModelConnectionStore(tempDir(), protector())
+    const models = Array.from({ length: MODEL_CONNECTION_LIMITS.maxConnections }, (_, i) => `seed-${i}`)
+    for (const model of models) store.save(connection({ model, name: model }))
+    expect(store.snapshot().connections).toHaveLength(MODEL_CONNECTION_LIMITS.maxConnections)
+
+    // 逐字重复的一批：净新增 0 → 不越额度，落 0 行
+    const created = store.saveBatch({
+      name: 'DeepSeek',
+      baseUrl: connection().baseUrl,
+      model: models[0] as string,
+      models: models.slice(1),
+    })
+    expect(created).toHaveLength(0)
+    expect(store.snapshot().connections).toHaveLength(MODEL_CONNECTION_LIMITS.maxConnections)
+  })
+
+  it('批量位含非法条目即拒（空值剔除、超长与非字符串各自成码）', () => {
+    const store = new ModelConnectionStore(tempDir(), protector())
+
+    // 空串与纯空白被剔掉，剩下两枚正常落库
+    expect(() => store.saveBatch(batch({ models: ['', '   ', 'deepseek-v4-pro'] }))).not.toThrow()
+    expect(store.snapshot().connections).toHaveLength(2)
+
+    expect(() => store.saveBatch(batch({ models: ['x'.repeat(MODEL_CONNECTION_LIMITS.model + 1)] }))).toThrow(
+      /型号 ID 过长/,
+    )
+    expect(() => store.saveBatch(batch({ models: 'deepseek-v4-pro' as unknown as string[] }))).toThrow(
+      /型号列表不合法/,
+    )
+    expect(() => store.saveBatch(batch({ models: [42 as unknown as string] }))).toThrow(/型号列表含非法条目/)
+    expect(store.snapshot().connections).toHaveLength(2)
+  })
+
+  it('展开后的行名超上限时整批不落（校验先于写入）', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const longName = 'n'.repeat(MODEL_CONNECTION_LIMITS.name - 1)
+
+    expect(() => store.saveBatch(batch({ name: longName }))).toThrow(/连接名称过长/)
+    expect(store.snapshot().connections).toHaveLength(0)
+    expect(existsSync(join(dir, MODEL_CONNECTIONS_FILE))).toBe(false)
+  })
+
+  it('批量落盘的档案不含明文密钥，重启后逐行读回同一把 Key', () => {
+    const dir = tempDir()
+    const store = new ModelConnectionStore(dir, protector())
+    const created = store.saveBatch(batch())
+
+    const raw = readFileSync(join(dir, MODEL_CONNECTIONS_FILE), 'utf8')
+    expect(raw).not.toContain(SECRET)
+    expect(created.every((item) => item.hasKey)).toBe(true)
+
+    const reloaded = new ModelConnectionStore(dir, protector())
+    expect(reloaded.snapshot().connections).toHaveLength(3)
+    for (const item of reloaded.snapshot().connections) {
+      expect(reloaded.find(item.id)?.apiKey).toBe(SECRET)
+    }
+  })
+
+  it('服务层按批量位分流，单条保存行为与现盘逐字一致', () => {
+    const store = new ModelConnectionStore(tempDir(), protector())
+    const service = new ModelConnectionService({ store, fallback: {} })
+
+    const single = service.save(connection())
+    expect(single.connections).toHaveLength(1)
+    expect(single.connections[0]?.name).toBe('DeepSeek')
+    expect(isBatchSaveInput(single.connections[0] as never)).toBe(false)
+
+    const state = service.save(batch({ model: 'deepseek-v4-flash', models: ['deepseek-v4-pro'] }))
+    expect(state.connections).toHaveLength(3)
+    expect(state.connections[2]?.name).toBe('DeepSeek · deepseek-v4-pro')
+    // 批量位不回读：公共投影里每行仍是一枚型号
+    expect(state.connections.every((item) => !('models' in item))).toBe(true)
   })
 })

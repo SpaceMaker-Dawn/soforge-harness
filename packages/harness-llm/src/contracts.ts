@@ -62,3 +62,15 @@ export interface LlmService {
   /** 可达性探测：一次最小补全，返回延迟与模型摘要，不抛错。 */
   testConnection(signal?: AbortSignal): Promise<LlmProbeResult>
 }
+
+/**
+ * 远端型号列表读侧（1111 R-04）。
+ *
+ * 刻意不并进 `LlmService`：`createModelRouter` 与既有替身都按那四员实现，扩接口会让所有
+ * 委托型假件同时欠一员；而「列出型号」是一次无计费的 GET，与「能否补全」是两件事。
+ * 失败按 `LlmErrorCode` 闭集抛出（不新造分类），由调用方决定降级文案。
+ */
+export interface LlmModelListSource {
+  /** `GET {baseUrl}/models` 的 `data[].id`，顺序沿用远端返回；条数与清洗在调用方投影。 */
+  listModels(signal?: AbortSignal): Promise<string[]>
+}

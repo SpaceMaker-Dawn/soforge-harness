@@ -166,7 +166,8 @@
       "unsetShort": "Nicht konfiguriert",
       "unsetHint": "Modell unter Einstellungen → Modelleinstellungen konfigurieren",
       "settings": "Modelleinstellungen…",
-      "settingsHint": "Einstellungen → Modelleinstellungen öffnen"
+      "settingsHint": "Einstellungen → Modelleinstellungen öffnen",
+      "draftHint": "Noch keine Sitzung – das gewählte Modell geht mit der ersten Nachricht in die neue Sitzung über und wird vorher nicht gespeichert"
     },
     "agentSeat": {
       "label": "Agentenplatz",

@@ -166,7 +166,8 @@
       "unsetShort": "未配置",
       "unsetHint": "在「设置 → 模型设置」中配置模型",
       "settings": "模型设置…",
-      "settingsHint": "打开设置 → 模型设置"
+      "settingsHint": "打开设置 → 模型设置",
+      "draftHint": "会话还没开始：这里选的模型随第一条消息带进新会话，在那之前不写本机"
     },
     "agentSeat": {
       "label": "智能体座位",

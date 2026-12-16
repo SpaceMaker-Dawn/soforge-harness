@@ -7,6 +7,8 @@ import type {
 import type {
   ModelConnectionInput,
   ModelProbeRequest,
+  ModelRemoteListRequest,
+  ModelRemoteListResult,
   ModelState,
 } from './desktop-models'
 import type {
@@ -750,6 +752,10 @@ export const IPC = {
   // 同样写在字面量末尾：上方几枚通道键曾被文档行锚钉住（台账已清理出仓），保持形制不插行。
   externalConfirmPolicySet: 'confirm:set-external-policy',
   externalConfirmPolicyGet: 'confirm:get-external-policy',
+  // 1111 R-04：远端型号列表读侧。写在字面量末尾而不插进 `models*` 那一族旁边——
+  // 上方几枚通道键曾被入闸文档行锚钉住（见 AGENTS.md「跨需求改码前先评估入闸文档的锚面」），
+  // 中间插行会把锚搬红。批量落连接不另开通道：它是 `models:save` 入参的一个可选位（见 desktop-models）。
+  modelsListRemote: 'models:list-remote',
 } as const
 
 /**
@@ -824,5 +830,16 @@ export function isExternalConfirmPolicyValue(value: unknown): value is ExternalC
 export interface DesktopBridge {
   setExternalConfirmPolicy(value: ExternalConfirmPolicy | null): Promise<IpcResult<null>>
   getExternalConfirmPolicy(): Promise<IpcResult<ExternalConfirmPolicy>>
+}
+
+/**
+ * 桥面第三增补块（1111 R-04）：远端型号列表读侧。
+ *
+ * 同样用接口合并写在文件末尾——上方 `DesktopBridge` 原声明的 `models*` 五枚方法曾被文档引用，
+ * 中间插行会把锚搬红。批量落连接不在这里：它复用 `modelsSave`，只在入参对象里多一个可选位。
+ * 密钥方向不变：随 `request.draft.apiKey` 单向写入，出参只有型号 id 字符串。
+ */
+export interface DesktopBridge {
+  modelsListRemote(request: ModelRemoteListRequest): Promise<IpcResult<ModelRemoteListResult>>
 }
 

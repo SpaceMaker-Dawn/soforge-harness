@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   matchModelBrand,
+  modelConnectionLabel,
   modelDisplayName,
   presetBrand,
 } from '@desktop/shared/model-brand'
@@ -75,5 +76,41 @@ describe('1083 品牌判定', () => {
     expect(presetBrand('ollama')).toBe('ollama')
     expect(presetBrand('custom')).toBe('generic')
     expect(presetBrand('unknown')).toBe('generic')
+  })
+})
+
+/**
+ * 1111 收口批：连接行的展示名。症状是「添加了 deepseek，输入框右下角认不出哪枚是 v4.1 flash / pro」——
+ * 自动取名的行名本身就是型号原串（批量兄弟行还被宿主补成 `<基座> · <型号>`），界面于是只报 `deepseek-chat`。
+ * 只改展示面：存储、载荷与协议仍拿原始 id（`modelDisplayName` 的映射表不因本函数扩列）。
+ */
+describe('连接行展示名（友好名只在展示层）', () => {
+  test('留空自动取名那一类：行名等于型号原串或为空时改报友好名', () => {
+    expect(modelConnectionLabel('deepseek-chat', 'deepseek-chat')).toBe('DeepSeek-V4.1 Flash')
+    expect(modelConnectionLabel('deepseek-reasoner', 'deepseek-reasoner')).toBe('DeepSeek-V4 Pro')
+    expect(modelConnectionLabel('', 'llama3.1')).toBe('Llama 3.1')
+    expect(modelConnectionLabel(null, 'gpt-4o-mini')).toBe('GPT-4o mini')
+    // 首尾空白是展示噪音，不参与「等于原串」的判定
+    expect(modelConnectionLabel('  deepseek-chat  ', ' deepseek-chat ')).toBe('DeepSeek-V4.1 Flash')
+  })
+
+  test('宿主批量补的型号后缀：基座本身是型号串时整行只报友好名', () => {
+    expect(modelConnectionLabel('deepseek-chat · deepseek-chat', 'deepseek-chat')).toBe('DeepSeek-V4.1 Flash')
+    expect(modelConnectionLabel('deepseek-chat · deepseek-reasoner', 'deepseek-reasoner')).toBe('DeepSeek-V4 Pro')
+  })
+
+  test('用户填过基座的批量行：基座照留，只把后缀那枚型号换成友好名', () => {
+    expect(modelConnectionLabel('我的备用 · deepseek-chat', 'deepseek-chat')).toBe('我的备用 · DeepSeek-V4.1 Flash')
+    // 不含「 · <本行型号>」后缀的行名是用户写的整句，一个字符都不动
+    expect(modelConnectionLabel('我的备用', 'deepseek-chat')).toBe('我的备用')
+    expect(modelConnectionLabel('deepseek-chat 备份', 'deepseek-chat')).toBe('deepseek-chat 备份')
+  })
+
+  test('映射表没有的型号不臆造：未知串原样返回，兄弟行仍靠型号串区分', () => {
+    expect(modelConnectionLabel('zed-model', 'zed-model')).toBe('zed-model')
+    expect(modelConnectionLabel('zed-model · zed-model', 'zed-model')).toBe('zed-model · zed-model')
+    expect(modelConnectionLabel('我的备用 · zed-model', 'zed-model')).toBe('我的备用 · zed-model')
+    expect(modelConnectionLabel('', '')).toBe('')
+    expect(modelConnectionLabel('我的备用', '')).toBe('我的备用')
   })
 })

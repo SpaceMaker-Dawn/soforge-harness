@@ -62,8 +62,8 @@ import type {
 } from '@/workspace/types'
 import { SlotHost } from '@/ui'
 import { useI18n } from '@/i18n'
-import { ensureModelsLoaded, selectSessionModel, useModels } from '@/services/models'
-import { matchModelBrand, modelDisplayName } from '@desktop/shared/model-brand'
+import { ensureModelsLoaded, selectSessionModel, useDraftModel, useModels, writeDraftModel } from '@/services/models'
+import { matchModelBrand, modelConnectionLabel, modelDisplayName } from '@desktop/shared/model-brand'
 import { ModelBrandIcon } from '@/components/ModelBrandIcon'
 
 export interface WorkspaceComposerHandle {
@@ -517,22 +517,31 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
      * 可选池＝设置里处于开启状态的连接，**条数与顺序都与列表一致**（用户原话第 2、3 条）；
      * 没显式选过的会话仍是「当前模型」那一档＝走全局默认链。文案一律复用 `composer.model.*` 现有键。
      * 这一处不做 `useMemo`：清单上限 20 行，缓存反而把「同一数组引用被就地改」的更新吞掉。
+     *
+     * 1111 收口批：会话还没 mint（「新会话」草稿态）时同样列出可选池——旧写法把整段闸在
+     * `sessionScopeId` 之后，用户在刚打开的输入框前看不到任何自己添加过的连接。草稿态的选择落
+     * `services/models.ts` 的草稿层，随第一条消息转成那枚会话的会话选择（与 1113 草稿档同形）。
      */
     const models = useModels()
+    const draftModel = useDraftModel()
     const sessionScopeId = authTierSessionId ?? ''
     const modelPool = models.state.connections.filter((item) => item.enabled !== false)
-    const sessionModelId = sessionScopeId ? models.state.sessionModels?.[sessionScopeId] ?? '' : ''
+    const sessionModelId = sessionScopeId
+      ? models.state.sessionModels?.[sessionScopeId] ?? ''
+      : draftModel.id ?? ''
     const pickedModel = modelPool.find((item) => item.id === sessionModelId) ?? null
     const effectiveModel = models.state.effective.model ?? ''
-    const configuredModelName = pickedModel ? pickedModel.name : modelDisplayName(effectiveModel)
+    const configuredModelName = pickedModel
+      ? modelConnectionLabel(pickedModel.name, pickedModel.model)
+      : modelDisplayName(effectiveModel)
     const configuredBrand = pickedModel
       ? matchModelBrand(pickedModel.model, pickedModel.baseUrl)
       : matchModelBrand(effectiveModel)
     useEffect(() => {
       void ensureModelsLoaded()
     }, [])
-    // 没有会话标识（新建工作区首轮、会话列表尚未落定）就没有可写入的目标：此时只留展示位与
-    // 「模型设置…」入口，不给按下去静默失灵的池选项（与档位芯片同一口径——它也要求会话标识）。
+    // 首档「当前模型」的两读法：有会话标识时报全局默认链的生效连接名；草稿态没有可写入的目标，
+    // 副行改说「随第一条消息带走」，避免留下一个按下去看不出后果的选择。
     // 1076b 必修3：「未配置模型」只能说真话的那一件事——`effective.source === 'none'`
     // （既没有启用的连接，也没有统一配置兜底）。空池但走 config 兜底时全局默认链确实在用配置里
     // 那个模型（芯片已经显示它），下拉首档却写「未配置」，两处互相打脸；停用行的会话选择被
@@ -544,23 +553,25 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
             {
               value: MODEL_UNSET_VALUE,
               label: t('composer.model.active'),
-              description:
-                models.state.effective.source === 'user'
-                  ? models.state.effective.connectionName ?? t('composer.model.active')
-                  : t('composer.model.active'),
+              description: sessionScopeId
+                ? models.state.effective.source === 'user'
+                  ? modelConnectionLabel(
+                      models.state.effective.connectionName,
+                      models.state.effective.model,
+                    ) || t('composer.model.active')
+                  : t('composer.model.active')
+                : t('composer.model.draftHint'),
             },
-            ...(sessionScopeId
-              ? modelPool.map((item) => ({
-                  value: item.id,
-                  label: (
-                    <span className="model-option-label">
-                      <ModelBrandIcon brand={matchModelBrand(item.model, item.baseUrl)} />
-                      <span>{item.name}</span>
-                    </span>
-                  ),
-                  description: item.model,
-                }))
-              : []),
+            ...modelPool.map((item) => ({
+              value: item.id,
+              label: (
+                <span className="model-option-label">
+                  <ModelBrandIcon brand={matchModelBrand(item.model, item.baseUrl)} />
+                  <span>{modelConnectionLabel(item.name, item.model)}</span>
+                </span>
+              ),
+              description: item.model,
+            })),
           ]
         : [
             {
@@ -587,9 +598,14 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
         onOpenModelSettings()
         return
       }
-      if (!sessionScopeId) return
+      const id = next === MODEL_UNSET_VALUE ? null : next
+      if (!sessionScopeId) {
+        // 草稿态：宿主侧还没有可归属的会话，只写内存这一枚，发送时由 `ensureActiveSession()` 转交
+        writeDraftModel(id)
+        return
+      }
       try {
-        await selectSessionModel(sessionScopeId, next === MODEL_UNSET_VALUE ? null : next)
+        await selectSessionModel(sessionScopeId, id)
       } catch (error) {
         // 写入被宿主拒绝（挑的行在别处被停用/删除）：显宿主原话并重读，选择器落回真实池，不留一个假选中值
         showToast(error instanceof Error && error.message ? error.message : t('composer.model.unset'))
@@ -1229,7 +1245,11 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
               />
               <span
                 className="composer-model-shell"
-                title={pickedModel ? `${pickedModel.name} · ${pickedModel.model}` : effectiveModel || undefined}
+                title={
+                  pickedModel
+                    ? `${modelConnectionLabel(pickedModel.name, pickedModel.model)} · ${pickedModel.model}`
+                    : effectiveModel || undefined
+                }
               >
                 <SoSelect
                   className="composer-model-select"

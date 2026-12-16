@@ -80,6 +80,8 @@ function parseStoredConnection(value: unknown): StoredModelConnection | null {
   try {
     input = normalizeModelConnectionInput({
       ...record,
+      // 批量位只活在写侧请求体：档案里出现它即是脏值（不落库），也不该让它把整行判坏
+      models: undefined,
       ...(isModelConnectionKind(record.kind) ? {} : { kind: undefined }),
       ...(typeof record.enabled === 'boolean' ? {} : { enabled: undefined }),
     })
@@ -139,6 +141,29 @@ function parseStoredSessionModels(value: unknown): Record<string, string> {
     entries.push([session, connection])
   }
   return Object.fromEntries(entries)
+}
+
+/**
+ * 批量位判定（1111 R-06）：只有「含至少一枚非空字符串」的数组才是批量意图。
+ * 形制非法（`"a,b"` 这类）故意不在这里拒——它会被分流到单条路径的 `normalizeModelConnectionInput`
+ * 里抛出「型号列表不合法」，而不是在这里被静默当成没送批量位。
+ */
+export function isBatchSaveInput(input: ModelConnectionInput): boolean {
+  const models = (input as { models?: unknown }).models
+  return Array.isArray(models) && models.some((item) => typeof item === 'string' && item.trim().length > 0)
+}
+
+/**
+ * 批量展开的型号集（1111 R-06）：`model` 恒在首位，`models` 追加其后并按插入序去重。
+ * 缺省（没送批量位）即单条保存，展开结果就是那一枚——调用方不必分两条路径判空。
+ */
+function requestedModelIds(input: ModelConnectionInput): string[] {
+  const out: string[] = []
+  for (const model of [input.model, ...(input.models ?? [])]) {
+    const trimmed = model.trim()
+    if (trimmed && !out.includes(trimmed)) out.push(trimmed)
+  }
+  return out
 }
 
 /**
@@ -254,6 +279,87 @@ export class ModelConnectionStore {
     if (!existing && this.state.activeId === null) this.state.activeId = connection.id
     this.persist()
     return toPublic(connection)
+  }
+
+  /**
+   * 批量落连接（1111 R-06／R-09／R-10）：一次调用内完成「额度校验 → 同 baseUrl 同型号去重 →
+   * 同 baseUrl 兄弟行密钥覆写 → 展开 N 条单型号连接 → 一次原子写」。
+   *
+   * 原子性靠**先算后写**：全程只改本地副本 `next`，任何一条校验不过就抛错，`this.state` 与磁盘
+   * 都保持原状——不存在「落了 2 条、第 3 条失败」的半成品。逐条调 `save()` 做不到这一点
+   * （每次都读改写整份加密档案），这也是本方法存在的理由。
+   *
+   * 去重判据是 `(baseUrl, model)` 这一对：同型号配不同地址是两条合法连接，同地址同型号才重复。
+   * 密钥覆写只在请求真的带 key（或显式清除）时发生——编辑一行却留空 Key 是「保留」语义，
+   * 不能顺手把兄弟行抹成无密钥。
+   */
+  saveBatch(input: ModelConnectionInput): ModelConnectionPublic[] {
+    this.ensureLoaded()
+    const normalized = normalizeModelConnectionInput(input)
+    const requested = requestedModelIds(normalized)
+    const baseUrl = normalized.baseUrl
+    const explicitName = typeof input.name === 'string' && input.name.trim().length > 0
+    // 勾选数就是用户的批量意图，据此决定名称是否带型号后缀；已存在的行不占额度，故先按去重数判额度
+    const fresh = requested.filter(
+      (model) => !this.state.connections.some((item) => item.baseUrl === baseUrl && item.model === model),
+    )
+    const limit = MODEL_CONNECTION_LIMITS.maxConnections
+    if (this.state.connections.length + fresh.length > limit) {
+      const room = Math.max(0, limit - this.state.connections.length)
+      throw new Error(`最多添加 ${limit} 个模型连接，本次还能添加 ${room} 条`)
+    }
+
+    const suppliedKey = normalized.clearKey ? '' : normalized.apiKey ?? ''
+    const overwritesSiblings = normalized.clearKey === true || normalized.apiKey !== undefined
+    // 没带 key 也没要求清除时，新行沿用同地址已有行的密钥（用户在已存端点上补型号不必重填）
+    const inheritedKey = this.state.connections.find(
+      (item) => item.baseUrl === baseUrl && item.apiKey.length > 0,
+    )?.apiKey ?? ''
+    const key = overwritesSiblings ? suppliedKey : inheritedKey
+    const now = Date.now()
+
+    const next = this.state.connections.slice()
+    const created: StoredModelConnection[] = []
+    for (const model of requested) {
+      const at = next.findIndex((item) => item.baseUrl === baseUrl && item.model === model)
+      if (at >= 0) continue
+      // 未填名称时每行取**自己**的型号（归一化出的行名是按主型号算的，直接复用会把
+      // 后两行都冠上第一枚型号）；填了名称且是一次批量勾选才带型号后缀，让同名兄弟行可辨。
+      const name = explicitName && requested.length > 1
+        ? `${normalized.name} · ${model}`
+        : explicitName
+          ? normalized.name
+          : model
+      if (name.length > MODEL_CONNECTION_LIMITS.name) throw new Error('连接名称过长')
+      const connection: StoredModelConnection = {
+        id: randomUUID(),
+        name,
+        protocol: normalized.protocol ?? DEFAULT_MODEL_PROTOCOL,
+        baseUrl,
+        model,
+        ...(normalized.kind ? { kind: normalized.kind } : {}),
+        // 停用是 `false`：与单条保存同样用 `!== undefined` 判存在，truthy 判断会把显式停用吞成未提供
+        ...(normalized.enabled !== undefined ? { enabled: normalized.enabled } : {}),
+        apiKey: key,
+        createdAt: now,
+        updatedAt: now,
+      }
+      next.push(connection)
+      created.push(connection)
+    }
+
+    if (overwritesSiblings) {
+      for (let index = 0; index < next.length; index += 1) {
+        const item = next[index] as StoredModelConnection
+        if (item.baseUrl !== baseUrl || item.apiKey === suppliedKey) continue
+        next[index] = { ...item, apiKey: suppliedKey, updatedAt: now }
+      }
+    }
+
+    this.state.connections = next
+    if (this.state.activeId === null && created.length > 0) this.state.activeId = created[0]?.id ?? null
+    this.persist()
+    return created.map(toPublic)
   }
 
   remove(id: string): void {

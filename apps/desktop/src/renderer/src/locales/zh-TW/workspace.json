@@ -166,7 +166,8 @@
       "unsetShort": "未設定",
       "unsetHint": "在「設定 → 模型設定」中設定模型",
       "settings": "模型設定…",
-      "settingsHint": "開啟設定 → 模型設定"
+      "settingsHint": "開啟設定 → 模型設定",
+      "draftHint": "會話還沒開始：這裡選取的模型會隨第一則訊息帶入新會話，在此之前不會寫入本機"
     },
     "agentSeat": {
       "label": "智慧代理座位",

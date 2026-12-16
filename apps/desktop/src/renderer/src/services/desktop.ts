@@ -15,6 +15,8 @@ import type {
   LlmProbeResult,
   ModelConnectionInput,
   ModelProbeRequest,
+  ModelRemoteListRequest,
+  ModelRemoteListResult,
   NotificationCapabilities,
   NotificationPrefs,
   ModelState,
@@ -316,6 +318,13 @@ export function activateModelConnection(id: string | null, sessionId?: string | 
 
 export function probeModelConnection(request: ModelProbeRequest): Promise<LlmProbeResult> {
   return callBridge((bridge) => bridge.modelsProbe(request))
+}
+
+/** 1111 R-04：远端型号列表读侧（一次无计费的 GET，出参只有型号 id）。 */
+export function listRemoteModelConnections(
+  request: ModelRemoteListRequest,
+): Promise<ModelRemoteListResult> {
+  return callBridge((bridge) => bridge.modelsListRemote(request))
 }
 
 export function getEngineConfig(): Promise<ComfyEngineConfig> {
