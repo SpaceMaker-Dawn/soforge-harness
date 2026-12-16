@@ -51,6 +51,7 @@ const SHELL_KEYS = [
   'menu.aria',
   'menu.title',
   'menu.unstored',
+  'menu.draftHint', // 1113：草稿态的说明行（会话未开始时不承诺「已存本机」）
   'menu.stale',
   'runScopedHint',
   'confirmInline.title',

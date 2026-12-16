@@ -86,7 +86,7 @@ describe('1097 第 23b 轮 P1-1 渲染层腿：挂载 / 登出 / 会话收敛都
     )
     // 反证：唯一调用点，且参数就是那份 `docs` 清单（写成注释里的名字、或换了 id 来源都不算接上）
     expect(wv.match(/pruneSessionTiers\(docs\.map/g)).toHaveLength(1)
-    expect(wv).toContain("} from '@/services/agent-context-prefs'; import { pruneSessionTiers, pruneWorkspaceTierDefaults, resetAuthTierMemory, syncAuthTierMirror } from '@/services/auth-tier-prefs'") // 1097 第 34 轮 S-3：同 specifier 的重复导入已并进这一朵花括号，锁的就是合并后的形制（合并前两枚 `from '@/services/auth-tier-prefs'` 各自成句，旧串在 WV 里已不存在）
+    expect(wv).toContain("} from '@/services/agent-context-prefs'; import { pruneSessionTiers, pruneWorkspaceTierDefaults, promoteDraftTierTo, resetAuthTierMemory, syncAuthTierMirror } from '@/services/auth-tier-prefs'") // 1097 第 34 轮 S-3：同 specifier 的重复导入已并进这一朵花括号，锁的就是合并后的形制（合并前两枚 `from '@/services/auth-tier-prefs'` 各自成句，旧串在 WV 里已不存在）；1113 往同一朵花括号里加了 `promoteDraftTierTo`，不新起 import 句
   })
 
   test('效力层：`resetAuthTierMemory()` 真推一次 `{ policyOverride: ask }`，不残留 reason、不漏档名', () => {

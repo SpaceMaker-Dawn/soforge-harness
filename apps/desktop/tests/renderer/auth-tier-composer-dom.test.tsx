@@ -43,8 +43,12 @@ import { agentCatalogStore, agentRunStore } from '@/services/agents'
 import type { AgentRunSnapshot, AgentRunStatus } from '@desktop/shared/ipc'
 import {
   hasWorkspaceDefaultTier,
+  promoteDraftTierTo,
+  readDraftTier,
+  resolveDraftTier,
   resolveEffectiveTier,
   resetAuthTierMemory,
+  writeDraftTier,
   writeSessionTier,
 } from '@/services/auth-tier-prefs'
 import {
@@ -170,9 +174,15 @@ afterEach(() => {
 })
 
 describe('1097 L1-3 芯片：落位、默认态与可访问名', () => {
-  test('不给会话作用域就没有芯片（本批档位是会话态，不是全局开关）', () => {
+  test('不给会话作用域时芯片仍在，但走草稿层（1113：草稿态选的档位随会话带走，不是写不进去的档位）', async () => {
     render(<WorkspaceComposer {...composerProps({ authTierSessionId: null })} />)
-    expect(screen.queryByTestId('auth-tier-chip')).toBeNull()
+    const chip = screen.getByTestId('auth-tier-chip')
+    expect(chip.getAttribute('data-tier')).toBe(BUILTIN_DEFAULT_TIER)
+    const menu = await openTierMenu()
+    expect(
+      menu.querySelector('[data-testid="auth-tier-unstored"]')?.textContent,
+      '草稿态不该承诺「已存本机」',
+    ).toBe(tierCopy['menu.draftHint'])
   })
 
   test('默认态取内置档（用户原话：自动审批），用中性色且不写库', () => {
@@ -509,8 +519,8 @@ describe('1097 L1-3 两个弹层互斥', () => {
  * `services/agents.ts` 的 `startAgentRun` 里被消费一次 ⇒ 只要「选档时写的那枚 id」与
  * 「提交时送的那枚 id」不是同一枚，芯片就会显示一个判定核永远拿不到的档位（V5-05 的形状）。
  * 本条不测渲染，只锁三处源码事实——把任一环搬开即转红：
- * ① 芯片只以 `activeSessionId` 作用域挂载，且 `WorkspaceComposer` 在没有会话时**整枚不渲染**
- *    （⇒ 不存在「无会话选档」这条写不进去的路径）；
+ * ① 芯片的作用域会话就是 `activeSessionId`，且芯片常驻（1113 起无会话时走草稿层，不再整枚不渲染）；
+ *    草稿档的唯一转交点紧跟在同一枚新建会话的 `setActiveSessionId` 之后 ⇒ 不存在「选了却没人取」的写点；
  * ② 提交走 `ensureActiveSession()`，而该函数**命中现有会话即原样返回**（不另 mint 一枚 ulid）；
  * ③ 提交的 `sessionId` 取自这枚会话，且 `startAgentRun` 用它解析档位。
  */
@@ -519,10 +529,13 @@ describe('1097 V5-05 装配守卫：芯片作用域会话与提交载荷会话�
   const composer = readFileSync(join(RENDERER, 'components/WorkspaceComposer.tsx'), 'utf8').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('//')).join('\n') // 同 :507 口径（本件无可复用的读侧助句，插一行即漂自身锚 ⇒ 三枚各自等行扩写）
   const agentsService = readFileSync(join(RENDERER, 'services/agents.ts'), 'utf8').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('//')).join('\n') // 同 :507 口径
 
-  test('芯片挂在 `activeSessionId` 上，无会话时不渲染（无会话选档 = 写不进去的档位，本批不存在这条路径）', () => {
+  test('芯片常驻并挂在 `activeSessionId` 上；草稿档的唯一转交点与会话诞生点同一枚 id', () => {
     expect(workspaceView).toContain('authTierSessionId={activeSessionId}')
-    expect(composer).toContain('{authTierSessionId ? (')
+    expect(composer).toContain('<AuthTierChip')
+    expect(composer).not.toContain('{authTierSessionId ? (') // 1113 撤掉的那道闸：留形制锁，摘掉常驻即红
     expect(composer).toContain('useAuthTierMenu(authTierSessionId ?? null)')
+    expect(workspaceView.match(/promoteDraftTierTo\(session\.id\)/g), '草稿档转交必须恰好一处（多一处就有第二枚会话 id 冒充提交载荷）').toHaveLength(1)
+    expect(workspaceView).toContain('setActiveSessionId(session.id)\n      promoteDraftTierTo(session.id)')
   })
 
   test('提交面的会话来自 `ensureActiveSession`，命中现有会话即原样返回；载荷与会话层读同一枚 id', () => {
@@ -761,5 +774,58 @@ describe('1097 第 34 轮 S-1 · 无作用域态：落盘承诺与下拉可用�
     expect(source).toContain("{scoped ? <span>{t('authTier.settings.scope')}</span> : null}")
     expect(source).toContain("{scoped ? <small>{t('authTier.settings.desc')}</small> : null}")
     expect(source.match(/disabled=\{false\}/g), '置灰判据不该写死成常量').toBeNull()
+  })
+})
+
+/**
+ * 1113 草稿层 · 「新会话」草稿态选档的落点与转交。
+ *
+ * 立项事实：真机读数（1320×860，临时档案）里草稿态 `.composer-tools` 只有 `.composer-add-shell`、
+ * `[data-testid="auth-tier-chip"]` 全文档 0 命中——不是 CSS 裁切（`scrollWidth 694 == clientWidth 694`），
+ * 是 1097 那道 `{authTierSessionId ? (` 闸把整枚藏了。改常驻之后草稿态的写点必须仍然只有内存：
+ * ① 不落盘（既无 `session.*` 也不动 `ws.*`）；② 不冒充工作区默认层（设置页那条链一字不动）；
+ * ③ 会话诞生时转交一次并清空，第二枚会话不继承第一枚的授权；④ 复位腿（登出 / 同机换账号）把它一起收掉。
+ */
+describe('1113 草稿层 · 随会话带走，不写工作区默认层', () => {
+  const NS = 'soforge.authRunTier'
+
+  test('草稿写侧只改内存：盘上零行，`resolveEffectiveTier(null)` 的层位不被草稿冒充', () => {
+    writeDraftTier('ask-every-time')
+    expect(readDraftTier()).toBe('ask-every-time')
+    expect(resolveDraftTier()).toMatchObject({ tier: 'ask-every-time', source: 'draft', stale: false })
+    expect(resolveEffectiveTier(null).source, '设置页读的仍是默认链').not.toBe('draft')
+    expect(Object.keys(prefsService.pluginValues(NS)), '草稿档不落盘').toHaveLength(0)
+  })
+
+  test('表外值拒收：草稿位保持上一次的值（与会话层同一条写侧校验）', () => {
+    writeDraftTier('ask-every-time')
+    writeDraftTier('retired-tier' as AuthTierId)
+    expect(readDraftTier()).toBe('ask-every-time')
+  })
+
+  test('会话诞生即转交：会话层落值并落盘，草稿位清空，无草稿档时转交是 no-op', () => {
+    writeDraftTier('ask-every-time')
+    promoteDraftTierTo('sess-draft-1')
+    expect(readDraftTier(), '转交后草稿位必须清空').toBeNull()
+    expect(resolveEffectiveTier('sess-draft-1')).toMatchObject({ tier: 'ask-every-time', source: 'session' })
+    expect(prefsService.readPluginValue(NS, 'session.sess-draft-1')).toMatchObject({ tier: 'ask-every-time' })
+    promoteDraftTierTo('sess-draft-2')
+    expect(resolveEffectiveTier('sess-draft-2').source, '没有草稿档时不该给第二枚会话塞授权').toBe('builtin')
+  })
+
+  test('复位腿（登出 / 同机换账号）把草稿位一起收掉', () => {
+    writeDraftTier('ask-every-time')
+    resetAuthTierMemory()
+    expect(readDraftTier()).toBeNull()
+    expect(resolveDraftTier().source, '复位后草稿态芯片读回默认链').toBe('builtin')
+  })
+
+  test('渲染级：草稿态点一行只动芯片，盘上仍零行、会话层不串档', async () => {
+    render(<WorkspaceComposer {...composerProps({ authTierSessionId: null })} />)
+    const menu = await openTierMenu()
+    await userEvent.click(menu.querySelector('[data-tier="ask-every-time"]') as HTMLElement)
+    expect(screen.getByTestId('auth-tier-chip').getAttribute('data-tier')).toBe('ask-every-time')
+    expect(Object.keys(prefsService.pluginValues(NS)), '草稿态那一下不该落盘').toHaveLength(0)
+    expect(resolveEffectiveTier(SESSION).source, '草稿档不串进会话层').toBe('builtin')
   })
 })

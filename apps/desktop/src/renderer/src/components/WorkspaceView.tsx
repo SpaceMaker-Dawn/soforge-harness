@@ -81,7 +81,7 @@ import {
   writeAgentContext,
   writePromptOrganizeEnabled,
   type AgentModeSource,
-} from '@/services/agent-context-prefs'; import { pruneSessionTiers, pruneWorkspaceTierDefaults, resetAuthTierMemory, syncAuthTierMirror } from '@/services/auth-tier-prefs' // 1097 第 33 轮：档位的工作区默认档落盘，回收面同处收敛；第 34 轮 S-3：同一 specifier 的重复导入并进这一朵花括号（全仓唯一一处），M-2 顺手把 `syncAuthTierMirror` 也带进来
+} from '@/services/agent-context-prefs'; import { pruneSessionTiers, pruneWorkspaceTierDefaults, promoteDraftTierTo, resetAuthTierMemory, syncAuthTierMirror } from '@/services/auth-tier-prefs' // 1097 第 33 轮：档位的工作区默认档落盘，回收面同处收敛；第 34 轮 S-3：同一 specifier 的重复导入并进这一朵花括号（全仓唯一一处），M-2 顺手把 `syncAuthTierMirror` 也带进来；1113 带进 `promoteDraftTierTo`（草稿档在会话诞生时转交）
 import { startAgentRunBridge, stopAgentRunBridge } from '@/services/agent-run-bridge'
 import { readSessionProjection, writeSessionPlan } from '@/services/session-plan'
 import {
@@ -1933,6 +1933,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       setSessions([session, ...sessionsRef.current])
       trackMessages(session.id, messagesRef.current)
       setActiveSessionId(session.id)
+      promoteDraftTierTo(session.id) // 1113：草稿态芯片选的档位在这里转成会话档——载荷与会话层读同一枚 id（`auth-tier-composer-dom.test.tsx` 的 V5-05 组钉这条）
       setThreadDate(formatDate(new Date(now)))
       writeLastSession(userIdRef.current, session.id)
       return session

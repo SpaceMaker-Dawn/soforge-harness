@@ -446,6 +446,7 @@
       "aria": "Freigabestufen",
       "title": "Automatisierungsfreigaben",
       "unstored": "Auf diesem Gerät gespeichert – übersteigt Neuladen und Neustart; Abmelden oder Konto wechseln entzieht sie",
+      "draftHint": "Noch keine Sitzung – die gewählte Stufe geht mit der ersten Nachricht in die neue Sitzung über und wird vorher nicht gespeichert",
       "stale": "Entfernte Stufe „{value}“ ignoriert; aktuell läuft „{name}“"
     },
     "runScopedHint": "Dieser Lauf läuft bereits – eine neue Stufe gilt ab dem nächsten Toolaufruf",

@@ -38,8 +38,8 @@ const sessionTiers = new Map<string, AuthTierId>()
 /** 无工作区作用域时的用户层退路（非桌面环境 / 未开任何工作区）；有作用域时这一层由盘上 `ws.<id>.defaultAuthTier` 承担，本标量不参与 */
 let runtimeDefaultTier: AuthTierId | null = null; let pushedTier: AuthTierId | null = null // 最近一次推给宿主的档位：`pruneSessionTiers()` 据此判「被删掉的会话是否正是当前镜像值」，不做第二套判定
 
-/** 生效默认值的落点层（`registry` 只在注册表把内置项删光时才走得到，与模式轴同一条四层链） */
-export type EffectiveTierSource = 'session' | 'workspace' | 'builtin' | 'registry'
+/** 生效默认值的落点层（`registry` 只在注册表把内置项删光时才走得到，与模式轴同一条四层链；`draft` 是 1113 加的第零层，只在没有会话时存在） */
+export type EffectiveTierSource = 'draft' | 'session' | 'workspace' | 'builtin' | 'registry'
 
 export interface EffectiveTierResolution {
   tier: AuthTierId
@@ -158,6 +158,48 @@ export function writeSessionTier(sessionId: string | null | undefined, tier: Aut
   pushExternalConfirmPolicy(resolveEffectiveTier(sessionId).tier)
 }
 
+/**
+ * 1113 草稿层：还没 mint 出会话时（「新会话」草稿态）芯片读写这一枚。只活在本进程内存——不落盘、
+ * 不进 `sessionTiers`，会话在 `WorkspaceView.tsx` 的 `ensureActiveSession()` 里诞生时由
+ * `promoteDraftTierTo()` 原样转成那枚会话的会话档，之后按会话档走既有链。
+ *
+ * 立项理由：1097 把芯片闸在 `authTierSessionId` 之后（`WorkspaceComposer.tsx` 的 `{authTierSessionId ? (`），
+ * 草稿态整枚不渲染 ⇒ 用户在「即将开始的这次运行」面前找不到三档入口；而把草稿直接写进工作区默认层
+ * 会让输入框变成第二个「设置 › 通用」写点（一次选档改到后续所有会话），故取「随会话带走」。
+ */
+let draftTier: AuthTierId | null = null
+
+/** 草稿层读侧：表外值按「没配」读，与会话层同一条口径 */
+export function readDraftTier(): AuthTierId | null {
+  return authTierSelectableId(draftTier)
+}
+
+/** 草稿层生效链：草稿档 > 既有四层（走到这条时会话层必然没有值） */
+export function resolveDraftTier(): EffectiveTierResolution {
+  const tier = readDraftTier()
+  if (tier) return { tier, source: 'draft', stale: false }
+  return resolveEffectiveTier(null)
+}
+
+/**
+ * 草稿层写侧：校验与 `writeSessionTier` 同形（表外值拒收、不推镜像），写完照旧推宿主位——
+ * 芯片显示什么，外部技能链就按什么应答，不留「界面已抬、判定核没抬」的中间态。
+ */
+export function writeDraftTier(tier: AuthTierId): void {
+  const next = authTierSelectableId(tier)
+  if (!next) return
+  draftTier = next
+  pushExternalConfirmPolicy(resolveDraftTier().tier)
+}
+
+/** 会话诞生时转交草稿档：没有草稿档就是纯 no-op（不写会话层、不推镜像），转交后清空以免下一枚会话继承上一枚的授权 */
+export function promoteDraftTierTo(sessionId: string): void {
+  const tier = readDraftTier()
+  if (!tier) return
+  draftTier = null
+  writeSessionTier(sessionId, tier)
+}
+
 /** 原始会话层值（未过注册表）：生效链据此区分「没存」与「存了但认不出来」 */
 function rawSessionTier(sessionId: string | null | undefined): unknown {
   return sessionId ? sessionTiers.get(sessionId) : undefined
@@ -202,6 +244,7 @@ export function pruneSessionTiers(validSessionIds: Iterable<string>): void {
 /** 清空气味：登出/切账号与单测复位用（运行期层一并清掉；第 33 轮起这里还是**载盘点**——`hydrateAuthTierMemory()` 按当下 uid 把盘上行读回内存，uid 为空时什么都不载，于是登出腿仍然只剩「清空 + 重镜像」这一种效果） */
 export function resetAuthTierMemory(): void {
   sessionTiers.clear()
+  draftTier = null // 1113：草稿档与会话档同为「登出/换账号即回收」的运行期授权，不清会把上一个账号的选档带进新账号的草稿态芯片
   runtimeDefaultTier = null; hydrateAuthTierMemory() // 顺序要紧：先清内存、再载盘（只认当下归属），最后才按**默认链**推镜像——工作区默认档落盘后重启会照原样抬宿主位，而只配了会话档的框不会自动抬（宿主位是进程级单值，无会话作用域），那条档走运行载荷 `authTierRunPolicy(sessionId)`
   pushExternalConfirmPolicy(resolveEffectiveTier(null).tier, true)
 }

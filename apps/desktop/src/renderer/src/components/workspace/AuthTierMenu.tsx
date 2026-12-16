@@ -152,7 +152,7 @@ export function AuthTierMenu({ state, running }: AuthTierMenuProps) {
         </div>
       )}
       <div className="composer-add-menu-hint auth-tier-unstored" data-testid="auth-tier-unstored">
-        {t('authTier.menu.unstored')}
+        {state.scope === 'session' ? t('authTier.menu.unstored') : t('authTier.menu.draftHint')}
       </div>
     </div>
   )

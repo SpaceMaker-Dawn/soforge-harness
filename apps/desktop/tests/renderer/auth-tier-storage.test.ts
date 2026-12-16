@@ -363,7 +363,7 @@ describe('1097 第 34 轮 · 落盘 ⑤：装配线源码锁（写侧、回收�
     expect(settings).toContain('writeWorkspaceDefaultTier(tier)')
     expect(settings).toContain('hasWorkspaceDefaultTier()')
     const workspace = read(WORKSPACE)
-    expect(workspace).toContain("import { pruneSessionTiers, pruneWorkspaceTierDefaults, resetAuthTierMemory, syncAuthTierMirror } from '@/services/auth-tier-prefs'") // 1097 第 34 轮 S-3：重复导入已并进同一花括号
+    expect(workspace).toContain("import { pruneSessionTiers, pruneWorkspaceTierDefaults, promoteDraftTierTo, resetAuthTierMemory, syncAuthTierMirror } from '@/services/auth-tier-prefs'") // 1097 第 34 轮 S-3：重复导入已并进同一花括号
     expect(workspace.match(/from '@\/services\/auth-tier-prefs'; import /g), 'S-3：同一 specifier 不得再出现第二条 import').toBeNull()
     expect(workspace.match(/pruneWorkspaceTierDefaults\(/g)).toHaveLength(2) // 两处工作区名单收敛各一次（与模式轴的 `pruneWorkspaceDefaults` 同句、同名单口径）
     expect(workspace).toContain(
@@ -486,7 +486,10 @@ describe('1097 第 34 轮 · 落盘 ⑥：M-2 作用域触发面、S-2 护栏、
       return walk(json.authTier, '', []).sort()
     }
     const mother = keysOf('zh-CN')
-    expect(mother, '第 33 轮登记的键数是 25 枚，本批一条都不许增删').toHaveLength(25)
+    // 25 → 26（1113）：草稿态多出一枚 `menu.draftHint`——草稿档只活在本进程内存，继续套 `menu.unstored`
+    // 那句「本次选择已存本机」就是假话。除这一枚之外仍不许增删，逐语键集相等的断言一字未动。
+    expect(mother, '第 33 轮登记 25 枚，1113 加一枚草稿态说明行 = 26 枚，除此之外一条都不许增删').toHaveLength(26)
+    expect(mother, '1113 的草稿态说明行是这套分叉的唯一新词条').toContain('menu.draftHint')
     for (const locale of ['zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']) {
       expect(keysOf(locale), `${locale} 的键集与 zh-CN 母本不一致`).toEqual(mother)
     }

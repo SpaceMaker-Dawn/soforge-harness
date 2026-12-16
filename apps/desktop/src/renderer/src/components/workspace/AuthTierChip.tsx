@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useI18n } from '@/i18n'
 import { AUTH_TIER_CHIP_ICON, authTierAnnounceKey, authTierOf, type AuthTierId } from '@/workspace/authTier'
 import {
+  resolveDraftTier,
   resolveEffectiveTier,
+  writeDraftTier,
   writeSessionTier,
   type EffectiveTierResolution,
 } from '@/services/auth-tier-prefs'
@@ -22,8 +24,10 @@ import {
 const ANNOUNCE_TTL_MS = 5000
 
 export interface AuthTierMenuState {
-  /** 会话作用域：本批改不落盘，档位只按会话记在本机内存里 */
+  /** 会话作用域：给得到 id 就按会话记；给不到（「新会话」草稿态）就按 1113 的草稿层记 */
   sessionId: string | null
+  /** 选档落在哪一层——菜单的落库说明行据此分叉，不让草稿态谎称「已存本机」 */
+  scope: 'session' | 'draft'
   open: boolean
   toggle: () => void
   close: () => void
@@ -46,7 +50,8 @@ export function useAuthTierMenu(sessionId: string | null): AuthTierMenuState {
   const [open, setOpen] = useState(false)
   const [announce, setAnnounce] = useState<string | null>(null)
   // 读侧即算即读（不缓存派生态）：写一次档位后本组件重渲染，链上其它层的改动也即时反映
-  const resolution = resolveEffectiveTier(sessionId)
+  const scope: AuthTierMenuState['scope'] = sessionId ? 'session' : 'draft'
+  const resolution = sessionId ? resolveEffectiveTier(sessionId) : resolveDraftTier()
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const announceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -55,7 +60,8 @@ export function useAuthTierMenu(sessionId: string | null): AuthTierMenuState {
   const toggle = useCallback(() => setOpen((current) => !current), [])
 
   function select(tier: AuthTierId) {
-    writeSessionTier(sessionId, tier)
+    if (sessionId) writeSessionTier(sessionId, tier)
+    else writeDraftTier(tier) // 1113：草稿态选档进内存草稿层，会话诞生时由 `promoteDraftTierTo()` 带走
     const row = authTierOf(tier)
     setAnnounce(row ? t(authTierAnnounceKey(tier)) : null)
     setOpen(false)
@@ -91,7 +97,7 @@ export function useAuthTierMenu(sessionId: string | null): AuthTierMenuState {
     }
   }, [open])
 
-  return { sessionId, open, toggle, close, select, resolution, announce, btnRef, menuRef }
+  return { sessionId, scope, open, toggle, close, select, resolution, announce, btnRef, menuRef }
 }
 
 export interface AuthTierChipProps {

@@ -1139,17 +1139,16 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                 />
               </span>
 
-              {/* 1097 L1-3 / F-01：授权档位芯片紧跟「+」与回形针之后，26px 与同行等高、不改 bar 行高；
-                  档位轴只在会话内存里（L2-② 未授权），故 `authTierSessionId` 缺省时整枚不渲染。 */}
-              {authTierSessionId ? (
-                <AuthTierChip
-                  state={tier}
-                  onToggle={() => {
-                    setAddOpen(false)
-                    tier.toggle()
-                  }}
-                />
-              ) : null}
+              {/* 1097 L1-3 / F-01：授权档位芯片紧跟「+」与回形针之后，26px 与同行等高、不改 bar 行高。
+                  1113 起常驻：`authTierSessionId` 缺省（「新会话」草稿态）时芯片读写草稿层，会话诞生时由
+                  `WorkspaceView.tsx` 的 `promoteDraftTierTo` 转成那枚会话的会话档——草稿态不再是「写不进去的档位」。 */}
+              <AuthTierChip
+                state={tier}
+                onToggle={() => {
+                  setAddOpen(false)
+                  tier.toggle()
+                }}
+              />
 
               {/* 1093 I-06 / 1094 帧 3：规划态开关迁入工具位，紧跟「+」 */}
               {onTogglePlan ? (

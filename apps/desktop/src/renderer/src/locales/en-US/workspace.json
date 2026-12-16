@@ -446,6 +446,7 @@
       "aria": "Approval tiers",
       "title": "Automation approvals",
       "unstored": "Saved on this machine — it survives reloads and restarts; signing out or switching accounts revokes it",
+      "draftHint": "No session yet — your choice rides into the new session with the first message and is not saved before that",
       "stale": "Ignored retired tier “{value}”; now running “{name}”"
     },
     "runScopedHint": "This run has started — a new tier applies from the next tool call",

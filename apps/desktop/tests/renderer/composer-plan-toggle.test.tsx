@@ -181,7 +181,7 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
     expect(rule).toMatch(/border-radius:\s*(999px|50%)/)
   })
 
-  test('工具条顺序是「+ → 规划开关 → 其余」', () => {
+  test('工具条顺序是「+ → 档位芯片 → 规划开关 → 其余」', () => {
     const { container } = render(<WorkspaceComposer {...composerProps()} />)
     const tools = container.querySelector('.composer-tools')
     expect(tools).not.toBeNull()
@@ -194,7 +194,9 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
     expect(toggle?.parentElement).toBe(tools)
     const children = Array.from(tools?.children ?? [])
     expect(children[0]).toBe(add)
-    expect(children.indexOf(toggle as Element)).toBe(1)
+    // 1113 起档位芯片常驻并夹在「+」与规划开关之间 ⇒ 规划开关的绝对下标由 1 变 2：本例改钉「芯片在场 + 相对顺序」两条，比原来的裸下标更耐搬动
+    expect(children[1]?.classList.contains('auth-tier-chip'), '芯片没夹在中间＝工具条顺序变了').toBe(true)
+    expect(children.indexOf(toggle as Element), '规划开关仍紧跟芯片').toBe(2)
   })
 
   test('规划态开关随投影相位同步 .chip-plan / aria-pressed，点击只上抛一次', async () => {
