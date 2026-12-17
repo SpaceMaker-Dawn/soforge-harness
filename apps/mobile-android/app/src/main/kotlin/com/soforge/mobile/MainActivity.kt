@@ -33,7 +33,7 @@ import com.soforge.mobile.navigation.SoforgeNavHost
  * · `enableEdgeToEdge()` 在 `super.onCreate` **之前**调（官方顺序，之后调会让首帧带一次系统栏底色）。
  * · 这里**不**给根层加状态栏 / 导航条高度：`TopBar` 与 `KairoTabBar` 各自处理自己的
  *   `statusBarsPadding` / `navigationBarsPadding`，根层再补一次就是双份留白。
- *   三键导航与手势导航两形态下的实际留白**待 AS 真机复核**（本环境不可编译）。
+ *   三键导航与手势导航两形态下的实际留白**待 AS 真机复核**（本棒只到 APK，见 README §6）。
  *
  * 状态来源（§2.7：屏不造数据、宿主只接线）：
  * · 主题与动效读 [SoforgeRepository.settings]（`StateFlow`，故首帧就有值、无「先暗后亮」）；

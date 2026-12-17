@@ -34,8 +34,9 @@ import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
 /**
  * 按压反馈的**唯一实现点**（`.btn:active { transform: scale(0.97) }` 一类规则）。
  *
- * 集中一枚不是抽象偏好，而是本环境不可编译（RISK-01/02）：
- * `collectIsPressedAsState` 的包路径若与钉住的 foundation 版本不符，**只需改这一处**。
+ * 集中一枚不是抽象偏好，而是 RISK-01/02 的单点收口：钉住的 foundation 版本不换，
+ * `collectIsPressedAsState` 的包路径万一随版本漂移，**只需改这一处**
+ * （前几批「本环境不可编译」的写法已随 2026-12-18 实测作废，见 README §3.1）。
  * 减动效（[com.soforge.mobile.core.designsystem.theme.SoforgeMotion.enabled] = false）下直接不缩放。
  *
  * 用法：`Box(press.modifier.clickable(interactionSource = press.interactionSource, indication = null) { … })`

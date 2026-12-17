@@ -1,11 +1,18 @@
 # Soforge 移动端骨架（A 组 · 工程外壳）
 
-> **状态三行**
-> 1. 本目录是 `design/mobile-android/ARCHITECTURE.md`（HEAD `7759425`）的 **A 组落码**：工程外壳「有壳无肉」，
->    9 屏路由、12 型 Sheet 宿主、Toast 宿主、主题 token、组件库、数据契约与演示仓库都在，**屏与 Sheet 的正文是占位体**。
-> 2. **未编译过**：落码环境是 Windows + Node，无 JDK / Android SDK / Gradle，也没有依赖缓存。
->    下面所有版本号是**候选钉值，不是已验证事实**（§9 Q-03）。
-> 3. B 组（9 屏）与 C 组（12 型 Sheet 正文）**未落**：`app/build.gradle.kts` 的 `versionName = "0.1.0-shell"` 就是这一状态的标记。
+> **状态四行**
+> 1. 本目录承载 `design/mobile-android/ARCHITECTURE.md`（HEAD `7759425`）的落码：工程外壳、
+>    9 屏路由、12 型 Sheet 宿主、Toast 宿主、主题 token、组件库、数据契约与演示仓库都在。
+>    **B 组（9 屏正文）/ C 组（12 型 Sheet 正文）/ D 组（接线）已落**：`SoforgeNavHost` 注册 9 枚真屏、
+>    `feature/sheet/SoforgeSheetBodies.kt` 分派 12 型，A 组的 `ShellPlaceholder` 已随接线删除。
+> 2. **已编译过（2026-12-18 本机实测）**：Android Studio 自带 JBR（OpenJDK 25.0.3）+ 缓存 Gradle
+>    `9.8.2` + 本机 Android SDK，`:app:assembleDebug` 退出码 0、`BUILD SUCCESSFUL`，产物
+>    `app/build/outputs/apk/debug/app-debug.apk`（该产物的字节数逐次构建会变，读数见 §3.1）。§3 的版本号自此是**实测值**（见 §3.1）。
+>    历史前提「落码环境是 Windows + Node，无 JDK / Android SDK / Gradle，也没有依赖缓存」只对前几批成立，
+>    那几批注释里剩下的「本环境不可编译」字样按 §3.1 作废。
+> 3. `app/build.gradle.kts` 的 `versionName = "0.1.0-shell"` 仍是 A 组「有壳无肉」期的字面，与现盘不符；
+>    抬版本与改后缀属收口棒，本文件只登记。
+> 4. Toast 的**接入**（屏侧调用 `showToast`）、真机安装与截图仍欠，见 §6。
 
 ## 1. 现在有什么
 
@@ -26,35 +33,64 @@
 
 1. **打开 `apps/mobile-android/` 目录本身**（不是仓库根）：仓库根是 pnpm monorepo，
    **没有任何 Gradle 脚本**（实测根目录无 `settings.gradle*`），只能以本目录为 Gradle 工程根打开。
-2. 首次打开会缺 wrapper：按 `gradle/wrapper/README.md` 生成（AS 自动补齐，或已装 Gradle 的机器上
-   `gradle wrapper --gradle-version 8.9`）。本目录刻意不放 `gradlew` / `gradle-wrapper.jar`——二进制无法在本环境核验。
-3. **Sync 之前**逐项核对下表（以 AS 当前稳定模板为准），核对完把
-   `gradle/libs.versions.toml` 顶部注释里的「候选」二字删掉，并在 PR 说明里记录实测 Sync 结果。
-4. Run `app`。**A 组的运行时面只有占位屏**：起进程后看到的是 home 路由的 `ShellPlaceholder`
-   ——一张 `EmptyState` 卡，正文「home 屏待 B 组接入，本屏只证明路由已注册。」；
-   主题按 §5.3 取系统 `uiMode` 初值（亮色系统首启即亮底）。
-   **底部 tab 栏在 A 组不会出现**：`SoforgeTabBar` 是各屏经 `AppScaffold(tabBar = …)` 挂的，
-   占位屏不套 `AppScaffold`（§6.1 把这条留给换入真屏那一棒）。因此可验的是：
-   冷启动不崩、`SoforgeTheme` 二态生效、`SheetScaffold` / `ToastHost` 经宿主可达（B 组接入后回补 §10 判据）。
+2. **本工程不放 `gradlew` / `gradle-wrapper.jar`**（wrapper 的生成与版本对齐见 `gradle/wrapper/README.md`）。
+   本机 2026-12-18 的实测跑法是直接用缓存的 Gradle 发行版（无需 wrapper）：
+   ```bat
+   set "JAVA_HOME=C:\Program Files\Android\Android Studio\jbr"
+   set "ANDROID_HOME=C:\Users\jsong\AppData\Local\Android\Sdk"
+   "C:\Users\jsong\.gradle\wrapper\dists\gradle-9.8.2-bin\8wepis63pzuhrlfaiy04bagwu\gradle-9.8.2\bin\gradle.bat" ^
+     -p apps\mobile-android :app:assembleDebug --console=plain
+   ```
+   `local.properties` 只写 `sdk.dir`（本机已有，**不入库**）；缺它时 AGP 会按 `ANDROID_HOME` 回落。
+3. 下表已按本机 Sync/构建核验完毕，`gradle/libs.versions.toml` 顶部的「候选」字样已按原指示删除并换成实测记录。
+4. Run `app`。**现盘是 9 枚真屏**（home / tasks / presets / artifacts / settings / create / run / notifications /
+   inbox），`ShellPlaceholder` 已随 D 组接线删除；底部 tab 栏由各屏经 `AppScaffold(tabBar = …)` 自挂，
+   所以冷启动即可见（`SoforgeTabBar` 4 枚 tab 根）。主题按 §5.3 取系统 `uiMode` 初值（亮色系统首启即亮底）。
+   下列可验面**仍未真机执行**（本棒只到 APK）：冷启动不崩、`SoforgeTheme` 二态生效、
+   12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` / `ToastHost` 经宿主可达（§10 判据）。
+   （A 组原文「底部 tab 栏在 A 组不会出现／占位屏不套 `AppScaffold`」已随 B/D 组落码失效：
+   现在每枚屏都套 `AppScaffold`，tab 栏常驻。）
 
-## 3. 版本钉值（**待 AS 核验**，勿当事实引用）
+## 3. 版本钉值（2026-12-18 本机 `:app:assembleDebug` 实测通过；解析结果见 §3.1）
 
 | 项 | 取值 | 依据 |
 | --- | --- | --- |
-| AGP | `8.7.3` | §2.2 |
-| Gradle | `8.9`（最低） | AGP 8.7 要求，见 `gradle/wrapper/README.md` |
+| AGP | `8.7.3` | §2.2 —— 实测可在 Gradle `9.8.2` + JDK 25 上跑通（官方矩阵只保证 Gradle 8.9~8.x，Gradle 9 属**未背书**，见 §3.1） |
+| Gradle | 声明侧最低 `8.9`；**本机实跑 `9.8.2`**（无 wrapper，直接用缓存发行版） | AGP 8.7 要求 ≥8.9，见 `gradle/wrapper/README.md` |
 | Kotlin | `2.0.21` | §7 RISK-01：Compose 编译器只由 `org.jetbrains.kotlin.plugin.compose` 提供，**禁止**改回 `composeOptions.kotlinCompilerExtensionVersion` |
-| Compose BOM | `2024.12.01` | §2.4：Compose 依赖一律走 BOM，不写传递版本 |
+| Compose BOM | `2024.12.01` | §2.4：Compose 依赖一律走 BOM，不写传递版本（解析出 ui/foundation `1.7.6`、material3 `1.3.1`） |
 | `androidx.core:core-ktx` | `1.15.0` | §2.2 |
-| `androidx.activity:activity-compose` | `1.9.3` | `enableEdgeToEdge()` / `LocalActivity`（RISK-13） |
+| `androidx.activity:activity-compose` | `1.9.3` | `enableEdgeToEdge()`。**`LocalActivity` 在本版不存在**（实测该 AAR 的 `classes.jar` 只有 `LocalActivityResultRegistryOwner` / `LocalFullyDrawnReporterOwner` / `LocalOnBackPressedDispatcherOwner`）——RISK-13 的退出键改用 `MainActivity` 传入的 `onExit = ::finish`，不取 CompositionLocal |
 | `androidx.lifecycle:*-compose` | `2.8.7` | `collectAsStateWithLifecycle()` |
 | `androidx.navigation:navigation-compose` | `2.8.5` | §2.5 |
 | `androidx.datastore:datastore-preferences` | `1.1.1` | §4.8 三键持久化 |
 | `kotlinx-coroutines-android` | `1.9.0` | §4.6 演示定时器 |
-| compileSdk / targetSdk / minSdk | `35 / 35 / 26` | §2.3（minSdk 26 → `java.time` 原生可用，不需 desugaring） |
-| JVM | `17` | §2.3 |
+| compileSdk / targetSdk / minSdk | `35 / 35 / 26` | §2.3（minSdk 26 → `java.time` 原生可用，不需 desugaring）。本机原只有 `android-34` / `android-37.0`：**AGP 的 SDK 自动下载补齐了 `platforms/android-35` 与 `build-tools/34.0.0`**，故未改号（`android-37.0` 的 `ApiLevel=37.0` 属新的小版本 SDK 形制，AGP 8.7 读不了它的 `package.xml`） |
+| JVM | 编译目标 `17`；**运行 JVM 是 JBR OpenJDK 25.0.3** | §2.3 |
+
+### 3.1 实测记录（2026-12-18，Windows 11 + Android Studio JBR）
+
+- 命令：`:app:assembleDebug`（缓存 Gradle `9.8.2`，`--console=plain`）→ 退出码 **0**、`BUILD SUCCESSFUL`。
+- 产物：`app/build/outputs/apk/debug/app-debug.apk`。**大小与 md5 都不可复算**（同源码连跑三次实测）：
+  `11,552,985` / `dbd4b70ce178240f641fb0a6edd77161`（首建）→ `11,552,985` / `400932899cb56ad7efd0fb3f80c3cf4b`
+  （`:app:clean` 后一次）→ `11,700,749` / `bf86b36e0bb20746364771792b925966`（改注释后一次，仅 +2 行注释）。
+  结构不变：ZIP 条目 **196** / `classes*.dex` **13** / `.so` **8** / `resources.arsc` 1。
+  ⇒ 产物层判据用 `aapt dump badging` 的字段与条目数，**不要**把 md5 或字节数当锁。
+- 复跑读数：`:app:clean :app:assembleDebug` → 退出码 **0**、`BUILD SUCCESSFUL in 6s`、`36 actionable tasks: 17 executed, 19 from cache`；
+  改注释后的增量跑 → 退出码 **0**、`BUILD SUCCESSFUL in 4s`、`35 actionable tasks: 4 executed, 31 up-to-date`。
+- 解析版本（`gradle :app:dependencies --configuration debugRuntimeClasspath` 实测）与声明逐条相等：
+  activity-compose `1.9.3` / material3 `1.3.1` / ui 族 `1.7.6` / core-ktx `1.15.0` /
+  navigation-compose `2.8.5` / datastore `1.1.1` / lifecycle `2.8.7` / coroutines `1.9.0` —— **未抬任何一枚**。
+- 真编译器抓出并修掉的错误见本轮回报（30 条 `compileDebugKotlin` 错误 + 1 条 `mergeDebugResources` 的
+  XML 注释非法 `--`）；两条编译告警（`kotlinOptions` 弃用、`SoforgeSheetHost` 恒假条件）已一并消除。
+- 结论：**版本矩阵未动**（AGP/Kotlin/依赖全部原样跑通），需要抬的只是「Gradle / JDK」两条**运行环境**事实。
 
 ## 4. 接手时要动的三个点
+
+> 2026-12-18 现况：前两点**已落**（B 组 9 屏 + C 组 12 Sheet + D 组接线），第三点仍是规划。
+> 残留一件：`SoforgeSheetHost.kt` 的 `SheetBodyPlaceholder` 已成**不可达分支**（`MainActivity` 恒传
+> `body = { SoforgeSheetBodies(…) }`），它引用的 `R.string.shell_placeholder_body` 因此也只剩这一处引用——
+> 删这两枚属下一棒（D 组当时 `SoforgeSheetHost.kt` / `strings.xml` 不在写范围，只登记未自改）。
 
 - **屏**：`navigation/SoforgeNavHost.kt` 里每枚路由的 `composable { ShellPlaceholder(...) }` 换成真屏调用，
   依赖（`repository` / `uiState` / `sheets` / `navController`）在该 lambda 内逐个传。
@@ -85,12 +121,15 @@
 
 ## 6. 已知缺口与未验证面
 
-- **零编译验证**：语法、API 名、`@OptIn` 覆盖面、以及 material3 具体版本里各组件的参数形制
-  （BOM `2024.12.01` 对应的 material3 版本未在本环境解析过）都只经人工核对，未经编译器确认。
-  已知易变点：`ModalBottomSheet` 的把手 / 手势参数在 material3 新版本里改名过，
-  本工程只用 `dragHandle = null` 这一枚稳定形，AS 侧若报未知参数按当前版本文档替换。
-- **无 lint 配置、无测试**：A 组未落 `androidTest` / `unitTest`（§2.1 的「不做」+ 本环境跑不动）。
-  §10 的判据需要 AS 侧或验收棒执行。
+- **编译面已闭合**（§3.1）：`:app:assembleDebug` 通过，语法 / API 名 / `@OptIn` 覆盖 / material3 `1.3.1`
+  里各组件的参数形制都过了编译器。**仍未证的是运行时**：真机安装、导航与返回键、Sheet 动画与高度、
+  边到边留白、TalkBack 表现——本棒只到 APK，模拟器腿在下一棒。
+- **AGP 8.7.3 跑在 Gradle `9.8.2` 上是「实测可用」而非「官方背书」**：构建会打
+  「Deprecated Gradle features were used … incompatible with Gradle 10」，即 Gradle 9 已把 AGP 8.7 用到的
+  旧 API 标为弃用。要长期跟 Gradle 主线，得抬 AGP（本机缓存里有 `9.4.1` + Kotlin `2.4.21` 一套，
+  连带要重解析 material3/ui 与 `compileSdk`，属独立一批，本棒未做）。
+- **无 lint 配置、无测试**：`app/src/` 只有 `main` 一棵（无 `test` / `androidTest` 源集，§2.1 的「不做」）。
+  「本环境跑不动」这一条前提已随 §3.1 失效——现在能跑 Gradle，只是工程里没有用例可跑；§10 的判据仍需 AS 侧或验收棒执行。
 - **边到边双留白**：`ModalBottomSheet` 会把窗口 inset 交给内容，而 `SheetScaffold` 的 footer
   `padding-bottom: 24dp` 对应原型假设备的 `home-indicator`。真机若出现双重底部留白，**改 `SheetScaffold` 的常量**，
   不要在宿主再补 `navigationBarsPadding`（见 `SoforgeSheetHost.kt` 占位体注）。
@@ -102,6 +141,9 @@
   切后台期间 js 的 `setInterval` 节流行为未复刻。
 
 ## 7. 本轮自检读数（Node 探针，未编译）
+
+> 本节是 **A 组落码当轮**的静态探针读数，原样保留作历史；「未编译」的前提自 2026-12-18 起失效，
+> 编译器实测见 §3.1。下面这些枚数/对账口径也可能已随 B/C/D 组漂移，引用前请按现盘复算。
 
 - 文件 **135** 件：`.kt` 53 / `.xml` 74（68 drawable + manifest + 5 资源）/ `.kts` 3 / `.toml` 1 / `.properties` 1 / `.md` 2 / `.gitignore` 1。
 - **目录 ↔ package 一致**：53 / 53。

@@ -61,7 +61,7 @@ import kotlinx.coroutines.delay
  * ⚠ `box-shadow: 0 18px 40px -16px rgba(0,0,0,0.65)`（styles-pages.css:13）**未移植**：
  *   本工程不引入阴影（§7 RISK-07 的近似口径，与 `Card` / `SheetScaffold` 同处理）。
  * ⚠ `role="status"`（js/core.js:103）落成 `liveRegion = Polite`：读屏器语义等价，
- *   但**未做真机 TalkBack 验证**（本环境不可编译，见 README 的验证面缺口）。
+ *   但**未做真机 TalkBack 验证**（本棒只到 APK，验证面缺口见 README §6）。
  */
 
 /** 一条待展示的 Toast：资源 id + 占位参数 + 图标名（对应 js 的 `toast(text, iconName)`）。 */

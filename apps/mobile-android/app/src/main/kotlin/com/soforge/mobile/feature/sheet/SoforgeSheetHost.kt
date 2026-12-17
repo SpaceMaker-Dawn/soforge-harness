@@ -51,7 +51,8 @@ fun SoforgeSheetHost(
 ) {
     val open = visible && spec != null
     BackHandler(enabled = open) { onDismiss() }
-    if (!open || spec == null) return
+    // 判空写成两个原语而不是取 `open`：`!open` 推不出 `spec != null`，Smart cast 需要这里直接读 spec。
+    if (!visible || spec == null) return
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(

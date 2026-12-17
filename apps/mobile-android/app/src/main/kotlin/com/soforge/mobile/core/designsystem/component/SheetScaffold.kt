@@ -49,7 +49,8 @@ import com.soforge.mobile.core.model.Tone
  * · tall 档 [tall] = true → 直接 `fillMaxHeight(0.92f)`（原型给了确定 height，不只是上限）。
  * `ModalBottomSheet` 侧须配 `rememberModalBottomSheetState(skipPartiallyExpanded = true)`，
  * 否则这里的高度会被半展开档位吃掉——两半都在 A 组，缺一半就白设。
- * 用 `LocalConfiguration` 而非窗口实测是「本环境不可编译」下的取巧，AS 侧要复核小屏不裁切（§10）。
+ * 用 `LocalConfiguration` 而非窗口实测是「无真机腿」期的取巧（编译器侧 2026-12-18 已跑通，README §3.1），
+ * AS 侧仍要复核小屏与折叠屏不裁切（§10 / RISK-09）。
  */
 @Composable
 fun SheetScaffold(

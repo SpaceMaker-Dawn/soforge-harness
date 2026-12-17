@@ -359,7 +359,7 @@ private fun WorkspaceChip(
  *
  * · 等分取 `weight(1f)`（CSS `repeat(3, minmax(0,1fr))`）；分隔线是 `.stat-cell + .stat-cell::before`
  *   （`left:0; top:13px; bottom:13px`）→ 只在非首格左侧画 1dp、上下各内缩 13dp。
- * · 数字与后缀是 **baseline** 对齐（`align-items: baseline`，`:52`）→ [Alignment.Baseline]。
+ * · 数字与后缀是 **baseline** 对齐（`align-items: baseline`，`:52`）→ [Modifier.alignByBaseline]（`Alignment` 无 `Baseline` 档）。
  * · 点色走 CSS 字面：lime 档取 `--accent-text`（`:58`），映射单点在
  *   [com.soforge.mobile.core.designsystem.theme.statDotLime]（§8 D-12 不让组件写 `colors.lime`）。
  */
@@ -438,12 +438,25 @@ private fun StatCell(
                 bottom = HomeMetrics.cellBottom
             )
     ) {
+        // CSS 的 `align-items: baseline` 在 Compose 侧落在**子项**上：`RowScope.alignByBaseline()`。
+        // `Alignment` 上没有 `Baseline` 档（`verticalAlignment` 只有 Top / CenterVertically / Bottom）。
         Row(
-            verticalAlignment = Alignment.Baseline,
             horizontalArrangement = Arrangement.spacedBy(HomeMetrics.statGap)
         ) {
-            Text(text = value.toString(), color = colors.text, style = type.statValue, maxLines = 1)
-            Text(text = suffix, color = colors.text3, style = type.statSuffix, maxLines = 1)
+            Text(
+                text = value.toString(),
+                modifier = Modifier.alignByBaseline(),
+                color = colors.text,
+                style = type.statValue,
+                maxLines = 1
+            )
+            Text(
+                text = suffix,
+                modifier = Modifier.alignByBaseline(),
+                color = colors.text3,
+                style = type.statSuffix,
+                maxLines = 1
+            )
         }
         Row(
             modifier = Modifier.padding(top = HomeMetrics.statLabelTop),

@@ -82,7 +82,7 @@ fun SoforgeTheme(
 ) {
     val dark = themeMode == ThemeMode.Dark
     val colors = if (dark) DarkSoforgeColors else LightSoforgeColors
-    val motion = if (rememberMotionEnabled(motionMode)) SoforgeDefaultMotion else SoforgeDefaultMotion.copy(enabled = false)
+    val motion = if (rememberMotionEnabled(motionMode)) SoforgeDefaultMotion else SoforgeMotion(enabled = false)
 
     val scheme = if (dark) {
         darkColorScheme(

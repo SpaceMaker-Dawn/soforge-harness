@@ -34,8 +34,14 @@ object SoforgeIcons {
     /** 兜底图标：`stepIcon()` 在 `TOOL_ICONS` 未命中时取 `terminal`（js/screens.js:646）。 */
     const val FALLBACK: String = "terminal"
 
-    /** 原型 `ic(name)` 的取不到图时不渲染任何东西，这里同样返回 0 并由调用方跳过。 */
-    val byName: Map<String, @DrawableRes Int> = mapOf(
+    /**
+     * 原型 `ic(name)` 的取不到图时不渲染任何东西，这里同样返回 0 并由调用方跳过。
+     *
+     * 值型别写 `Int` 而不是 `@DrawableRes Int`：`androidx.annotation.DrawableRes` 的 target 不含
+     * type usage（编译器报 `This annotation is not applicable to target 'type usage'`），注解只能落到
+     * 真正返回资源 id 的 [resId] 上。
+     */
+    val byName: Map<String, Int> = mapOf(
         "mark" to R.drawable.ic_mark,
         "home" to R.drawable.ic_home,
         "tasks" to R.drawable.ic_tasks,
@@ -150,6 +156,7 @@ object SoforgeIcons {
     }
 
     /** 取 drawable id；未知名返回 null（原型侧同样是"不渲染"，不是崩）。 */
+    @DrawableRes
     fun resId(name: String?): Int? = name?.let { byName[it] }
 }
 

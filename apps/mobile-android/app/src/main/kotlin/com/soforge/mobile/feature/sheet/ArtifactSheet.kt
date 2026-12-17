@@ -515,7 +515,7 @@ private fun GenGallery(items: List<GenFrame>, modifier: Modifier = Modifier) {
 
 /**
  * `genFrame`（data.js:35-40）：`.gen-tile` 色块（宽高比槽 + 22dp 图标 opacity .85 + mono 8 标签
- * opacity .8）+ `figcaption` 两列（`align-items: baseline` → [Alignment.Baseline]）。
+ * opacity .8）+ `figcaption` 两列（`align-items: baseline` → [Modifier.alignByBaseline]）。
  * `tone-*` 六档由 [toneOf] 单点给出（`Tone.kt`：lime 的字色取 `--accent-text`，与 home:341 的
  * `--tc: var(--accent-text)` 默认档一致）。
  */
@@ -544,14 +544,14 @@ private fun GenTile(frame: GenFrame, modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis
             )
         }
+        // baseline 落在子项 `Modifier.alignByBaseline()`：`Alignment` 上没有 `Baseline` 档。
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            verticalAlignment = Alignment.Baseline,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = frame.label,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.alignByBaseline().weight(1f, fill = false),
                 color = colors.text2,
                 style = CaptionTitleStyle,
                 maxLines = 1,
@@ -559,6 +559,7 @@ private fun GenTile(frame: GenFrame, modifier: Modifier = Modifier) {
             )
             Text(
                 text = frame.sub,
+                modifier = Modifier.alignByBaseline(),
                 color = colors.text3,
                 style = CaptionSubStyle,
                 maxLines = 1

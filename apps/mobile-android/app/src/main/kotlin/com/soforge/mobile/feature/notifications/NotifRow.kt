@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.soforge.mobile.core.designsystem.component.rememberPress
 import com.soforge.mobile.core.designsystem.icon.SoforgeIcon
 import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
+import com.soforge.mobile.core.designsystem.theme.toneOf
 import com.soforge.mobile.core.model.AppNotification
 
 /** 通知行的度量（styles-pages.css:210-242 逐条取字面值）。 */
@@ -118,12 +120,14 @@ internal fun NotifRow(
             .then(press.modifier)
             .clip(shape)
             .background(
+                // 三分支必须同型：`Color` 与 `Brush` 混排的 `when` 取到 `Any`，`.background` 的两个重载都不适用。
+                // 平色用 `SolidColor` 包一层即走 brush 档，绘制结果等价。
                 when {
-                    press.pressed -> colors.surface2
+                    press.pressed -> SolidColor(colors.surface2)
                     unread -> Brush.linearGradient(
                         colorStops = arrayOf(0f to colors.surface2, 0.72f to colors.surface)
                     )
-                    else -> colors.surface
+                    else -> SolidColor(colors.surface)
                 },
                 shape
             )

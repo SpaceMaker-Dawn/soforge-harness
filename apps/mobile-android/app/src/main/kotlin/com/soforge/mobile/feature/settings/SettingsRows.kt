@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -307,11 +308,13 @@ internal fun ThemeOption(
 ) {
     val colors = SoforgeTheme.colors
     val press = rememberPress(pressedScale = 0.97f)
-    val background = if (active) {
+    // 显式钉成 Brush：原两分支一支 Brush 一支 Color，最小公共类型是 Any，
+    // `.background(background, shape)` 的两个重载都套不上 → 平色档用 SolidColor 包一层，绘制等价。
+    val background: Brush = if (active) {
         // 150deg + 78% 色停 → 纵向近似，色停位置保住（回报偏差 16）
         Brush.verticalGradient(colorStops = arrayOf(0f to colors.limeSoft, 0.78f to colors.surface))
     } else {
-        colors.surface2
+        SolidColor(colors.surface2)
     }
 
     Row(

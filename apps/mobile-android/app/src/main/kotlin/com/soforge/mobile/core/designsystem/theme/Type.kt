@@ -83,7 +83,7 @@ class SoforgeTypography(
     /** `.greeting p` 12.5px / 1.55。 */
     val greetingSub: TextStyle = TextStyle(fontSize = 12.5.sp, lineHeight = 19.sp),
     /** `.stat-val` 21px / 24 / 700 / -0.03em + `tabular-nums`（数字等宽是版式语义，不是装饰）。 */
-    val statValue: TextStyle = TextStyle(fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.W700, letterSpacing = (-0.03).em, fontFeature = "tnum"),
+    val statValue: TextStyle = TextStyle(fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.W700, letterSpacing = (-0.03).em, fontFeatureSettings = "tnum"),
     /** `.stat-val small` 10px / 500（数字后缀，如「/ 60」）。 */
     val statSuffix: TextStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.W500),
     /** `.stat-label` 10.5px / text-2。 */

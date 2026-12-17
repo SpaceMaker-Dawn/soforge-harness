@@ -243,13 +243,14 @@ internal fun ThinkingStep(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // `.think-label`：flex 1 / baseline / gap 5 / nowrap + overflow hidden（:87-90）
+            // baseline 档落在子项 `Modifier.alignByBaseline()`——`Alignment` 上没有 `Baseline`。
             Row(
                 modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.Baseline,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = step.title.ifEmpty { RunCopy.THINK_TITLE_FALLBACK },
+                    modifier = Modifier.alignByBaseline(),
                     color = colors.text,
                     style = ThinkTitleStyle,
                     maxLines = 1,
@@ -258,7 +259,7 @@ internal fun ThinkingStep(
                 if (step.scope.isNotEmpty()) {
                     Text(
                         text = step.scope,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.alignByBaseline().weight(1f, fill = false),
                         color = colors.text3,
                         style = ThinkScopeStyle,
                         maxLines = 1,
@@ -455,20 +456,20 @@ private fun ListView(rows: List<ListRow>, modifier: Modifier = Modifier) {
         rows.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Baseline,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Text(
                     text = row.index,
-                    modifier = Modifier.width(11.dp),
+                    modifier = Modifier.alignByBaseline().width(11.dp),
                     color = colors.text3,
                     style = ListRowStyle,
                     maxLines = 1
                 )
-                Text(text = row.text, modifier = Modifier.weight(1f), color = colors.text, style = ListIndexStyle)
+                Text(text = row.text, modifier = Modifier.alignByBaseline().weight(1f), color = colors.text, style = ListIndexStyle)
                 if (row.loc.isNotEmpty()) {
                     Text(
                         text = row.loc,
+                        modifier = Modifier.alignByBaseline(),
                         color = colors.text3,
                         style = ListRowStyle,
                         maxLines = 1

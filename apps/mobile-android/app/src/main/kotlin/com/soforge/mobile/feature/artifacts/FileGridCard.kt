@@ -33,6 +33,7 @@ import com.soforge.mobile.core.designsystem.component.rememberPress
 import com.soforge.mobile.core.designsystem.icon.SoforgeIcon
 import com.soforge.mobile.core.designsystem.icon.SoforgeIcons
 import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
+import com.soforge.mobile.core.designsystem.theme.toneOf
 import com.soforge.mobile.core.model.Artifact
 import com.soforge.mobile.core.model.ArtifactType
 import com.soforge.mobile.core.model.PreviewKind

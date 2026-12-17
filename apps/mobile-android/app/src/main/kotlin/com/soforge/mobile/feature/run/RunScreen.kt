@@ -353,11 +353,15 @@ private val NEAR_BOTTOM_DP = 130.dp
 /**
  * [LazyListState] 侧的 `wasNear`：末项已在视口内、且它的下沿超出视口底的量小于阈值。
  * 阈值传设备像素（[NEAR_BOTTOM_DP] 已由密度换算）。空表按 js 的「prevRoot 不存在」取 true。
+ *
+ * 读数以 [LazyListState.layoutInfo] 为唯一来源（`LazyListLayoutInfo` 上没有 `itemCount` /
+ * `lastVisibleItemIndex` 两枚属性）：条数取 `totalItemsCount`，末可见项下标取
+ * `visibleItemsInfo.last().index`，两者合起来就是 js 那句「末项是否已在视口内」。
  */
 private fun LazyListState.isNearBottom(thresholdPx: Float): Boolean {
     val info = layoutInfo
-    if (info.itemCount == 0) return true
-    if (info.lastVisibleItemIndex < info.itemCount - 1) return false
+    if (info.totalItemsCount == 0) return true
     val last = info.visibleItemsInfo.lastOrNull() ?: return false
+    if (last.index < info.totalItemsCount - 1) return false
     return last.offset + last.size - info.viewportEndOffset < thresholdPx
 }
