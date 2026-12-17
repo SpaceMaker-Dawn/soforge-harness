@@ -1,13 +1,7 @@
 package com.soforge.mobile.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -15,17 +9,38 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.soforge.mobile.R
+import com.soforge.mobile.core.data.SoforgeRepository
 import com.soforge.mobile.core.model.CreateDraft
-import com.soforge.mobile.core.designsystem.component.EmptyState
+import com.soforge.mobile.core.state.SoforgeUiStateHolder
+import com.soforge.mobile.feature.artifacts.ArtifactsScreen
+import com.soforge.mobile.feature.create.CreateScreen
+import com.soforge.mobile.feature.home.HomeScreen
+import com.soforge.mobile.feature.inbox.InboxScreen
+import com.soforge.mobile.feature.notifications.NotificationsScreen
+import com.soforge.mobile.feature.presets.PresetsScreen
+import com.soforge.mobile.feature.run.RunScreen
+import com.soforge.mobile.feature.settings.SettingsScreen
 import com.soforge.mobile.feature.sheet.SoforgeSheetHolder
+import com.soforge.mobile.feature.tasks.TasksScreen
 
 /**
  * 9 屏注册表（§6.1 行 652 / §10 判据 5）。
  *
- * **A 组只落「壳」：每枚路由渲染占位屏**，B 组的屏落地时替换 `composable { … }` 里的那一行调用
- * （路由名、参数表、返回栈语义都不动）。按 §6.1 的规则，这个文件是共享文件——
- * 替换由 Leader 指定的那一棒单点改，各屏棒只新增自己包内文件。
+ * **D 组接线事实**：9 枚路由已全部换成 B 组真屏，依赖逐屏传 [repository] / [uiState] / [sheets]
+ * 与外层传入的 `navController`（§2.7「屏不造数据、宿主只接线」）。注册数与 [Routes.ALL] 相等
+ * ＝ 7 枚无参路由（[Routes.PLAIN]）+ `CREATE_PATTERN` + `RUN_PATTERN`。
+ * A 组的 `ShellPlaceholder` **已随接线删除**：9 枚路由都落真屏后它没有残留调用点
+ * （Sheet 侧的占位体在 `SoforgeSheetHost` 的 `body` 缺省值里，本棒改为传 `SoforgeSheetBodies`）。
+ * 路由名、参数表、返回栈语义与 A 组逐字不变；`SoforgeNav` 六个动作的语义也未动。
+ *
+ * 落码口径三条（现读 9 屏签名，非按规格行数）：
+ * · 7 枚无参屏签名同为 `(repository, uiState, sheets, navController, modifier)`——
+ *   **没有** `glow` / `showTabBar` 类形参：外壳与 tab 栏是屏自己经
+ *   `AppScaffold(tabBar = { SoforgeTabBar(active = TabRoot.X, …) })` 装的，故 NavHost 不参与；
+ * · `CREATE_PATTERN` 的 `presetId`、`RUN_PATTERN` 的 `runId` / `focus` 用 `entry.stringArg(…)`
+ *   解析后传给屏（屏侧形参都是 `String?`，缺省 `null`，故参数缺失不崩、由屏自己的空态分支处理）；
+ * · `uiState` 传给屏的是 **holder**（`SoforgeUiStateHolder`），而 12 型 Sheet 收的是
+ *   `SoforgeUiState` 快照——两条口的类型不同，分派层的落差登记在 `SoforgeSheetBodies`。
  *
  * 与原型对账的三条语义（都在 [SoforgeNav] 里，屏侧不各写一份）：
  * · `navigate` / `setTab` **都先关 Sheet**（`js/core.js:317` / `:325`）→ [SoforgeNav.push] /
@@ -37,55 +52,72 @@ import com.soforge.mobile.feature.sheet.SoforgeSheetHolder
  *   `LazyListState` 天然从 0 起；屏内是 `ScrollState` 的场合由屏侧自己接
  *   （§3.1 的「屏不卸载」只作用在 Sheet 上，路由切换本来就要重建）。
  *
- * @param navController 由 `rememberNavController()` 缺省给出；`MainActivity` 需要在外面持有它时
- *   自己传入（返回键的 `SoforgeNav.goBack` 要用）。
- *   屏的依赖（`repository` / `SoforgeUiStateHolder` / `SoforgeSheetHolder`）由换入真屏那一棒
- *   在各自的 `composable { … }` 里逐个传（§6.2 各单元自定屏的构造参数）；
- *   导航动作用 [SoforgeNav]，它需要 `controller` + [SoforgeSheetHolder]。
+ * @param repository 屏的数据入口（`SoforgeRepository` 接口，§4.9）；宿主只注入，不在此取数。
+ * @param uiState `SoforgeUiStateHolder`——屏要的是**持有者**（屏内自己 `collect` 且要回写
+ *   `toggleStep` / `showToast`），不是快照。
+ * @param sheets `SoforgeSheetHolder`，屏内 12 型的开层口与 [SoforgeNav] 的「进路由先关 Sheet」共用。
+ * @param navController 由 `rememberNavController()` 缺省给出；`MainActivity` 在外面持有它并传入
+ *   （根层返回键的 [SoforgeNav.goBack] 要用同一个 controller）。
  */
 @Composable
 fun SoforgeNavHost(
-    modifier: Modifier = Modifier,
-    navController: NavHostController = rememberNavController()
+    repository: SoforgeRepository,
+    uiState: SoforgeUiStateHolder,
+    sheets: SoforgeSheetHolder,
+    navController: NavHostController = rememberNavController(),
+    modifier: Modifier = Modifier
 ) {
     NavHost(
         navController = navController,
         startDestination = Routes.HOME,
         modifier = modifier
     ) {
-        Routes.PLAIN.forEach { route ->
-            composable(route) { ShellPlaceholder(route) }
+        composable(route = Routes.HOME) {
+            HomeScreen(repository, uiState, sheets, navController)
+        }
+        composable(route = Routes.TASKS) {
+            TasksScreen(repository, uiState, sheets, navController)
+        }
+        composable(route = Routes.PRESETS) {
+            PresetsScreen(repository, uiState, sheets, navController)
+        }
+        composable(route = Routes.ARTIFACTS) {
+            ArtifactsScreen(repository, uiState, sheets, navController)
+        }
+        composable(route = Routes.SETTINGS) {
+            SettingsScreen(repository, uiState, sheets, navController)
+        }
+        composable(route = Routes.NOTIFICATIONS) {
+            NotificationsScreen(repository, uiState, sheets, navController)
+        }
+        composable(route = Routes.INBOX) {
+            InboxScreen(repository, uiState, sheets, navController)
         }
         composable(route = Routes.CREATE_PATTERN, arguments = Routes.createArguments) { entry ->
-            // 参数已解析：发起页据此构造 CreateDraft（§4.4 的 makeDraft 规则归 feature/create）
-            ShellPlaceholder(Routes.CREATE, entry.stringArg(Routes.ARG_PRESET_ID))
+            // 参数已解析：发起页据此构造 CreateDraft（§4.4 的 makeDraft 规则在 feature/create 内）
+            CreateScreen(
+                repository = repository,
+                uiState = uiState,
+                sheets = sheets,
+                navController = navController,
+                presetId = entry.stringArg(Routes.ARG_PRESET_ID)
+            )
         }
         composable(route = Routes.RUN_PATTERN, arguments = Routes.runArguments) { entry ->
-            ShellPlaceholder(Routes.RUN, entry.stringArg(Routes.ARG_RUN_ID), entry.stringArg(Routes.ARG_FOCUS))
+            // focus 是可选查询参数（js 的一次性 route.focus），缺省 null → 屏侧不做深链定位
+            RunScreen(
+                repository = repository,
+                uiState = uiState,
+                sheets = sheets,
+                navController = navController,
+                runId = entry.stringArg(Routes.ARG_RUN_ID),
+                focusStepId = entry.stringArg(Routes.ARG_FOCUS)
+            )
         }
     }
 }
 
 private fun NavBackStackEntry.stringArg(key: String): String? = arguments?.getString(key)
-
-/**
- * 占位屏：只证明「路由已注册 + 参数可达」，不做任何版式（§6.1「有壳无肉」）。
- * 沿用 `EmptyState` 而不裸写 Text——它本身是 A 组交付件，顺带证明组件在 NavHost 内可用。
- */
-@Composable
-private fun ShellPlaceholder(route: String, arg: String? = null, arg2: String? = null) {
-    Box(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val detail = listOfNotNull(arg, arg2).joinToString(" · ")
-        EmptyState(
-            icon = "info",
-            title = route,
-            text = stringResource(R.string.shell_placeholder_body, route) + if (detail.isEmpty()) "" else "\n" + detail
-        )
-    }
-}
 
 /**
  * 导航动作（对应 js 的 `navigate` / `setTab` / `goBack`，`js/core.js:316-335`）。

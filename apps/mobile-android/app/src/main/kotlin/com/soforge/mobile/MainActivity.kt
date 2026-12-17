@@ -16,6 +16,7 @@ import com.soforge.mobile.core.data.SoforgeRepository
 import com.soforge.mobile.core.designsystem.component.ToastHost
 import com.soforge.mobile.core.state.SoforgeUiStateHolder
 import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
+import com.soforge.mobile.feature.sheet.SoforgeSheetBodies
 import com.soforge.mobile.feature.sheet.SoforgeSheetHolder
 import com.soforge.mobile.feature.sheet.SoforgeSheetHost
 import com.soforge.mobile.navigation.SoforgeNav
@@ -59,7 +60,8 @@ class MainActivity : ComponentActivity() {
             SoforgeRoot(
                 repository = container.repository,
                 uiState = container.uiState,
-                sheets = container.sheets
+                sheets = container.sheets,
+                onExit = ::finish
             )
         }
     }
@@ -68,12 +70,28 @@ class MainActivity : ComponentActivity() {
 /**
  * 根组合。单独成函数是为了让 `MainActivity.onCreate` 只做「取依赖 + 起组合」，
  * 也方便后续给骨架加 `@Preview`（Preview 里传假仓库即可，不必起 Activity）。
+ *
+ * D 组接线补的两处（§6.1 行 643「宿主只接线」）：
+ * · [SoforgeNavHost] 补传三个依赖 → 9 枚路由渲染 B 组真屏；
+ * · [SoforgeSheetHost] 补传 `body` → 12 型 Sheet 走 `SoforgeSheetBodies` 的 `when(spec.type)`
+ *   分派（该文件是本棒新增，宿主文件本身不动）。
+ * 叠放次序与 `ToastHost(raised = …)` 的现算口径未动（sheetSpec 派生值，不是 `sheets.isOpen`）。
+ *
+ * @param onExit 返回键在「Sheet 不可见 + 栈空 + 已在 home 根」那一档的出口＝ `Activity::finish`。
+ *   这里**不取 CompositionLocal**：`LocalActivity` 在本工程 pin 的
+ *   `androidx.activity:activity-compose:1.9.3` 里不存在（实测该 AAR 的 `classes.jar` 只有
+ *   `LocalActivityResultRegistryOwner` / `LocalFullyDrawnReporterOwner` /
+ *   `LocalOnBackPressedDispatcherOwner`，`LocalActivityKt` 是更高版本才加的），
+ *   接线前本函数里的 `val activity = LocalActivity.current` 在 HEAD 上是**未解析引用**
+ *   （该符号既无 import、也不在 pin 的依赖里）。
+ *   改为由 `onCreate` 直接把 `::finish` 传进来，既补上这个编译断点，也让 Preview 里可以传空实现。
  */
 @Composable
 private fun SoforgeRoot(
     repository: SoforgeRepository,
     uiState: SoforgeUiStateHolder,
-    sheets: SoforgeSheetHolder
+    sheets: SoforgeSheetHolder,
+    onExit: () -> Unit
 ) {
     val settings by repository.settings().collectAsStateWithLifecycle()
 
@@ -81,18 +99,32 @@ private fun SoforgeRoot(
             val navController = rememberNavController()
         val state by uiState.state.collectAsStateWithLifecycle()
         val sheetSpec by sheets.state.collectAsStateWithLifecycle()
-        val activity = LocalActivity.current
 
         BackHandler {
-            if (!SoforgeNav.goBack(navController, sheets)) activity?.finish()
+            if (!SoforgeNav.goBack(navController, sheets)) onExit()
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            SoforgeNavHost(navController = navController, modifier = Modifier.fillMaxSize())
+            SoforgeNavHost(
+                repository = repository,
+                uiState = uiState,
+                sheets = sheets,
+                navController = navController,
+                modifier = Modifier.fillMaxSize()
+            )
             SoforgeSheetHost(
                 visible = sheetSpec != null,
                 spec = sheetSpec,
-                onDismiss = sheets::close
+                onDismiss = sheets::close,
+                body = { spec ->
+                    SoforgeSheetBodies(
+                        spec = spec,
+                        repository = repository,
+                        uiState = uiState,
+                        sheets = sheets,
+                        navController = navController
+                    )
+                }
             )
             ToastHost(
                 spec = state.toast,
