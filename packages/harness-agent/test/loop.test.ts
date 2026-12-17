@@ -526,3 +526,72 @@ test('1114 AC-18：取消发生在半截之后，已推送的正文随 cancelled
   assert.equal(final.steps[0]!.output?.reasoning, '已经想到的')
   assert.equal(final.steps[0]!.output?.incomplete, true)
 })
+
+/**
+ * 1114 I-05：历史前缀腿。
+ *
+ * 同样跑在 `AgentExecutor` 上而不是直调循环——要证的是「执行器真的按会话取了数、
+ * 循环真的把它排在本次输入之前」这两处接缝；直调 `runAgentLoop(options.history)` 只能
+ * 证明被包装体自己会拼消息。
+ */
+test('1114 I-05 历史前缀：执行时按会话取数，排在本次输入之前', async () => {
+  const { gateway, requests } = makeGateway({ replies: ['{"calls":[]}'] })
+  const historyCalls: Array<{ sessionId: string; excludeRunId?: string }> = []
+  gateway.sessionHistory = (sessionId, excludeRunId) => {
+    historyCalls.push({ sessionId, ...(excludeRunId === undefined ? {} : { excludeRunId }) })
+    return [
+      { role: 'user', content: '第一问：主角是谁' },
+      { role: 'assistant', content: '第一答：血族猎手' },
+    ]
+  }
+  const executor = chatExecutor(gateway)
+  const run = executor.run(
+    { presetId: 'agent-loop', input: { instruction: '给我一个开头', sessionId: 'sess-1' } },
+    'desktop',
+  )
+  await settled(executor, run.agentRunId)
+
+  assert.deepEqual(historyCalls, [{ sessionId: 'sess-1', excludeRunId: run.agentRunId }])
+  const messages = requests[0] ?? []
+  assert.deepEqual(
+    messages.map((message) => message.role),
+    ['system', 'user', 'assistant', 'user'],
+    '历史没接进消息，或位置错了（必须在本次输入之前）',
+  )
+  assert.equal(messages[1]?.content, '第一问：主角是谁')
+  assert.equal(messages[2]?.content, '第一答：血族猎手')
+  // 本次输入仍是最后一条 user，且保持既有的「运行输入：」形制
+  assert.match(messages[3]?.content ?? '', /^运行输入：/)
+  assert.ok((messages[3]?.content ?? '').includes('给我一个开头'))
+})
+
+test('1114 I-05 没挂历史腿／没有会话归属时，消息形状与改动前逐字一致', async () => {
+  // ① 装配没挂 `sessionHistory`（例如未配历史上限的宿主）：只有 system + 本次输入
+  const bare = makeGateway({ replies: ['{"calls":[]}'] })
+  const bareExecutor = chatExecutor(bare.gateway)
+  const bareRun = bareExecutor.run(
+    { presetId: 'agent-loop', input: { instruction: 'x', sessionId: 'sess-1' } },
+    'desktop',
+  )
+  await settled(bareExecutor, bareRun.agentRunId)
+  assert.deepEqual(
+    (bare.requests[0] ?? []).map((message) => message.role),
+    ['system', 'user'],
+  )
+
+  // ② 挂了腿但运行没有会话归属（MCP 面／无会话调用）：一次都不调用
+  const withLeg = makeGateway({ replies: ['{"calls":[]}'] })
+  let hits = 0
+  withLeg.gateway.sessionHistory = () => {
+    hits += 1
+    return []
+  }
+  const legExecutor = chatExecutor(withLeg.gateway)
+  const legRun = legExecutor.run({ presetId: 'agent-loop', input: { instruction: 'x' } }, 'desktop')
+  await settled(legExecutor, legRun.agentRunId)
+  assert.equal(hits, 0, '无会话归属也去取历史，会把别的会话喂进请求')
+  assert.deepEqual(
+    (withLeg.requests[0] ?? []).map((message) => message.role),
+    ['system', 'user'],
+  )
+})

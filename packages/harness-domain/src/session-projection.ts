@@ -7,6 +7,8 @@
 //   的**未知态**（区别于「有计划但计划为空」），界面据此走「本会话未记录」支，不伪造内容（AC-47）。
 // - 1093 I-06：会话锁载体迁到事件面，新增 `agent/select` 事件与 `selection` 投影
 //   （**首值权威**：同会话第二个不同值被忽略，写门禁见 `./session-lock.ts`）。
+// - 1114 I-04：轮次问答迁到事件面，新增 `turn/user`／`turn/assistant` 事件与 `turns` 投影——
+//   「模型可见 ⟺ 已记录」要求下一轮的历史只能从这张表重建（装配侧见 `./session-history.ts`）。
 // - 折叠是纯函数：**同一事件序列两次折叠全等**、**乱序输入按 `seq` 排序后结果不变**、**重放幂等**
 //   （同 `seq` 重复投递只算一次）——这是 R-10 / P-10 的可单测形态。
 //
@@ -59,6 +61,8 @@ export const SESSION_EVENT_BATCH_MAX_BYTES = 1024 * 1024
  * 可裁剪的事件 kind（1093 I-02 前置一）：只有工具观测事件允许被滚动淘汰。
  *
  * `plan/*`、`goal/set`、`todo/write` 是投影的**状态来源**，裁掉就会让折叠结果回退；
+ * `turn/user`／`turn/assistant`（1114 I-04）是模型可见历史的来源，裁掉等于静默改上下文，
+ * 按 1114 实施方案 §4 的冻结行「本批不扩」——超限走写侧 fail closed，不淘汰轮次事件。
  * `system/trim` 是裁剪自身的台账，同样不可裁（否则「丢过什么」失去可观测性）。
  */
 export const SESSION_EVENT_TRIM_KINDS = ['tool/call', 'tool/result'] as const
@@ -69,7 +73,8 @@ export const SESSION_EVENT_TRIM_MARKER = 'system/trim'
 /**
  * 事件词表：首批 5 类规划面 + 1093 I-02 接入的 2 类工具观测面 + 1 类裁剪台账
  * + 1093 I-03 接入的 `skill/load`（模型自加载技能包的观测面）
- * + 1093 I-06 接入的 `agent/select`（会话锁载体：首值权威）。
+ * + 1093 I-06 接入的 `agent/select`（会话锁载体：首值权威）
+ * + 1114 I-04 接入的 2 类轮次面（`turn/user`／`turn/assistant`：模型可见历史的唯一载体）。
  * 只增不改义；存储面按字符串收，未知 kind 折叠时忽略。
  */
 export const SESSION_EVENT_KINDS = [
@@ -83,6 +88,8 @@ export const SESSION_EVENT_KINDS = [
   'system/trim',
   'skill/load',
   'agent/select',
+  'turn/user',
+  'turn/assistant',
 ] as const
 
 export type SessionEventKind = (typeof SESSION_EVENT_KINDS)[number]
@@ -212,12 +219,56 @@ export interface SessionSelectionProjection {
   derivedFromSeq: number
 }
 
+/**
+ * 轮次事件的角色面（1114 I-04）：与 kind 一一对应，`turn/user` → `user`、`turn/assistant` → `assistant`。
+ * 独立导出是为了让写侧（宿主）与读侧（历史装配）用同一枚词表，不各写各的字面。
+ */
+export const SESSION_TURN_ROLES = ['user', 'assistant'] as const
+export type SessionTurnRole = (typeof SESSION_TURN_ROLES)[number]
+
+/** kind → 角色；非轮次 kind 返回 `null`（写侧也用它做单点映射）。 */
+export function sessionTurnRoleOf(kind: string): SessionTurnRole | null {
+  if (kind === 'turn/user') return 'user'
+  if (kind === 'turn/assistant') return 'assistant'
+  return null
+}
+
+/**
+ * 一条轮次（1114 I-04）：`runId` 是把这轮问答归因到某枚运行的键，也是历史装配
+ * 排除「本轮自己」的判据——不能靠「最后一条 user」定位，取消/失败会留下没有回复的轮次。
+ */
+export interface SessionTurnItem {
+  seq: number
+  role: SessionTurnRole
+  runId: string | null
+  text: string
+}
+
+/**
+ * 轮次投影（1114 I-04）：按 `seq` 升序的问答序列，`known` 为假即本会话没有轮次事件
+ * （历史会话/别的客户端写的运行，不伪造上下文）。
+ *
+ * `rounds` 取**用户轮数**——与 `AGENTS.md` 的轮次定义同源（「一个轮次在领取首条输入前打开」），
+ * 助手轮多于用户轮（乱序写入）时不抬高它。
+ */
+export interface SessionTurnProjection {
+  known: boolean
+  items: SessionTurnItem[]
+  /** 用户轮数（= 打开的轮次数） */
+  rounds: number
+  userCount: number
+  assistantCount: number
+  derivedFromSeq: number
+}
+
 export interface SessionProjection {
   plan: SessionPlanProjection
   goal: SessionGoalProjection
   todo: SessionTodoProjection
   /** 1093 I-06：会话锁载体（`agent/select` 折叠结果） */
   selection: SessionSelectionProjection
+  /** 1114 I-04：轮次问答载体（`turn/user`／`turn/assistant` 折叠结果） */
+  turns: SessionTurnProjection
   /** 整条流的水位（已折叠的最大 `seq`）；续跑与去重用 */
   watermark: number
 }
@@ -258,6 +309,10 @@ function unknownTodo(): SessionTodoProjection {
 
 function unknownSelection(): SessionSelectionProjection {
   return { known: false, agentPresetId: null, derivedFromSeq: 0 }
+}
+
+function unknownTurns(): SessionTurnProjection {
+  return { known: false, items: [], rounds: 0, userCount: 0, assistantCount: 0, derivedFromSeq: 0 }
 }
 
 function textOf(value: unknown): string {
@@ -321,7 +376,9 @@ function normalizedEvents(events: readonly SessionEventRecord[]): SessionEventRe
 }
 
 /**
- * 把事件序列折叠成三投影（纯函数，`projectSession` 的实现体）。
+ * 把事件序列折叠成四投影（纯函数，`projectSession` 的实现体）。
+ *
+ * 1114 I-04 起含轮次面 `turns`；其余三条口径不变。
  *
  * 脏事件一律忽略而非抛错：日志面是权威，读路径必须对**未知 kind / 缺字段载荷**保持可读，
  * 否则一条脏事件就让整个会话打不开（AC-47 的「不伪造」与兼容性同时成立）。
@@ -331,6 +388,7 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
   let goal = unknownGoal()
   let todo = unknownTodo()
   let selection = unknownSelection()
+  let turns = unknownTurns()
   let watermark = 0
 
   for (const event of normalizedEvents(events)) {
@@ -461,6 +519,25 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
         }
         break
       }
+      case 'turn/user':
+      case 'turn/assistant': {
+        // 轮次面（1114 I-04）：追加即序列，不做同值合并——同一运行重发正文（取消后补记）
+        // 由写侧按 `(runId, role)` 幂等拦住，读侧不重复判断，以免两条腿口径分叉。
+        // 空正文整条丢弃：历史里凭空一条空气泡，等于让模型以为「说过话」。
+        const role = sessionTurnRoleOf(event.kind)
+        const text = textOf(payload.text)
+        if (!role || !text.trim()) break
+        const userDelta = role === 'user' ? 1 : 0
+        turns = {
+          known: true,
+          items: [...turns.items, { seq: event.seq, role, runId: textOf(payload.runId).trim() || null, text }],
+          rounds: turns.userCount + userDelta,
+          userCount: turns.userCount + userDelta,
+          assistantCount: turns.assistantCount + (role === 'assistant' ? 1 : 0),
+          derivedFromSeq: event.seq,
+        }
+        break
+      }
       default:
         // 未知 kind：忽略内容但水位照常前进——新批次往同一张表写事件不影响本批读路径。
         break
@@ -474,7 +551,7 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
     goal,
     derivedFromSeq: todo.known ? Math.max(todo.derivedFromSeq, goal.derivedFromSeq) : todo.derivedFromSeq,
   }
-  return { plan, goal, todo: todoCard, selection, watermark }
+  return { plan, goal, todo: todoCard, selection, turns, watermark }
 }
 
 function countSucceeded(steps: Iterable<Pick<SessionPlanStep, 'status'>>): number {

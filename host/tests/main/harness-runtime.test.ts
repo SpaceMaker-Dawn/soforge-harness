@@ -803,8 +803,7 @@ describe('技能包装载的档位覆盖接线（1097 第 18b 轮）', () => {
 /**
  * 1097 第 18b 轮 甲（B 形制）：外部链免应答的**痕迹对表**。
  *
- * 不扩 `SESSION_EVENT_KINDS`（`packages/harness-domain/src/session-projection.ts:75` 现 10 枚）、
- * 不给 `SessionProjection` 加段、不新建可见面：甲的可证形态是「审计面的 `skills.autoapprove` 行」与
+ * 不靠 `SESSION_EVENT_KINDS` 的新 kind、也不靠 `SessionProjection` 的新段：甲的可证形态是「审计面的 `skills.autoapprove` 行」与
  * 「应用内审批面的 `tool/approval` 事件」逐项对表——后者是渲染层对话框与 OS 原生框共同的可见来源，
  * 于是免应答在两面各有唯一解释：审计面有且仅有免应答行，审批面零事件。
  * 反方向（宿主位回落 ask）必须整面对调，否则两条断言只是在重复同一支路。

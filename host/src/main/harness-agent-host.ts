@@ -15,7 +15,7 @@ import {
 } from '@soforge/harness-agent'
 import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
 import { builtinSkillSpecOf, skillIdOfTool } from '@soforge/harness-skill'
-import { SKILL_LOAD_TOOL_ID } from '@soforge/harness-tool'
+import { SKILL_LOAD_TOOL_ID, WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
 import {
   IPC,
   type AgentRunInput,
@@ -27,7 +27,9 @@ import {
 import type { HarnessAuditEntry, HarnessRuntime } from '@soforge/harness-runtime'
 import type { LlmError, LlmService } from '@soforge/harness-llm'
 import type { AuthService } from '@soforge/harness-core'
+import type { AgentHistoryLimits } from '@soforge/harness-domain'
 import { applySessionPlanAction, sessionPlanPhaseOf } from './session-plan'
+import { appendTurnEvent, readAgentHistory, settledAnswerTextOf, turnSessionIdOf } from './session-turns'
 import type { ModelConnectionService } from './model-connection-service'
 import type { WorkspaceDb } from './workspace-db'
 
@@ -48,6 +50,12 @@ export interface AgentHostDeps {
   broadcastToken(payload: AgentTokenDelta): void
   /** 运行进入终态时由宿主决定是否发系统通知。 */
   notifyRunSettled?(snapshot: import('@soforge/harness-protocol').AgentRunSnapshot): void
+  /**
+   * 1114 I-05：会话历史的轮数与字符上限（真值来自 `config` 的 `agent` 段，装配处以 `AppAgentConfig` 传入）。
+   * 缺省＝本装配不挂历史腿（同 `dispatch` 的晚绑定口径：现网测试调用点不传即保持改动前行为，
+   * 历史前缀为空、消息形状逐字不变），**不静默换一套默认值**。
+   */
+  historyLimits?: AgentHistoryLimits
 }
 
 type ExecutorGateway = AgentGateway
@@ -349,6 +357,33 @@ export function createAgentGateway(
           wait: async () => ({ status: 'succeeded', images: [], content: loaded.content }),
         }
       }
+      // 1114 I-09：章节写盘是模型可见的**副作用**工具，同样只从 `HarnessRuntime` 的管道入口进
+      // （`write_article` 声明 `ask` ⇒ 每枚文件一次显式确认；拒绝/取消不产生文件）。
+      // 与图像工具一样过 `planReadOnly`：规划态与待评审相位禁止落盘（R-07 压过任何档位），
+      // 于是「先把骨架想清楚再落稿」在调用边界成立，而不是靠提示词自觉。
+      if (name === WORKSPACE_WRITE_TOOL_ID) {
+        const options = planReadOnly({
+          ...(token.sessionId ? { sessionId: token.sessionId } : {}),
+          ...(token.agentRunId ? { agentRunId: token.agentRunId } : {}),
+          ...(token.policyOverride ? { policyOverride: token.policyOverride, policyReason: token.policyReason } : {}),
+        })
+        const written = await runtime.writeWorkspaceArticle(args, {
+          client: 'agent',
+          signal: token.signal,
+          ...(options.sessionId ? { sessionId: options.sessionId } : {}),
+          ...(options.agentRunId ? { agentRunId: options.agentRunId } : {}),
+          ...(options.policyOverride ? { policyOverride: options.policyOverride } : {}),
+          ...(options.policyReason ? { policyReason: options.policyReason } : {}),
+        })
+        return {
+          runId: `article:${written.relPath}`,
+          wait: async () => ({
+            status: 'succeeded',
+            images: [],
+            content: `已写入 ${written.relPath}（${written.bytes} 字节）`,
+          }),
+        }
+      }
       const skillId = skillIdOfTool(name)
       if (!skillId) {
         throw new AgentError('TOOL_UNKNOWN', `未注册的能力工具：${name}`)
@@ -379,6 +414,7 @@ export function createAgentGateway(
 
     async persistRun(record) {
       const { snapshot, userId, input } = record
+      const firstPersist = !createdAtByRun.has(snapshot.agentRunId)
       if (!createdAtByRun.has(snapshot.agentRunId)) createdAtByRun.set(snapshot.agentRunId, Date.now())
       deps.db.putAgentRun(userId, {
         agentRunId: snapshot.agentRunId,
@@ -393,6 +429,30 @@ export function createAgentGateway(
       })
       const steps = stepsByRun.get(snapshot.agentRunId)
       if (steps) deps.db.putAgentSteps(userId, snapshot.agentRunId, steps)
+      // 1114 I-04：轮次事实随运行落 `session_events`——历史只能从这张表重建（「模型可见 ⟺ 已记录」）。
+      // 用户轮记在首次持久化（那时才有 `agentRunId` 作归因/排除键），且不看状态：
+      // 指令已经喂给模型，就该有记录；取消的运行留下一问无答，与界面上仍在的气泡一致，
+      // 而「首笔即为 succeeded」的快运行若按在途判定过滤，会折出一轮只有答没有问。
+      // 助手轮只记 `succeeded` 的终稿：取消与失败的半截正文留在运行记录与气泡里，但不进下一轮的上下文。
+      // 写失败不改变运行语义（`#persistSnapshot` 本就不回抛），但必须留痕：历史缺一轮＝下一轮少一截上下文。
+      const sessionId = turnSessionIdOf(input)
+      if (sessionId && userId) {
+        const complaints: string[] = []
+        const attempt = (role: 'user' | 'assistant', text: string): void => {
+          try {
+            appendTurnEvent(deps.db, userId, sessionId, role, {
+              text,
+              runId: snapshot.agentRunId,
+              presetId: snapshot.presetId,
+            })
+          } catch (error) {
+            complaints.push(`${role}: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+        if (firstPersist) attempt('user', input.instruction ?? '')
+        if (snapshot.status === 'succeeded') attempt('assistant', settledAnswerTextOf(snapshot))
+        if (complaints.length) console.warn(`[turns] 轮次事件写入失败 run=${snapshot.agentRunId}：${complaints.join('；')}`)
+      }
       if (!isActiveStatus(snapshot.status)) {
         createdAtByRun.delete(snapshot.agentRunId)
         stepsByRun.delete(snapshot.agentRunId)
@@ -416,6 +476,15 @@ export function createAgentGateway(
     // 合并与节流在渲染侧做——宿主侧按时间窗合帧会让「收到 N 个增量只产生一次结算写」这条判据变糊。
     onToken(agentRunId, chunk) {
       deps.broadcastToken({ agentRunId, ...chunk })
+    },
+
+    // 1114 I-05：只读历史腿——从 `session_events` 的轮次面重建，不读运行表、不读渲染层状态，
+    // 也不写任何一面（写只在 `persistRun` 的轮次支）。上限取装配处给的配置，本文件不自带默认值：
+    // 没挂历史腿的装配返回空数组，两条链的消息形状与改动前逐字一致。
+    sessionHistory(sessionId, excludeRunId) {
+      const userId = auth.currentUserId()
+      if (!userId || !sessionId || !deps.historyLimits) return []
+      return readAgentHistory(deps.db, userId, sessionId, excludeRunId ?? '', deps.historyLimits).messages
     },
 
     audit(entry) {

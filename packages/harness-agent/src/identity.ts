@@ -2,6 +2,8 @@ import type {
   AgentPresetRoutingKeywords,
   AgentPresetSessionShape,
 } from '@soforge/harness-protocol'
+// 1114 I-10：小说末步声明的章节写盘工具 id（能力工具词表由 harness-tool 持有，本包不另立常量）。
+import { WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
 import { createArtistPreset, type ArtistPresetSpec } from './artist-preset-kit.ts'
 import { createCommercePreset, type CommercePresetSpec } from './commerce-preset-kit.ts'
 import { createFurniturePreset, type FurniturePresetSpec } from './furniture-preset-kit.ts'
@@ -904,8 +906,12 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
 一、开篇样章：第一章正文片段（800 字以内），结尾留追更位；
 二、设定要点清单：世界观要点、人物弧线落点、地点与器物条目，逐条建议点名哪一位子智能体出设定图——只是建议顺序，不构成执行步骤。
 
+需要交付整章正文时（用户点名要某一章，或确认骨架后要求成稿），按章节结构逐章调用 write_article：path 取章节标题、content 为该章正文，一次一章；写完在回答里只报文件名与一句话摘要，不把整章正文回贴在对话里。
+
 故事骨架：
 {{steps.outline.text}}`,
+        // 1114 I-10：小说角色的交付物是**成稿章节**，故末步声明章节写盘工具（每枚文件一次确认）。
+        tools: [WORKSPACE_WRITE_TOOL_ID],
       },
       inputHints: {
         createLabel: '写下你要开的那本书',

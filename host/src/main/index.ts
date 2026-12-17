@@ -633,6 +633,9 @@ if (!singleInstance) {
         engine,
         transportStore: mcpStore,
         serverVersion: app.getVersion(),
+        // 1114 I-05：会话历史的轮数与字符上限取统一配置（跨字段下界在 `resolveAgentHistoryLimits` 校）；
+        // 渲染层不拿这份数（`PublicAppConfig` 不含 `agent` 段），上下文只在宿主侧算。
+        agent: appConfig.agent,
         broadcastStep: broadcastAgentStep,
         broadcastToken: broadcastAgentToken,
         notifyRunSettled: (snapshot) => {

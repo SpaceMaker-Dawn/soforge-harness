@@ -2052,6 +2052,17 @@ export class WorkspaceDb {
     return row?.path ?? null
   }
 
+  /**
+   * 1114 I-09：会话绑定的工作区 id——章节写盘只能按「当前会话属于哪个工作区」取根，
+   * 不接受模型或渲染层自报工作区 id。软删除的会话也拒绝（写盘不该落进回收中的容器）。
+   */
+  sessionWorkspaceId(userId: string, sessionId: string): string | null {
+    const row = this.db
+      .prepare('SELECT workspace_id FROM sessions WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+      .get(sessionId, userId) as { workspace_id: string | null } | undefined
+    return row?.workspace_id ?? null
+  }
+
   private sessionSelect(): string {
     const state = this.sessionColumns.has('sync_state') ? 'sync_state' : "'local' AS sync_state"
     const syncedAt = this.sessionColumns.has('last_synced_at') ? 'last_synced_at' : 'NULL AS last_synced_at'

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { IMAGE_TOOLS, SKILL_LOAD_TOOL, ToolRegistry, type ToolDefinition } from '@soforge/harness-tool'
+import { IMAGE_TOOLS, SKILL_LOAD_TOOL, WORKSPACE_WRITE_TOOL, ToolRegistry, type ToolDefinition } from '@soforge/harness-tool'
 import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
 import { PLAN_EXIT_TOOL_ID, PLAN_TOOLS } from './tools/plan-tools.ts'
 import { DISPATCH_TOOLS } from './tools/dispatch-tools.ts'
@@ -10,6 +10,7 @@ import {
   stepGuardState,
   suggestedCallsFromSteps,
   type AgentGateway,
+  type AgentHistoryTurn,
   type AgentPlanStep,
   type AgentPreset,
   type AgentSuggestedCall,
@@ -42,6 +43,12 @@ export interface AgentLoopOptions {
    * 每帧都写库会把一次回复变成 N 次整表写（方案评估 D-04 甲／乙之辨），终稿仍以结算步为事实源。
    */
   emitToken?(chunk: { stepId: string; channel: AgentTokenChannel; text: string }): void
+  /**
+   * 1114 I-05：宿主按会话重建的**历史前缀**（最近 N 轮问答；轮数与字符上限都在宿主侧，本文件不解析）。
+   * 缺省或空数组＝无历史（会话首条、运行没有会话归属、或该装配没挂历史腿），
+   * 此时消息形状与改动前逐字一致。
+   */
+  history?: readonly AgentHistoryTurn[]
   persistStep(step: AgentStepSnapshot): Promise<void>
 }
 
@@ -100,7 +107,8 @@ export function parseAgentReply(text: string): ParsedAgentReply {
 /**
  * 能力面：预设白名单 ∩ 工具注册表元数据，另加 I-03 的 `skill_load` 与 I-05 的两个规划工具。
  * 规划工具是会话面能力而非生成本领，始终可见；未在白名单里的图像工具即便在注册表中也不暴露；
- * 未知白名单 id 静默跳过（fail closed）。
+ * 未知白名单 id 静默跳过（fail closed）。1114 I-09 的章节写盘工具同理入表但**不**默认暴露，
+ * 只有预设在自己的步骤里点名（目前只有小说末步）才进能力面。
  *
  * 1098 I-07：调度工具是三层拒止的**第一层**——只在该预设声明了非空可调集时并入（集合缺省或空数组都不并入，
  * 于是「无调起能力」的角色连工具名都不会出现在提示词目录里）。越界调用由下面的循环预检按既有串
@@ -108,7 +116,7 @@ export function parseAgentReply(text: string): ParsedAgentReply {
  * 不信任模型与 token 自报）。
  */
 export function capabilitySurfaceOf(preset: AgentPreset): ToolDefinition[] {
-  const registry = new ToolRegistry([...IMAGE_TOOLS, SKILL_LOAD_TOOL])
+  const registry = new ToolRegistry([...IMAGE_TOOLS, SKILL_LOAD_TOOL, WORKSPACE_WRITE_TOOL])
   const whitelist = preset.descriptor.toolWhitelist ?? []
   const tools = [SKILL_LOAD_TOOL, ...PLAN_TOOLS]
   if (preset.descriptor.callablePresets?.length) tools.push(...DISPATCH_TOOLS)
@@ -131,6 +139,9 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   const suggested = suggestedCallsOf(preset)
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
     { role: 'system', content: systemPromptOf(preset, input, surface, suggested) },
+    // 1114 I-05：历史前缀排在本次运行输入之前——上一轮的问与答先可见，模型才接得住「追问链」
+    //（实施方案 §3.3：这条链不新增控制流，成立完全依赖历史注入）。
+    ...(options.history ?? []),
     { role: 'user', content: `运行输入：\n${JSON.stringify(inputSummaryOf(input), null, 2)}` },
   ]
   let totalCalls = 0

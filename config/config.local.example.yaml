@@ -24,6 +24,11 @@ comfy:
   # endpoint: http://127.0.0.1:8188
   # managedPort: 18188
 
+agent:
+  # 会话上下文（1114 I-05，只在宿主侧组装模型请求时生效）：默认 6 轮 / 8000 字符
+  # historyRounds: 12
+  # historyMaxChars: 16000
+
 dev:
   proxy:
     # 仅浏览器直跑（无宿主注入、渲染层回落 /api/v1 同源）时由 Vite 代理分流；

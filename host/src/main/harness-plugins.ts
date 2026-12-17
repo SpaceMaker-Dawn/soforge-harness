@@ -17,13 +17,17 @@ import {
   type McpTransportStore,
   type ToolPipelineEvent,
 } from '@soforge/harness-runtime'
-import { createAgentHostPlugins } from './harness-agent-host'; import { externalConfirmPolicySnapshot, setExternalConfirmPolicy } from './external-confirm-policy'
+import { createAgentHostPlugins } from './harness-agent-host'
+import { externalConfirmPolicySnapshot, setExternalConfirmPolicy } from './external-confirm-policy'
+import { resolveAgentHistoryLimits } from './session-turns'
 import { createInfrastructurePlugins, type InfrastructureBindings } from './harness-bindings'
 import type { WorkspaceDb } from './workspace-db'
+// 1114 I-09：章节写盘端口（纯 node:fs，不引 electron ⇒ host/tests 可直接构造真端口取证）
+import { createWorkspaceArticlePort } from './workspace-article'
 import type { EngineManager } from './engine-manager'
 import { createModelRouter, type ModelConnectionService } from './model-connection-service'
 import { effectiveComfyEndpoint } from '@soforge/harness-protocol'
-import type { AgentRunSnapshot, AgentTokenDelta, ComfyEngineConfig, ComfyEngineSaveResult, ComfyEngineStatus, ExternalConfirmPolicy } from '@soforge/harness-protocol'
+import type { AgentRunSnapshot, AgentTokenDelta, AppAgentConfig, ComfyEngineConfig, ComfyEngineSaveResult, ComfyEngineStatus, ExternalConfirmPolicy } from '@soforge/harness-protocol'
 
 export interface HarnessPluginDeps extends InfrastructureBindings {
   db: WorkspaceDb
@@ -39,6 +43,12 @@ export interface HarnessPluginDeps extends InfrastructureBindings {
   broadcastToken?(payload: AgentTokenDelta): void
   /** 智能体运行进入终态时的宿主通知钩子。 */
   notifyRunSettled?(snapshot: AgentRunSnapshot): void
+  /**
+   * 1114 I-05：`config` 的 `agent` 段（会话历史的轮数与字符上限）。
+   * 缺省＝不挂历史腿（测试装配逐字保持改动前行为）；生产装配从 `loadAppConfig` 带来，
+   * 经 `resolveAgentHistoryLimits` 校跨字段下界后才进网关。
+   */
+  agent?: Partial<AppAgentConfig>
   /** 1093 I-03：技能目录三类根（宿主装配；缺省用进程工作目录下的回落路径） */
   skillRoots?: SkillPackageRoots
   /** 1093 I-03：信任/启停状态 JSON（缺省只在内存生效，供测试） */
@@ -221,6 +231,9 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
             },
             endpoint: () => ctx.engine!.endpoint(),
             confirm: (request) => ctx.confirm!.request(request),
+            // 1114 I-09：章节写盘面只在此处装配——`write_article` 的落点解析与落盘都在宿主，
+            // 运行时只经管道调用本端口；缺这枚注入时该工具以环境不可用拒绝（不静默放行）。
+            workspaceArticles: createWorkspaceArticlePort(deps.db),
             // 1093 I-02：工具事件落到 I-01 的 session_events（只写工具观测面；
             // 渲染层永远不直写 DB，投影仍经 `session:projection` 读）。
             events: (event, context) =>
@@ -304,6 +317,9 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
       broadcastStep: deps.broadcastStep ?? (() => undefined),
       broadcastToken: deps.broadcastToken ?? (() => undefined),
       ...(deps.notifyRunSettled ? { notifyRunSettled: deps.notifyRunSettled } : {}),
+      // 1114 I-05 装配锁：配置段只在**在场**时解析并透传——缺省不挂历史腿，现网测试装配行为逐字不变；
+      // 生产装配（index.ts 带 `agent: appConfig.agent`）漏传时 `harness-plugin-history-leg.test.ts` 变红。
+      ...(deps.agent ? { historyLimits: resolveAgentHistoryLimits(deps.agent) } : {}),
     }),
   }
 }

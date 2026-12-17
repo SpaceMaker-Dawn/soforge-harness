@@ -19,8 +19,12 @@ import type { HarnessInvocationPlan, HarnessSkillCatalog } from './skills.ts'
 import {
   imageTool,
   isSkillLoadInput,
+  isWorkspaceArticleInput,
+  MAX_ARTICLE_CONTENT_CHARS,
+  resolveArticlePath,
   SKILL_LOAD_TOOL,
   TOOL_ERROR_CODES,
+  WORKSPACE_WRITE_TOOL,
   type ToolPolicy,
 } from '@soforge/harness-tool'
 import {
@@ -94,6 +98,32 @@ export interface HarnessComfyGateway {
   onEvent(listener: (event: ComfyEvent) => void): () => void
 }
 
+/**
+ * 1114 I-09：章节写盘端口（宿主实现）。
+ *
+ * 运行时只负责「从同一条工具管道进入 + 归一后的相对路径 + 审批与审计」；工作区根、会话归属
+ * 与文件系统全部留在宿主。拆成 `stage`/`commit` 两段是为了让**审计先于副作用**：
+ * `stage` 在 guard 段解析根目录并定名（含同名串行序号），一个字节都不写；`commit` 只在
+ * 放行审计落账之后被调用，落不进审计就不会留下无人认领的文件。
+ * 两段都返回问题串而不是抛错，「会话未绑定工作区」这类环境缺位在事件谱上是可读的拒绝。
+ */
+export interface WorkspaceArticleTarget {
+  /** 归一后的最终相对路径（含串行序号后的文件名） */
+  relPath: string
+}
+
+export type WorkspaceArticleStage =
+  | { ok: true; target: WorkspaceArticleTarget }
+  | { ok: false; problem: string }
+
+export interface WorkspaceArticlePort {
+  stage(userId: string, args: { sessionId: string; relPath: string }): WorkspaceArticleStage
+  commit(
+    userId: string,
+    args: { sessionId: string; target: WorkspaceArticleTarget; content: string },
+  ): { ok: true } | { ok: false; problem: string }
+}
+
 interface HarnessRuntimeOptions {
   catalog: HarnessSkillCatalog
   comfy: HarnessComfyGateway
@@ -105,6 +135,8 @@ interface HarnessRuntimeOptions {
   events?: ToolEventSink
   /** 1093 I-03：磁盘技能包；缺失时 `skill_load` 以环境不可用拒绝 */
   skillPackages?: SkillPackageProvider
+  /** 1114 I-09：章节写盘面；缺失时 `write_article` 以环境不可用拒绝（不静默放行） */
+  workspaceArticles?: WorkspaceArticlePort
 }
 
 interface ComfyHistoryEntry {
@@ -140,6 +172,7 @@ export class HarnessRuntime {
   private readonly confirm: (request: HarnessConfirmationRequest) => Promise<ToolApprovalOutcome>
   private readonly events: ToolEventSink | undefined
   private readonly skillPackages: SkillPackageProvider | undefined
+  private readonly workspaceArticles: WorkspaceArticlePort | undefined
   private readonly pipeline = new ToolExecutionPipeline()
   private readonly runs = new Map<string, RunRecord>()
   private readonly queuePromises = new Set<Promise<ComfyQueueResult>>()
@@ -155,6 +188,7 @@ export class HarnessRuntime {
     this.confirm = options.confirm
     this.events = options.events
     this.skillPackages = options.skillPackages
+    this.workspaceArticles = options.workspaceArticles
   }
 
   async listSkills(_context: HarnessRuntimeContext): Promise<ReturnType<HarnessSkillCatalog['listSkills']>> {
@@ -270,6 +304,125 @@ export class HarnessRuntime {
       }
       return result
     })
+  }
+
+  /**
+   * 1114 I-09：模型自写章节文件（`outputs/articles/*.md`）。
+   *
+   * 与 `loadSkill` 同形制，且刻意保持三点：只从 `this.pipeline` 这一条管道进入；
+   * 路径归一与体积上限在**发出确认之前**完成，用户看到的就是最终落点；
+   * 被拒/取消/无应答者都留审计行（`confirmation: 'denied'`），否则「用户拒了这次写盘」查无此行。
+   */
+  async writeWorkspaceArticle(
+    input: unknown,
+    context: HarnessRuntimeContext,
+  ): Promise<{ relPath: string; bytes: number }> {
+    this.assertAccepting()
+    const userId = this.catalog.currentUser()
+    const port = this.workspaceArticles
+    if (!port) {
+      throw new HarnessToolError('TOOL_ENVIRONMENT_UNAVAILABLE', '当前装配没有工作区写盘面')
+    }
+    const sessionId = context.sessionId
+    if (!sessionId) {
+      throw new HarnessToolError('TOOL_ENVIRONMENT_UNAVAILABLE', '章节写盘需要会话上下文')
+    }
+    if (!isWorkspaceArticleInput(input)) {
+      throw new HarnessToolError(TOOL_ERROR_CODES.argsInvalid, 'write_article 需要非空 path 与字符串 content')
+    }
+    if (!input.content.trim()) {
+      throw new HarnessToolError(TOOL_ERROR_CODES.argsInvalid, '章节正文为空，未写入任何文件')
+    }
+    if (input.content.length > MAX_ARTICLE_CONTENT_CHARS) {
+      throw new HarnessToolError(
+        TOOL_ERROR_CODES.argsInvalid,
+        `章节正文 ${input.content.length} 字符，超过单次上限 ${MAX_ARTICLE_CONTENT_CHARS} 字符`,
+      )
+    }
+    const resolved = resolveArticlePath(input.path)
+    if (!resolved.ok) {
+      throw new HarnessToolError(TOOL_ERROR_CODES.argsInvalid, `章节路径不合法：${resolved.problem}`)
+    }
+    const relPath = resolved.relPath
+    const bytes = Buffer.byteLength(input.content, 'utf8')
+    let execution: ToolExecution<WorkspaceArticleTarget>
+    try {
+      execution = await this.pipeline.begin({
+        tool: WORKSPACE_WRITE_TOOL,
+        input: { path: relPath, content: input.content },
+        client: context.client,
+        sessionId,
+        ...(context.agentRunId ? { agentRunId: context.agentRunId } : {}),
+        signal: context.signal,
+        // 档位覆盖与规划态只读同其它工具共用同一枚入参位：`write_article` 声明 `ask`，
+        // 规划态被宿主压成 `deny` 时在此拒绝，拒绝原因随 `tool/approval` 事件可见。
+        ...(context.policyOverride ? { policyOverride: context.policyOverride } : {}),
+        ...(context.policyReason ? { policyReason: context.policyReason } : {}),
+        ...(this.events ? { events: this.events } : {}),
+        // 确认载荷没有生成参数那六枚，留空；`skillName` 交出「动作 + 最终落点」，
+        // 对话框只渲染 `toolName ?? skillName`，路径因此不需要新增协议字段。
+        consent: (request) => withAbort(this.confirm({
+          requestId: request.requestId,
+          toolId: request.toolId,
+          client: request.client,
+          skillId: relPath,
+          skillName: `${WORKSPACE_WRITE_TOOL.name}（${relPath}）`,
+          reason: request.reason,
+          sessionId,
+          ...(context.agentRunId ? { agentRunId: context.agentRunId } : {}),
+          prompt: '',
+          count: 0,
+          ratio: '',
+          seed: '',
+          steps: 0,
+          cfg: '',
+        }), context.signal),
+        prepare: () => {
+          const stagedResult = port.stage(userId, { sessionId, relPath })
+          if (!stagedResult.ok) {
+            throw new HarnessToolError(
+              'TOOL_ENVIRONMENT_UNAVAILABLE',
+              `章节未能备好落点：${stagedResult.problem}`,
+            )
+          }
+          return stagedResult.target
+        },
+      })
+    } catch (error) {
+      // 审批段被拦下（拒/取消/无应答）与落点备不出：只有审批三码记 denied，
+      // 否则「环境没有工作区」也会在审计里被误读成「用户拒了」。
+      if (error instanceof HarnessToolError && APPROVAL_ERROR_CODES.has(error.code)) {
+        this.store.audit({
+          time: new Date().toISOString(),
+          client: context.client,
+          tool: 'workspace.write',
+          confirmation: 'denied',
+          errorCode: error.code,
+        })
+      }
+      throw error
+    }
+    const target = execution.prepared
+    // 审计先于副作用：放行审计落不进账就结算失败并拒绝写盘，界面上留下一次可见的失败，
+    // 而不是「磁盘上多了一枚无人认领的文件」。
+    try {
+      this.store.auditRequired({
+        time: new Date().toISOString(),
+        client: context.client,
+        tool: 'workspace.write',
+        confirmation: 'allowed',
+      })
+    } catch {
+      execution.settle('failed', 'execution_failed')
+      throw new HarnessToolError('execution_failed', '无法写入章节落盘审计，已拒绝写盘')
+    }
+    return execution.execute(async () => {
+      const committed = port.commit(userId, { sessionId, target, content: input.content })
+      if (!committed.ok) {
+        throw new HarnessToolError('execution_failed', `章节写入失败：${committed.problem}`)
+      }
+      return { relPath: target.relPath, bytes }
+    }, undefined, (result) => ({ relPath: result.relPath, bytes: result.bytes }))
   }
 
   async invoke(args: HarnessInvokeArguments, context: HarnessRuntimeContext): Promise<HarnessRunSnapshot> {

@@ -98,6 +98,7 @@ export {
   suggestedCallsFromSteps,
   toolWhitelistOf,
   type AgentGateway,
+  type AgentHistoryTurn,
   type AgentGateStep,
   type AgentLlmStep,
   type AgentPersistStep,

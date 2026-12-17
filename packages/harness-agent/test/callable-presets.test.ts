@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SKILL_LOAD_TOOL } from '@soforge/harness-tool'
+import { SKILL_LOAD_TOOL, WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
 import { capabilitySurfaceOf } from '../src/loop.ts'
 import { PLAN_TOOL_IDS } from '../src/tools/plan-tools.ts'
 import { AGENT_DISPATCH_TOOL_ID } from '../src/tools/dispatch-tools.ts'
-import { callablePresetProblem } from '../src/preset.ts'
+import { callablePresetProblem, toolWhitelistOf } from '../src/preset.ts'
 import { CALLABLE_PRESET_BANS, VISUAL_FAMILY_PRESET_IDS } from '../src/identity.ts'
 import { createArtistPreset, type ArtistPresetSpec } from '../src/artist-preset-kit.ts'
 import {
@@ -246,20 +246,51 @@ test('集合只在骨架工厂的 spec 入参声明一次：声明即投影，�
   }
 })
 
-test('V-14 无技能步正向：编排六员能力面只有 skill_load + 两枚计划工具 + 调度工具，不含任何 image.*', () => {
+test('V-14 无技能步正向：编排六员能力面只有常驻工具，写盘工具只随小说员出现（1114 I-10 改判）', () => {
+  /**
+   * 原断言（1098 §14.3 V-14，逐字）：对 `ORCHESTRATION_IDS` 六员一致断
+   * `assert.deepEqual(preset.descriptor.toolWhitelist, [], pluginId)` 与
+   * `capabilitySurfaceOf(preset).map(tool => tool.id) === [SKILL_LOAD_TOOL.id, ...PLAN_TOOL_IDS, AGENT_DISPATCH_TOOL_ID]`。
+   * 改判理由：1114 I-10 让小说员的 `sample` 步声明 `tools: ['write_article']`——无技能步骨架里
+   * 白名单的唯一来源（`toolWhitelistOf` 的 llm 步并集分支），于是「六员白名单恒空」不再成立。
+   * 收口方式是**按员分叉**而不是放宽整条断言：余下五员仍逐字取空集与空面集。
+   */
   for (const pluginId of ORCHESTRATION_IDS) {
     const preset = presetOf(pluginId)
+    const declaresArticle = pluginId === 'agent-novelist'
     assert.equal(preset.steps.some((step) => step.kind === 'skill'), false, `${pluginId} 声明了技能步`)
-    assert.deepEqual(preset.descriptor.toolWhitelist, [], pluginId)
+    assert.deepEqual(
+      preset.descriptor.toolWhitelist,
+      declaresArticle ? [WORKSPACE_WRITE_TOOL_ID] : [],
+      pluginId,
+    )
     assert.deepEqual(preset.descriptor.skillBindings, [], pluginId)
     assert.deepEqual(preset.suggestedCalls, [], pluginId)
     // 1098 I-07 改了这条的面集（编排三员声明了非空可调集 ⇒ 调度工具并入），新序 = 常驻工具后、白名单前
     assert.deepEqual(
       capabilitySurfaceOf(preset).map((tool) => tool.id),
-      [SKILL_LOAD_TOOL.id, ...PLAN_TOOL_IDS, AGENT_DISPATCH_TOOL_ID],
+      [
+        SKILL_LOAD_TOOL.id,
+        ...PLAN_TOOL_IDS,
+        AGENT_DISPATCH_TOOL_ID,
+        ...(declaresArticle ? [WORKSPACE_WRITE_TOOL_ID] : []),
+      ],
       pluginId,
     )
   }
+  // 正向锁：全 15 员里只有小说员把写盘工具带进能力面（其余编排员声明了可调集也不该带上它）
+  const articleCarriers = AGENT_PRESET_MANIFEST
+    .filter(({ preset }) => capabilitySurfaceOf(preset).some((tool) => tool.id === WORKSPACE_WRITE_TOOL_ID))
+    .map(({ pluginId }) => pluginId)
+  assert.deepEqual(articleCarriers, ['agent-novelist'])
+  // 派生唯一真值：白名单是步骤声明的并集，不是描述符手写位
+  const novelSteps = presetOf('agent-novelist').steps
+  assert.deepEqual(toolWhitelistOf(novelSteps), [WORKSPACE_WRITE_TOOL_ID])
+  assert.equal(
+    novelSteps.filter((step) => step.kind === 'llm' && (step.tools?.length ?? 0) > 0).length,
+    1,
+    '小说员只该有一枚步骤声明工具（多声明说明白名单在扩散）',
+  )
   // 对照臂（防"恒真断言"）：其余 9 员（八员出图 + 原画）的能力面确实含 image.* 工具——同一表达式在它们身上为假
   const control = AGENT_PRESET_MANIFEST.filter((entry) => !ORCHESTRATION_IDS.includes(entry.pluginId))
   assert.equal(control.length, 9)
@@ -267,6 +298,32 @@ test('V-14 无技能步正向：编排六员能力面只有 skill_load + 两枚�
     const ids = capabilitySurfaceOf(preset).map((tool) => tool.id)
     assert.equal(ids.some((id) => id.startsWith('image.')), true, `${pluginId} 的能力面缺 image.*`)
   }
+})
+
+test('I-10 派生第二来源：步骤声明 tools 才进白名单，不声明即空集（夹具双向取证）', () => {
+  const quiet = createOrchestrationPreset(ORCH_SPEC)
+  assert.deepEqual(quiet.descriptor.toolWhitelist, [])
+  assert.deepEqual(
+    capabilitySurfaceOf(quiet).map((tool) => tool.id),
+    [SKILL_LOAD_TOOL.id, ...PLAN_TOOL_IDS],
+  )
+  const armed = createOrchestrationPreset({
+    ...ORCH_SPEC,
+    last: { ...ORCH_SPEC.last, tools: [WORKSPACE_WRITE_TOOL_ID] },
+  })
+  assert.deepEqual(armed.descriptor.toolWhitelist, [WORKSPACE_WRITE_TOOL_ID], '声明未并进白名单＝挂载点没生效')
+  assert.deepEqual(
+    capabilitySurfaceOf(armed).map((tool) => tool.id),
+    [SKILL_LOAD_TOOL.id, ...PLAN_TOOL_IDS, WORKSPACE_WRITE_TOOL_ID],
+  )
+  // 拼错的 id 进白名单但不进能力面（registry 查不到即跳过）：这正是 fail closed 的静默侧，
+  // 由 packages/harness-agent/scripts/check.mjs 的判据 11 在文档门禁上兜住，不在本处放开。
+  const typo = createOrchestrationPreset({ ...ORCH_SPEC, last: { ...ORCH_SPEC.last, tools: ['write_articl'] } })
+  assert.deepEqual(typo.descriptor.toolWhitelist, ['write_articl'])
+  assert.deepEqual(
+    capabilitySurfaceOf(typo).map((tool) => tool.id),
+    [SKILL_LOAD_TOOL.id, ...PLAN_TOOL_IDS],
+  )
 })
 
 test('后七员描述符面（§13.1 第 6 条）：名称/描述/作用域/绑定/白名单/inputHints/plan 逐项可读', () => {
@@ -308,7 +365,13 @@ test('后七员描述符面（§13.1 第 6 条）：名称/描述/作用域/绑�
       pluginId,
     )
     assert.deepEqual(descriptor.skillScope, [], pluginId)
-    assert.deepEqual(descriptor.toolWhitelist, [], pluginId)
+    // 原断言（1098 口径）：`assert.deepEqual(descriptor.toolWhitelist, [], pluginId)` 对六员一致成立。
+    // 1114 I-10 后小说员的白名单是 `['write_article']`（由 `sample` 步声明，非手写），其余五员仍空集。
+    assert.deepEqual(
+      descriptor.toolWhitelist,
+      pluginId === 'agent-novelist' ? [WORKSPACE_WRITE_TOOL_ID] : [],
+      pluginId,
+    )
   }
   // 原画：5 步、两枚技能步、作用域与白名单同既有八员
   const artist = presetOf('agent-artist')

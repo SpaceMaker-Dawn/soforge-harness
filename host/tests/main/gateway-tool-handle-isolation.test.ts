@@ -19,8 +19,9 @@ import type { ComfyEvent } from '@desktop/shared/ipc'
 /**
  * 1093 I-02b：执行面持有面放宽后的封闭性断言。
  *
- * 放宽的是**工具调用**（`callTool`），不是凭据面：接口面与生产构造面都必须是 10 枚闭集
- * （1114 D-04 增了呈现腿 `onToken`，只推送不落盘），且仍无 `secrets` / `store` / `comfy` / `llm` 句柄；
+ * 放宽的是**工具调用**（`callTool`），不是凭据面：接口面与生产构造面都必须是 11 枚闭集
+ * （1114 D-04 增了呈现腿 `onToken`，1114 I-05 增了只读历史腿 `sessionHistory`——两者都不落库、
+ * 也不交出宿主句柄），且仍无 `secrets` / `store` / `comfy` / `llm` 句柄；
  * `callTool` 的调用必须真的从 `ToolExecutionPipeline` 进入（审批拒绝即 `TOOL_APPROVAL_REJECTED`，不直调成功）。
  */
 
@@ -35,6 +36,7 @@ const EXPECTED_KEYS = [
   'persistRun',
   'persistStep',
   'readArtifact',
+  'sessionHistory',
 ] as const
 
 type ExpectedKey = (typeof EXPECTED_KEYS)[number]
@@ -84,7 +86,7 @@ afterEach(async () => {
 })
 
 describe('执行面工具持有面（1093 I-02b）', () => {
-  it('接口面与生产构造面同为 10 枚闭集，无 secrets/store/comfy/llm 句柄', () => {
+  it('接口面与生产构造面同为 11 枚闭集，无 secrets/store/comfy/llm 句柄', () => {
     expect(missingKeys).toEqual([])
     expect(extraKeys).toEqual([])
     expect(forbiddenHandles).toEqual([])

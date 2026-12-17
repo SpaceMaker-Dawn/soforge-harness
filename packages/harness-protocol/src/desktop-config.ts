@@ -29,6 +29,19 @@ export interface AppComfyConfig {
   managedPort: number
 }
 
+/**
+ * 1114 I-05：智能体会话历史的两个冻结数值（实施方案 §4「冻结数值」行）。
+ *
+ * 只进宿主，不进 `PublicAppConfig` 投影——渲染层不自己算上下文，避免第二处真值。
+ * 数值本身仍是 Q-02 的待确认项，这里给的是**当前生效的保守默认**，可被 config 两层覆盖。
+ */
+export interface AppAgentConfig {
+  /** 重建模型历史时保留的最近轮数（一问一答为一轮） */
+  historyRounds: number
+  /** 整段历史前缀的字符预算（按保留条数均摊，超限只切正文、不丢整轮） */
+  historyMaxChars: number
+}
+
 export interface AppDevProxyConfig {
   account?: string
   oauth2?: string
@@ -40,6 +53,7 @@ export interface AppConfig {
   backend: AppBackendConfig
   llm: AppLlmConfig
   comfy: AppComfyConfig
+  agent: AppAgentConfig
   /** 仅本地/开发层使用，基线不携带 */
   dev: { proxy: AppDevProxyConfig }
 }
@@ -73,6 +87,13 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     endpoint: 'http://127.0.0.1:8188',
     managedPort: 18188,
   },
+  agent: {
+    // 6 轮 / 8000 字：够接住「追问 → 回答 → 继续做」，又不会把整段旧对话原样回灌模型。
+    // 两枚都要能被 config 覆盖（AGENTS.md「不硬编码可调项」），宿主装载处再按
+    // `agentHistoryLimitsReject` 校一次「轮数 × 每轮最少留字数 ≤ 预算」的下界。
+    historyRounds: 6,
+    historyMaxChars: 8000,
+  },
   dev: { proxy: {} },
 }
 
@@ -81,6 +102,7 @@ export interface AppConfigPatch {
   backend?: Partial<AppBackendConfig>
   llm?: Partial<AppLlmConfig>
   comfy?: Partial<AppComfyConfig>
+  agent?: Partial<AppAgentConfig>
   dev?: { proxy?: AppDevProxyConfig }
 }
 
@@ -101,6 +123,12 @@ function portValue(value: unknown): number | undefined {
   return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : undefined
 }
 
+/** 闭区间内的正整数取数；非法（非整数、越界、`NaN`）返回 undefined，由合并层回落默认——与 `portValue` 同形制。 */
+function intValue(value: unknown, min: number, max: number): number | undefined {
+  const parsed = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10)
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : undefined
+}
+
 function pickRecord(source: Record<string, unknown>, key: string): Record<string, unknown> {
   return isRecord(source[key]) ? (source[key] as Record<string, unknown>) : {}
 }
@@ -114,6 +142,7 @@ export function normalizeAppConfigPatch(value: unknown): AppConfigPatch {
   const backendSource = pickRecord(value, 'backend')
   const llmSource = pickRecord(value, 'llm')
   const comfySource = pickRecord(value, 'comfy')
+  const agentSource = pickRecord(value, 'agent')
   const devSource = pickRecord(value, 'dev')
   const proxySource = pickRecord(devSource, 'proxy')
   const patch: AppConfigPatch = {}
@@ -140,6 +169,14 @@ export function normalizeAppConfigPatch(value: unknown): AppConfigPatch {
   const managedPort = portValue(comfySource.managedPort)
   if (managedPort !== undefined) comfy.managedPort = managedPort
   if (Object.keys(comfy).length > 0) patch.comfy = comfy
+  // 历史上限的越界值整键丢弃（回落默认），不把「rounds=0」这种能关掉上下文的形制带进合并结果；
+  // 跨字段的下界（轮数 × 每轮最少留字数）在宿主装载处校，本层只做单键取值。
+  const agent: Partial<AppAgentConfig> = {}
+  const historyRounds = intValue(agentSource.historyRounds, 1, 64)
+  if (historyRounds !== undefined) agent.historyRounds = historyRounds
+  const historyMaxChars = intValue(agentSource.historyMaxChars, 256, 200_000)
+  if (historyMaxChars !== undefined) agent.historyMaxChars = historyMaxChars
+  if (Object.keys(agent).length > 0) patch.agent = agent
   const proxy: AppDevProxyConfig = {}
   const proxyFields = ['account', 'oauth2', 'business'] as const
   for (const field of proxyFields) {
@@ -157,6 +194,7 @@ export function mergeAppConfigs(...patches: AppConfigPatch[]): AppConfig {
     backend: { ...DEFAULT_APP_CONFIG.backend },
     llm: { ...DEFAULT_APP_CONFIG.llm },
     comfy: { ...DEFAULT_APP_CONFIG.comfy },
+    agent: { ...DEFAULT_APP_CONFIG.agent },
     dev: { proxy: { ...DEFAULT_APP_CONFIG.dev.proxy } },
   }
   for (const patch of patches) {
@@ -164,6 +202,7 @@ export function mergeAppConfigs(...patches: AppConfigPatch[]): AppConfig {
     Object.assign(config.backend, patch.backend)
     Object.assign(config.llm, patch.llm)
     Object.assign(config.comfy, patch.comfy)
+    Object.assign(config.agent, patch.agent)
     if (patch.dev?.proxy) Object.assign(config.dev.proxy, patch.dev.proxy)
   }
   return config

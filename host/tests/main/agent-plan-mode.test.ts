@@ -278,8 +278,17 @@ describe('1093 I-05 规划工具与规划态只读', () => {
     expect(final.status).toBe('succeeded')
 
     const events = db.listSessionEvents(USER, SESSION)
-    expect(events.map((event) => event.kind)).toEqual(['plan/mode', 'plan/set', 'todo/write', 'plan/mode'])
+    // 1114 I-04 改变了本断言：每次带 `sessionId` 的运行在首次持久化补一枚 `turn/user`（原期望集是四枚，无它）。
+    // 助手轮仍缺席＝本轮终稿为空（回复只有工具调用、没有正文），空正文由写侧整条丢弃。
+    expect(events.map((event) => event.kind)).toEqual([
+      'turn/user',
+      'plan/mode',
+      'plan/set',
+      'todo/write',
+      'plan/mode',
+    ])
     const projection = db.projectSession(USER, SESSION)
+    expect(projection.turns).toMatchObject({ rounds: 1, userCount: 1, assistantCount: 0 })
     expect(projection.plan).toMatchObject({ title: '海报计划', review: 'pending', planning: false })
     expect(projection.todo.items.map((item) => ({ key: item.key, done: item.done }))).toEqual([
       { key: 'item-1', done: false },

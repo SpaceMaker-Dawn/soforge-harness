@@ -51,9 +51,11 @@ const PLAN_LENGTH: Readonly<Record<string, number>> = {
 }
 
 /**
- * 1098 裁定：角色 1／2／4 是编排型（无技能步）⇒ 派生面 `skillScope`/`toolWhitelist` 为空集，
+ * 1098 裁定：角色 1／2／4 是编排型（无技能步）⇒ 派生面 `skillScope` 为空集，
  * 不能沿用八员的 `t2i`/`edit` 锁。空集合法性的正向证据在 §14.3 V-14。
  * 1107 的三枚新角色也是编排型，同集参与该锁。
+ * 1114 I-10 例外：`toolWhitelist` 不再随「无技能步」恒空——小说员的 `sample` 步声明 `write_article`，
+ * 该面按员分叉的断言在 `packages/harness-agent/test/callable-presets.test.ts` 的 V-14，本文件只锁作用域。
  */
 const ORCHESTRATION_PLUGIN_IDS = [
   'agent-script',

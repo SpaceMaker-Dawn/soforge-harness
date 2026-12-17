@@ -10,6 +10,7 @@ import {
   toolWhitelistOf,
 } from '@soforge/harness-agent'
 import { BUILTIN_SKILL_SPECS, skillToolId } from '@soforge/harness-skill'
+import { WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
 import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
 
 /**
@@ -108,7 +109,12 @@ describe('1093 I-06 能力面由 composePreset 派生（不手写第二份）', 
         expect(descriptor.toolWhitelist, `${pluginId} 的工具白名单`).toEqual(['image.t2i', 'image.edit'])
       } else {
         expect(descriptor.skillScope, `${pluginId} 无技能步却有作用域`).toEqual([])
-        expect(descriptor.toolWhitelist, `${pluginId} 无技能步却有白名单`).toEqual([])
+        // 原断言（1098 口径）：无技能步 ⇒ 白名单恒空集。1114 I-10 开了「llm 步声明 tools」这条
+        // 第二来源，小说员的 `sample` 步声明 `write_article`，于是白名单按员分叉而非整体放宽。
+        expect(
+          descriptor.toolWhitelist,
+          `${pluginId} 无技能步却有白名单`,
+        ).toEqual(pluginId === 'agent-novelist' ? [WORKSPACE_WRITE_TOOL_ID] : [])
         expect(descriptor.skillBindings, `${pluginId} 无技能步却有绑定`).toEqual([])
         expect(preset.suggestedCalls, `${pluginId} 无技能步却有建议调用`).toEqual([])
       }

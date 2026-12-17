@@ -175,26 +175,24 @@ describe('1101a I-01 → 1114 D-01：座位下拉只承载归属一轴', () => {
         capabilities: descriptor.capabilities,
         available: descriptor.available,
         description: descriptor.description,
-        // 可调集是「预设／资产」分组的唯一判据，缺了这一位整组都落不了座
+        // 可调集仍随目录带出：它是设置页分组与调起面的判据，不再决定能否落座（1114 Q-01）
         callablePresets: descriptor.callablePresets,
       }
     })
-    const seatable = catalog.filter(
-      (item) => item.available && (item.callablePresets?.length ?? 0) > 0,
-    )
+    const seatable = catalog.filter((item) => item.available)
     const assetRows = catalog.filter(
       (item) => item.available && (item.callablePresets?.length ?? 0) === 0,
     )
-    // 下限：两组都非空，否则本例退化成「全铺进下拉」的空转判据
+    // 下限：两组都非空，否则「放开面」退化成「名单本来就全铺」的空转判据
     expect(seatable.length, '内置清单里一枚预设都没有，分组判据失效').toBeGreaterThan(0)
-    expect(assetRows.length, '内置清单里一枚资产子智能体都没有，退场锁失效').toBeGreaterThan(0)
-    expect(seatable.length + assetRows.length).toBe(catalog.length)
+    expect(assetRows.length, '内置清单里一枚资产子智能体都没有，放开面无从复算').toBeGreaterThan(0)
+    expect(assetRows.length).toBeLessThan(seatable.length)
     agentCatalogStore.set(catalog as never)
     const { container } = render(<WorkspaceComposer {...composerProps()} />)
     fireEvent.click(container.querySelector('[data-testid="agent-seat"] [role="combobox"]') as HTMLElement)
     const listbox = await screen.findByRole('listbox')
     const rows = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'))
-    // 条数由清单复算（只有每枚可落座 preset）：本例的目录是测试自己按 manifest 铺进下拉的，
+    // 条数由清单复算（每一枚启用且可用的 preset）：本例的目录是测试自己按 manifest 铺进下拉的，
     // 红只证明「渲染层把 manifest 逐枚铺进下拉」；宿主装配腿与 `agents:list` 出参形状不在本例射程内，
     // 装配完整性另见 tests/domain/agent-preset-manifest.test.ts。
     expect(rows).toHaveLength(seatable.length)
@@ -202,13 +200,14 @@ describe('1101a I-01 → 1114 D-01：座位下拉只承载归属一轴', () => {
     for (const entry of seatable) {
       expect(listed, `座位下拉里没有 ${entry.presetId} 的档名`).toContain(entry.name)
     }
-    // 资产子智能体只被预设调起，不再出现在座位面上（原话：「只作为预设 Agent 调用」）
+    // 1114 Q-01 翻正（用户 2026-12-17 拍板「放开到全部 15 枚」）：原断言是「座位下拉里仍有资产子智能体
+    // `${entry.presetId}`」即资产行不得在场，现按同一条枚数复算——资产行必须逐枚出现在下拉里。
     for (const entry of assetRows) {
-      expect(listed, `座位下拉里仍有资产子智能体 ${entry.presetId}`).not.toContain(entry.name)
+      expect(listed, `座位下拉里没有放开的资产预设 ${entry.presetId}`).toContain(entry.name)
     }
     for (const presetId of ['agent-video-blogger', 'agent-ad-creative', 'agent-novelist']) {
       const entry = seatable.find((item) => item.presetId === presetId)
-      expect(entry, `内置清单里没有 ${presetId}，或它没声明可调集`).toBeTruthy()
+      expect(entry, `内置清单里没有 ${presetId}`).toBeTruthy()
       const name = String(entry!.name)
       const row = rows.find((node) => (node.textContent ?? '').includes(name)) as HTMLElement
       expect(row, `座位下拉里没有 ${presetId} 那一行`).toBeTruthy()

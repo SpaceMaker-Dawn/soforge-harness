@@ -6,8 +6,10 @@ import { LLM_RETRIES, LLM_TIMEOUT_MS } from './preset-kit.ts'
  *
  * 四步控制流固定：**首步判定（llm）→ 确认门（gate）→ 末步产出（llm）→ 归档（persist）**。
  * 与五步视觉骨架的唯一区别是本骨架**没有技能步**——这三枚角色交付的是决策与规范，
- * 成图由被点名的子智能体完成，因此 `skillScope`／`toolWhitelist`／`skillBindings`／`suggestedCalls`
- * 全部派生成空集（DESIGN §5.11 共同前提 3：无技能步在判据下合法，代价是该角色运行期拿不到出图工具）。
+ * 成图由被点名的子智能体完成，因此 `skillScope`／`skillBindings`／`suggestedCalls`
+ * 恒派生成空集（DESIGN §5.11 共同前提 3：无技能步在判据下合法，代价是该角色运行期拿不到出图工具）。
+ * `toolWhitelist` 自 1114 I-10 起不再恒空：步骤可在 `tools` 上声明非技能类能力工具
+ * （目前只有小说预设的末步声明章节写盘），未声明的角色仍派生成空集。
  *
  * 可调集（`callablePresets`）只在描述符上投影一次：声明点是本骨架的 spec 入参，
  * 预设文件不得再手写第二份（1098 R-04）；集合合法性由 `preset.ts` 的 `callablePresetProblem`
@@ -22,6 +24,12 @@ export interface OrchestrationStepSpec {
   title: string
   system: string
   instruction: string
+  /**
+   * 1114 I-10：该步额外声明的能力工具 id（无技能步的编排角色唯一能带上工具面的口子）。
+   * 不写即不声明——派生出的白名单与本批前逐字相同；写了也只进暴露面，授权仍由调用边界的
+   * 策略管道判定（`write_article` 取 `ask`，每枚文件一次确认）。
+   */
+  tools?: readonly string[]
 }
 
 export interface OrchestrationPresetSpec {
@@ -61,6 +69,7 @@ export function createOrchestrationPreset(spec: OrchestrationPresetSpec): AgentP
     instruction: step.instruction,
     retries: LLM_RETRIES,
     timeoutMs: LLM_TIMEOUT_MS,
+    ...(step.tools ? { tools: step.tools } : {}),
     ...extra,
   })
   const steps: readonly AgentPlanStep[] = [
@@ -73,7 +82,8 @@ export function createOrchestrationPreset(spec: OrchestrationPresetSpec): AgentP
     { kind: 'persist', key: 'archive', title: '运行归档' },
   ]
 
-  // 能力面同样只由这份计划派生：无技能步 ⇒ 作用域/白名单/绑定/建议调用皆空集。
+  // 能力面同样只由这份计划派生：无技能步 ⇒ 作用域/绑定/建议调用皆空集，
+  // 白名单只在步骤显式声明 `tools` 时才非空（1114 I-10）。
   return composePreset({
     descriptor: {
       presetId: spec.presetId,

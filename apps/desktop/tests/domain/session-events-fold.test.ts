@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
   SESSION_EVENT_KINDS,
   SESSION_EVENT_MAX_BYTES,
+  SESSION_EVENT_TRIM_KINDS,
   foldSessionEvents,
   planMessageFromProjection,
   planTitleOfBody,
@@ -9,6 +10,7 @@ import {
   sessionEventReject,
   sessionPlanPhaseOf,
   sessionProjectionMessages,
+  sessionTurnRoleOf,
   todoMessageFromProjection,
   type SessionEventRecord,
 } from '@desktop/shared/workspace'
@@ -355,5 +357,97 @@ describe('1093 I-01 事件写入校验（AC-50 的存储入参半段）', () => 
     )
     expect(sessionEventReject({ kind: 'unknown/batch' })).toBeNull()
     expect(sessionEventReject({ kind: 'plan/step', payload: { key: 's1', status: 'running' } })).toBeNull()
+  })
+})
+
+/**
+ * 1114 I-04（D-03）轮次面的折叠判据：会话事件的唯一权威仍是 `session_events`，
+ * 历史前缀由这里的 `turns` 投影重建——所以「等长序列」「空正文丢弃」「未知态不伪造」
+ * 必须在折叠层就成立，写侧（宿主 `appendTurnEvent`）与读侧（`agentHistoryOf`）都只在两端加料。
+ */
+describe('1114 I-04 轮次事件：turn/user／turn/assistant 折叠', () => {
+  const turn = (seq: number, kind: 'turn/user' | 'turn/assistant', text: unknown, runId?: unknown) =>
+    event(seq, kind, { text, ...(runId === undefined ? {} : { runId }) })
+
+  test('词表收编两枚轮次 kind；kind → 角色单点映射，非轮次 kind 给 null', () => {
+    expect(SESSION_EVENT_KINDS).toContain('turn/user')
+    expect(SESSION_EVENT_KINDS).toContain('turn/assistant')
+    expect(sessionTurnRoleOf('turn/user')).toBe('user')
+    expect(sessionTurnRoleOf('turn/assistant')).toBe('assistant')
+    for (const other of ['tool/call', 'agent/select', 'turn/other']) {
+      expect(sessionTurnRoleOf(other), `${other} 被当成轮次 kind`).toBeNull()
+    }
+  })
+
+  test('两轮问答给出等长轮次序列：4 条事件 / rounds=2 / 归因 runId 逐条保留', () => {
+    const projection = foldSessionEvents([
+      turn(1, 'turn/user', '第一问', 'run-a'),
+      turn(2, 'turn/assistant', '第一答', 'run-a'),
+      turn(3, 'turn/user', '第二问', 'run-b'),
+      turn(4, 'turn/assistant', '第二答', 'run-b'),
+    ])
+    expect(projection.turns.known).toBe(true)
+    expect(projection.turns.items.map((item) => item.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+    expect(projection.turns.items.map((item) => item.text)).toEqual(['第一问', '第一答', '第二问', '第二答'])
+    expect(projection.turns.items.map((item) => item.runId)).toEqual(['run-a', 'run-a', 'run-b', 'run-b'])
+    expect(projection.turns).toMatchObject({ rounds: 2, userCount: 2, assistantCount: 2, derivedFromSeq: 4 })
+    // rounds 取用户轮数（轮次定义「领取首条输入前打开」），与序列长度是两枚口径
+    expect(projection.turns.rounds).toBe(projection.turns.userCount)
+    expect(projection.turns.rounds).toBeLessThan(projection.turns.items.length)
+  })
+
+  test('乱序与同 seq 重放都折叠成同一序列（与三投影同一条幂等腿）', () => {
+    const base = [
+      turn(1, 'turn/user', '问一', 'run-a'),
+      turn(2, 'turn/assistant', '答一', 'run-a'),
+      turn(3, 'turn/user', '问二', 'run-b'),
+    ]
+    const once = foldSessionEvents(base)
+    expect(foldSessionEvents([...base].reverse())).toEqual(once)
+    expect(foldSessionEvents([...base, ...base.map((item) => ({ ...item }))])).toEqual(once)
+    expect(once.turns.items.map((item) => item.seq)).toEqual([1, 2, 3])
+    expect(once.turns).toMatchObject({ rounds: 2, userCount: 2, assistantCount: 1 })
+  })
+
+  test('空正文整条丢弃；脏字段按字段降级（缺 runId 记 null，不炸读路径）', () => {
+    const projection = foldSessionEvents([
+      turn(1, 'turn/user', '   '),
+      event(2, 'turn/assistant', {}),
+      event(3, 'turn/user', { text: '正文', runId: '  ' }),
+      event(4, 'turn/user', { text: 42 }),
+    ])
+    expect(projection.turns.items).toEqual([{ seq: 3, role: 'user', runId: null, text: '正文' }])
+    expect(projection.turns).toMatchObject({ known: true, rounds: 1, userCount: 1, assistantCount: 0, derivedFromSeq: 3 })
+    expect(projection.watermark).toBe(4)
+  })
+
+  test('助手轮多于用户轮不抬高 rounds（乱序写入不虚报轮次）', () => {
+    const projection = foldSessionEvents([
+      turn(1, 'turn/assistant', '答零'),
+      turn(2, 'turn/assistant', '答一'),
+      turn(3, 'turn/user', '问一'),
+    ])
+    expect(projection.turns).toMatchObject({ rounds: 1, userCount: 1, assistantCount: 2 })
+  })
+
+  test('没有轮次事件 = 未知态：历史会话不伪造上下文', () => {
+    const projection = projectSession([
+      planSet(1, 'run-c', [{ key: 's1' }]),
+      event(2, 'tool/call', { tool: 'image.t2i' }),
+    ])
+    expect(projection.turns).toEqual({
+      known: false,
+      items: [],
+      rounds: 0,
+      userCount: 0,
+      assistantCount: 0,
+      derivedFromSeq: 0,
+    })
+  })
+
+  test('轮次 kind 不进裁剪面（裁掉等于静默改模型可见上下文）', () => {
+    expect(SESSION_EVENT_TRIM_KINDS).toEqual(['tool/call', 'tool/result'])
+    expect(SESSION_EVENT_TRIM_KINDS).not.toContain('turn/user')
+    expect(SESSION_EVENT_TRIM_KINDS).not.toContain('turn/assistant')
   })
 })

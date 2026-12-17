@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkAgentPackage } from '../../../scripts/lib/ai-doc-checks.mjs'
 import { BUILTIN_SKILL_SPECS, skillToolId } from '@soforge/harness-skill'
-import { IMAGE_TOOL_IDS } from '@soforge/harness-tool'
+import { IMAGE_TOOL_IDS, WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
 // 1092 复核修正：ratioOptions 属工作流编译词表；本入口是包内文档门禁（非运行时代码），
 // 用相对源码导入，避免 agent → workflow 的未声明包依赖（五层允许矩阵不含该边）。
 import { ratioOptions } from '../../harness-workflow/src/config.ts'
@@ -105,7 +105,9 @@ const DOMAIN_TABLES = {
 }
 
 const knownSkills = new Set(BUILTIN_SKILL_SPECS.map((spec) => spec.skillId))
-const knownTools = new Set(Object.values(IMAGE_TOOL_IDS))
+// 1114 I-10：能力工具词表除图像工具外含章节写盘工具（`write_article` 不是技能派生工具，
+// 由步骤 `tools` 声明；两侧共用这一个集合，避免「文档允许、代码拒绝」或反之的错配）。
+const knownTools = new Set([...Object.values(IMAGE_TOOL_IDS), WORKSPACE_WRITE_TOOL_ID])
 /** 1098 R-05：可调集的在册判定基准＝清单自身的 `pluginId` 集（清单是单一事实源，不再另取名册）。 */
 const knownPresetIds = AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)
 
@@ -190,6 +192,16 @@ for (const { pluginId, preset } of AGENT_PRESET_MANIFEST) {
     bannedPresetIds: CALLABLE_PRESET_BANS[pluginId] ?? [],
   })
   if (callableProblem) fail(pluginId, callableProblem)
+
+  // 判据 11：1114 I-10 步骤声明的非技能类工具必须在能力工具词表内。
+  // 没有这条，白名单里的一枚拼错的 id 会被 `capabilitySurfaceOf` 静默丢弃（fail closed 的对侧
+  // 代价是「写了但模型看不见」），判据 4 又只校「与派生结果一致」，两侧同错即恒绿。
+  for (const step of steps) {
+    if (step.kind !== 'llm') continue
+    for (const tool of step.tools ?? []) {
+      if (!knownTools.has(tool)) fail(pluginId, `步骤 ${step.key} 声明的工具 ${tool} 不在能力工具词表里`)
+    }
+  }
 }
 
 // 判据 1/2 未过时先落地报告：后续比对会在空计划上抛 TypeError，

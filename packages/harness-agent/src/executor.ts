@@ -331,11 +331,21 @@ export class AgentExecutor {
     await this.#persistSnapshot(record)
 
     try {
+      // 1114 I-05：历史前缀在**执行时**取数，不在 `run()` 派发时取——同账号串行排队时，
+      // 派发后又完成一轮上一轮问答的运行必须被看见（派发时快照会把它丢掉）。
+      // 取数面只有宿主网关这一处（只读），没有会话归属、或该装配没挂历史腿时即为空数组，
+      // 消息形状与改动前逐字一致。`free-create` 链不消费本字段（见实施方案 §7 偏差表）。
+      const sessionId = typeof record.input.sessionId === 'string' ? record.input.sessionId.trim() : ''
+      const history =
+        sessionId && this.#gateway.sessionHistory
+          ? this.#gateway.sessionHistory(sessionId, record.snapshot.agentRunId)
+          : []
       const chainOptions = {
         gateway: this.#gateway,
         preset,
         input: record.input,
         policy: record.policy,
+        history,
         agentRunId: record.snapshot.agentRunId,
         ...(record.dispatchedByRunId ? { dispatchedByRunId: record.dispatchedByRunId } : {}), // 1098 I-08：深度判据经 token 交给宿主
         signal: record.controller.signal,

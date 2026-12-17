@@ -43,6 +43,13 @@ export interface AgentLlmStep {
   backoffMs?: number
   /** 单步超时（毫秒）；超时按可重试失败处理 */
   timeoutMs?: number
+  /**
+   * 1114 I-10：该步需要、但**不由技能步派生**的能力工具 id（如小说预设的章节写盘）。
+   * 只增暴露面、不构成授权（强制点仍在调用边界的策略管道）；未登记的 id 由
+   * `capabilitySurfaceOf` 静默跳过（fail closed）。声明落在步骤而非描述符，
+   * 是为了守住「白名单唯一派生自计划」这条判据（`check.mjs` 判据 4 逐字不变）。
+   */
+  tools?: readonly string[]
 }
 
 /** 技能步骤：经既有技能运行链（逐次确认 + 审计 + 账号归属）生成产物 */
@@ -187,13 +194,21 @@ export function suggestedCallsFromSteps(steps: readonly AgentPlanStep[]): AgentS
 /**
  * 能力面派生（I-06 收口）：工具白名单 = 计划里技能步映射出的能力工具，去重保序。
  * 各内容包不再各自维护 `*_TOOL_WHITELIST` 常量，避免与计划漂移。
+ *
+ * 1114 I-10 加宽同一处：非技能步也能在 `tools` 上声明所需能力工具（章节写盘那类），
+ * 派生源仍只有这一份计划——白名单不是第二份事实源，未知 id 由暴露面函数丢弃。
  */
 export function toolWhitelistOf(steps: readonly AgentPlanStep[]): string[] {
   const ids: string[] = []
   for (const step of steps) {
-    if (step.kind !== 'skill') continue
-    const tool = skillToolId(step.skillId)
-    if (tool && !ids.includes(tool)) ids.push(tool)
+    if (step.kind === 'skill') {
+      const tool = skillToolId(step.skillId)
+      if (tool && !ids.includes(tool)) ids.push(tool)
+      continue
+    }
+    for (const tool of step.kind === 'llm' ? step.tools ?? [] : []) {
+      if (!ids.includes(tool)) ids.push(tool)
+    }
   }
   return ids
 }
@@ -368,6 +383,17 @@ export interface AgentTextCompletion {
   incomplete?: boolean
 }
 
+/**
+ * 1114 I-05：拼进模型请求的历史轮次。
+ *
+ * 与 `AgentGateway.completeText` 的消息位同形（少 `system`：系统提示词只由预设给一枚），
+ * 由宿主从会话事件重建后交出；本包不解析它的来源、也不自己带上限（上限是宿主配置）。
+ */
+export interface AgentHistoryTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 /** 宿主网关：执行器对宿主能力的唯一访问面（llm/技能运行/持久化都被收敛在此）。 */
 export interface AgentGateway {
   currentUser(): string
@@ -419,6 +445,15 @@ export interface AgentGateway {
    * 与 `onStep` 同为呈现腿。`chunk` 不带 `agentRunId`（由本出口补齐），`stepId` 指向当前 llm 步骤。
    */
   onToken?(agentRunId: string, chunk: { stepId: string; channel: AgentTokenChannel; text: string }): void
+  /**
+   * 1114 I-05：会话历史取数面（**只读**，不进凭据面）。
+   *
+   * 宿主从 `session_events` 的轮次面（`turn/user`／`turn/assistant`）重建最近 N 轮问答，
+   * 轮数与字符上限都归宿主配置，执行面不解析、也不放宽它；本接口只交出**已成形**的消息前缀。
+   * `excludeRunId` 摘掉本次运行自己写入的那轮（宿主在首次持久化时就记用户轮，不排除会把当前
+   * 输入重复喂给模型）。缺省＝本装配没有会话历史面，两条链按「无历史」运行，行为逐字不变。
+   */
+  sessionHistory?(sessionId: string, excludeRunId?: string): AgentHistoryTurn[]
   audit(entry: { client: string; action: string; agentId: string; agentRunId?: string; status?: string; errorCode?: HarnessErrorCode }): void
   /**
    * 1093 I-02b：受控工具出口——执行面可持工具句柄，但每次调用都必须从
