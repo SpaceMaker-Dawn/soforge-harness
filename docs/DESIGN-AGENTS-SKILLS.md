@@ -461,6 +461,7 @@ preset = 一组能力面与配置的声明）。
 **1107 按同一裁定延伸**：`agent-video-blogger`、`agent-ad-creative`、`agent-novelist` 依次排在 `agent-retail-ops` 之后，仍逐条直显、不折叠、不分组——本节不新增第二份座位名单，也不为分层改渲染层判据（前端对接面见 [1107 前端对接文档](02-需求/1107-会话模式角色扩展/1107-会话模式角色扩展-前端对接文档.md) §3 的 FE-02／FE-06）。
 非预设的两项位置不变：「自动」在首、末位工具位「直接生成（不归属智能体）」在尾（该工具位走 `free` 直调链，不是第五个座位、不是模式，也不叫自由模式；1099 D-21）。
 **［2026-12-16 行为修正批翻正］** 这一句已失效：两枚非预设行整体退场，座位下拉只列**启用中且可用**的预设（单一名单源＝`apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries`；「预设」这层取设置页同一分组判据 `apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor`＝可调集非空，其余只被预设调起的资产子智能体不再作座位），未显式设默认时座位取该名单首枚；路由提示条、来源徽章与工具位下拉同批撤除，现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条。
+**［2026-12-17 1114 Q-01 再翻正］** 上一句里的「预设这层筛除」按用户裁定退场：座位下拉列**启用中且可用**的全部 15 枚预设，资产组同样可落座、同样能对话；`isRolePresetDescriptor` 现只作用设置页 `agentPresetGroupsOf` 的卡网格分组（该页仍只渲染专项能力组），不再作座位判据。复算：`apps/desktop/tests/renderer/agent-palette.test.ts` 的「1114 Q-01」组与 `apps/desktop/tests/renderer/seat-forms.test.tsx` 的「真实目录逐枚进座位下拉」例——后者从内置清单现读枚数、断言下拉行数与名单等长且资产行逐枚在场。
 
 依据（三条都是现读事实，不是偏好）：
 

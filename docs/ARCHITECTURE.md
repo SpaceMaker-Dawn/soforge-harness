@@ -92,10 +92,10 @@
   `CALLABLE_PRESET_BANS` 由 `banFamilies` 族属派生），渲染层 `apps/desktop/src/renderer/src/workspace/agentRouting.ts` 不持本地词表、
   按描述符投影路由；目录未就绪（`AgentCatalogStatus` 非 `ready`）时自动分派不可用且提交被门禁拦住，不静默退化直调或直接生成；
   **［2026-12-16 行为修正批翻正］** 本句的「自动分派」面已退场：座位不再消费 `routingKeywords` 投影（该投影与 `resolveAgentRouting` 仍在位但无生产消费方），
-  座位恒取 `apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries` 名单首枚（名单＝启用中、`available` 且**可调集非空**的预设，分组判据是 `apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor`；条数不在本文钉死，复算 `grep -c "callableOverride: \[" packages/harness-agent/src/identity.ts` 与 `grep -c "callableOverride: null,"` 同文件，前者即座位数、后者是只被预设经 `dispatch_agent` 调起的资产子智能体，不再作座位）；「目录未就绪即拦住提交」这半句仍是现态
+  座位恒取 `apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries` 名单首枚（名单＝**启用中且 `available`** 的全部预设；**［2026-12-17 1114 Q-01 放开］** 该名单不再按「可调集非空」筛除——`apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor` 只服务设置页 `agentPresetGroupsOf` 的展示分组，不再决定能否落座；条数不在本文钉死，复算 `grep -c "id: 'agent-" packages/harness-agent/src/identity.ts`＝座位取值域上限（现读 15），同文件 `grep -c "callableOverride: \["` 是专项能力组、`grep -c "callableOverride: null,"` 是常由预设经 `dispatch_agent` 调起的资产组，两组现在都列进座位下拉）；「目录未就绪即拦住提交」这半句仍是现态
   （`apps/desktop/src/renderer/src/workspace/agentRouting.ts` 的 `resolveAgentSeat` 在 `catalogReady: false` 时返回 `loading` 且 `runsAgent: false`，composer 同帧禁用发送），
   现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条；
-  执行面经封闭 `AgentGateway` 访问宿主能力（9 枚闭集，含可选 `onStep` 与受控出口 `callTool`；工具调用一律先过 `policy → approval → guard → exec` 管道；`store` 只以当前 workspace/session 的只读白名单端口开放，写仍走宿主），单测断言无 `secrets`/`store`/`comfy`/`llm` 句柄）。
+  执行面经封闭 `AgentGateway` 访问宿主能力（成员闭集由 `host/tests/main/harness-agent-credentials.test.ts` 的 `Object.keys(gateway)` 与 `host/tests/main/gateway-tool-handle-isolation.test.ts` 的 `EXPECTED_KEYS` 两处锁死，枚数不在本文钉死；含可选 `onStep`、受控出口 `callTool`，与 1114 I-05 只增的只读历史腿 `sessionHistory`——后者按 `sessionId` 从 `session_events` 重建前缀、不写任何面；工具调用一律先过 `policy → approval → guard → exec` 管道；`store` 只以当前 workspace/session 的只读白名单端口开放，写仍走宿主），单测断言无 `secrets`/`store`/`comfy`/`llm` 句柄）。
 - **能力工具层（2026-12-02 落地；2026-12-03 正名 1087 I-05；2026-12-07 按 1093 I-02 收敛为「可调用能力」）**：
   `packages/harness-tool/src/tools.ts` 定义四个能力工具 id
   `image.t2i`（文生图）/`image.edit`（参考图编辑）/`image.archive`（三阶段档案）/`image.custom`（自定义工作流），
@@ -177,6 +177,15 @@
 - **WorkspaceDb**：`:memory:` SQLite + AES-256-GCM 整库加密快照（`workspace.db.enc`，
   密钥经 Electron safeStorage 封装）；~~每次变异即落盘~~ 落盘分两条路径（2026-12-07 · 来源＝1093 第二批评审应修#6，原句划销留此以便追溯）：低频写点走 `persist()` **保持同步语义**（返回即磁盘可见），会话事件走 `markDirty()` 的**置脏 + 微任务合并**（同一 tick 内连续写只 serialize/写盘一次），退出路径由 `close()` → `flushWrites()` 同步补净（不丢事件）；全表 `user_id` 键控、逐请求校验归属；
   结构版本只增（当前 **v7**，见 `host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION`；2026-12-15 随 1106 DISPATCH-P 由 v6 单向抬到 v7，新增可空 `agent_runs.parent_run_id` 列与 `idx_agent_runs_parent` 索引、表数量仍 10，此前 2026-12-07 随 1093 首批 `I-01`+`I-09` 由 v5 抬到 v6；旧库不逐级迁移、命中即隔离重建，隔离件为 `workspace.db.quarantine-<stamp>[-N].enc` 且密钥复用不轮换）。
+- **会话轮次与历史重建（2026-12-17 · 1114 I-04／I-05）**：一问一答是 `session_events` 上的两枚具名 kind
+  （`turn/user`／`turn/assistant`，写侧 `host/src/main/session-turns.ts` 的 `appendTurnEvent` 按 `(runId, role)` 幂等），
+  由 `packages/harness-domain/src/session-projection.ts` 的轮次支折叠成 `SessionProjection.turns`；宿主按 `sessionId`
+  从这张表重建消息前缀（`readAgentHistory` → 网关 `sessionHistory` → 执行器 `chainOptions.history`），
+  **不设第二处真值**——运行记录里的 `input_json` 不是历史来源（「模型可见 ⟺ 已记录」）。
+  上限取统一配置 `config/config.yaml` 的 `agent:` 段（`historyRounds`／`historyMaxChars`），
+  只在宿主侧参与请求组装、不进 `PublicAppConfig` 故渲染层拿不到；超限只截单条正文、不丢整轮。
+  轮次事件不参与 `SESSION_EVENT_TRIM_KINDS` 裁剪，满库且无可裁行时整批 fail-closed 拒写。
+- **工作区章节写盘（2026-12-17 · 1114 I-09／I-10）**：三层各归其位——纯校验在 `packages/harness-tool/src/workspace/article-write.ts`（路径归一与闭集拒因，包内不碰 `fs`、不知道用户目录）；落盘端口在宿主 `host/src/main/workspace-article.ts` 的 `createWorkspaceArticlePort`，分 `stage`（归一等值断言＋同名串行选点，零写）与 `commit`（字符／字节上限、会话根解析、双次前缀断言、拒覆盖、建目录后写入）两段；管道入口在 `packages/harness-runtime/src/runtime.ts` 的 `writeWorkspaceArticle`，走封闭的 `policy → approval → guard → exec`（`guard`＝`port.stage`、`exec`＝`port.commit`），工具声明 `policy: 'ask'` ⇒ 每枚文件一次显式确认，审计行 `tool: 'workspace.write'` 只记决策与错误码、不含路径与正文。能力暴露面由 `packages/harness-agent/src/preset.ts` 的 `toolWhitelistOf` 第二条派生腿承载（非技能 `llm` 步可在 `tools` 上声明所需能力），现只有 `agent-novelist` 末步声明该工具，其余 14 员的能力面不变；客户端不直连文件系统，且渲染层暂无消费步骤 `content` 的呈现位（写盘路径只进工具结果文本，见 1114 方案验收 §4 残余 9）。
 - **ComfyUI 引擎**：`EngineManager` 托管子进程（managed）或外接（attach）；`ctx.engine` 暴露
   生命周期与 `endpoint()`；探活统一走 `bindings/comfy-probe.ts`。
 - **模型网关**：`ctx.llm` 为委派路由（`createModelRouter`），每次调用解析当前生效来源：
