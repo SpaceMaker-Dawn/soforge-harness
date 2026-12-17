@@ -912,8 +912,11 @@ internal fun HomeRail(
  *   `border-color` 转 `--border-strong`（`:164`），`Card` 只做了缩放。
  * · `flex: 0 0 144px` → [Modifier.width] 钉住。轨道内 `align-items: stretch` 的等高效果不做
  *   （横向滚动容器上取子项 intrinsic 高度代价高，且标题/描述都已夹紧行数），差登记同条偏差。
- * · `.quick-plus` 是 `position: absolute; top: 11px; right: 10px`（`:168`）——落在 [Card] 的 padding
- *   **盒内**，与 CSS 的边框盒差约 2dp，取 `align(TopEnd)` 近似、不额外偏移。
+ * · **内容必须自带纵向容器**：[Card] 的内容槽是 `BoxScope`（`Card.kt:71` 收 `@Composable BoxScope.() -> Unit`、
+ *   内部就是一个 `Box`），徽标 / 标题 / 描述若不包 `Column` 会**叠在同一层**（真机实测：标题被挤到 8px 高、
+ *   三行文字互相压字）。因此纵向排布归本函数，[Card] 只管「底 + 边 + 圆角 + 内间距」（§2.7 分工）。
+ * · `.quick-plus` 是 `position: absolute; top: 11px; right: 10px`（`:168`）——正是要留在 [Card] 的
+ *   Box 层作叠层，故不进 `Column`，用 `align(Alignment.TopEnd)` 取角位；与 CSS 的边框盒差约 2dp，不额外偏移。
  */
 @Composable
 internal fun QuickCard(
@@ -933,28 +936,30 @@ internal fun QuickCard(
         variant = CardVariant.Quick,
         onClick = onClick
     ) {
-        if (badgeIcon != null) {
-            AgentBadge(
-                icon = badgeIcon,
-                tone = badgeTone,
-                modifier = Modifier.padding(bottom = HomeMetrics.badgeBottom)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (badgeIcon != null) {
+                AgentBadge(
+                    icon = badgeIcon,
+                    tone = badgeTone,
+                    modifier = Modifier.padding(bottom = HomeMetrics.badgeBottom)
+                )
+            }
+            Text(
+                text = title,
+                color = colors.text,
+                style = type.cardStrong,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = text,
+                modifier = Modifier.padding(top = 3.dp),
+                color = colors.text3,
+                style = QuickDescStyle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        Text(
-            text = title,
-            color = colors.text,
-            style = type.cardStrong,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = text,
-            modifier = Modifier.padding(top = 3.dp),
-            color = colors.text3,
-            style = QuickDescStyle,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
         if (plusIcon != null) {
             SoforgeIcon(
                 name = plusIcon,

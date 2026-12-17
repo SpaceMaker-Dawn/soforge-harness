@@ -1,5 +1,7 @@
 package com.soforge.mobile
 
+import android.app.Activity
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -8,13 +10,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.soforge.mobile.core.data.SoforgeRepository
 import com.soforge.mobile.core.designsystem.component.ToastHost
 import com.soforge.mobile.core.state.SoforgeUiStateHolder
+import com.soforge.mobile.core.designsystem.theme.LocalSoforgeIsDark
 import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
 import com.soforge.mobile.feature.sheet.SoforgeSheetBodies
 import com.soforge.mobile.feature.sheet.SoforgeSheetHolder
@@ -34,6 +41,8 @@ import com.soforge.mobile.navigation.SoforgeNavHost
  * · 这里**不**给根层加状态栏 / 导航条高度：`TopBar` 与 `KairoTabBar` 各自处理自己的
  *   `statusBarsPadding` / `navigationBarsPadding`，根层再补一次就是双份留白。
  *   三键导航与手势导航两形态下的实际留白**待 AS 真机复核**（本棒只到 APK，见 README §6）。
+ * · 系统栏**图标**的明暗不在这条链上：`enableEdgeToEdge()` 只给一次系统态初值，本 App 的显式主题
+ *   切换由 [FollowThemeSystemBars] 在主题变化时重设窗口 flag（真机缺陷 V-3）。
  *
  * 状态来源（§2.7：屏不造数据、宿主只接线）：
  * · 主题与动效读 [SoforgeRepository.settings]（`StateFlow`，故首帧就有值、无「先暗后亮」）；
@@ -96,6 +105,7 @@ private fun SoforgeRoot(
     val settings by repository.settings().collectAsStateWithLifecycle()
 
     SoforgeTheme(themeMode = settings.theme, motionMode = settings.motion) {
+            FollowThemeSystemBars()
             val navController = rememberNavController()
         val state by uiState.state.collectAsStateWithLifecycle()
         val sheetSpec by sheets.state.collectAsStateWithLifecycle()
@@ -132,5 +142,39 @@ private fun SoforgeRoot(
                 raised = sheetSpec != null
             )
         }
+    }
+}
+
+/**
+ * 状态栏 / 导航栏**图标**的明暗跟随应用内当前主题（真机缺陷 V-3）。
+ *
+ * · 为什么 [enableEdgeToEdge] 不够：它只在 `onCreate` 按**当时系统**夜间态设一次窗口
+ *   `isAppearanceLight*` 初值；而本 App 的 Dark / Light 是**显式二态偏好**（§5.3，`settings.theme`），
+ *   用户在设置页翻主题不会回头改窗口 flag，XML 侧的 `windowLightStatusBar`（`res/values/themes.xml`
+ *   与 `res/values-night/themes.xml`）同样只跟系统、且只影响冷启动那一帧 ⇒ 暗色下状态栏图标仍是深色而不可见。
+ * · 因此在主题变化时重设：亮色主题 → 图标取深色（`isAppearanceLight* = true`），暗色 → `false`。
+ *   读 [LocalSoforgeIsDark] 而不是 `isSystemInDarkTheme()`——判据必须与画面实际用的那套 token 同源。
+ * · 对比度 scrim 只补导航栏一枚（API 29+）：本项目 `statusBarColor` / `navigationBarColor` 都是透明，
+ *   若不关 `isNavigationBarContrastEnforced`，系统会在透明栏后糊一条灰带；状态栏那枚由
+ *   `enableEdgeToEdge()` 无条件关掉，重复写只会带 API 35 的弃用告警（逐条依据见函数内注释）。
+ *   API 26~28 无该属性，跳过（无 scrim 行为）。
+ * · 用 [LaunchedEffect] 而非 `SideEffect`：这里是窗口写、不在绘制帧内跑，主题翻一次执行一次。
+ */
+@Composable
+private fun FollowThemeSystemBars() {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val dark = LocalSoforgeIsDark.current
+    LaunchedEffect(dark) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !dark
+        controller.isAppearanceLightNavigationBars = !dark
+        // 只补导航栏这一枚：`enableEdgeToEdge()` 内部的 `EdgeToEdgeApi29.setUp` 对
+        // `setStatusBarContrastEnforced(false)` 是**无条件**调用（实测 bytecode `iconst_0`），
+        // 再写一遍既无效又会吃 API 35 的弃用告警；而 `setNavigationBarContrastEnforced` 传的是
+        // `SystemBarStyle.nightMode == 0`——默认 `auto()` 档下它是 **true**，于是透明导航栏后面会蒙
+        // 一层系统 scrim，这里必须自己关掉（API 29+ 才有该属性，26~28 无此行为，跳过）。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     }
 }

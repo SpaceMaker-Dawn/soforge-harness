@@ -46,8 +46,8 @@
 4. Run `app`。**现盘是 9 枚真屏**（home / tasks / presets / artifacts / settings / create / run / notifications /
    inbox），`ShellPlaceholder` 已随 D 组接线删除；底部 tab 栏由各屏经 `AppScaffold(tabBar = …)` 自挂，
    所以冷启动即可见（`SoforgeTabBar` 4 枚 tab 根）。主题按 §5.3 取系统 `uiMode` 初值（亮色系统首启即亮底）。
-   下列可验面**仍未真机执行**（本棒只到 APK）：冷启动不崩、`SoforgeTheme` 二态生效、
-   12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` / `ToastHost` 经宿主可达（§10 判据）。
+   下列可验面**仍未真机执行**：12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` / `ToastHost` 经宿主可达（§10 判据）。
+   （「冷启动不崩」与「`SoforgeTheme` 二态生效」两枚已于 2026-12-18 的模拟器腿取证，读数见 §8。）
    （A 组原文「底部 tab 栏在 A 组不会出现／占位屏不套 `AppScaffold`」已随 B/D 组落码失效：
    现在每枚屏都套 `AppScaffold`，tab 栏常驻。）
 
@@ -118,12 +118,16 @@
 | 9 | 导出只到「文件名 + mime + 正文」三件套，SAF 由 ui 侧发起（Q-10 先占位）；本工程**不**声明 FileProvider | `core/data/SoforgeRepository.kt` `ArtifactExport` |
 | 10 | 演示的三张 `simulate*Run` 文案表、`SEED_CFG`、`createRunArtifacts` **未移植**：新发起的运行停在「任务指令」那一步，不假装推进；运行完成不新增产物 | `core/data/DemoRepository.kt` 文件头欠账 1–3 |
 | 11 | 端切换的 UI（设置页 segmented + 「手机端 / PC 端」标签）属 B 组，A 组只落 `EndKind` / `workspacePool(end)` 过滤与 `SettingsStore.setEnd`，不留死键 | `res/values/strings.xml` 头注 |
+| 12 | 关于 Sheet 的 `VALUE_FONT` 仍念「Space Grotesk / Noto Sans SC / JetBrains Mono」，而按行 7 本包不携带字体 ⇒ 界面在宣称未打包的字族（真机实测落系统默认 + `FontFamily.Monospace`）。2026-12-18 真机腿复核后**按刻意的原型自述串保留**，改法（动态化或换文案）属收口棒 | `feature/sheet/AboutSheet.kt` 文件头 C-23 注 + §8 |
+| 13 | 关于 Sheet 的 `VALUE_VERSION = "v0.9.4 · prototype"` 与 `VALUE_VIEWPORT = "390 × 844 · 移动端"` 对 App 为假（现盘是 `versionName 0.1.0-shell`、真机视口 984×2132），但与原型逐字一致；`BuildConfig` 在本模块源码里 **0 处引用**，故动态化得先开 `buildConfig` 特性 | `app/build.gradle.kts` `versionName` 注 + 状态行 3 |
 
 ## 6. 已知缺口与未验证面
 
 - **编译面已闭合**（§3.1）：`:app:assembleDebug` 通过，语法 / API 名 / `@OptIn` 覆盖 / material3 `1.3.1`
-  里各组件的参数形制都过了编译器。**仍未证的是运行时**：真机安装、导航与返回键、Sheet 动画与高度、
-  边到边留白、TalkBack 表现——本棒只到 APK，模拟器腿在下一棒。
+  里各组件的参数形制都过了编译器。**运行时面已开第一腿**（§8：2026-12-18 模拟器冷启动 + 首页轨道 + 主题双向），
+  三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验。
+  **仍未证的运行期面**：12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` 与 `ToastHost` 经宿主可达、
+  导航栏与手势区留白、TalkBack 读屏表现、`create` / `run` / `tasks` / `inbox` / `notifications` 五屏的滚动与空态。
 - **AGP 8.7.3 跑在 Gradle `9.8.2` 上是「实测可用」而非「官方背书」**：构建会打
   「Deprecated Gradle features were used … incompatible with Gradle 10」，即 Gradle 9 已把 AGP 8.7 用到的
   旧 API 标为弃用。要长期跟 Gradle 主线，得抬 AGP（本机缓存里有 `9.4.1` + Kotlin `2.4.21` 一套，
@@ -158,3 +162,42 @@
 - 括号 / 圆括号平衡粗算：全部成对。
 - 本轮**未执行任何 git 命令**，也未在 `apps/mobile-android/` 之外新建或修改文件
   （自检探针脚本落在 `~/.qoder/tmp`，不入库）。
+
+## 8. 真机腿读数（2026-12-18，模拟器 `Medium_Phone_API_37.0`）
+
+- 环境与换算：`wm size 984x2132` + `wm density 420` ⇒ density `2.625`，于是 `18.dp = 47px`、
+  `144.dp = 378px`、`9.dp = 24px`，内容栏落在 `[47, 937]`。判据是 `adb exec-out screencap -p` 的 PNG
+  按列颜色 runs（探针与截图在 `C:/Users/jsong/.qoder/tmp/1119-emulator/fix/`，**不入库**——
+  `design-preview` 未被 gitignore，证据别往那儿写）。
+  本节三条读数（V-1 / V-2 / V-3）末次取样件 = `app-debug.apk` `11,701,774` 字节 / md5
+  `2cb4ba3ebe5e83e212bfea85d4ba9b65`（按 §3.1，这两枚只作装机件溯源，不作锁）。
+- **冷启动**：`am force-stop com.soforge.mobile` → `logcat -c` → `am start -W -n com.soforge.mobile/.MainActivity`
+  → `logcat -d` 筛 `FATAL|AndroidRuntime` **0 行**（该次总行数 175）、`logcat -d -b crash` **0 行**、
+  `pidof` 有值、`mCurrentFocus=com.soforge.mobile/.MainActivity`（两次取样的 logcat 总行数 175 / 141）。
+  ⚠ 同一筛法在跑过 `uiautomator dump` 的会话里命中 45 行，那是 dump 自身 `app_process` 的
+  `AndroidRuntime` 噪声（PID ≠ 应用 PID、无 `FATAL EXCEPTION`、无 `Process:` 行）⇒ 计数必须在无 dump 介入的冷启动上取。
+- **V-1 快捷卡叠压**（`Card` 内容槽是 `BoxScope`，多子项直挂即共点堆叠）：改前三枚子项同起点，标题 `TextView`
+  框高仅 **8px**、卡片可点击框 **317×126**、轨道节点高 **199px**；改后（内容自包 `Column`，
+  加号留 `align(Alignment.TopEnd)` 覆层）文本节点 6 枚、两两交叠 **0** 对、高度集 `46,79,46,79,46,79`、
+  轨道节点高 **332px**。全模块 `Card(` 内容槽调用点共 3 处（Node 扫 96 枚 `.kt` 得 4 命中，其中
+  `AgentBadge.kt:33` 是注释里的字面），另两处（`feature/settings/SettingsRows.kt` 的 `SettingsCard`、
+  `feature/create/CreateScreen.kt` 的 `PermissionSection` 内那张 `Plain` 卡）本已包容器。
+- **V-2 gutter 像素读数**（`Modifier.screenBleed` 上报尺寸改回父级给宽）：
+
+  | 状态 | 改前（HEAD `e00c6d7` 的 helper） | 改后 |
+  | --- | --- | --- |
+  | 静止 | 首卡面 `#fcfcf7` 画到 `x=3`（出血过头贴屏幕左界），`x=938` 起是页面底 ⇒ 右 gutter 卡面 **0%** | 首卡左缘回正 `x=50`（47 内边距 + 描边），卡面 runs `50-421 / 452-823 / 854-983` ⇒ 右 gutter **57.1%**、左 gutter **0%** |
+  | 横滚 | 首卡左缘越过内容栏左界（可点框起 `x=29`），右侧永远出不了血 | 左 gutter **94.7%** / 右 **65.8%**（装机件复取样 94.2% / 71.4%，甩指距离不同），`x=0` 与 `x=938` 两点探到同一卡面色 |
+  | 滚到底 | — | 左 **92.1%**、末卡右缘 **933–937** 回正 ⇒ 中间卡贴屏幕界、首尾卡贴内容界，与原型 `margin: 0 -18px` + `padding: 0 18px` 同形 |
+
+  共用同一 helper 的另两轨：预设页分组 chip 轨节点由 `[47,937]` 变 `[0,984]`，静止末枚 chip 画到 **`x=956`**
+  （右 gutter 非底色 23.1%）、横滚后首枚起于 **`x=27`**（左 gutter 26.6%）；产物页 chip 行内容未溢出视口
+  （首枚 chip 仍在 `x=47`，无出血可测）⇒ 无回退。
+  ⚠ 出血后 uiautomator 仍报节点 `[47,290][937,622]`（890 宽，父级裁剪口径）⇒ **节点框不能当出血判据**，只能读像素。
+- **V-3 状态栏图标随主题**：取右侧字形带 `[700,6]–[983,64]` 的**消色差**近白像素计数（`sat ≤ 18 && luma ≥ 205`）——
+  暗色改前（验收件 `shots/21-theme-深色.png`）**0**，改后 **3144**；同机翻回浅色 **0**（近黑字形 3174 / 3116 两次取样正常）
+  ⇒ 双向跟随应用内主题而非系统夜间态。页面底色同步核对：暗 `#080b09` ↔ 亮 `#f1f3ea`。
+  ⚠ 朴素亮度计数不可用：充电电池图标 `#18cc47`（luma 156）会把改前读数抬到「亮像素 13.46%」，须先筛掉彩色像素。
+- 本腿**未覆盖**：12 型 Sheet 三段语义、`ToastHost` 调用、导航栏 / 手势区留白、TalkBack、
+  `create` / `run` / `tasks` / `inbox` / `notifications` 五屏滚动与空态；字体回落与关于 Sheet 的
+  版本 / 视口字面按 §5 行 7 / 12 / 13 是刻意取舍，本腿只登记不改。

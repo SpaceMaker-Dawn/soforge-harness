@@ -525,6 +525,10 @@ fun ScrollRoot(
  * 宽度只按**传入约束**加/减，不读窗口尺寸：于是既不依赖 `screenWidthDp` 的整型截断，也和
  * [AppScaffold] 那两处 `padding(start/end = 18.dp)` 用同一套 `Dp → px` 取整，逐像素对齐屏幕左右界。
  * 要求调用侧的传入约束有界（`Column` 的直接子项成立），故只能用在 `horizontalScroll` **之外**。
+ *
+ * 真机补正（V-2）：**上报尺寸取父级给宽、不取加宽后的子项宽**。报加宽后的宽会让节点越出父级约束，
+ * Compose 把整盒左移溢出量以消除右溢出，结果是「只有左出血、右侧停在内容右界」；收回报宽后
+ * 内容盒正好是 `[0, 屏宽]`。判据见 README §8 的 gutter 像素读数。
  */
 fun Modifier.screenBleed(bleed: Dp): Modifier = layout { measurable, constraints ->
     val extra = bleed.roundToPx()
@@ -533,5 +537,11 @@ fun Modifier.screenBleed(bleed: Dp): Modifier = layout { measurable, constraints
         maxWidth = constraints.maxWidth + extra * 2
     )
     val placeable = measurable.measure(widened)
-    layout(placeable.width, placeable.height) { placeable.place(-extra, 0) }
+    // 报回**父级给的宽度**，不报加宽后的 [placeable.width]：报宽会让节点越出父级约束（探针实测
+    // 传入 `cmx=890` 而上报 `pw=984`），Compose 随即把整盒左移「溢出量」以消除右侧溢出——真机像素上
+    // 表现为右侧硬切在内容右界 `x=937`（938 起就是页面底色），卡面却越过左界画到 `x=3`
+    // ⇒ 只有左出血、右 gutter 永远空。
+    // 子项仍按 [widened] 测量（横向滚动视口 = 内容栏宽 + 2*bleed），这里只把**上报尺寸**收回到
+    // 父级给宽，于是 place(-extra) 恰好把内容盒摆到 [0, 屏宽]——左右各出 [bleed]，对称。
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
 }
