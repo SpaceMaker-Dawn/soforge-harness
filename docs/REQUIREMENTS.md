@@ -231,6 +231,7 @@
 | REQ-U-07 | 六语词条（含档位与模式族）与 UI 同批改 | 已实现 | `apps/desktop/src/renderer/src/locales/` | 词条断言用例 |
 | REQ-U-08 | UI 改动必须真机两视口（1320×860 与 1024×700）走一遍 | 未落判据（纪律） | `AGENTS.md` §4 补充口径 | 见 §9 未执行面 |
 | REQ-U-09 | 生图输入面收口：「高级」按钮与抽屉整体退场（八段参数无手填位）、张数上浮为输入区唯一生成参数控件、反向提示词不再手填、命中的提示词预设片段在建议卡可见 | 已实现（1108 落码，2026-12-16；两视口真机读数未执行） | `apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx`（张数步进 `ctl-count`）、`apps/desktop/src/renderer/src/components/workspace/WorkspacePromptDraftCard.tsx`（预设片段块）、`apps/desktop/src/renderer/src/components/settings/SettingsSkillsPanel.tsx`（内置负向输入位退场）；抽屉文件 `ComposerAdvancedDrawer.tsx` 已删除 | `apps/desktop/tests/renderer/t2i-surface-retirement.test.ts`（退场锁＋负控）＋ `apps/desktop/tests/renderer/draft-preset-visibility-dom.test.tsx`（命中／停用／无命中三态）＋ `apps/desktop/tests/renderer/free-mode-gate.test.ts` 的窄屏节（入口不存在与 `.ctl-count` 有规则） |
+| REQ-U-10 | 桌面骨架存续不变量：顶部 header 与右上角三枚窗口控件在①渲染层任一组件抛错 ②header 自身抛错 ③未捕获异常／Promise 拒绝 ④渲染进程崩溃 ⑤渲染进程无响应 ⑥首屏加载失败 ⑦挂载前模块级副作用失败 七类故障下均在场的可点；关闭一定关得掉（后备页态由宿主直判退出，不经托盘询问与隐藏到托盘）；控件调用失败必有可见回执（不得静默成 `ok:true`）；故障不得改写 `.app-window` 三段骨架的类名、顺序与栏高视觉 | **未落码**（1115 五件套已建于 2026-12-17，按本文 §10 第 2 条走完阶段门后进代码；本行是当前态而非交付态） | 拟落点＝渲染层的分区边界（`apps/desktop/src/renderer/src/layouts/AppLayout.tsx` 的 header／body 两处 + `main.tsx` 根边界）、宿主恢复决策（`host/src/main/renderer-recovery.ts` 新增，接在 `host/src/main/index.ts` 的建窗处）、关闭收紧（`host/src/main/tray-policy.ts` 的 `resolveCloseAction` 增可选入参）、控件失败抛错（`host/src/main/bindings/ipc/window-ipc.ts` 的 `registerWindowIpc`）、静态后备页（`apps/desktop/src/renderer/crash.html` 新增并经 `apps/desktop/electron.vite.config.ts` 的 renderer 多入口出包） | 判据单在 1115 [方案验收](02-需求/1115-桌面骨架存续与崩溃兜底/1115-桌面骨架存续与崩溃兜底-方案验收.md) 的 AC-01…AC-16，**本批全部未执行**（含决定成色的两条真机臂：杀渲染进程落后备页、后备页上桥可用）；形式面复算 `node scripts/check-five-piece.mjs` |
 
 ### 5.13 可观测与审计（REQ-O）
 
@@ -254,6 +255,7 @@
 | 文档引用与代码对齐、路径不写 basename、弱断言占比 ≤45% | `scripts/check-doc-refs.mjs` | `node scripts/check-doc-refs.mjs` |
 | 新需求五件套形式（恰好 5 份、章节序、五路互链、编号闭环） | `scripts/check-five-piece.mjs` | `node scripts/check-five-piece.mjs` |
 | 文档不引用本 checkout 不存在的规范/规划编号 | 同上（STD/ARC/ADR 溯源规则） | `npm run check:docs` |
+| 桌面骨架存续（`REQ-U-10`，**1115 未落码**）：header 与三枚窗口控件在七类故障下在场可点；关窗不被静默吞成成功；故障不改写 `.app-window` 三段骨架 | 拟由渲染层三层错误边界 + 宿主恢复状态机（`host/src/main/renderer-recovery.ts`）+ 静态后备页保证；**当前盘上无任何一层在场**——无根边界、无崩溃事件处置 | 拟按 1115 [方案验收](02-需求/1115-桌面骨架存续与崩溃兜底/1115-桌面骨架存续与崩溃兜底-方案验收.md) 的 AC-01…AC-16 逐条取证（本批全部未执行，其中 AC-05／AC-07 为真机臂）；形式面现在可复算 `node scripts/check-five-piece.mjs` |
 
 ## 7. 缺口清单（GAP）
 
