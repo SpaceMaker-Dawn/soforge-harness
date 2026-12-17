@@ -150,7 +150,7 @@ internal fun heroOf(runs: List<Run>): Run? =
  * hero 的 kicker（`screens.js:70-71`）：`STATUS · 专家名 · 流程标签`。
  *
  * ⚠ 第三段在 Kotlin 侧**无合法数据路径**：流程标签（出图链 / 写作链 / 运营链）只在
- *   `core/data/seed/SoforgeData.kt` 的 `FLOWS` 表里，而 §2.7 禁止 `feature/*` 读 seed 常量，
+ *   `core/data/seed/SoforgeData.kt` 的 `FLOWS` 表里，而 §2.7 禁止 `feature` 包 读 seed 常量，
  *   `SoforgeRepository` 也没有 flows 订阅面。故这里只出两段，缺段登记在回报偏差 6
  *   ——**不**在本包复刻一份标签表（那会让同一条显示数据在两层各存一份）。
  */

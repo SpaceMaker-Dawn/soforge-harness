@@ -67,7 +67,7 @@ internal object PresetsCopy {
  * 分组标签表（`design/mobile/js/data.js:293-297` 的 `PRESET_GROUPS` 名称列）。
  *
  * ⚠ 为什么在本包复刻：契约 `SoforgeRepository` 只有 `presets()` / `preset(id)`，**没有**
- *   `presetGroups()` 订阅面（实测接口 13 个读面里没有分组轴），而 §2.7 又禁止 `feature/*`
+ *   `presetGroups()` 订阅面（实测接口 13 个读面里没有分组轴），而 §2.7 又禁止 `feature` 包
  *   直接读 `core/data/seed/SoforgeData.PRESET_GROUPS`。这些串是**渲染必需的标签**，
  *   缺了整条筛选栏就没有文字，故按 `PresetGroupId` 闭集（3 值）就地建表。
  *   D 组收口时若把 `presetGroups()` 加进契约，本表应随之删除（回报偏差 2）。

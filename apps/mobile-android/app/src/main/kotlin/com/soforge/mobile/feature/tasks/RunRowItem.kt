@@ -53,7 +53,7 @@ private object TaskCardMetrics {
  *
  * · 结构 = 徽标（`badge(r.agent,'md')` → [BadgeSize.Md] 36dp）+ 主列（权重 1）+ 尾部 chevron 15dp，
  *   同行 `gap: 10px` 且垂直居中（CSS `display:flex; align-items:center`）。
- * · 标题 13.5/**600**：`type.cardTitle` 是 13.5/17/**700**，这里按 `.task-card-title` 的字面重量
+ * · 标题 13.5 / 600：`type.cardTitle` 是 13.5 / 17 / 700，这里按 `.task-card-title` 的字面重量
  *   `copy` 成 600——不改 A 组 token，只在包内取值。
  * · 元信息行用共享件 [MetaRow]（它就是照 `.task-card-meta` 建的：9px 等宽 + 3px 圆点 + `gap: 6px`）；
  *   `waiting` 时第三段转琥珀，对应 `screens.js:193` 的 `class="${waiting ? 'amber' : ''}"`。

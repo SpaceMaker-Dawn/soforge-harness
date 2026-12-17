@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * 数据契约（§4.9）。**读 / 订阅返回 `Flow`，动作是 `suspend`**；[DemoRepository] 是唯一实现（§10 判据 2）。
  *
- * 分层约束（§2.7）：`feature/*` 只能经注入点拿到本接口，**不得**引用 [DemoRepository] 具体类型，
+ * 分层约束（§2.7）：`feature` 包 只能经注入点拿到本接口，**不得**引用 [DemoRepository] 具体类型，
  * 也不得直接读 seed 常量。真接口接入时替换点集中在这一处（§4.10 末行）。
  */
 interface SoforgeRepository {
