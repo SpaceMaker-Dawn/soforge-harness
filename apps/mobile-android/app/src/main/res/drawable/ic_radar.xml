@@ -1,0 +1,26 @@
+<!-- AUTO-GENERATED from design/mobile/index.html <symbol id="ic-radar"> — do not hand edit (§3.5 / RISK-11).
+     Monochrome: stroke/fill baked as black, callers tint via Icon(colorFilter)/Image(colorFilter). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:alpha="1.0">
+        <path android:pathData="M3.5,12a8.5,8.5 0 1,0 17,0a8.5,8.5 0 1,0 -17,0"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+        <path android:pathData="M7.4,12a4.6,4.6 0 1,0 9.2,0a4.6,4.6 0 1,0 -9.2,0"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+        <path android:pathData="M10.8,12a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0"
+        android:fillColor="#FF000000" />
+        <path android:pathData="M12 12l5.8-5.8"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

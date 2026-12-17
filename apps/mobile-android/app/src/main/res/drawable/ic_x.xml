@@ -1,0 +1,14 @@
+<!-- AUTO-GENERATED from design/mobile/index.html <symbol id="ic-x"> — do not hand edit (§3.5 / RISK-11).
+     Monochrome: stroke/fill baked as black, callers tint via Icon(colorFilter)/Image(colorFilter). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:alpha="1.0">
+        <path android:pathData="M6 6l12 12M18 6L6 18"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

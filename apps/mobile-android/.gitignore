@@ -1,0 +1,15 @@
+# Android / Gradle 本地产物（不入库）
+.gradle/
+build/
+app/build/
+local.properties
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+!debug.keystore
+.idea/
+*.iml

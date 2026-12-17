@@ -1,0 +1,47 @@
+# Soforge 移动端依赖与版本目录（单一版本来源）
+#
+# ⚠ 版本核验声明（ARCHITECTURE.md §9 Q-03 / §7 RISK-02）
+# 落码环境是 Windows + Node，**没有 JDK / Android SDK / Gradle，也没有依赖缓存**，
+# 因此下列版本号是一组「Android Studio 稳定模板常见值」的**候选钉值，不是已验证事实**：
+#   1. 首次在 Android Studio 里打开本工程时，以 AS 当前稳定模板生成的版本为准逐项核对；
+#   2. 若 AS 报「AGP 与 Gradle 不匹配」，先抬 [versions] gradle（见 gradle/wrapper/README.md）；
+#   3. Kotlin 必须 ≥ 2.0，且 Compose 编译器只由 org.jetbrains.kotlin.plugin.compose 提供——
+#      **禁止**改回 composeOptions.kotlinCompilerExtensionVersion 旧写法（§7 RISK-01）。
+# 核对完成后请删除本段注释里的「候选」二字并在 PR 说明里记录实测 Sync 结果。
+
+[versions]
+agp = "8.7.3"
+kotlin = "2.0.21"
+composeBom = "2024.12.01"
+coreKtx = "1.15.0"
+activityCompose = "1.9.3"
+lifecycle = "2.8.7"
+navigationCompose = "2.8.5"
+datastore = "1.1.1"
+coroutines = "1.9.0"
+# 注：compileSdk / targetSdk / minSdk 是 **Int**，写在 app/build.gradle.kts 里（取值依据 §2.3：35 / 35 / 26），
+# 不放本 catalog——catalog 值取出来是 String，直接喂 SDK 字段要多一次转换，反而容易写错。
+jvmTarget = "17"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+
+# Compose 全部走 BOM，不写传递依赖版本（§2.4）
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
+androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

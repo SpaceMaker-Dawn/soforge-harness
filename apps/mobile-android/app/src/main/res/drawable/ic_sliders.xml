@@ -1,0 +1,24 @@
+<!-- AUTO-GENERATED from design/mobile/index.html <symbol id="ic-sliders"> — do not hand edit (§3.5 / RISK-11).
+     Monochrome: stroke/fill baked as black, callers tint via Icon(colorFilter)/Image(colorFilter). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:alpha="1.0">
+        <path android:pathData="M4 7h9M17 7h3M4 17h3M11 17h9"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+        <path android:pathData="M12.8,7a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+        <path android:pathData="M6.8,17a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

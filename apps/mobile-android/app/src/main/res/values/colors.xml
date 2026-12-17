@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  XML 侧只保留「窗口层」必须的两三枚颜色（窗口底与状态栏），避免与 Compose 的 Color.kt 双源。
+  全部产品面颜色以 core/designsystem/theme/Color.kt 为准（§3.2 的 53 枚 ×2 主题）。
+  这里的字面取自 §3.2 同一行：暗 --bg / 亮 --bg / 暗 --surface / 亮 --surface。
+-->
+<resources>
+    <color name="soforge_bg_dark">#FF080B09</color>
+    <color name="soforge_bg_light">#FFF1F3EA</color>
+    <color name="soforge_surface_dark">#FF101612</color>
+    <color name="soforge_surface_light">#FFFCFCF7</color>
+</resources>

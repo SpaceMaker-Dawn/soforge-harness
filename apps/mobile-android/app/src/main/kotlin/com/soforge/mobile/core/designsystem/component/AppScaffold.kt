@@ -1,0 +1,511 @@
+package com.soforge.mobile.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.soforge.mobile.core.designsystem.icon.SoforgeIcon
+import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
+
+/**
+ * 外壳版式（§6.1 的 `AppScaffold`：顶栏 + TabBar + `.scroll-root` 容器）。
+ *
+ * 三条与本任务裁定相关的口径：
+ *
+ * 1. **不移植假设备壳**：`index.html` 里的 `.statusbar`（假 iOS 状态栏，styles.css:319）、
+ *    `.home-indicator`（styles.css:477-480，126×5 胶囊、`--text` 85% 不透明度）与 `.app` 机身框
+ *    属于原型「在浏览器里画一台手机」的产物 → **不移植**（§2.5 / RISK-13：Android 用真 `WindowInsets`）。
+ *    因此这里不用 `Material3 Scaffold`，而是照 CSS 的 `.screen`  flex 列自己拼（见 [AppScaffold]）。
+ * 2. **inset 归属组件自己**：[TopBar] / [HomeTopBar] 各带 `statusBarsPadding()`，
+ *    [KairoTabBar] 带 `navigationBarsPadding()`（背景延伸到底、内容上移）。
+ *    壳侧不再叠一层，否则双份内边距——这也是把顶栏做成组件而非 `AppScaffold` 参数的原因。
+ * 3. **滚动留给屏**：CSS 的 `.scroll-root` 自带 `overflow-y: auto`，但 Compose 侧若由壳统一
+ *    `verticalScroll`，列表屏（LazyColumn 自带滚动）会变成嵌套滚动直接崩掉。
+ *    因此壳只落 padding 与 `weight(1f)`，需要整屏滚动的屏用 [ScrollRoot] 包一层。
+ */
+
+/** `.topbar` 的度量（styles.css:483-496）——自定义顶栏的屏（运行页用 `.run-title-wrap`）按同值取。 */
+object TopBarMetrics {
+    /** CSS `min-height: 52px`。 */
+    val minHeight: Dp = 52.dp
+
+    /** CSS `padding: 2px 14px 8px`。 */
+    val startEnd: Dp = 14.dp
+    val top: Dp = 2.dp
+    val bottom: Dp = 8.dp
+
+    /** CSS `gap: 8px`。 */
+    val gap: Dp = 8.dp
+
+    /** `.topbar-spacer { width: 40px }`——与 `.back-btn` / `.icon-btn` 的 40 同值，用于居中态配平。 */
+    val spacer: Dp = 40.dp
+}
+
+/**
+ * `.topbar` + `.topbar-title`（styles.css:483-496）。
+ *
+ * · 标题 `h1` 14.5px / 19 / 600 / -0.01em，`p` 9.5px mono / `--text-3`，两者都
+ *   `white-space: nowrap; text-overflow: ellipsis` → `maxLines = 1` + [TextOverflow.Ellipsis]。
+ * · 默认左对齐（原型四处用法全是 `.topbar-title.left`，`padding-left: 2px`）；
+ *   [titleStart] = false 即 CSS 的居中态。
+ * · [trailing] 缺省且 [leading] 存在时补 `.topbar-spacer`（40dp），照 screens.js:251-253 的写法。
+ * · 顶栏自身吃状态栏 inset（见文件头口径 2）。
+ */
+@Composable
+fun TopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    sub: String? = null,
+    titleStart: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val colors = SoforgeTheme.colors
+    val type = SoforgeTheme.typography
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(
+                start = TopBarMetrics.startEnd,
+                end = TopBarMetrics.startEnd,
+                top = TopBarMetrics.top,
+                bottom = TopBarMetrics.bottom
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TopBarMetrics.gap)
+    ) {
+        if (leading != null) leading()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .then(if (titleStart) Modifier.padding(start = 2.dp) else Modifier)
+        ) {
+            Text(
+                text = title,
+                color = colors.text,
+                style = type.topbarTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (titleStart) TextAlign.Start else TextAlign.Center
+            )
+            if (sub != null) {
+                Text(
+                    text = sub,
+                    color = colors.text3,
+                    style = type.topbarSub,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = if (titleStart) TextAlign.Start else TextAlign.Center,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+        if (trailing != null) trailing() else if (leading != null) {
+            Box(Modifier.width(TopBarMetrics.spacer))
+        }
+    }
+}
+
+/** `.home-top` 的度量（styles-home.css:4-24）。 */
+private object HomeTopMetrics {
+    val padding = PaddingValues(
+        start = 18.dp, end = 18.dp, top = 4.dp, bottom = 10.dp
+    )
+    val lockupGap = 7.dp
+    val actionsGap = 7.dp
+    val rowGap = 8.dp
+    val mark = 30.dp
+    val markIcon = 19.dp
+}
+
+/**
+ * `.home-top`：品牌锁定区（`.brand-mark` + `.brand-name`）+ 右侧动作组（styles-home.css:4-30）。
+ *
+ * · `justify-content: space-between` → 左右两组，中间不留 weight 槽；[middle] 是**品牌组内**的槽，
+ *   原型往里塞端切换 `mini-seg`（screens.js:126-129），故 gap 7dp 与 mark/name 同排。
+ * · `.brand-mark` 30×30 / r10 / `--lime` 底 + `--lime-ink` 图标 19，CSS 另有
+ *   `box-shadow: inset 0 1px 0 rgba(255,255,255,.32)` 的内高光——按 RISK-07 不移植（观感差已登记）。
+ * · `.brand-name` 21px / 700 / -0.04em / `line-height: 1` + `padding-bottom: 2px`。
+ * · 右侧动作组由调用方给（原型是 `.icon-btn` 通知 + `.avatar-btn` 头像，都已在 [IconBtn] 落档）。
+ */
+@Composable
+fun HomeTopBar(
+    brandName: String,
+    actions: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    brandIcon: String = "mark",
+    middle: (@Composable () -> Unit)? = null
+) {
+    val colors = SoforgeTheme.colors
+    val shapes = SoforgeTheme.shapes
+    val type = SoforgeTheme.typography
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(HomeTopMetrics.padding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HomeTopMetrics.rowGap)
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HomeTopMetrics.lockupGap)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(HomeTopMetrics.mark)
+                    .clip(shapes.brandMark)
+                    .background(colors.lime, shapes.brandMark),
+                contentAlignment = Alignment.Center
+            ) {
+                SoforgeIcon(name = brandIcon, size = HomeTopMetrics.markIcon, tint = colors.limeInk)
+            }
+            Text(
+                text = brandName,
+                color = colors.text,
+                style = type.brandName,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
+            if (middle != null) middle()
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HomeTopMetrics.actionsGap)
+        ) { actions() }
+    }
+}
+
+/** 底部导航的一条（原型 `.tab-item`，`id` 与 `Routes` 的 tab 根一致）。 */
+data class TabItemSpec(
+    val id: String,
+    val label: String,
+    val icon: String
+)
+
+/** `.tabbar` 的度量（styles.css:450-476）。 */
+private object TabBarMetrics {
+    val height = 76.dp
+    val padding = PaddingValues(
+        start = 8.dp, end = 8.dp, top = 8.dp, bottom = 0.dp
+    )
+    val itemHeight = 48.dp
+    val icon = 21.dp
+    val fab = 48.dp
+    val fabIcon = 24.dp
+
+    /** `.tab-fab { margin-top: -14px }`。 */
+    val fabRise = (-14).dp
+    val wrapGap = 2.dp
+    val itemGap = 4.dp
+    val dot = 4.dp
+}
+
+/**
+ * `.tabbar`：5 等分列，第 3 列是新建 FAB（styles.css:450-476，用法 js/screens.js:20-29）。
+ *
+ * · 容器 `height: 76px` / `grid-template-columns: repeat(5, 1fr)` / `padding: 8px 8px 0` /
+ *   `--nav-bg` 底 + `border-top: 1px --border`。CSS 的 `backdrop-filter: blur(18px) saturate(1.3)`
+ *   不移植（RISK-07），`--nav-bg` 本身带透明度，所以底是「半透明实色」而非模糊。
+ * · 用 [Row] + `weight(1f)` 复刻 5 等分（原型固定 5 列，列数即参数长度，故传 4 条 + FAB 恰 5 列）。
+ * · `.tab-item` 48dp / r12 / 列向 gap 4 / 图标 21 / 文本 10px 500 0.01em；
+ *   未选 `--text-3`、选中 `--accent-text`（`SoforgeColors.accentText`），
+ *   选中另有 `::after` 4×4 圆点（`bottom: 1px`、`background: currentColor` → 同色 [colors.accentText]）。
+ * · **`:active` 是 opacity 0.65**（styles.css:466），不是缩放——所以这里用 [rememberPress] 的
+ *   布尔态配 `alpha`，与 `.link-btn` 同一处理。
+ * · `.tab-fab` 48dp / **r17** / `--lime` 底 + `--lime-ink` 图标 24 / `margin-top: -14px`（上探），
+ *   `:active` scale 0.93；`box-shadow` 的外发光与内高光不移植（RISK-07）。
+ *   `.tab-fab-label` 9.5px / 600 / `--text-2`。
+ * · FAB 恒定在第 3 列（原型次序），故取 `tabs.take(2)` 与 `tabs.drop(2)` 两侧插入。
+ *
+ * @param createDescription FAB 的无障碍名（原型「发起新任务」）；null 时退化为 [createLabel]。
+ */
+@Composable
+fun KairoTabBar(
+    tabs: List<TabItemSpec>,
+    activeId: String?,
+    onSelect: (String) -> Unit,
+    createLabel: String,
+    onCreate: () -> Unit,
+    modifier: Modifier = Modifier,
+    createIcon: String = "plus",
+    createDescription: String? = null
+) {
+    val colors = SoforgeTheme.colors
+    val hairline = colors.border
+    val navBg = colors.navBg
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(TabBarMetrics.height)
+            .drawBehind {
+                drawRect(color = navBg)
+                drawRect(color = hairline, size = Size(size.width, 1.dp.toPx()))
+            }
+            .navigationBarsPadding()
+            .padding(TabBarMetrics.padding)
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            tabs.take(2).forEach { tab ->
+                TabItem(
+                    tab = tab,
+                    active = tab.id == activeId,
+                    onSelect = onSelect,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .offset(y = TabBarMetrics.fabRise),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                CreateFab(
+                    label = createLabel,
+                    onClick = onCreate,
+                    icon = createIcon,
+                    contentDescription = createDescription ?: createLabel
+                )
+            }
+            tabs.drop(2).forEach { tab ->
+                TabItem(
+                    tab = tab,
+                    active = tab.id == activeId,
+                    onSelect = onSelect,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabItem(
+    tab: TabItemSpec,
+    active: Boolean,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SoforgeTheme.colors
+    val shapes = SoforgeTheme.shapes
+    val type = SoforgeTheme.typography
+    val press = rememberPress(pressedScale = 1f)
+    val tint = if (active) colors.accentText else colors.text3
+    val shape = shapes.tabItem
+
+    Box(
+        modifier = modifier
+            .height(TabBarMetrics.itemHeight)
+            .alpha(if (press.pressed) 0.65f else 1f)
+            .clip(shape)
+            .clickable(
+                interactionSource = press.interactionSource,
+                indication = null,
+                onClick = { onSelect(tab.id) }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(TabBarMetrics.itemGap)
+        ) {
+            SoforgeIcon(name = tab.icon, size = TabBarMetrics.icon, tint = tint)
+            Text(
+                text = tab.label,
+                color = tint,
+                style = type.tabLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (active) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 1.dp)
+                    .size(TabBarMetrics.dot)
+                    .clip(shapes.pill)
+                    .background(tint, shapes.pill)
+            )
+        }
+    }
+}
+
+/**
+ * `.tab-fab-wrap`：48dp 的 lime 方块 + 下方 9.5px 标签，列间 gap 2。
+ * 外发光阴影（`0 12px 24px -10px rgba(146,186,24,.6)`）与内高光不移植（RISK-07）。
+ */
+@Composable
+private fun CreateFab(
+    label: String,
+    onClick: () -> Unit,
+    icon: String,
+    contentDescription: String
+) {
+    val colors = SoforgeTheme.colors
+    val shapes = SoforgeTheme.shapes
+    val type = SoforgeTheme.typography
+    val press = rememberPress(pressedScale = 0.93f)
+    val shape = shapes.fab
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(TabBarMetrics.wrapGap)
+    ) {
+        Box(
+            modifier = press.modifier
+                .size(TabBarMetrics.fab)
+                .clip(shape)
+                .background(colors.lime, shape)
+                .clickable(
+                    interactionSource = press.interactionSource,
+                    indication = null,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            SoforgeIcon(
+                name = icon,
+                size = TabBarMetrics.fabIcon,
+                tint = colors.limeInk,
+                contentDescription = contentDescription
+            )
+        }
+        Text(
+            text = label,
+            color = colors.text2,
+            style = type.fabLabel,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * 顶部渐光（`.screen-home` / `.screen-run` 的 `background: radial-gradient(...)`，
+ * styles.css:333-338）。CSS 给的是 **430×290 / 390×240 的椭圆**，Compose 只有圆形
+ * `radialGradient`，因此按 rx/ry 均值取半径近似（Home 360dp、Run 315dp）。
+ * 终点色用「同色零透明」而不是 `Color.Transparent`：CSS 的 `transparent` 是 `rgba(0,0,0,0)`，
+ * 浏览器按预乘插值不会发暗，Compose 的 `Brush` 按非预乘插值会——写 `Transparent` 会糊出一圈黑。
+ * 观感差与模糊/噪点一起登记在 RISK-07。
+ */
+enum class ShellGlow(val centerX: Float, val centerY: Dp, val radius: Dp) {
+    /** `radial-gradient(430px 290px at 88% -54px, …)`。 */
+    Home(0.88f, (-54).dp, 360.dp),
+
+    /** `radial-gradient(390px 240px at 100% -30px, …)`。 */
+    Run(1.0f, (-30).dp, 315.dp)
+}
+
+/**
+ * `.screen`（styles.css:330-345）：`--bg` 底 + 纵向 flex（顶栏 → 滚动区 → 底部条 → TabBar）。
+ *
+ * · 不用 `Material3 Scaffold`：原型是**自上而下的普通列**（TabBar 参与布局、不是 overlay），
+ *   用 `Scaffold` 会把 TabBar 变成浮动层、`.scroll-root` 的 `has-tab` 底部留白也就无从对应。
+ * · [content] 拿到 `ColumnScope`，底部留白按 CSS 两态：有 TabBar 时 38dp、否则 28dp
+ *   （`.scroll-root.has-tab { padding-bottom: 38px }`，实测仅四张 tab 屏带 `has-tab`）；
+ *   左右 18dp、上 2dp 恒定。滚动见文件头口径 3。
+ * · [footer] 对应运行页的 `.composer-dock`（在 `.scroll-root` **之后**、TabBar 之前）。
+ * · [glow] 只在 home / run 两屏出现。
+ */
+@Composable
+fun AppScaffold(
+    modifier: Modifier = Modifier,
+    glow: ShellGlow? = null,
+    header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+    tabBar: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = SoforgeTheme.colors
+    val baseColor = colors.bg
+    val glowColor = colors.heroGlow
+    val hasTab = tabBar != null
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(color = baseColor)
+                if (glow != null) {
+                    val center = Offset(size.width * glow.centerX, glow.centerY.toPx())
+                    val radius = glow.radius.toPx()
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor, glowColor.copy(alpha = 0f)),
+                            center = center,
+                            radius = radius
+                        ),
+                        center = center,
+                        radius = radius
+                    )
+                }
+            }
+    ) {
+        if (header != null) header()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = 2.dp,
+                    bottom = if (hasTab) 38.dp else 28.dp
+                ),
+            content = content
+        )
+        if (footer != null) footer()
+        if (tabBar != null) tabBar()
+    }
+}
+
+/**
+ * [AppScaffold] 内容区的整屏滚动容器（对应 CSS `.scroll-root` 的 `overflow-y: auto`）。
+ * 列表屏请直接在自己的 `Column` 上做，不要套这个（嵌套滚动会崩）。
+ */
+@Composable
+fun ScrollRoot(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        content = content
+    )
+}

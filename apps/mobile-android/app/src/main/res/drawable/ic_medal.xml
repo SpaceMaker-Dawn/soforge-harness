@@ -1,0 +1,21 @@
+<!-- AUTO-GENERATED from design/mobile/index.html <symbol id="ic-medal"> — do not hand edit (§3.5 / RISK-11).
+     Monochrome: stroke/fill baked as black, callers tint via Icon(colorFilter)/Image(colorFilter). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:alpha="1.0">
+        <path android:pathData="M8.5 3h7l2.4 6.4M15.5 3h-7L6.1 9.4"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+        <path android:pathData="M6.4,15.6a5.6,5.6 0 1,0 11.2,0a5.6,5.6 0 1,0 -11.2,0"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+        <path android:pathData="m12 13 .9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2L9.1 15.2l2.1-.3z"
+        android:fillColor="#FF000000" />
+</vector>

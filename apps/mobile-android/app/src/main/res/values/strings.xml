@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A 组·工程外壳的 chrome 文案（§7 RISK-03 / §6.1 行 653）。
+  默认语言 = 简体中文（§9 Q-06：骨架只做 zh，values-en 留空壳）。
+
+  收录范围只到「外壳」为止，字面逐字取自 design/mobile（现读 JS，不按规格行号凑数）：
+  · status_*  ← js/core.js 的 `runStatusMeta`（运行中 / 待审批 / 已暂停 / 已停止 / 已完成），
+    被 `core/model/Run.kt` 的 `RunStatus.labelRes` 引用。
+  · tool_*    ← js/data.js:305-310 的 `TOOLS` 四枚 name/desc，
+    被 `core/data/seed/SoforgeData.kt` 的 `TOOLS` 引用（工具开关是 chrome，故外置）。
+  · tab_* / nav_aria / tab_create_aria ← js/screens.js:22-27 的 tabbar（工作台 / 任务 / 产物 / 设置 + 中央「新建」）。
+  · sheet_close_aria ← js/sheets.js:23 的 `.sheet-close` aria-label。
+
+  刻意**不**在这里预置各屏正文（首页问候语、Sheet 正文、Toast 文案、端切换的「手机端 / PC 端」标签等）：
+  它们属于 B / C 组的文件面，按 §6.1 的「同屏不共享文件」由各自那棒随屏新增，
+  避免 A 组替别人猜文案、也避免留下无引用死键。空壳占位两枚（shell_placeholder_body / sheet_close_aria）
+  除外——它们由外壳自身（ShellPlaceholder / SoforgeSheetHost）直接引用。
+-->
+<resources>
+    <string name="app_name">Soforge</string>
+
+    <!-- 运行状态（RunStatus.labelRes） -->
+    <string name="status_running">运行中</string>
+    <string name="status_waiting_approval">待审批</string>
+    <string name="status_paused">已暂停</string>
+    <string name="status_stopped">已停止</string>
+    <string name="status_completed">已完成</string>
+
+    <!-- 工具开关（SoforgeData.TOOLS） -->
+    <string name="tool_image">文生图</string>
+    <string name="tool_image_desc">调用本机 ComfyUI 出图</string>
+    <string name="tool_model">模型推理</string>
+    <string name="tool_model_desc">归纳、拆解与写作</string>
+    <string name="tool_files">工作区写盘</string>
+    <string name="tool_files_desc">写入章节、设定与素材</string>
+    <string name="tool_publish">外部发布</string>
+    <string name="tool_publish_desc">推送到店铺或平台草稿箱</string>
+
+    <!-- 底部主导航（TabRoots / KairoTabBar） -->
+    <string name="tab_home">工作台</string>
+    <string name="tab_tasks">任务</string>
+    <string name="tab_artifacts">产物</string>
+    <string name="tab_settings">设置</string>
+    <string name="tab_create">新建</string>
+    <string name="nav_aria">主导航</string>
+    <string name="tab_create_aria">发起新任务</string>
+
+    <!-- Sheet 外壳（`.sheet-close` 的 aria-label，js/sheets.js:23） -->
+    <string name="sheet_close_aria">关闭</string>
+
+    <!-- 外壳占位屏（B / C 组接入后删除本条） -->
+    <string name="shell_placeholder_body">%1$s 屏待 B 组接入，本屏只证明路由已注册。</string>
+</resources>

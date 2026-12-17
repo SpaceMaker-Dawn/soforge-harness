@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  夜间窗口层：与 values/themes.xml 同结构，只换底色与状态栏图标明暗。
+  注意应用内的 Dark / Light 是**显式二态偏好**（§5.3），不是跟随系统；本文件只影响冷启动那一帧。
+-->
+<resources>
+    <style name="Theme.Soforge" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/soforge_bg_dark</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

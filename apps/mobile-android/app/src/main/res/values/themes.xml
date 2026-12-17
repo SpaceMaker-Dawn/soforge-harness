@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主题（亮态默认，values-night 覆盖）。
+  父主题选平台 @android:style/Theme.Material.*：本骨架不引入 com.google.android.material 的 XML 主题库，
+  以免多一枚未经编译核验的依赖（§2.4「不引入」+ §7 RISK-02）。
+  Compose 侧的真实配色由 core/designsystem/theme/Theme.kt 决定，这里只定窗口底与状态栏，
+  避免冷启动闪白（RISK-13 边到边另由 enableEdgeToEdge() 处理）。
+-->
+<resources>
+    <style name="Theme.Soforge" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/soforge_bg_light</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

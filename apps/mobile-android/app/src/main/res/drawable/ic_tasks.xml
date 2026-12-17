@@ -1,0 +1,19 @@
+<!-- AUTO-GENERATED from design/mobile/index.html <symbol id="ic-tasks"> — do not hand edit (§3.5 / RISK-11).
+     Monochrome: stroke/fill baked as black, callers tint via Icon(colorFilter)/Image(colorFilter). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:alpha="1.0">
+        <path android:pathData="M9 6h11M9 12h11M9 18h11"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+        <path android:pathData="M4 6l1.3 1.3L7.5 5M4 12l1.3 1.3L7.5 11M4 18l1.3 1.3L7.5 17"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

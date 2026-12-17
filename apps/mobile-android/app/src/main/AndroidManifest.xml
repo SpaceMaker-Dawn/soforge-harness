@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Soforge 移动端骨架清单 — 规格来源：design/mobile-android/ARCHITECTURE.md §2.1 / §6.1
+  · 单 Activity（Compose 导航，见 navigation/SoforgeNavHost.kt）
+  · 主题走平台 Theme.Material.*（不依赖 material XML 库，见 res/values/themes.xml 顶部说明）
+  · 图标暂用被移植的精灵图 ic_mark（未生成 mipmap 启动图标，属 A 组已知缺口）
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 骨架阶段数据全部来自本地 seed（core/data/seed），零网络：因此不声明 INTERNET 权限。 -->
+
+    <application
+        android:name=".SoforgeApplication"
+        android:allowBackup="true"
+        android:icon="@drawable/ic_mark"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Soforge">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Soforge"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
