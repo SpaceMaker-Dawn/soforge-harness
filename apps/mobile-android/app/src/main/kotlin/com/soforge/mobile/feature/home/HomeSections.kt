@@ -54,6 +54,7 @@ import com.soforge.mobile.core.designsystem.component.Card
 import com.soforge.mobile.core.designsystem.component.CardVariant
 import com.soforge.mobile.core.designsystem.component.StatusPill
 import com.soforge.mobile.core.designsystem.component.rememberPress
+import com.soforge.mobile.core.designsystem.component.screenBleed
 import com.soforge.mobile.core.designsystem.icon.SoforgeIcon
 import com.soforge.mobile.core.designsystem.theme.EaseOutKairo
 import com.soforge.mobile.core.designsystem.theme.SoforgeColors
@@ -879,8 +880,9 @@ internal fun EmptyInline(text: String, icon: String, modifier: Modifier = Modifi
 /**
  * `.quick-scroll` 横向轨道（`styles-home.css:154-158`）——快速开始与预设库两轨共用。
  *
- * · `margin: 0 -18px` + `padding: 0 18px 4px` 的「出血再回正」：先抵消 `AppScaffold` 内容列的 18dp，
- *   再在滚动容器上补回来，于是首尾卡片与正文对齐、滚动时能贴到屏幕边
+ * · `margin: 0 -18px` + `padding: 0 18px 4px` 的「出血再回正」：先用 [screenBleed] 抵消 `AppScaffold`
+ *   内容列的 18dp（Compose 的 `padding` 不接受负值，故改宽度 + 位移），再在滚动容器上补回来，
+ *   于是首尾卡片与正文对齐、滚动时能贴到屏幕边
  *   （同 `ArtifactsScreen.kt` 里 `ArtifactFilterChips` 对 `.filter-chips` 的处理）。
  * · CSS `scroll-snap-type: x proximity` 在 `Row + horizontalScroll` 上没有对等物
  *   （snap fling 行为要 `LazyListState`）→ 不做，登记在回报偏差 6。
@@ -892,8 +894,7 @@ internal fun HomeRail(
 ) {
     Row(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = (-HomeMetrics.railBleed))
+            .screenBleed(HomeMetrics.railBleed)
             .horizontalScroll(rememberScrollState())
             .padding(start = HomeMetrics.railBleed, end = HomeMetrics.railBleed, bottom = HomeMetrics.railBottom),
         horizontalArrangement = Arrangement.spacedBy(HomeMetrics.railGap),

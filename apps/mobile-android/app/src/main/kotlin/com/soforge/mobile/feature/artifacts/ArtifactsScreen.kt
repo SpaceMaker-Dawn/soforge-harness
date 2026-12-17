@@ -36,6 +36,7 @@ import com.soforge.mobile.core.designsystem.component.Btn
 import com.soforge.mobile.core.designsystem.component.BtnVariant
 import com.soforge.mobile.core.designsystem.component.EmptyState
 import com.soforge.mobile.core.designsystem.component.ScrollRoot
+import com.soforge.mobile.core.designsystem.component.screenBleed
 import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
 import com.soforge.mobile.core.model.Artifact
 import com.soforge.mobile.core.model.Preset
@@ -189,9 +190,8 @@ private fun ArtifactFilterChips(
 
     Row(
         modifier = modifier
-            .fillMaxWidth()
             .padding(top = 14.dp)
-            .padding(horizontal = (-18).dp)
+            .screenBleed(18.dp)
             .horizontalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)

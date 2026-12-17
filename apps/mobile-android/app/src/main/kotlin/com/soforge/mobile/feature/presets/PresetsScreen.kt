@@ -44,6 +44,7 @@ import com.soforge.mobile.core.designsystem.component.EmptyState
 import com.soforge.mobile.core.designsystem.component.IconBtn
 import com.soforge.mobile.core.designsystem.component.IconBtnVariant
 import com.soforge.mobile.core.designsystem.component.TopBar
+import com.soforge.mobile.core.designsystem.component.screenBleed
 import com.soforge.mobile.core.designsystem.icon.SoforgeIcon
 import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
 import com.soforge.mobile.core.model.Preset
@@ -227,8 +228,8 @@ private fun PresetSearchField(
  * `.filter-chips` / `.filter-chip`（styles-home.css:242-253）——与产物页同一套 CSS 类，
  * 但 js 的两条 `data-action` 分属两屏，故各屏自持一份（同 `ArtifactsScreen.kt` 的说明，回报偏差 3）。
  *
- * · `margin: 14px -18px 0` + `padding: 0 18px 2px` 的「出血再回正」：先 `-18dp` 抵消
- *   [AppScaffold] 内容列的左右 18dp，再在滚动容器上补 18dp。
+ * · `margin: 14px -18px 0` + `padding: 0 18px 2px` 的「出血再回正」：先用 [screenBleed] 抵消
+ *   [AppScaffold] 内容列的左右 18dp（Compose 的 `padding` 不接受负值），再在滚动容器上补 18dp。
  * · 选中档 `--surface-inverse` 底 + `--text-inverse` 字 + 去描边，计数 `b` 降到 `opacity .6`。
  * · `role="group" aria-label="专家分组"` 与每枚 chip 的 `aria-pressed` 在 Compose 侧**没有**
  *   直接等价物（容器角色要用 `semantics { collectionInfo }`，选中态要用 `Modifier.selectable`）。
@@ -249,9 +250,8 @@ private fun PresetGroupChips(
 
     Row(
         modifier = modifier
-            .fillMaxWidth()
             .padding(top = 14.dp)
-            .padding(horizontal = (-18).dp)
+            .screenBleed(18.dp)
             .horizontalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)

@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -508,4 +509,29 @@ fun ScrollRoot(
         modifier = modifier.verticalScroll(rememberScrollState()),
         content = content
     )
+}
+
+/**
+ * 横向「出血」：把可用宽度再加左右各 [bleed]、并把内容左移 [bleed]，用于抵消 [AppScaffold]
+ * 内容列的左右内边距（对应 CSS `margin: 0 -18px`），于是横向轨道能贴到屏幕边、首尾卡片再靠
+ * 轨道自身的 `padding(start = bleed, end = bleed)` 回正。
+ *
+ * 这里不能用 `padding(horizontal = -18.dp)`：Compose 的 padding 拒绝负值，运行期在
+ * `Padding.kt` 的 `PaddingElement` 构造处抛
+ * `IllegalArgumentException: Padding must be non-negative`；而本模块随 Compose BOM 2024.12.01
+ * 固定在 foundation-layout 1.7.6，其 `Padding.kt` 未提供 `requiredPadding`（只有三枚 `padding`
+ * 重载与 `absolutePadding`）→ 用 [layout] 直接改写约束等价落地。
+ *
+ * 宽度只按**传入约束**加/减，不读窗口尺寸：于是既不依赖 `screenWidthDp` 的整型截断，也和
+ * [AppScaffold] 那两处 `padding(start/end = 18.dp)` 用同一套 `Dp → px` 取整，逐像素对齐屏幕左右界。
+ * 要求调用侧的传入约束有界（`Column` 的直接子项成立），故只能用在 `horizontalScroll` **之外**。
+ */
+fun Modifier.screenBleed(bleed: Dp): Modifier = layout { measurable, constraints ->
+    val extra = bleed.roundToPx()
+    val widened = constraints.copy(
+        minWidth = constraints.maxWidth + extra * 2,
+        maxWidth = constraints.maxWidth + extra * 2
+    )
+    val placeable = measurable.measure(widened)
+    layout(placeable.width, placeable.height) { placeable.place(-extra, 0) }
 }
