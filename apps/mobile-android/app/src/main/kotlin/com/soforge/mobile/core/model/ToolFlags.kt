@@ -1,5 +1,7 @@
 package com.soforge.mobile.core.model
 
+import androidx.annotation.StringRes
+
 /**
  * 工具开关（§4.4）。源 js/data.js:305-310 的 TOOLS 表：4 枚布尔，显示名 / 图标 / 说明在 [ToolMeta]。
  *

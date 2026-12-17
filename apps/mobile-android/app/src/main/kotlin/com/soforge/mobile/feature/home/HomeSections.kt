@@ -847,8 +847,11 @@ internal fun EmptyInline(text: String, icon: String, modifier: Modifier = Modifi
                 drawRoundRect(
                     color = stroke,
                     cornerRadius = CornerRadius(radius.toPx(), radius.toPx()),
-                    style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Butt),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+                    style = Stroke(
+                        width = 1.dp.toPx(),
+                        cap = StrokeCap.Butt,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+                    )
                 )
             }
             .padding(horizontal = HomeMetrics.inlinePadH, vertical = HomeMetrics.inlinePadV),

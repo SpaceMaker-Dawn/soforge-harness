@@ -59,9 +59,9 @@ fun EmptyState(
                     cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx()),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(
                         width = 1.dp.toPx(),
-                        cap = StrokeCap.Butt
-                    ),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+                        cap = StrokeCap.Butt,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+                    )
                 )
             }
             .clip(shape)
