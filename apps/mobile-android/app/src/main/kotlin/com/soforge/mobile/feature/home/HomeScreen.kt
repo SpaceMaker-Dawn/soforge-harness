@@ -23,7 +23,6 @@ import com.soforge.mobile.core.designsystem.component.SegOption
 import com.soforge.mobile.core.designsystem.component.ShellGlow
 import com.soforge.mobile.core.model.EndKind
 import com.soforge.mobile.core.model.RunStatus
-import com.soforge.mobile.core.model.Tone
 import com.soforge.mobile.core.state.SoforgeUiStateHolder
 import com.soforge.mobile.core.state.pendingFor
 import com.soforge.mobile.core.state.rememberElapsedLabel
@@ -39,11 +38,16 @@ import kotlinx.coroutines.launch
 /**
  * 工作台（§6.2 的 `feature/home`，蓝本 `design/mobile/js/screens.js:53-163` 的 `buildHome()`）。
  *
- * · 顶栏用共享件 [HomeTopBar]：`middle` 槽落在 `.brand-lockup` 内（与 CSS 的
- *   `brand-mark` + `brand-name` + `.mini-seg` 同序），因此**没有**改 `AppScaffold.kt`；
+ * · 顶栏用共享件 [HomeTopBar]：端切换 MiniSegment 落在 **`actions` 槽**、排在通知按钮之前
+ *   （2026-12-18 用户反馈：switch 移到右侧，右侧顺序＝switch → 铃铛 → 头像）。原型 CSS 里
+ *   `.mini-seg` 在 `.brand-lockup` 内（`screens.js:126-129`），这一改动是对原型的**刻意偏离**；
+ *   `HomeTopBar` 的 `middle` 槽本屏不再使用，共享件未改（§2.7 禁改 `core/designsystem`）。
  *   端切换只调 [SoforgeRepository.setEnd]——它按 §5.2 的调用序做完「设 end → 取该端池首项设
  *   workspace → 持久化」，本屏只负责订阅回流。候选池随端变（手机 3 / PC 2），
  *   任务与产物**不联动**（§5.4 的「明确不做」）。
+ * · 「快速开始」与「预设专家库」两条横向轨道已按用户反馈整块删除（首页只留问候 / 统计条 /
+ *   正在运行 / 待你处理 / 最近任务）；`HomeRail` 与 `QuickCard` 及其数据源随之退场，
+ *   发起创建仍走底部 `+`（[SoforgeNav.openCreate]）与预设页。
  * · 所有 Sheet 只发 [SheetSpec]（本体属 C 组）；导航一律经 [SoforgeNav]。
  * · `scroll-root.has-tab` 的底部留白由 [AppScaffold] 的 `tabBar != null` 分支给出，本屏只挂
  *   [ScrollRoot] 并 `weight(1f)`（同其余三屏）。
@@ -78,9 +82,9 @@ fun HomeScreen(
     val heroAgent = remember(presets, hero) { hero?.let { presetOfId(presets, it.agent) } }
     val heroPending = remember(pendingAprs, hero) { hero?.let { pendingAprs.pendingFor(it.id) } }
     val elapsed = hero?.rememberElapsedLabel(repository) ?: ""
-    val libPreview = remember(presets) { LIB_PREVIEW_IDS.mapNotNull { presetOfId(presets, it) } }
     val runById = remember(runs) { runs.associateBy { it.id } }
-    // js 的 `K.agentOf(r) || PRESETS[0]`：未命中回落首枚（与预览轨道的「跳过」不同口径，见回报偏差 6）
+    // js 的 `K.agentOf(r) || PRESETS[0]`：未命中回落首枚。首页的两条预设轨道已按用户反馈删除，
+    // 该回落现在只喂「待你处理」与「最近任务」两条腿
     val firstPreset = presets.firstOrNull()
 
     AppScaffold(
@@ -89,8 +93,10 @@ fun HomeScreen(
         header = {
             HomeTopBar(
                 brandName = HomeCopy.BRAND,
-                middle = {
-                    // screens.js:126-129 —— 两项的 key 用 wire 值（pc / mobile），与 EndKind.fromWire 同形
+                actions = {
+                    // 2026-12-18 用户反馈：端切换从品牌组（`middle` 槽）移到动作组**首位**，排在铃铛左边。
+                    // HomeTopBar 的 actions 本身就在 Row 内（`spacedBy(actionsGap)`），三子项直排即可
+                    // 两项的 key 用 wire 值（pc / mobile），与 EndKind.fromWire 同形（screens.js:126-129）
                     MiniSegment(
                         options = listOf(
                             SegOption(EndKind.Pc.wire, HomeCopy.END_PC),
@@ -109,8 +115,6 @@ fun HomeScreen(
                             }
                         }
                     )
-                },
-                actions = {
                     IconBtn(
                         onClick = { SoforgeNav.push(navController, sheets, Routes.NOTIFICATIONS) },
                         icon = "bell",
@@ -189,46 +193,6 @@ fun HomeScreen(
                         )
                     }
                 }
-            }
-
-            SectionHead(title = HomeCopy.SECTION_QUICK, eyebrow = HomeCopy.EYEBROW_TEMPLATES)
-            HomeRail {
-                QUICK_STARTS.forEach { quick ->
-                    QuickCard(
-                        title = quick.title,
-                        text = quick.text,
-                        badgeIcon = presetOfId(presets, quick.presetId)?.icon,
-                        badgeTone = presetOfId(presets, quick.presetId)?.tone ?: Tone.Neutral,
-                        plusIcon = "plus",
-                        // data-preset 走的是 js 的**别名**（character / novel / …），与 Routes.create(presetId)
-                        // 同形制（CreateDraft.BLANK_PRESET_ID == "blank" 亦是别名），故传 key 不传 id
-                        onClick = { SoforgeNav.openCreate(navController, sheets, quick.key) }
-                    )
-                }
-            }
-
-            SectionHead(
-                title = HomeCopy.SECTION_LIBRARY,
-                // screens.js:156 的「全部 ${PRESETS.length} 位」——条数现读，不写字面 15
-                linkText = HomeCopy.LINK_ALL_PREFIX + presets.size + HomeCopy.LINK_LIBRARY_SUFFIX,
-                onLinkClick = { SoforgeNav.push(navController, sheets, Routes.PRESETS) }
-            )
-            HomeRail {
-                libPreview.forEach { preset ->
-                    QuickCard(
-                        title = preset.name,
-                        text = preset.topic + HomeCopy.ROW_SEP + summaryOf(preset),
-                        badgeIcon = preset.icon,
-                        badgeTone = preset.tone,
-                        onClick = { sheets.open(SheetSpec.preset(preset.id)) }
-                    )
-                }
-                QuickCard(
-                    title = HomeCopy.LIB_TAIL_TITLE,
-                    text = presets.size.toString() + HomeCopy.LIB_TAIL_TEXT_SUFFIX,
-                    plusIcon = HomeCopy.LIB_TAIL_ICON,
-                    onClick = { SoforgeNav.push(navController, sheets, Routes.PRESETS) }
-                )
             }
 
             SectionHead(

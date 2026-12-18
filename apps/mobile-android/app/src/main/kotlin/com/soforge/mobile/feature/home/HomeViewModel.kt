@@ -65,18 +65,17 @@ internal object HomeCopy {
     const val STAT_PENDING_LABEL = "待审批"
     const val STAT_DONE_LABEL = "已完成"
 
-    /** 五个分区头（`:150-158`）。 */
+    /**
+     * 分区头（原型 `:150-158` 本是五个：正在运行 / 待你处理 / 快速开始 / 预设专家库 / 最近任务）。
+     * 2026-12-18 用户反馈「首页不需要大篇幅的花费板块」→ 两条横向轨道整块退场，首页只留三个头。
+     */
     const val SECTION_RUNNING = "正在运行"
     const val SECTION_PENDING = "待你处理"
-    const val SECTION_QUICK = "快速开始"
-    const val SECTION_LIBRARY = "预设专家库"
     const val SECTION_RECENT = "最近任务"
     const val EYEBROW_LIVE = "LIVE NOW"
     const val EYEBROW_NEXT = "UP NEXT"
-    const val EYEBROW_TEMPLATES = "TEMPLATES"
     const val LINK_INBOX = "收件箱"
     const val LINK_ALL_PREFIX = "全部 "
-    const val LINK_LIBRARY_SUFFIX = " 位"
 
     /** `.run-hero`（`:74-83`）。 */
     const val KICKER_LIVE = "LIVE"
@@ -97,44 +96,9 @@ internal object HomeCopy {
     const val EMPTY_INLINE_ICON = "check-circle"
     const val EMPTY_INLINE_TEXT = "没有待审批的操作，专家在写盘、批量出图或发布前会提醒你。"
 
-    /** 预设库轨道末位的「浏览专家库」卡（`:104-107`）。条数取运行时的 `presets().size`，不写字面 15。 */
-    const val LIB_TAIL_ICON = "grid"
-    const val LIB_TAIL_TITLE = "浏览专家库"
-    const val LIB_TAIL_TEXT_SUFFIX = " 位内置预设 · 按领域分组"
-
     /** `.task-row-sub` 的时间段兜底（`:116` 的 `r.createdAtLabel || '刚刚'`）。 */
     const val CREATED_FALLBACK = "刚刚"
 }
-
-/**
- * 快速开始的一格（`screens.js:44-50` 的 `QUICK`）。
- *
- * · [key] 是 js `DRAFT_PRESETS` 的**别名**（`character` / `novel` / …），不是预设 id；
- *   js 把它原样塞进 `data-preset` → `openCreate(key)` → `makeDraft(key)`。
- *   Kotlin 侧 `Routes.create(presetId)` 沿用同一形制（`CreateDraft.BLANK_PRESET_ID == "blank"`
- *   就是别名而非 id），故导航传 [key]，徽标查表传 [presetId]。
- * · js 的 `makeDraft` 还会预填一句目标文案（`flows2.js:500-508`）——那属发起页的屏内草稿态
- *   （§6.2 的 `feature/create`），本屏只把 key 交出去。
- */
-internal data class QuickStart(
-    val key: String,
-    val presetId: String,
-    val title: String,
-    val text: String
-)
-
-/** 五枚快速开始卡，次序与字面逐字对齐 `screens.js:44-50`（不按计数或分组排）。 */
-internal val QUICK_STARTS: List<QuickStart> = listOf(
-    QuickStart("character", "agent-character", "主角定妆 + 三视图", "视觉设定 · 从章节提取设定再出图"),
-    QuickStart("novel", "agent-novelist", "续写下一章", "内容统筹 · 章节正文与设定要点"),
-    QuickStart("storyboard", "agent-storyboard", "把章节拆成分镜", "分镜统筹 · 镜序、提示词与拍摄理由"),
-    QuickStart("ecommerce", "agent-ecommerce", "商品成套配图", "商业素材 · 主图与场景留白位"),
-    QuickStart("blank", "agent-novelist", "从空白开始", "自己写目标，再挑一位专家")
-)
-
-/** 预设专家库轨道的 5 枚预览（`screens.js:62` 的 id 清单字面 + 次序）。 */
-internal val LIB_PREVIEW_IDS: List<String> =
-    listOf("agent-character", "agent-novelist", "agent-storyboard", "agent-ecommerce", "agent-artist")
 
 /**
  * 主卡（hero）的选择链（`screens.js:59`）：running → paused → waiting_approval → 首枚。
@@ -189,15 +153,6 @@ private fun weekdayCn(day: DayOfWeek): String = when (day) {
 internal fun endLabelOf(end: EndKind): String = if (end == EndKind.Pc) "PC 端" else "手机端"
 
 /**
- * `sumOf`（`screens.js:35-38`）：取 tagline 第一个「；」段的首句，超 30 字截断加省略号。
- * 截断阈值与分隔符都是原型字面，不做「按词边界」的改良。
- */
-internal fun summaryOf(preset: Preset): String {
-    val first = preset.tagline.split('；').first().split('。').first()
-    return if (first.length > 30) first.take(30) + "…" else first
-}
-
-/**
  * `currentWorkspace()`（`core.js:93`）：在该端候选池里按 id 命中，未命中落池首。
  * 空池理论上不会发生（`DemoRepository.workspacePool` 已按 `core.js:88-92` 兜底整表首枚），
  * 故返回可空由调用方决定不渲染，而不是在这里再造一层回落。
@@ -207,8 +162,9 @@ internal fun currentWorkspaceOf(pool: List<Workspace>, workspaceId: String): Wor
 
 /**
  * 按 id 解析预设（`screens.js:10` 的 `presetOf`，与 [com.soforge.mobile.feature.tasks.agentOf] 同族）。
- * 与 js 的差别：js 未命中回落 `PRESETS[0]`，这里返回 null 交调用方跳过该格
- * ——预览轨道只有 5 枚已知 id，回落成首项会把同一位专家画两遍（回报偏差 6）。
+ * 与 js 的差别：js 未命中回落 `PRESETS[0]`，这里返回 null 交调用方决定——「正在运行」的主卡
+ * 未命中就不出徽标，「待你处理 / 最近任务」两条腿各自在调用侧回落首枚（`HomeScreen.kt` 的
+ * `firstPreset`）。首页原「预设专家库」预览轨道是「跳过」口径，该轨已按用户反馈删除。
  */
 internal fun presetOfId(presets: List<Preset>, id: String): Preset? =
     presets.firstOrNull { it.id == id }

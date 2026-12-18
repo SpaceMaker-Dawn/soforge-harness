@@ -95,7 +95,8 @@ internal object CreateCopy {
  * 快速开始的别名 → 预设 id + 预填目标（`design/mobile/js/data.js:336-342` 的 `DRAFT_PRESETS`）。
  *
  * 键是 js `data-preset` 的**别名**（`character` / `novel` / …），与 `Routes.create(presetId)`
- * 传进来的那段路径参数同形制（`feature/home` 的 `QUICK_STARTS` 亦传别名）。
+ * 传进来的那段路径参数同形制（首页「快速开始」轨道已按用户反馈删除，别名仍由
+ * tasks / artifacts / inbox 三屏的 `CREATE_PRESET_ID` 进来：`"character"` ×2 与 `"novel"`）。
  * 未命中的键按 js `DRAFT_PRESETS[key] || { preset: key, goal: '' }` 处理：把键**当作预设 id**、
  * 目标留空——所以从预设卡「用这位专家发起」也走同一入口，不需要第 6 个别名。
  */

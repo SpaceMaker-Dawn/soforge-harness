@@ -120,12 +120,14 @@
 | 11 | 端切换的 UI（设置页 segmented + 「手机端 / PC 端」标签）属 B 组，A 组只落 `EndKind` / `workspacePool(end)` 过滤与 `SettingsStore.setEnd`，不留死键 | `res/values/strings.xml` 头注 |
 | 12 | 关于 Sheet 的 `VALUE_FONT` 仍念「Space Grotesk / Noto Sans SC / JetBrains Mono」，而按行 7 本包不携带字体 ⇒ 界面在宣称未打包的字族（真机实测落系统默认 + `FontFamily.Monospace`）。2026-12-18 真机腿复核后**按刻意的原型自述串保留**，改法（动态化或换文案）属收口棒 | `feature/sheet/AboutSheet.kt` 文件头 C-23 注 + §8 |
 | 13 | 关于 Sheet 的 `VALUE_VERSION = "v0.9.4 · prototype"` 与 `VALUE_VIEWPORT = "390 × 844 · 移动端"` 对 App 为假（现盘是 `versionName 0.1.0-shell`、真机视口 984×2132），但与原型逐字一致；`BuildConfig` 在本模块源码里 **0 处引用**，故动态化得先开 `buildConfig` 特性 | `app/build.gradle.kts` `versionName` 注 + 状态行 3 |
+| 14 | 首页**删掉**「快速开始」与「预设专家库」两条横向轨道（原型 `screens.js:154-157` 有），并把端切换分段开关从顶栏品牌组移到右侧动作组首位——右侧顺序＝switch → 铃铛 → 头像。用户 2026-12-18 反馈原话「首页不需要大篇幅的花费板块」+「switch 按钮放到右边」；`HomeTopBar` 的 `middle` 槽因此本屏不再使用，共享件未改 | `feature/home/HomeScreen.kt` 头注 + §8.1 |
 
 ## 6. 已知缺口与未验证面
 
 - **编译面已闭合**（§3.1）：`:app:assembleDebug` 通过，语法 / API 名 / `@OptIn` 覆盖 / material3 `1.3.1`
-  里各组件的参数形制都过了编译器。**运行时面已开第一腿**（§8：2026-12-18 模拟器冷启动 + 首页轨道 + 主题双向），
-  三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验。
+  里各组件的参数形制都过了编译器。**运行时面已开两腿**（§8 首腿 + §8.1 首页精简批复测，同为 2026-12-18 模拟器），
+  三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验；
+  其中「快捷卡叠压」与「首页轨道出血」两读的宿主构件（`HomeRail` / `QuickCard`）已在同日第二批随首页精简删除，读数转历史。
   **仍未证的运行期面**：12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` 与 `ToastHost` 经宿主可达、
   导航栏与手势区留白、TalkBack 读屏表现、`create` / `run` / `tasks` / `inbox` / `notifications` 五屏的滚动与空态。
 - **AGP 8.7.3 跑在 Gradle `9.8.2` 上是「实测可用」而非「官方背书」**：构建会打
@@ -171,6 +173,9 @@
   `design-preview` 未被 gitignore，证据别往那儿写）。
   本节三条读数（V-1 / V-2 / V-3）末次取样件 = `app-debug.apk` `11,701,774` 字节 / md5
   `2cb4ba3ebe5e83e212bfea85d4ba9b65`（按 §3.1，这两枚只作装机件溯源，不作锁）。
+- ⚠ **时效**：本节 V-1 与 V-2 的**首页**读数取样自上面那枚装机件，其宿主构件 `HomeRail` / `QuickCard`
+  已在同日第二批随首页精简删除（§5 行 14）⇒ 这两条首页读数**转历史**，现态复测见 §8.1。
+  V-2 的跨屏腿（预设页 chip 轨 / 产物页 chip 行）与 V-3 状态栏读数的构件都还在，仍为现态。
 - **冷启动**：`am force-stop com.soforge.mobile` → `logcat -c` → `am start -W -n com.soforge.mobile/.MainActivity`
   → `logcat -d` 筛 `FATAL|AndroidRuntime` **0 行**（该次总行数 175）、`logcat -d -b crash` **0 行**、
   `pidof` 有值、`mCurrentFocus=com.soforge.mobile/.MainActivity`（两次取样的 logcat 总行数 175 / 141）。
@@ -201,3 +206,38 @@
 - 本腿**未覆盖**：12 型 Sheet 三段语义、`ToastHost` 调用、导航栏 / 手势区留白、TalkBack、
   `create` / `run` / `tasks` / `inbox` / `notifications` 五屏滚动与空态；字体回落与关于 Sheet 的
   版本 / 视口字面按 §5 行 7 / 12 / 13 是刻意取舍，本腿只登记不改。
+
+### 8.1 首页精简批复测（同日第二批，装机件 `16485618a658918be7913ffb318e96c2` / 11,701,774 字节）
+
+- 构建：`:app:assembleDebug` **`GRADLE_RC=0`**（`35 actionable tasks: 4 executed, 31 up-to-date`，重跑的是
+  `compileDebugKotlin` / `dexBuilderDebug` / `mergeProjectDexDebug` / `packageDebug`）；随后强制
+  `:app:compileDebugKotlin --rerun` **`RERUN_RC=0`**，30 行日志里 `e:` / `w:` **各 0 行**。
+- 装机件代次自证（不信 mtime）：解包 13 枚 `classes*.dex` 明文搜字面——已删的「快速开始」/「主角定妆」/「TEMPLATES」
+  **0 次**，保留的「正在运行」/「待你处理」/「最近任务」/「切换端工作区」各 **1 次**；「预设专家库」剩 3 次与
+  「浏览专家库」剩 1 次逐条归因后都是在用文案（预设页标题 `PresetsViewModel.TITLE`、设置页出口
+  `SettingsViewModel.PRESETS_TITLE`、收件箱空态 `TasksViewModel.EMPTY_BODY`、`PresetSheet.BROWSE`）。
+- 冷启动（**无 uiautomator 介入**）：`am force-stop` → `logcat -c` → `am start -W` → `logcat -d` 筛
+  `FATAL|AndroidRuntime` **0 行**（该次总行数 141）、`logcat -d -b crash` **0 行**、
+  `topResumedActivity=com.soforge.mobile/.MainActivity`、进程存活。同会话跑过 dump 之后同一筛法命中 90 行，
+  按 §8 的判据属 dump 噪声，不计。
+- **改动 1（开关移到右侧）**：顶栏节点按 x 升序＝品牌 `soforge [144,323]` → `PC [522,557]` → `手机 [605,659]` →
+  铃铛 `[737,787]` → 头像 `L [832,937]`（屏宽 984，内容栏 `[47,937]`）⇒ 右侧次序 switch→铃铛→头像 **PASS**、
+  品牌仍左对齐、开关落在屏幕右半。开关文本右缘→铃铛左缘 **78px**：`actionsGap` 是 7dp（18.4px），差额是
+  `MiniSegment` 的容器内衬与描边盒（uiautomator 报的是**文本节点**而非容器框）⇒ 口径差，不是新间距缺陷。
+- **改动 2 / 3（两条轨道删除）**：浅色首屏、浅色到底、暗色首屏三次 dump 里 `HorizontalScrollView` 节点数都 **0**
+  （§8 取样时同一屏有 **2** 枚：`[47,290][937,622]` 与 `[47,777][937,1109]`，各 890×332，见 `fix/final-readings.log`）；
+  被删的九条文案（快速开始 / 预设专家库 / 浏览专家库 / 主角定妆 / 续写下一章 /
+  把章节拆成分镜 / 商品成套配图 / 从空白开始 / TEMPLATES）在 `text` 与 `content-desc` 上 **0 残留**。
+  页面确实变紧凑：**一次向下滑动即到底**（第 2–4 次滑动「最近任务」头恒在 `y=1175`，读数不再前进），
+  到底帧同时完整容「待你处理」3 行 + 「最近任务」4 行，末卡下缘与 tab 栏之间只剩留白。
+- **换槽后端切换仍可达**：点 `PC` → 工作区无障碍名变「切换工作区（当前 ~/projects/dawn-forge · PC 端）」；
+  点回 `手机` → 变「切换工作区（当前 「黎锻」IP 设定库 · 手机端）」⇒ `setEnd` 的换池 + 取该端池首项仍生效（§5.4）。
+- **主题双向未回退**（V-3 同判据复测）：暗色 `pageBg=#080b09`、状态栏带 `[700,6]–[983,64]` 消色差近白像素
+  **2988**；翻回浅色 `pageBg=#f1f3ea`、近白 **0**（同带近黑字形 2907）⇒ 与 §8 V-3 同结论。设备侧持久态已复原浅色。
+- 证据件（**不入库**，`C:/Users/jsong/.qoder/tmp/1119-emulator/home-edit/shots/`）：`home-01-light-full.png`
+  浅色整屏、`home-02-after-switch-pc.png`、`home-03-light-bottom.png` 到底帧、`home-04-dark-full.png` 暗色整屏、
+  `home-05-light-restored.png` 复原浅色、`home-06-topbar-light-crop.png` 与 `home-07-topbar-dark-crop.png`
+  顶栏特写（1888×240，肉眼核 switch→铃铛→头像）。
+- 本腿**未证 / 未取**：端切换的动态 Toast（`HomeScreen.kt` 的 `TODO(F-1)` 仍未落，`ToastSpec` 要 `@StringRes`）；
+  删除前两轨的「到底前」高度对照（旧装机件已被同路径覆盖，未回装）；`create` / `run` / `tasks` / `inbox` /
+  `notifications` 五屏滚动与空态沿用 §8 的未覆盖清单。

@@ -5,19 +5,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,11 +46,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.soforge.mobile.core.designsystem.component.AgentBadge
 import com.soforge.mobile.core.designsystem.component.BadgeSize
-import com.soforge.mobile.core.designsystem.component.Card
-import com.soforge.mobile.core.designsystem.component.CardVariant
 import com.soforge.mobile.core.designsystem.component.StatusPill
 import com.soforge.mobile.core.designsystem.component.rememberPress
-import com.soforge.mobile.core.designsystem.component.screenBleed
 import com.soforge.mobile.core.designsystem.icon.SoforgeIcon
 import com.soforge.mobile.core.designsystem.theme.EaseOutKairo
 import com.soforge.mobile.core.designsystem.theme.SoforgeColors
@@ -76,7 +69,8 @@ import com.soforge.mobile.core.state.isRunDone
  *
  * 与 [com.soforge.mobile.feature.tasks.TaskRunCard]、[com.soforge.mobile.feature.notifications.NotifRow]
  * 同一口径：**包内** composable（§2.7 禁改 `core/designsystem`），度量逐条按 CSS 字面钉住；
- * A 组已提供的共享件（[Card] / [AgentBadge] / [StatusPill] / [rememberPress]）一律直接复用。
+ * A 组已提供的共享件（[AgentBadge] / [StatusPill] / [rememberPress]）一律直接复用。
+ * （`.quick-card` 曾复用的 `Card` 随首页两条轨道一并退场，见 [HomeScreen] 的头注。）
  */
 
 /**
@@ -168,16 +162,6 @@ internal object HomeMetrics {
     /** `.approval-row + .approval-row { margin-top: 8px }`（:136）。 */
     val aprRowGap = 8.dp
 
-    /** `.quick-scroll { gap: 9px; margin: 0 -18px; padding: 0 18px 4px }`（:154-157）。 */
-    val railGap = 9.dp
-    val railBleed = 18.dp
-    val railBottom = 4.dp
-
-    /** `.quick-card { flex: 0 0 144px }`（:160）+ `.quick-card .agent-badge { margin-bottom: 9px }`（:165）+ `.quick-plus { 15px }`（:168）。 */
-    val cardWidth = 144.dp
-    val badgeBottom = 9.dp
-    val plusSize = 15.dp
-
     /** `.task-list { r18; padding: 3px 12px }`（:170）。 */
     val listPadH = 12.dp
     val listPadV = 3.dp
@@ -220,9 +204,6 @@ private val ApprovalSubStyle = TextStyle(fontSize = 10.5.sp)
 /** `.task-row-title` 12.5 / 600 与 `.task-row-sub` 10.5（`:177-178`）。 */
 private val TaskRowTitleStyle = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.W600)
 private val TaskRowSubStyle = TextStyle(fontSize = 10.5.sp)
-
-/** `.quick-card p` 10.5 / 1.45（`:167`，行高 = 10.5 × 1.45）；标题用 `type.cardStrong`（12.5 / 600 同值）。 */
-private val QuickDescStyle = TextStyle(fontSize = 10.5.sp, lineHeight = 15.225.sp)
 
 /** `.empty-inline` 12px（`:150`）。 */
 private val InlineNoteStyle = TextStyle(fontSize = 12.sp)
@@ -874,100 +855,6 @@ internal fun EmptyInline(text: String, icon: String, modifier: Modifier = Modifi
     ) {
         SoforgeIcon(name = icon, size = HomeMetrics.inlineIcon, tint = colors.green)
         Text(text = text, color = colors.text2, style = InlineNoteStyle)
-    }
-}
-
-/**
- * `.quick-scroll` 横向轨道（`styles-home.css:154-158`）——快速开始与预设库两轨共用。
- *
- * · `margin: 0 -18px` + `padding: 0 18px 4px` 的「出血再回正」：先用 [screenBleed] 抵消 `AppScaffold`
- *   内容列的 18dp（Compose 的 `padding` 不接受负值，故改宽度 + 位移），再在滚动容器上补回来，
- *   于是首尾卡片与正文对齐、滚动时能贴到屏幕边
- *   （同 `ArtifactsScreen.kt` 里 `ArtifactFilterChips` 对 `.filter-chips` 的处理）。
- * · CSS `scroll-snap-type: x proximity` 在 `Row + horizontalScroll` 上没有对等物
- *   （snap fling 行为要 `LazyListState`）→ 不做，登记在回报偏差 6。
- */
-@Composable
-internal fun HomeRail(
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit
-) {
-    Row(
-        modifier = modifier
-            .screenBleed(HomeMetrics.railBleed)
-            .horizontalScroll(rememberScrollState())
-            .padding(start = HomeMetrics.railBleed, end = HomeMetrics.railBleed, bottom = HomeMetrics.railBottom),
-        horizontalArrangement = Arrangement.spacedBy(HomeMetrics.railGap),
-        content = content
-    )
-}
-
-/**
- * `.quick-card`（`screens.js:96-107`）——两种卡共用同一形制：
- * 快速开始带徽标与 `+` 角标，预设库带徽标不带角标，轨道末位「浏览专家库」反之。
- *
- * · 外壳复用共享件 [Card]（`variant = CardVariant.Quick`：r17 + `--surface`/`--border` + `:active` scale .97）。
- *   两处与 CSS 的已知落差登记在回报偏差 6：`CardMetrics.padding(Quick)` 是 `start 11 / top 12`，
- *   CSS 是 `padding: 11px 12px 12px`（上 11、左右 12），两值被互换；CSS 的 `:active` 还把
- *   `border-color` 转 `--border-strong`（`:164`），`Card` 只做了缩放。
- * · `flex: 0 0 144px` → [Modifier.width] 钉住。轨道内 `align-items: stretch` 的等高效果不做
- *   （横向滚动容器上取子项 intrinsic 高度代价高，且标题/描述都已夹紧行数），差登记同条偏差。
- * · **内容必须自带纵向容器**：[Card] 的内容槽是 `BoxScope`（`Card.kt:71` 收 `@Composable BoxScope.() -> Unit`、
- *   内部就是一个 `Box`），徽标 / 标题 / 描述若不包 `Column` 会**叠在同一层**（真机实测：标题被挤到 8px 高、
- *   三行文字互相压字）。因此纵向排布归本函数，[Card] 只管「底 + 边 + 圆角 + 内间距」（§2.7 分工）。
- * · `.quick-plus` 是 `position: absolute; top: 11px; right: 10px`（`:168`）——正是要留在 [Card] 的
- *   Box 层作叠层，故不进 `Column`，用 `align(Alignment.TopEnd)` 取角位；与 CSS 的边框盒差约 2dp，不额外偏移。
- */
-@Composable
-internal fun QuickCard(
-    title: String,
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    badgeIcon: String? = null,
-    badgeTone: Tone = Tone.Neutral,
-    plusIcon: String? = null
-) {
-    val colors = SoforgeTheme.colors
-    val type = SoforgeTheme.typography
-
-    Card(
-        modifier = modifier.width(HomeMetrics.cardWidth),
-        variant = CardVariant.Quick,
-        onClick = onClick
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (badgeIcon != null) {
-                AgentBadge(
-                    icon = badgeIcon,
-                    tone = badgeTone,
-                    modifier = Modifier.padding(bottom = HomeMetrics.badgeBottom)
-                )
-            }
-            Text(
-                text = title,
-                color = colors.text,
-                style = type.cardStrong,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = text,
-                modifier = Modifier.padding(top = 3.dp),
-                color = colors.text3,
-                style = QuickDescStyle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (plusIcon != null) {
-            SoforgeIcon(
-                name = plusIcon,
-                modifier = Modifier.align(Alignment.TopEnd),
-                size = HomeMetrics.plusSize,
-                tint = colors.text3
-            )
-        }
     }
 }
 
