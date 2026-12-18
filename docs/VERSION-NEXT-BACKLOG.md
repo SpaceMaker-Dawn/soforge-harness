@@ -55,7 +55,7 @@
 | 事项 | 状态 | 待办落点／说明 |
 | --- | --- | --- |
 | 协议 `AppLocale`／`isAppLocale` 从六值收窄为三值（zh-CN／en-US／ko-KR） | 待拍板 | 收窄改枚举触红线，需单独授权；当前由 `apps/desktop/tests/domain/locale-surface-retired.test.ts` 锁住缺口 |
-| `apps/mobile-android` 英文 `strings.xml` 注释仍写「六语」现在时假话 | 未实现 | 手机侧禁写面，另册处置 |
+| `apps/phone` 英文 `strings.xml` 注释仍写「六语」现在时假话 | 未实现 | 手机侧禁写面，另册处置 |
 | 真机三臂（切档一致／首帧与写回／后备页）与全量 `npm test`／`build`／`smoke:desktop` 终盘读数 | 未执行 | 见 `docs/02-需求/1118-三语适配收敛/` 方案验收 |
 
 ## 5. 桌面骨架、会话链与既有批次尚未验证的面
@@ -89,7 +89,7 @@
 | NX-05 | 8 枚资产智能体塌成 Skill 包 | 在 `packages/harness-skill/skills/<角色>/SKILL.md` 建 `kind: skill` 包（字段词表、写作口径、无 `tool` 键、界面不暗示出图）；字段常量留在 `identity.ts` 供对账；从 `AGENT_IDENTITY_RECORDS`/`AGENT_PRESET_MANIFEST` 移除 8 条 `carrier:'asset'` 记录；设置页面「技能管理」承载 | 15→7 预设、`check:ai`/词表闸/按 id 用例重签；资产条目不出现于 Agent 预设清单；技能列表出现 8 枚角色技能且无 `tool` 声明 | 触碰装配清单（37→29）、`HARNESS_BUNDLES.agents`、词表闸几乎全建在资产 8 枚上（1117 N-12）；需一次性重签，不可留别名 |
 | NX-06 | 1117 存储残余 | `host/src/main/workspace-db.ts` 去 `listAgentRunsByParent`/`parent_run_id` 读写腿；`host/src/main/harness-agent-host.ts` 去快照 `parentRunId` 透传；`host/src/main/bindings/ipc/agent-ipc.ts` 与 `packages/harness-protocol/src/desktop-ipc.ts` 去 `parentRunId` 载荷键；`dispatchedByRunId` 入参/内存记录位清除 | 代码内 `parentRunId`/`parent_run_id`/`dispatchedByRunId` 生产面 0 命中；`agent_runs` 读写与用例重签；`SCHEMA_VERSION` 本批不动 | 涉及已入库契约字段删减，须用户授权；抬版 7→8 单独批 |
 | NX-07 | 长任务界面呈现（基础已落码＋真机两视口已走查） | 已落码：`SessionLongTaskCard` 会话流进度卡 + `WorkspaceAgentCard` 紧凑条 + 三语词条 + CSS，消费 `SessionProjection.longTask`；真机两视口读数见规范 §16.3。残留：单元 `conclusion` 字段 → `report_unit`/`unit` 事件载荷扩展 → 终态交付清单摘要卡；紧凑条/终态/空态真机臂（DOM 已绿） | DOM 用例已绿（`long-task-card-dom.test.tsx`）；真机主卡两档已取数；残留验收：结论卡、紧凑条/终态/空态真机读数 | 结论字段属事件载荷增量，须同步契约与三语；当前卡片只读、无额外操作入口；真机夹具依赖临时 profile 预置会话/投影，不替代真模型链路 |
-| NX-08 | 1118 协议枚举收窄 | `packages/harness-protocol/src/desktop-ipc.ts` 的 `AppLocale`/`isAppLocale` 六值→三值；同步类型与测试；`apps/mobile-android` 注释清理 | 枚举三值 + 退场锁翻正 + 全量门禁 | 枚举收窄触「只增不改义」红线，需单独授权；当前仅由退场锁标缺口 |
+| NX-08 | 1118 协议枚举收窄 | `packages/harness-protocol/src/desktop-ipc.ts` 的 `AppLocale`/`isAppLocale` 六值→三值；同步类型与测试；`apps/phone` 注释清理 | 枚举三值 + 退场锁翻正 + 全量门禁 | 枚举收窄触「只增不改义」红线，需单独授权；当前仅由退场锁标缺口 |
 | NX-09 | 真实模型端到端验证 | 配真实模型端点，跑多章连播、`report_unit` 调用序列、`read_workspace` 白名单、截断恢复、取消/续跑与进度事件回放；记录报告不进仓 | LT-14 与既有真机臂全部有读数；失败臂可复现 | 本机无模型密钥；耗时；不计入机检通过面 |
 | NX-10 | 工具/工作流扩展外延 | 工具管理页 ↔ 工作流页联动；`TOOL_WORKFLOW_TEMPLATES` 升为「后端 × 工具 → 模板」；模板目录纳入 z-image 等新后端（见 DESIGN-PRESET-SPEC §17） | 预设 frontmatter 零改动可换后端；工具 id 语义不变；管理页可读回绑定关系 | 需新需求号与 UI 设计；不得改预设声明面 |
 

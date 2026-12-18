@@ -180,7 +180,7 @@ SoForge Harness 是「垂类 Super Agent 的 AI Harness 软件」（垂类版本
 
 | 层 | 现状（路径） | 目标态边界 | 不变量判据（可跑） |
 | --- | --- | --- | --- |
-| 形态层 | `apps/desktop`（Electron；UI 三语 zh-CN/en-US/ko-KR）；`apps/mobile-android` | 形态可换，协议不换 | `node scripts/check-package-boundaries.mjs`（8 条规则） |
+| 形态层 | `apps/desktop`（Electron；UI 三语 zh-CN/en-US/ko-KR）；`apps/phone` | 形态可换，协议不换 | `node scripts/check-package-boundaries.mjs`（8 条规则） |
 | 宿主 | `host/src/main/harness-kernel-host.ts`（启动 fail-closed）、`host/src/main/harness-plugins.ts`、`host/src/main/harness-bindings.ts`、`host/src/main/bindings/ipc/*` | 本机能力（ComfyUI、模型密钥、DB、原生确认）只在宿主 | `npm run check:ai`；`AGENTS.md` 密钥红线 |
 | 协议栈 | `packages/harness-protocol`（`AppLocale` 6 值）＋`packages/harness-*`（9 包） | 单一协议：`transport-ipc`→桌面，`transport-mcp`→外部（4 枚工具形状不变；冻结已解除，1093 D-09 第九轮） | `node scripts/contract-snapshot.mjs --check` |
 | 内核 | `packages/harness-core` | 只依赖 Cordis 与服务定义，不 import 实现包 | 包边界脚本＋六层依赖矩阵（domain 2／tool 3／skill 4／workflow 5／agent 6／runtime 7） |
@@ -392,11 +392,11 @@ find docs -name '*.md' | wc -l                                        # 114（�
 | 选项 | 内容 | 取舍 |
 | --- | --- | --- |
 | A | 只看 desktop（现状） | 聚焦；GAP-08（Web/CLI/mobile 未落地）保持 |
-| **B（推荐）** | 协议不动、宿主先通用化：`transport-ipc` 的 Electron 依赖剥成可替换宿主适配；Web／CLI 作为第二形态 B5 之后评估；`apps/mobile-android` 维持同协议客户端 | 只立边界与不变量，不排形态批次；未来可复用 |
+| **B（推荐）** | 协议不动、宿主先通用化：`transport-ipc` 的 Electron 依赖剥成可替换宿主适配；Web／CLI 作为第二形态 B5 之后评估；`apps/phone` 维持同协议客户端 | 只立边界与不变量，不排形态批次；未来可复用 |
 | C | 现在开 Web／CLI 形态批 | 分散本轮主轴 |
 
 - **推荐默认**：B（**纯边界声明**，不排首版批次；唯一潜在施工项＝`transport-ipc` 的 Electron 依赖剥离为可替换宿主适配，不排首版，最早 B5 后独立评估，若做另走五件套）。
-- **影响面**：`host/src/main/bindings/ipc/*`、`apps/desktop`（`transport-ipc` 宿主适配）、`apps/mobile-android`；`packages/harness-protocol` 不改。
+- **影响面**：`host/src/main/bindings/ipc/*`、`apps/desktop`（`transport-ipc` 宿主适配）、`apps/phone`；`packages/harness-protocol` 不改。
 - **授权**：否。
 
 ---
@@ -417,7 +417,7 @@ find docs -name '*.md' | wc -l                                        # 114（�
 | Q-09 | 资产→Skill 是否确认按 1117 既定形制执行（1117 D-22／NX-05）？ | A 按 1117 既定形制执行（`packages/harness-skill/skills/<角色>/SKILL.md` 建 `kind: skill` 包、无 `tool` 键、字段常量留 `packages/harness-agent/src/identity.ts`）／B 另定形制（选 B 即覆盖 1117 D-22 既定裁定，须用户重新裁定并改 1117 文档） | A | B2 | `packages/harness-agent/agents`、`packages/harness-skill/skills`、`scripts/check-agent-keywords.mjs` |
 | Q-10 | `contract-snapshot --write`（仅当改 MCP 工具面或 `HARNESS_SKILL_DESCRIPTOR_FIELDS`）与超出 1117 D-21 射程的 `AGENTS.md` 新红线句（B3 必改＝存储行 v7→v8／表数／去 `parent_run_id`／`idx_agent_runs_parent` 抬版史；候选＝§2／§3 插件与目录包红线句，视 B1／B4a 是否改动再定）是否随 B3 授权批放行？ | A 是（同批授权）／B 逐项单独批 | A | B3 | `AGENTS.md`、`packages/harness-protocol/src/index.ts`、`scripts/contract-snapshot.mjs`（**需单独授权**） |
 | Q-11 | 真模型 E2E（LT-14）的端点与密钥谁提供（NX-09）？ | A 用户提供桌面模型连接后跑／B 先用本地 mock 端点替代并记「非真机」 | A | B5 | `docs/DESIGN-LONG-TASK-SPEC.md` §14、B5 门禁 |
-| Q-12 | Web／CLI／移动多形态是否进本轮路线（D-08）？ | A 不进，只立边界／B 进 B5 | A | B5 | `apps/desktop`、`apps/mobile-android`、`host/src/main/bindings/ipc/*`、`transport-ipc` |
+| Q-12 | Web／CLI／移动多形态是否进本轮路线（D-08）？ | A 不进，只立边界／B 进 B5 | A | B5 | `apps/desktop`、`apps/phone`、`host/src/main/bindings/ipc/*`、`transport-ipc` |
 | Q-13 | 1115 在飞 `UNRESPONSIVE_GRACE_MS`（12_000，即 12 秒）取值是否签？ | A 签 12 秒／B 改值（作为 B0 子步骤先改 `host/src/main/renderer-recovery.ts` 再收口） | A | B0 | `host/src/main/renderer-recovery.ts` |
 
 **用户未答之前不落码**：上表任何 Q 关联的批次不得开工；已答项以用户答复为准回填本表，并在对应五件套取号后才开工。Q-03／Q-05／Q-07／Q-08a／Q-08b／Q-10 触及红线或需单独授权，即使答复「是」也须按 `AGENTS.md` §6 的单独授权口径逐项放行。
@@ -448,7 +448,7 @@ find docs -name '*.md' | wc -l                                        # 114（�
 | --- | --- | --- |
 | LT-14 真模型端到端 | **未执行**（本机无模型端点、无密钥） | `docs/DESIGN-LONG-TASK-SPEC.md` §14；NX-09 |
 | LT-12b 紧凑条／终态／空态真机臂 | 未执行（两视口几何与进度读数已取） | `docs/DESIGN-LONG-TASK-SPEC.md` §16.3 |
-| 1115／1118 真机臂、`apps/mobile-android` 注释 | 未执行 | `docs/VERSION-NEXT-BACKLOG.md` §4／§5 |
+| 1115／1118 真机臂、`apps/phone` 注释 | 未执行 | `docs/VERSION-NEXT-BACKLOG.md` §4／§5 |
 | 1115 `UNRESPONSIVE_GRACE_MS`（12 秒） | 待签 | `host/src/main/renderer-recovery.ts`；Q-13 |
 | 1117 未落码面（资产→Skill、插件身份摘除等） | 在飞未落 | §3.3 行 1 |
 | `contract-snapshot` 基线重算 | 未执行（仅当改 MCP 工具面或 `HARNESS_SKILL_DESCRIPTOR_FIELDS` 时才需 `--write`，且须显式授权；否则只跑 `--check`） | `scripts/contract-snapshot.mjs`；S2 口径 |
