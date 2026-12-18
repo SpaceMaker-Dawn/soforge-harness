@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties } from 'react'
 import { useI18n } from '@/i18n'
 import type { AgentPresetDescriptor } from '@desktop/shared/ipc'
-import { agentPresetGroupsOf } from '@desktop/shared/agentPresets'
+import { assetCarrierEntries } from '@desktop/shared/agents'
 import { loadAgentCatalog, useAgentCatalog, useAgentCatalogStatus } from '@/services/agents'
 
 export interface SettingsSubagentsPanelProps {
@@ -9,16 +9,21 @@ export interface SettingsSubagentsPanelProps {
 }
 
 /**
- * 1109：设置中心「技能管理」分区腾空后改承载子智能体（用户裁定 1：搬家深度＝只搬 `assetAgent` 分组）。
+ * 1109：设置中心「技能管理」分区腾空后改承载预设目录的只读一览。
  *
- * 本页内容＝原「会话模式」（现「Agent 预设」）页的第二组「资产子智能体」，逐员列行（条数由 `agentPresetGroupsOf` 复算，
- * 不写死）。1106 AUTH-3 的「可调用的子智能体」只读段按裁定 3 仍留在「智能体管理」页，本页不复制它；
- * `shared/agentPresets.ts` 的分层判据未动。
+ * 1117 I-02：可调集轴整面退场 ⇒ 原分组判据（`shared/agentPresets.ts` 两符号）不存在。
+ * 1117 第三批：本页改列 `carrier: 'asset'` 的资产预设（`assetCarrierEntries`），与「Agent 预设」页
+ * 互斥且并集＝目录全量；条数由分区结果现读（不写死）。
+ * 1106 AUTH-3 的「可调用的子智能体」只读段随轴退场（`SettingsAgentsPanel.tsx` 一侧同批）。
  *
  * 只读：无启停、无保存、无编辑入口（启停仍在「智能体管理」，技能与默认参数已整页并入「工具管理」）。
- * 词条复用而非另立新词：分组名／条数与会话链标签取 `settings.agentPresets.*`（1114 D-01 起形态行退场），
+ * 词条复用而非另立新词：条数与会话链标签取 `settings.agentPresets.*`（1114 D-01 起形态行退场），
  * 失败态取 `settings.agents.loadFailed`（同一份目录），描述缺省取 `settings.agents.descFallback`。
  * 本页只新增加载／空态／脚注三键。
+ *
+ * 1117 第五腿：键名也退场——`settings.skills.subagent*` 三枚改名 `assetLoading`／`assetEmpty`／
+ * `assetNote`（三语 JSON、本页消费点与用例锁同批改；旧键名由用例钉「不回场」）。
+ * 后续接续只剩 FE-04／I-18：把本页数据源换成目录技能（`skill:list-packages`）。
  */
 export function SettingsSubagentsPanel({ style }: SettingsSubagentsPanelProps) {
   const { t } = useI18n()
@@ -29,7 +34,7 @@ export function SettingsSubagentsPanel({ style }: SettingsSubagentsPanelProps) {
     if (status === 'idle') void loadAgentCatalog().catch(() => undefined)
   }, [status])
 
-  const assets = agentPresetGroupsOf(agents).find((group) => group.id === 'assetAgent')?.items ?? []
+  const assets = assetCarrierEntries(agents)
 
   const shapeLabel = (agent: AgentPresetDescriptor): string =>
     agent.sessionShape === 'free-create'
@@ -39,7 +44,12 @@ export function SettingsSubagentsPanel({ style }: SettingsSubagentsPanelProps) {
         : t('settings.agentPresets.valueUnknown')
 
   return (
-    <section className="settings-page" aria-label={t('settings.skills.aria')} style={style}>
+    <section
+      className="settings-page"
+      aria-label={t('settings.skills.aria')}
+      data-testid="subagents-panel"
+      style={style}
+    >
       <header className="settings-page-head">
         <span className="settings-eyebrow">{t('settings.skills.eyebrow')}</span>
         <h1 tabIndex={-1}>{t('settings.skills.title')}</h1>
@@ -54,50 +64,47 @@ export function SettingsSubagentsPanel({ style }: SettingsSubagentsPanelProps) {
 
       {status === 'loading' && (
         <p className="settings-agents-empty" data-testid="subagents-loading">
-          {t('settings.skills.subagentLoading')}
+          {t('settings.skills.assetLoading')}
         </p>
       )}
 
-      {status === 'ready' && agents.length === 0 && (
+      {status === 'ready' && assets.length === 0 && (
         <p className="settings-agents-empty" data-testid="subagents-empty">
-          {t('settings.skills.subagentEmpty')}
+          {t('settings.skills.assetEmpty')}
         </p>
       )}
 
-      {status === 'ready' && agents.length > 0 && (
-        <div data-testid="subagents-groups">
-          <div className="settings-section" data-testid="subagents-asset-group">
-            <div className="settings-section-head">
-              <h2>{t('settings.agentPresets.groups.assetAgent')}</h2>
-              <span>{t('settings.agentPresets.count', { count: assets.length })}</span>
-            </div>
-            <div className="settings-card">
-              {assets.length === 0 && (
-                <p className="settings-agents-empty" data-testid="subagents-asset-none">
-                  {t('settings.skills.subagentEmpty')}
-                </p>
-              )}
-              {assets.map((agent) => (
-                <div key={agent.presetId} className="settings-row" data-testid={`subagents-asset-row-${agent.presetId}`}>
-                  <div className="settings-row-copy">
-                    <b>
-                      {agent.name}
-                      <small className="settings-agents-id">{agent.presetId}</small>
-                    </b>
-                    <small>{agent.description ?? t('settings.agents.descFallback')}</small>
-                    <small className="settings-agents-plan">
-                      {t('settings.agentPresets.metaSessionShape')}: {shapeLabel(agent)}
-                    </small>
-                  </div>
-                </div>
-              ))}
-            </div>
+      {status === 'ready' && assets.length > 0 && (
+        <div className="settings-section" data-testid="subagents-list">
+          <div className="settings-section-head">
+            <span data-testid="subagents-count">{t('settings.agentPresets.count', { count: assets.length })}</span>
           </div>
-
+          <div className="settings-card">
+            {assets.map((agent) => (
+              <div key={agent.presetId} className="settings-row" data-testid={`subagents-row-${agent.presetId}`}>
+                <div className="settings-row-copy">
+                  <b data-testid={`subagents-name-${agent.presetId}`}>
+                    {agent.name}
+                    <small className="settings-agents-id" data-testid={`subagents-id-${agent.presetId}`}>
+                      {agent.presetId}
+                    </small>
+                  </b>
+                  <small data-testid={`subagents-desc-${agent.presetId}`}>
+                    {agent.description ?? t('settings.agents.descFallback')}
+                  </small>
+                  <small className="settings-agents-plan" data-testid={`subagents-shape-${agent.presetId}`}>
+                    {t('settings.agentPresets.metaSessionShape')}: {shapeLabel(agent)}
+                  </small>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
-      <p className="settings-agents-note">{t('settings.skills.subagentNote')}</p>
+      <p className="settings-agents-note" data-testid="subagents-note">
+        {t('settings.skills.assetNote')}
+      </p>
     </section>
   )
 }

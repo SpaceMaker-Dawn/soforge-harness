@@ -131,6 +131,90 @@ describe('MarkdownLite 九类形制（1114 AC-20）', () => {
   })
 })
 
+describe('管道表格成结构节点', () => {
+  const TABLE = [
+    '| 黄金三章任务 | 第一章落点 | 状态 |',
+    '|---|---|---|',
+    '| 尸潮中觉醒金手指 | 纸扎铺、祖师残魂 | ✅ 本章完成 |',
+    '| 打脸嘲讽异能动者 | 巷口幸存者小队 | ⏳ 待写 |',
+  ].join('\n')
+
+  test('表头与数据行成 thead／tbody，竖线与分隔行不落可见文本', () => {
+    const root = md(`前段\n${TABLE}\n后段`)
+    const table = root.querySelector('table.ws-plan-md-table')
+    expect(table, '表格未成结构节点').not.toBeNull()
+    expect(root.querySelectorAll('thead th.ws-plan-md-th')).toHaveLength(3)
+    const rows = root.querySelectorAll('tbody tr')
+    expect(rows).toHaveLength(2)
+    expect([...(rows[0]?.querySelectorAll('td.ws-plan-md-td') ?? [])]).toHaveLength(3)
+    expect([...rows].map((row) => row.querySelectorAll('td')).every((cells) => cells.length === 3)).toBe(true)
+    expect(root.querySelector('thead')?.textContent).toBe('黄金三章任务第一章落点状态')
+    expect(root.querySelector('tbody')?.textContent).toBe(
+      '尸潮中觉醒金手指纸扎铺、祖师残魂✅ 本章完成打脸嘲讽异能动者巷口幸存者小队⏳ 待写',
+    )
+    // 字面串留在页面上就意味着这行根本没被当表格
+    expect(root.textContent).not.toContain('|---|---|---|')
+    expect(root.textContent).not.toContain('✅ 本章完成 |')
+    // 表格前后的正文各成段落，不被表格吞掉
+    expect(within(root).getByText('前段')).toBeInTheDocument()
+    expect(within(root).getByText('后段')).toBeInTheDocument()
+  })
+
+  test('分隔行的冒号转成列对齐，未标注的列不写行内样式', () => {
+    const root = md('| 甲 | 乙 | 丙 | 丁 |\n|:---|---:|:---:|---|\n| 1 | 2 | 3 | 4 |')
+    const cells = [...root.querySelectorAll('thead th')]
+    expect(cells.map((node) => (node as HTMLElement).style.textAlign)).toEqual([
+      'left',
+      'right',
+      'center',
+      '',
+    ])
+    expect((root.querySelector('tbody td') as HTMLElement).style.textAlign).toBe('left')
+  })
+
+  test('单元格内的行内词形照常解析，转义竖线当字面', () => {
+    const root = md('| 命令 | 说明 |\n|---|---|\n| `npm run build` | **主**要\\|次要 |')
+    const cells = [...root.querySelectorAll('tbody td')]
+    expect(cells[0]?.querySelector('code.ws-plan-md-code-inline')?.textContent).toBe('npm run build')
+    expect(cells[1]?.querySelector('strong.ws-plan-md-strong')?.textContent).toBe('主')
+    expect(cells[1]?.textContent).toBe('主要|次要')
+    expect(root.querySelectorAll('tbody td')).toHaveLength(2)
+  })
+
+  test('行列不齐按表头补齐与裁切，空单元格不产 undefined 文本', () => {
+    const root = md('| 甲 | 乙 | 丙 |\n|---|---|---|\n| 只有一格 |\n| 1 | 2 | 3 | 4 |')
+    const rows = [...root.querySelectorAll('tbody tr')]
+    expect(rows.map((row) => row.querySelectorAll('td').length)).toEqual([3, 3])
+    expect(rows[0]?.textContent).toBe('只有一格')
+    expect(rows[1]?.textContent).toBe('123')
+    expect(root.textContent).not.toContain('undefined')
+  })
+
+  test('不成表的三形制退回普通行：无分隔行、单列分隔行、围栏内的伪表格', () => {
+    // 一个 test 内多次渲染：走各自 container 而不是 screen，否则 testid 命中多枚
+    const one = (body: string): Element => render(<MarkdownLite body={body} />).container
+    const noDelim = one('| 甲 | 乙 |\n| 1 | 2 |')
+    expect(noDelim.querySelector('table')).toBeNull()
+    expect(noDelim.querySelector('p.ws-plan-md-line')?.textContent).toBe('| 甲 | 乙 |')
+
+    const singleCol = one('| 甲 |\n|---|\n| 1 |')
+    expect(singleCol.querySelector('table')).toBeNull()
+    expect(singleCol.querySelectorAll('p.ws-plan-md-line')).toHaveLength(3)
+
+    const fenced = one('```\n| 甲 | 乙 |\n|---|---|\n| 1 | 2 |\n```')
+    expect(fenced.querySelector('table')).toBeNull()
+    expect(fenced.querySelector('pre.ws-plan-md-code')?.textContent).toBe(
+      '| 甲 | 乙 |\n|---|---|\n| 1 | 2 |',
+    )
+  })
+
+  test('`---` 仍走分割线腿，不被表格抢成单列表', () => {
+    const root = md('上\n---\n下')
+    expect(root.querySelectorAll('hr.ws-plan-md-rule')).toHaveLength(1)
+    expect(root.querySelector('table')).toBeNull()
+  })
+})
+
 describe('MarkdownLite 注入边界（1114 AC-21）', () => {
   test('原始 HTML 标签与 script 只作字面文本，不产出元素', () => {
     const root = md('<script>alert(1)</script>\n<img src=x onerror=alert(1)>\n<b>粗</b>')

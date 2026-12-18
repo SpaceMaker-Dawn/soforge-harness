@@ -4,7 +4,7 @@ description: >-
   本仓新增或改动智能体、技能、工具、宿主绑定、事件、隔离/授权/取消等运行期行为时使用：
   以 DeepSeek Harness（DSH）的智能体项目架构为标准，规定能力 seam 三件套、插件化装配、
   轮次与步骤归属、工具管道、会话日志事实源与验收判据，并给出「这个能力放哪一层」的判定表。
-  终极需求锚点：SoForge Harness 是「智能体驾驭 ComfyUI」的 Harness 应用。
+  终极需求锚点：SoForge Harness 是「垂类 Super Agent 的 AI Harness 软件」，所有预设 Agent 都支持 Agent Long Task Spec。
   不用于纯文档勘误、纯样式调整或独立缺陷修复（那些直接按 AGENTS.md 的红线走）。
 ---
 
@@ -20,9 +20,11 @@ description: >-
 
 事实源在这些地方，本文件只给判定顺序，不复制细节：
 
-- 需求真值：[docs/REQUIREMENTS.md](../../../docs/REQUIREMENTS.md)（终极需求 N1–N4、`REQ-*`、`GAP-*`、`OPEN-*`）
+- 需求真值：[docs/REQUIREMENTS.md](../../../docs/REQUIREMENTS.md)（终极需求 N1–N5、`REQ-*`、`GAP-*`、`OPEN-*`）
 - 分层现状：[docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md)
 - 契约闭集：[docs/CONTRACTS.md](../../../docs/CONTRACTS.md)
+- 长任务规范：[docs/DESIGN-LONG-TASK-SPEC.md](../../../docs/DESIGN-LONG-TASK-SPEC.md)
+- 预设规范：[docs/DESIGN-PRESET-SPEC.md](../../../docs/DESIGN-PRESET-SPEC.md)
 - 智能体/技能职责划分：[docs/DESIGN-AGENTS-SKILLS.md](../../../docs/DESIGN-AGENTS-SKILLS.md)
 - `AGENT.md` / `SKILL.md` 写作规则：[docs/AI-CONSTRAINTS.md](../../../docs/AI-CONSTRAINTS.md)
 
@@ -34,8 +36,10 @@ description: >-
    的 `HARNESS_BUNDLES`。禁止为某个功能开第二条装配根。
 2. **一切能力皆插件，且是编译期清单**。Profile 决定装哪些 bundle，Bundle 是代码内常量，
    Patch 只能按已知插件 `id` 覆盖配置。不做文件系统扫描、不加载第三方可执行代码。
-   唯一受控例外：目录技能包按 `project` / `custom` / `user` 三类根装载
-   （`packages/harness-skill/src/skill-fs.ts`），含可执行内容须一次显式信任确认并记审计。
+   唯一受控例外是两类目录包：技能目录包按 `project` / `custom` / `user` 三类根装载
+   （`packages/harness-skill/src/skill-fs.ts`），预设目录包同根形制
+   （`packages/harness-agent/src/preset-fs.ts` 的 `parsePresetMarkdown` / `scanPresetRoot` / `PresetPackageProvider`，
+   目录包只收 `sessionShape: plan`）；含可执行内容须一次显式信任确认并记审计（技能写 `skills.trust`，预设写 `presets.trust`）。
 3. **注册即副作用**。任何贡献走 `ctx.effect(...)` 或 `ctx.on(...)`，卸载时自动撤销；
    `register()` 的 disposer 必须被 effect 收回（见 `host/src/main/harness-plugins.ts` 的
    `ctx.effect(() => unregister)`）。禁止全局单例、禁止绕过 `ctx` 的静态持有。
@@ -58,7 +62,7 @@ description: >-
    `docs/ARCHITECTURE.md` 与本文件第 2 条的归属表。
 8. **模型可见 ⟺ 已记录**。凡是进入模型请求的内容，都必须能从会话日志重建；新增模型可见输入
    就要新增对应会话事件（投影见 `packages/harness-domain/src/session-projection.ts` 的
-   `ctx.sessionProjections`）。不满足这条的「顺手注入上下文」一律拒绝。
+   `foldSessionEvents`）。不满足这条的「顺手注入上下文」一律拒绝。
 9. **强制点在调用边界**。策略判定走 `packages/harness-runtime/src/tool-pipeline.ts` 的
    `ToolExecutionPipeline`（`policy → approval → guard → exec`），审批结果闭集
    `allowed-once / allowed-session / rejected / cancelled / unavailable`。能力字符串（技能/工具 id）
@@ -75,6 +79,7 @@ description: >-
 | 添加/替换模型提供方 | 在模型网关的隔离子上下文注册适配器；凭据不进执行面、协议、日志、审计或快照 |
 | 添加面向模型的能力 | 经 `ctx.tools` 注册工具（带 schema、策略、错误码），提示词组装自动带上 |
 | 让某个会话拥有不同能力集合 | 组装智能体 preset（`packages/harness-agent/src/presets/index.ts` 的 `AGENT_PRESET_MANIFEST`，编译期清单）+ 隔离 realm |
+| 为预设声明长任务预算/读取边界/确认门 | 预设记录的 `longTask` 字段或预设目录包 frontmatter 的 `longTask`（四键闭集，`longTaskPolicyProblems` 校验；门禁 `check.mjs` 判据 12 要求全部在册预设声明 `longTask` 且不得声明 `free-create`） |
 | 添加一段可复用的任务方法论 | 写 `SKILL.md` 能力包（内置/项目/自定义/用户四类根），不是新工具 |
 | 添加 ComfyUI 工作流动作 | `ctx.comfy` / `ctx.engine` 宿主通道 + `harness-workflow`；生命周期与 endpoint 不开放句柄 |
 | 拦截一次工具调用或抬降档位 | 工具管道策略 + 宿主侧确认策略（`host/src/main/external-confirm-policy.ts`），不是客户端自觉 |
@@ -101,8 +106,8 @@ description: >-
 本仓参照 DSH 的**架构范式**，但不是它的移植，以下差异按当前 checkout 复算：
 
 - DSH 的 `ctx.commands`、`ctx.jobs`、subagent、sandbox、terminal/PTY、computer-use 等 seam
-  在本仓**不存在**；本仓的宿主服务面是 `ctx.{auth,audit,confirm,comfy,engine,harness,llm,
-  sessionProjections,skillPackages,skills,store,tools}`。
+  在本仓**不存在**；本仓的宿主服务面是 `ctx.provide` 的 14 枚：`ctx.{agents,auth,audit,comfy,confirm,
+  engine,harness,llm,mcp,models,skillPackages,skills,store,tools}`。
 - DSH 用 `agent/pre-step`、`tools/pre-execute` 等 **waterfall 事件**做拦截点（监听器必须调 `next()`）；
   本仓的拦截点是 `ToolExecutionPipeline` 内部的 `policy → approval → guard → exec` 三段与
   `ctx.confirm`，总线事件面薄得多。不要把 DSH 的事件名写进本仓代码或文档当作既有扩展点。
@@ -110,7 +115,8 @@ description: >-
   `persistRun` / `persistStep`；DSH 的会话存储 provider 模型更宽。
 - 本仓工具执行面允许**直接持有工具句柄**但必须先过管道；DSH 的等价点是
   `ctx.tools.execute()` 背后的带把关流水线。措辞不同，判据相同：不得绕过管道直调。
-- 本仓 preset 仍是编译期清单（目录化未开工），技能目录包是唯一运行期装载例外。
+- 内置预设以身份记录 `AGENT_IDENTITY_RECORDS` 为主清单，预设目录包装载器已落码
+  （`packages/harness-agent/src/preset-fs.ts`，含信任/启停状态与 `longTask` 读取校验）。
 - 本仓 HMR 仅开发构建启用（`host/src/main/bindings/dev-hmr.ts`），生产 desktop profile 不含它。
 - 本仓没有 `assertNever` 之类的穷尽助手，闭集判定靠显式 default 分支与错误码闭集表达。
 

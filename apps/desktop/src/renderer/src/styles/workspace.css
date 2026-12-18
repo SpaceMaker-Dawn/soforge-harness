@@ -1541,25 +1541,51 @@ body.rail-resizing {
 .ws-page .agent-card-answer {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin: 6px 0 0;
-  padding: 7px 9px;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
   border: 1px solid var(--line-soft);
-  border-left: 2px solid rgba(var(--cyan-rgb), 0.55);
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.025);
 }
+/* 1116：在途不再靠左侧高亮条表示（那道边把交付物框成了引用块），整圈改虚线 */
 .ws-page .agent-card-answer.is-pending {
-  border-left-style: dashed;
+  border-style: dashed;
 }
 .ws-page .agent-card-answer-md {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 7px;
+  max-width: 76ch;
   color: var(--fg);
-  font-size: 12px;
-  line-height: 1.75;
+  font-size: 13px;
+  line-height: 1.85;
   overflow-wrap: anywhere;
+}
+/*
+ * 1116 正文阅读形制：只作用在气泡内，不改共享词表本身——`.ws-plan-md-*` 同时服务计划卡，
+ * 那条链的形制按 1114 AC-22 逐字不变。MarkdownLite 把每个非空行独立成段，因此这里的 gap
+ * 就是段间距；标题需要自己的呼吸位，否则会和上一段贴成一坨。
+ */
+.ws-page .agent-card-answer-md .ws-plan-md-heading {
+  margin: 6px 0 1px;
+  line-height: 1.5;
+}
+.ws-page .agent-card-answer-md .ws-plan-md-heading-1 {
+  font-size: 15px;
+}
+.ws-page .agent-card-answer-md .ws-plan-md-heading-2 {
+  font-size: 14px;
+}
+.ws-page .agent-card-answer-md .ws-plan-md-heading-3 {
+  font-size: 13px;
+}
+.ws-page .agent-card-answer-md .ws-plan-md-item {
+  padding-left: 2px;
+}
+.ws-page .agent-card-answer-md .ws-plan-md-quote {
+  margin: 1px 0;
+  font-size: 12.5px;
 }
 .ws-page .agent-card-answer-incomplete {
   margin: 0;
@@ -3854,6 +3880,44 @@ html[data-theme-style='daylight'] .ui-select__dropdown.ws-select-popper {
   text-underline-offset: 2px;
 }
 
+/* 管道表格（MarkdownLite 的表格腿）：窄气泡里宁可横向滚，也不把列挤成一字一行 */
+.ws-plan-md-table-wrap {
+  margin: 5px 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.14);
+}
+.ws-plan-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.96em;
+  line-height: 1.6;
+}
+.ws-plan-md-th,
+.ws-plan-md-td {
+  padding: 4px 7px;
+  border-right: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.ws-plan-md-th:last-child,
+.ws-plan-md-td:last-child {
+  border-right: none;
+}
+.ws-plan-md-table tbody tr:last-child .ws-plan-md-td {
+  border-bottom: none;
+}
+.ws-plan-md-th {
+  color: var(--fg);
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.035);
+  border-bottom: 1px solid var(--line);
+}
+
 .ws-todo-card-items {
   display: flex;
   flex-direction: column;
@@ -3879,6 +3943,147 @@ html[data-theme-style='daylight'] .ui-select__dropdown.ws-select-popper {
   text-decoration: line-through;
 }
 .ws-todo-card-empty {
+  margin: 0;
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+/* Agent Long Task：长任务进度卡（会话流顶部）与运行卡片内紧凑条。 */
+.ws-long-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--line-soft);
+  border-left: 2px solid rgba(var(--cyan-rgb), 0.55);
+  border-radius: var(--radius-md);
+  background: rgba(var(--surface-rgb), 0.5);
+  overflow: hidden;
+}
+.ws-long-task-card.is-compact {
+  gap: 5px;
+  padding: 7px 9px;
+  border-left-width: 2px;
+  background: rgba(var(--surface-rgb), 0.35);
+}
+.ws-long-task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.ws-long-task-title {
+  flex: none;
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.ws-long-task-count {
+  flex: none;
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.ws-long-task-head .chip {
+  flex: 0 1 auto;
+  height: 18px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 7px;
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-long-task-current {
+  display: inline-block;
+  line-height: 18px;
+}
+.ws-long-task-bar {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(var(--surface-3-rgb), 0.75);
+  overflow: hidden;
+}
+.ws-long-task-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(var(--cyan-rgb), 0.6), rgba(var(--green-rgb), 0.75));
+  transition: width 180ms ease;
+}
+.ws-long-task-units {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  max-height: 170px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.ws-long-task-unit {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.ws-long-task-unit-status {
+  flex: none;
+  min-width: 44px;
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.ws-long-task-unit-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-long-task-unit-key {
+  flex: none;
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  white-space: nowrap;
+}
+.ws-long-task-unit.is-running .ws-long-task-unit-status,
+.ws-long-task-unit.is-running .ws-long-task-unit-title {
+  color: var(--cyan);
+}
+.ws-long-task-unit.is-done .ws-long-task-unit-status {
+  color: var(--green);
+}
+.ws-long-task-unit.is-done .ws-long-task-unit-title {
+  color: var(--muted-2);
+}
+.ws-long-task-unit.is-failed .ws-long-task-unit-status,
+.ws-long-task-unit.is-failed .ws-long-task-unit-title {
+  color: var(--ws-danger);
+}
+.ws-long-task-unit.is-skipped .ws-long-task-unit-title {
+  color: var(--muted-2);
+  text-decoration: line-through;
+}
+.ws-long-task-empty {
   margin: 0;
   color: var(--muted-2);
   font-size: 10px;

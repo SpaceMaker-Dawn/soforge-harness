@@ -9,13 +9,13 @@ import { SettingsScreen } from '@/components/SettingsScreen'
 /**
  * 1093 I-06：设置页的「模式管理」整页退场（FE-04）。
  *
- * - 六语导航里不再出现模式管理项，页面不渲染该面板；
+ * - 三语导航里不再出现模式管理项，页面不渲染该面板；
  * - 搜索「档位」无命中，给出空态而不是死链；
  * - 源码不再引用已删的 `SettingsModesPanel`。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']
+const LOCALES = ['zh-CN', 'en-US', 'ko-KR']
 
 function readDesktop(locale: string): { settings?: { modes?: unknown } } {
   return JSON.parse(
@@ -39,7 +39,7 @@ function renderSettings() {
 }
 
 describe('1093 I-06 设置页：模式管理导航与面板退场', () => {
-  test('六语 `settings.modes` 词条段已删除', () => {
+  test('三语 `settings.modes` 词条段已删除', () => {
     for (const locale of LOCALES) {
       expect(readDesktop(locale).settings?.modes, `${locale} 仍有 settings.modes`).toBeUndefined()
     }

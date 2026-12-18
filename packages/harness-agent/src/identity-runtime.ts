@@ -1,12 +1,6 @@
-import { type AgentPresetSessionShape } from '@soforge/harness-protocol'
-import {
-  AGENT_IDENTITY_RECORDS,
-  CALLABLE_PRESET_BANS,
-  type AgentIdentityFamily,
-  type AgentIdentityRecord,
-  type AgentIdentitySkeleton,
-} from './identity.ts'
-import { callablePresetProblem } from './preset.ts'
+import { type AgentPresetCarrier, type AgentPresetSessionShape } from '@soforge/harness-protocol'
+import { type AgentIdentityRecord, type AgentIdentitySkeleton } from './identity.ts'
+import { longTaskPolicyProblems } from './long-task.ts'
 
 /**
  * 1105 会话模式落地（WP-RUNTIME）：运行期身份记录的校验与装配纯函数。
@@ -16,10 +10,11 @@ import { callablePresetProblem } from './preset.ts'
  * `extendIdentityRecords` 追加到调用方自持的数组；非法记录一律拒绝并给出点名理由
  * （fail-closed）。持久化落点与目录化加载属未拍板项（OPEN-03 与运行期身份落点），不在本批。
  *
+ * 1117 I-02：可调集与族别两轴整面退场，本文件的族别闭集、族别成员校验、两轴的记录字段校验
+ * 与调起集成员资格判据一并删除（`validateRuntimeIdentity` 的入参形状随之收窄）。
+ *
  * 校验复用既有闭集与判据：骨架六份工厂闭集（`AgentIdentitySkeleton` 不得新开第七份）、
- * 族别闭集与会话链两值（`plan`／`free-create`）、
- * 可调集校验 `callablePresetProblem`（在册／自含／禁集；禁集来自 `banFamilies` 派生并上
- * `CALLABLE_PRESET_BANS`）。`spec` 只校验为非数组对象——深层字段由对应骨架工厂承担，本批不展开。
+ * 会话链两值（`plan`／`free-create`）。`spec` 只校验为非数组对象——深层字段由对应骨架工厂承担，本批不展开。
  */
 
 /** 骨架工厂闭集（六份之一；与 `identity.ts` 的 `AgentIdentitySkeleton` 同集）。 */
@@ -32,17 +27,9 @@ export const RUNTIME_IDENTITY_SKELETONS: readonly AgentIdentitySkeleton[] = [
   'createArtistPreset',
 ]
 
-/** 族别闭集（与 `identity.ts` 的 `AgentIdentityFamily` 同集）。 */
-export const RUNTIME_IDENTITY_FAMILIES: readonly AgentIdentityFamily[] = [
-  'visual',
-  'ecommerce',
-  'food',
-  'furniture',
-  'orchestration',
-  'artist',
-]
-
 const SESSION_SHAPES: readonly AgentPresetSessionShape[] = ['plan', 'free-create']
+/** 1117 第三批：承载形态两值闭集（缺省记录按 `dedicated` 读，未知值一律拒）。 */
+const CARRIERS: readonly AgentPresetCarrier[] = ['dedicated', 'asset']
 const ID_PREFIX = 'agent-'
 
 export interface RuntimeIdentityValidation {
@@ -67,7 +54,7 @@ function isNonEmptyStringArray(value: unknown): value is readonly string[] {
  * 校验一条候选身份记录。
  *
  * `knownPresetIds` 是本次校验所面对的在册／已收预设 id 集（调用方给 base 与已收运行期记录）；
- * 重名、可调集成员资格都以它为准。返回首错理由，全部通过时返回 `{ ok: true, record }`（原对象）。
+ * 重名以它为准。返回首错理由，全部通过时返回 `{ ok: true, record }`（原对象）。
  */
 export function validateRuntimeIdentity(
   candidate: unknown,
@@ -88,12 +75,6 @@ export function validateRuntimeIdentity(
     return { ok: false, reason: `身份 ${id} 缺少描述` }
   }
   if (
-    typeof record.family !== 'string' ||
-    !RUNTIME_IDENTITY_FAMILIES.includes(record.family as AgentIdentityFamily)
-  ) {
-    return { ok: false, reason: `身份 ${id} 的族别不在闭集内: ${String(record.family)}` }
-  }
-  if (
     typeof record.skeleton !== 'string' ||
     !RUNTIME_IDENTITY_SKELETONS.includes(record.skeleton as AgentIdentitySkeleton)
   ) {
@@ -106,6 +87,15 @@ export function validateRuntimeIdentity(
   ) {
     return { ok: false, reason: `身份 ${id} 的会话链形态不在闭集内: ${String(record.sessionShape)}` }
   }
+  // 1117 第三批：编译期记录必填，运行期候选缺该位时按协议缺省读成 `dedicated`，
+  // 但写了未知值必须拒——否则设置页会把它静默算进专项那一桶。
+  if (record.carrier !== undefined && !CARRIERS.includes(record.carrier as AgentPresetCarrier)) {
+    return { ok: false, reason: `身份 ${id} 的承载形态不在闭集内: ${String(record.carrier)}` }
+  }
+  const longTaskProblems = longTaskPolicyProblems(record.longTask)
+  if (longTaskProblems.length > 0) {
+    return { ok: false, reason: `身份 ${id} 的 longTask 声明不合法：${longTaskProblems.join('；')}` }
+  }
   if (!isPlainObject(record.spec)) {
     return { ok: false, reason: `身份 ${id} 的 spec 必须是对象` }
   }
@@ -113,19 +103,6 @@ export function validateRuntimeIdentity(
     return { ok: false, reason: `身份 ${id} 缺少 docAnchor` }
   }
 
-  const banFamilies = record.banFamilies
-  if (
-    !Array.isArray(banFamilies) ||
-    !banFamilies.every(
-      (family) => typeof family === 'string' && RUNTIME_IDENTITY_FAMILIES.includes(family as AgentIdentityFamily),
-    )
-  ) {
-    return { ok: false, reason: `身份 ${id} 的 banFamilies 含闭集外族别` }
-  }
-  const callableOverride = record.callableOverride
-  if (callableOverride !== null && !isStringArray(callableOverride)) {
-    return { ok: false, reason: `身份 ${id} 的 callableOverride 必须是 null 或字符串数组` }
-  }
   const keywords = record.routingKeywords
   if (
     !isPlainObject(keywords) ||
@@ -133,23 +110,6 @@ export function validateRuntimeIdentity(
     !isNonEmptyStringArray(keywords.context)
   ) {
     return { ok: false, reason: `身份 ${id} 的 routingKeywords 需含非空 object 与 context 字符串数组` }
-  }
-
-  const callablePresets = Array.isArray(callableOverride) ? (callableOverride as string[]) : undefined
-  if (callablePresets && callablePresets.length > 0) {
-    if (new Set(callablePresets).size !== callablePresets.length) {
-      return { ok: false, reason: `身份 ${id} 的可调集含重复项` }
-    }
-    // 禁集 = 既有按 id 的族别禁集（CALLABLE_PRESET_BANS）∪ 候选自身 banFamilies 对编译期记录的派生。
-    const bannedByFamily = AGENT_IDENTITY_RECORDS.filter((other) =>
-      (banFamilies as string[]).includes(other.family),
-    ).map((other) => other.id)
-    const bannedPresetIds = [...new Set([...(CALLABLE_PRESET_BANS[id] ?? []), ...bannedByFamily])]
-    // 把候选自身并入在册集：目标恰为候选自身时落 `callablePresetProblem` 的 self 分支（`id === presetId`），
-    // 其余不在册目标仍按「不在册」拒。
-    const knownForProblem = [...new Set([...knownPresetIds, id])]
-    const problem = callablePresetProblem({ presetId: id, callablePresets, knownPresetIds: knownForProblem, bannedPresetIds })
-    if (problem) return { ok: false, reason: `身份 ${id} 的${problem}` }
   }
 
   return { ok: true, record: candidate as unknown as AgentIdentityRecord }

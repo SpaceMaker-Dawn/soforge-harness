@@ -76,6 +76,13 @@ function deps(db: { listSkills: () => unknown[]; listCustomSkills: () => unknown
     comfy: comfy as never,
     engine: engine as never,
     transportStore: {} as never,
+    // 1117 I-13：装载根改必填（宿主侧按应用路径注入，不再回落 `process.cwd()`）。测试指向不存在的三根，
+    // 目录包腿扫 0 枚——与改动前的 cwd 回落路径同样为空，本件断言面不变。
+    skillRoots: {
+      project: join(tmpdir(), 'sf-skill-roots-absent', 'project'),
+      custom: join(tmpdir(), 'sf-skill-roots-absent', 'custom'),
+      user: join(tmpdir(), 'sf-skill-roots-absent', 'user'),
+    },
     serverVersion: 'test',
   }
 }

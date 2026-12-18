@@ -549,7 +549,7 @@ describe('1097 V5-05 装配守卫：芯片作用域会话与提交载荷会话�
 /**
  * 1097 第 18c 轮 D-16-01：档位弹层说明行的两行折行与全文兜底。
  *
- * 第 16 轮真机实拍：三档 `desc` 六语 18 行**全部**被裁成半句——行内 `small` 继承了 1094「+」菜单的
+ * 第 16 轮真机实拍：三档 `desc` 三语 18 行**全部**被裁成半句——行内 `small` 继承了 1094「+」菜单的
  * `nowrap + ellipsis`，而档位说明是整句（de-DE 最长一句需 4 行）。本轮改的是**呈现**不是文案：
  * ① 只覆写 `.auth-tier-menu` 作用域（「+」菜单那枚共享规则必须原样保持单行，否则 1094 的形制被顺带改掉）；
  * ② 说明行折到两行为上限，超两行仍截断 ⇒ 全文另进 `title`（**零新键**：title 与行内文本同取 `descKey`）；
@@ -722,7 +722,7 @@ function clearAuthTierRows(): void {
  * 因果：`writeWorkspaceDefaultTier` 的 `:135` 在 `tierScopeId()` 取不到时走的是 `runtimeDefaultTier`
  * 那条**进程内标量**腿（`auth-tier-storage.test.ts:194-201` 钉的就是它，本组第一例另给一次正面读数），
  * 于是界面那句「按工作区存本机（重启仍生效）」在那个状态下不成立。工单给的二选一里选了**置灰下拉 +
- * 两句承诺条件渲染**（而不是分叉文案）：六语 `authTier.*` 各 25 枚键一枚未增删，闸门 C-09b 的 158 词条槽不受影响。
+ * 两句承诺条件渲染**（而不是分叉文案）：三语 `authTier.*` 各 25 枚键一枚未增删，闸门 C-09b 的 158 词条槽不受影响。
  * 作用域由 `:27` 的 `readLastWorkspace` 假件翻动，所以本组自带指针复位（写侧那两条腿都不动盘上指针，无副作用）。
  *
  * 反向注入（探针脚本原存 `docs/test-evidence/1097-accept-r34/`，已清理出仓，`git log --oneline --stat -- docs/test-evidence/` 回溯）：`disabled={!scoped}` 摘成 `disabled={false}`

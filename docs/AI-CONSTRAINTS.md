@@ -92,7 +92,8 @@
 | `package` | string | 是 | 包名 `@soforge/harness-agent` | 文档路径与包名 |
 | `plugin` | string | 是 | Cordis 插件 id | `descriptor.presetId` |
 | `version` | string | 是 | 预设版本 | `descriptor.version` |
-| `inputModes` | ~~string[]~~ | **否——1095 A1（方案 ②）已退场** | 8 份 `AGENT.md` 与描述符都不得再带该键（出现即按未知键判失败）；形态一律由全局声明表判定，`extract` 仍是 `analyze` 的只读历史别名 | `packages/harness-agent/src/run-modes.ts:37` 声明表（由协议元组 `AGENT_RUN_MODES` 派生） |
+| `inputModes` | ~~string[]~~ | **否——1095 A1（方案 ②）已退场** | 8 份 `AGENT.md` 与描述符都不得再带该键（出现即按未知键判失败）；形态一律由全局声明表判定，`extract` 仍是 `analyze` 的只读历史别名 | 形态轴已整件退场（1114 D-01），该键出现即按未知键失败 |
+| `longTask` | object | 否（1126 起在册预设必须声明，空对象 `{}` 即声明） | 预设级长任务策略四键 `{maxTurns, unitChars, readScope, progressMode}` | `descriptor.longTask`（缺省按 `{}`、键排序规范化后双侧 deepEqual） |
 | `skills` | string[] | 是 | 可调用的技能 | `descriptor.skillScope` |
 | `tools` | string[] | 是 | 可使用的工具 | `descriptor.toolWhitelist` |
 | `responsibilities` | string[] | 是 | 技能职责集合 | `skillBindings[].responsibilities` 去重排序 |
@@ -171,12 +172,12 @@
   与同包代码常量一致；可复用的纯 JS 校验逻辑在 `scripts/lib/ai-doc-checks.mjs`；
 - 根脚本 `scripts/check-ai-constraints.mjs`（`npm run check:ai`）**不 import 任何产品包、不做逐格比对**，
   只做入口存在性与 `MANIFEST_PATH` 断言并聚合执行各包入口，不再遍历 `packages/harness-agent-*` 目录；
-- 当前共 **3 个包内入口**：`harness-agent`（内置智能体清单 `AGENT_PRESET_MANIFEST` + 8 份 `agents/*/AGENT.md`，
+- 当前共 **3 个包内入口**：`harness-agent`（内置智能体清单 `AGENT_PRESET_MANIFEST` + 15 份 `agents/*/AGENT.md`，
   1092 I-07 合并）、`harness-skill`（3 份 `SKILL.md`）、`harness-domain`（`RESOLUTION.md` 尺寸表独立复算）。
 
 ```bash
 npm run check:ai                                          # 聚合 3 个包内入口
-node packages/harness-agent/scripts/check.mjs             # 单独排障智能体清单与 8 份 AGENT.md
+node packages/harness-agent/scripts/check.mjs             # 单独排障智能体清单与 15 份 AGENT.md
 ```
 
 失败输出会给出文件与具体字段，例如：
@@ -206,14 +207,14 @@ packages/harness-agent/agents/character/AGENT.md: steps 与代码不一致：文
 
 ## 9. 当前覆盖
 
-门禁的表格比对规模：8 张比例表、10 × 6 平台字段、12 × 4 类目字段、5 × 7 食品渠道字段、
+门禁的表格比对规模：9 张比例表、10 × 6 平台字段、12 × 4 类目字段、5 × 7 食品渠道字段、
 6 × 8 家具渠道字段、4 × 8 分辨率尺寸格。门禁形态：3 个包内 `scripts/check.mjs` 入口
-（`harness-agent` 覆盖 8 份 AGENT.md + 内置智能体清单、`harness-skill` 覆盖 3 份内置技能文档、
+（`harness-agent` 覆盖 15 份 AGENT.md + 内置智能体清单，1126 起判据 12 要求全部在册预设声明 `longTask` 且不得声明 `free-create`，`checkAgentPackage` 双侧比对 frontmatter `longTask` 与 `descriptor.longTask`；`harness-skill` 覆盖 3 份内置技能文档、
 `harness-domain` 覆盖分辨率词表），根脚本只做覆盖与聚合。
 
 | 类型 | 数量 | 位置 |
 | --- | --- | --- |
-| 智能体约束 | 8 | `packages/harness-agent/agents/{character,scene,monster,weapon,vehicle,ecommerce,food,furniture}/AGENT.md`；每份含 `6.1 比例与可跳过`，电商另含 10 个平台 + 12 个类目表，食品 5 个渠道表，家具 6 个渠道表（均逐格校验） |
+| 智能体约束 | 15 | `packages/harness-agent/agents/{character,scene,monster,weapon,vehicle,ecommerce,food,furniture,script,storyboard,artist,retail-ops,video-blogger,ad-creative,novelist}/AGENT.md`；有技能步的 9 份含 `6.1 比例与可跳过`，电商另含 10 个平台 + 12 个类目表，食品 5 个渠道表，家具 6 个渠道表（均逐格校验）；15 份 frontmatter 均声明 `longTask` |
 | 技能约束 | 3 | `packages/harness-skill/skills/{t2i,edit,archive}/SKILL.md` |
 | 共享词表 | 1 | `packages/harness-domain/RESOLUTION.md`（4 档 × 8 比例 = 32 个尺寸 + 设备映射；`status: experimental`） |
 | 能力工具 | 4 | id 词表在 `packages/harness-tool/src/tool-ids.ts`；`IMAGE_TOOLS` 目录（id、名称、描述）在 `packages/harness-tool/src/tools.ts`（未单独出 `TOOL.md`） |

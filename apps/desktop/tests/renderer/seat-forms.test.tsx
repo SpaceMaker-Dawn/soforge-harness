@@ -67,7 +67,7 @@ function composerProps(overrides: Record<string, unknown> = {}) {
   }
 }
 
-/** 1114 D-01：夹具不再有 `forms`——座位只认「可落座的预设描述符」，判据是 `callablePresets` 非空 */
+/** 1117 I-02：夹具不再有 `callablePresets`——座位的取值域只剩 `available` 一枚判据 */
 function agent(presetId: string, name: string) {
   return {
     presetId,
@@ -75,7 +75,6 @@ function agent(presetId: string, name: string) {
     version: '1',
     capabilities: ['image'],
     available: true,
-    callablePresets: ['agent-character'],
   }
 }
 
@@ -161,9 +160,10 @@ describe('1101a I-01 → 1114 D-01：座位下拉只承载归属一轴', () => {
    * 1107 第二批收口 X4：手写夹具覆盖不到真实目录——某枚新角色从下拉里缺席也不会红。
    * 本例把夹具换成 `AGENT_PRESET_MANIFEST` 的逐枚投影（条数与名单同源），三枚新角色再逐枚点名。
    *
-   * 行为修正批（用户 2026-12-16 拍板）翻正：座位只剩「预设智能体」＝可调集非空那一组，
-   * 所以条数与点名集都按可调集复算；被排除的资产子智能体改用「不在场」锁钉住，
-   * 并留下限断言防止「判据把整组筛空也让本例绿」。
+   * 行为修正批（用户 2026-12-16 拍板）曾按「可调集非空」把座位分成两组；1114 Q-01 翻正为放开到
+   * 全部预设。1117 I-02 之后可调集声明位不存在，分组改取**技能作用域**这枚仍在册的同源形状差
+   * （编排六员 `skillScope` 为空集，其余员带 `t2i`/`edit`）——它同样能证明「下拉不按能力轴筛人」，
+   * 且两组都非空的下限断言仍在。
    */
   test('1107 第二批收口 X4：真实目录逐枚进座位下拉，三枚新角色点名在场', async () => {
     const catalog = AGENT_PRESET_MANIFEST.map((entry) => {
@@ -175,18 +175,17 @@ describe('1101a I-01 → 1114 D-01：座位下拉只承载归属一轴', () => {
         capabilities: descriptor.capabilities,
         available: descriptor.available,
         description: descriptor.description,
-        // 可调集仍随目录带出：它是设置页分组与调起面的判据，不再决定能否落座（1114 Q-01）
-        callablePresets: descriptor.callablePresets,
+        skillScope: descriptor.skillScope ?? [],
       }
     })
     const seatable = catalog.filter((item) => item.available)
-    const assetRows = catalog.filter(
-      (item) => item.available && (item.callablePresets?.length ?? 0) === 0,
+    const orchestrationRows = catalog.filter(
+      (item) => item.available && item.skillScope.length === 0,
     )
     // 下限：两组都非空，否则「放开面」退化成「名单本来就全铺」的空转判据
     expect(seatable.length, '内置清单里一枚预设都没有，分组判据失效').toBeGreaterThan(0)
-    expect(assetRows.length, '内置清单里一枚资产子智能体都没有，放开面无从复算').toBeGreaterThan(0)
-    expect(assetRows.length).toBeLessThan(seatable.length)
+    expect(orchestrationRows.length, '内置清单里一枚编排型预设都没有，放开面无从复算').toBeGreaterThan(0)
+    expect(orchestrationRows.length).toBeLessThan(seatable.length)
     agentCatalogStore.set(catalog as never)
     const { container } = render(<WorkspaceComposer {...composerProps()} />)
     fireEvent.click(container.querySelector('[data-testid="agent-seat"] [role="combobox"]') as HTMLElement)
@@ -200,10 +199,10 @@ describe('1101a I-01 → 1114 D-01：座位下拉只承载归属一轴', () => {
     for (const entry of seatable) {
       expect(listed, `座位下拉里没有 ${entry.presetId} 的档名`).toContain(entry.name)
     }
-    // 1114 Q-01 翻正（用户 2026-12-17 拍板「放开到全部 15 枚」）：原断言是「座位下拉里仍有资产子智能体
-    // `${entry.presetId}`」即资产行不得在场，现按同一条枚数复算——资产行必须逐枚出现在下拉里。
-    for (const entry of assetRows) {
-      expect(listed, `座位下拉里没有放开的资产预设 ${entry.presetId}`).toContain(entry.name)
+    // 1114 Q-01 翻正（用户 2026-12-17 拍板「放开到全部在册预设」）：原断言是「座位下拉里仍有资产子智能体
+    // `${entry.presetId}`」即资产行不得在场，现按同一条枚数复算——编排型行必须逐枚出现在下拉里。
+    for (const entry of orchestrationRows) {
+      expect(listed, `座位下拉里没有放开的编排型预设 ${entry.presetId}`).toContain(entry.name)
     }
     for (const presetId of ['agent-video-blogger', 'agent-ad-creative', 'agent-novelist']) {
       const entry = seatable.find((item) => item.presetId === presetId)

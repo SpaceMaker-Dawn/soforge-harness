@@ -5,6 +5,7 @@ name: 武器智能体
 package: "@soforge/harness-agent"
 plugin: agent-weapon
 version: 1.0.0
+longTask: {}
 skills:
   - t2i
   - edit

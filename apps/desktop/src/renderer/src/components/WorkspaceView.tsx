@@ -67,6 +67,7 @@ import {
   useSkillSettings,
 } from '@/services/skills'
 import { showToast } from '@/services/toast'
+import { createThreadFollow, type ThreadFollow } from '@/services/thread-follow'
 import {
   clearAgentContext,
   hydratedAgentSeat,
@@ -92,7 +93,7 @@ import {
 import { loadPromptPresets } from '@/services/prompt-presets'
 import { resolvePromptPresets, sessionProjectionMessages } from '@desktop/shared/workspace'
 import { selectableAgentEntries } from '@desktop/shared/agents'
-import { agentGateSuggestionOf, applyAgentSnapshot, beginAgentMessage, isActiveAgentRun, isTerminalAgentRun } from '@/workspace/agentCard'
+import { agentAnswerOf, agentGateSuggestionOf, applyAgentSnapshot, beginAgentMessage, isActiveAgentRun, isTerminalAgentRun } from '@/workspace/agentCard'
 import { lockedAgentOf, useAgentLockGuard } from '@/workspace/agentLock'
 import { type AgentSeatSource } from '@/workspace/agentRouting'
 import {
@@ -114,6 +115,7 @@ import { ToolApprovalDialog, ToolApprovalOutcome, toolApprovalGrantState, type T
 import { PlanReviewModal } from '@/components/workspace/PlanReviewModal'
 import { SessionPlanCard } from '@/components/workspace/SessionPlanCard'
 import { SessionTodoCard } from '@/components/workspace/SessionTodoCard'
+import { SessionLongTaskCard } from '@/components/workspace/SessionLongTaskCard'
 import { WorkspaceEditModal, type WorkspaceEditPatch } from '@/components/workspace/WorkspaceEditModal'
 import { WorkspaceStageHeader } from '@/components/workspace/WorkspaceStageHeader'
 import { WorkspaceThread } from '@/components/workspace/WorkspaceThread'
@@ -266,6 +268,7 @@ interface ViewHandlers {
   loadSessions: () => Promise<void>
   bindStageScroller: () => void
   updateScrollCue: () => void
+  onStageScroll: () => void
   onDocumentPointerDown: (event: PointerEvent) => void
   onWindowResize: () => void
   onKeydown: (event: KeyboardEvent) => void
@@ -438,6 +441,10 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     const manualSyncRef = useRef(false) // 1090 I-07b：手动同步的提示走 reportSync 单出口，后台轮次不叠第二条 toast
     const initialSyncTimerRef = useRef<number | null>(null)
     const scrollListenElementRef = useRef<HTMLElement | null>(null)
+    /** 跟读态（流式正文增长时是否钉底）与观察中的内容盒——一件一个持有者，随卸载断开 */
+    const threadFollowRef = useRef<ThreadFollow | null>(null)
+    const threadContentRef = useRef<HTMLElement | null>(null)
+    const contentResizeRef = useRef<ResizeObserver | null>(null)
     const stageBodyRef = useRef<HTMLDivElement | null>(null)
     const railRef = useRef<WorkspaceRailHandle | null>(null)
     const composerRef = useRef<WorkspaceComposerHandle | null>(null)
@@ -893,6 +900,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     const projectionCards = projection && activeSessionId
       ? sessionProjectionMessages(projection, { sessionId: activeSessionId, time: timeLabel() })
       : []
+    // Agent Long Task：事件折叠出的长任务进度是会话流里的一等可见卡片；未知态不渲染、不伪造。
+    const longTaskView = projection?.longTask?.known ? projection.longTask : null
     const planCard = projectionCards.find(
       (item): item is WorkspacePlanMessageDoc => item.kind === 'plan',
     )
@@ -980,7 +989,10 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     }, [view])
 
     useEffect(() => {
-      const frame = requestAnimationFrame(updateScrollCue)
+      const frame = requestAnimationFrame(() => {
+        bindThreadContent()
+        updateScrollCue()
+      })
       return () => cancelAnimationFrame(frame)
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [messages.length])
@@ -1015,6 +1027,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       loadSessions,
       bindStageScroller,
       updateScrollCue,
+      onStageScroll,
       onDocumentPointerDown,
       onWindowResize,
       onKeydown,
@@ -1044,7 +1057,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       handlersRef.current?.onOnline()
     })
     const scrollListenerRef = useRef(() => {
-      handlersRef.current?.updateScrollCue()
+      handlersRef.current?.onStageScroll()
     })
 
     useEffect(() => {
@@ -1060,6 +1073,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         cancelAnimationFrame(frame)
         scrollListenElementRef.current?.removeEventListener('scroll', scrollListenerRef.current)
         scrollListenElementRef.current = null
+        contentResizeRef.current?.disconnect()
+        contentResizeRef.current = null
+        threadContentRef.current = null
         document.removeEventListener('pointerdown', pointerListenerRef.current, true)
         window.removeEventListener('keydown', keyListenerRef.current)
         window.removeEventListener('resize', resizeListenerRef.current)
@@ -2095,7 +2111,41 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       setShowScrollCue(viewRef.current === 'thread' && distance > SCROLL_CUE_DISTANCE)
     }
 
+    function threadFollow(): ThreadFollow {
+      if (!threadFollowRef.current) threadFollowRef.current = createThreadFollow()
+      return threadFollowRef.current
+    }
+
+    /** 流式增长只发生在内容盒上（滚动盒自身高度不变），钉底因此观察 `.stage-body` */
+    function bindThreadContent() {
+      const body = stageBodyRef.current
+      if (typeof ResizeObserver !== 'function' || body === threadContentRef.current) return
+      contentResizeRef.current?.disconnect()
+      threadContentRef.current = body
+      if (!body) {
+        contentResizeRef.current = null
+        return
+      }
+      const observer = new ResizeObserver(() => followThreadBottom())
+      contentResizeRef.current = observer
+      observer.observe(body)
+    }
+
+    function followThreadBottom() {
+      const element = stageScroller()
+      if (!element) return
+      threadFollow().pin(element)
+      updateScrollCue()
+    }
+
+    function onStageScroll() {
+      const element = stageScroller()
+      if (element) threadFollow().onScroll(element)
+      updateScrollCue()
+    }
+
     function bindStageScroller() {
+      bindThreadContent()
       const element = stageScroller()
       if (element === scrollListenElementRef.current) {
         updateScrollCue()
@@ -2112,12 +2162,15 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     function scrollThreadToBottom() {
       requestAnimationFrame(() => {
         const element = stageScroller()
-        if (element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' })
+        if (!element) return
+        threadFollow().resume(element)
+        element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' })
       })
     }
 
     function scrollThreadToTop() {
       requestAnimationFrame(() => {
+        threadFollow().disengage()
         const element = stageScroller()
         if (element) element.scrollTo({ top: 0 })
       })
@@ -2368,8 +2421,16 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       }
     }, [activeWorkspaceId, workspaceEnv, workspaces])
 
-    // 1081：会话上下文用量按内存 Map 现算（随 bump 重渲染刷新，不做 memo）
-    const contextUsage = sessionContextUsage(activeSessionId, models.state.effective.model)
+    // 1081：会话上下文用量按内存 Map 现算（随 bump 重渲染刷新，不做 memo）。
+    // 1116：并入「会话正文占用」——智能体对话链没有任何用量记账点，只看 Map 时电池条恒为 0%。
+    const contextUsage = sessionContextUsage(
+      activeSessionId,
+      models.state.effective.model,
+      conversationTextsOf(
+        (activeSessionId ? sessionMessagesRef.current.get(activeSessionId) : undefined) ?? messages,
+        prompt,
+      ),
+    )
 
     function selectWorkspace(workspace: WorkspaceRecord) {
       if (workspace.archived) {
@@ -3718,7 +3779,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
                 </button>
               </div>
             ) : null}
-            {view === 'thread' && projectionCards.length ? (
+            {view === 'thread' && (projectionCards.length > 0 || longTaskView) ? (
               <div className="ws-plan-stack" data-testid="session-plan-stack">
                 {projectionCards.map((item) =>
                   item.kind === 'plan' ? (
@@ -3735,6 +3796,13 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
                     <SessionTodoCard key={item.id} todo={item} watermark={projectionWatermark} />
                   ),
                 )}
+                {longTaskView ? (
+                  <SessionLongTaskCard
+                    key={`long-task-${activeSessionId ?? ''}`}
+                    longTask={longTaskView}
+                    watermark={projectionWatermark}
+                  />
+                ) : null}
               </div>
             ) : null}
             {view === 'welcome' ? (
@@ -3751,6 +3819,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
                 avatarUrl={accountAvatar}
                 canUploadArchive={canUploadArchive}
                 draft={draftsRef.current.get(activeSessionId)}
+                longTask={longTaskView}
                 liveAgentRunId={
                   agentRunState.active && !isTerminalAgentRun(agentRunState.active.status)
                     ? agentRunState.active.agentRunId
@@ -4198,4 +4267,32 @@ function claimOfAgentRun(
     return claim
   }
   return undefined
+}
+
+/**
+ * 1116：会话正文占用的取数面——线程内可见的用户消息、智能体当次输入与正式回答，
+ * 再加输入框里待发的内容。只取「会进模型上下文」的那几段：步骤标题、工具参数与
+ * 产物图引用不计（它们不进 `messages`）。回答走 `agentAnswerOf` 与气泡同一口径，
+ * 因此被剥掉的协议 JSON 也不会虚增用量。落在文件末尾：组件体内只留一行调用。
+ */
+function conversationTextsOf(
+  thread: readonly WorkspaceMessage[],
+  pending: string,
+): string[] {
+  const texts: string[] = []
+  if (pending.trim()) texts.push(pending)
+  for (const message of thread) {
+    if (message.kind === 'user') {
+      if (message.text.trim()) texts.push(message.text)
+      continue
+    }
+    if (message.kind === 'generation') {
+      if (message.prompt.trim()) texts.push(message.prompt)
+      continue
+    }
+    if (message.input.trim()) texts.push(message.input)
+    const answer = agentAnswerOf(message)
+    if (answer?.text) texts.push(answer.text)
+  }
+  return texts
 }

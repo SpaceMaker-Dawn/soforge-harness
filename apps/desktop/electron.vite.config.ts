@@ -48,6 +48,15 @@ export default defineConfig({
     },
     build: {
       assetsInlineLimit: 0,
+      rollupOptions: {
+        // 1115 `R-05`／`D-04`：崩溃后备页是第二个 renderer 入口。它与 index.html 同批落到
+        // `out/renderer/`，因此 `app://soforge/crash.html` 天然可达——零新增协议面、
+        // 零 `extraResources` 条目（方案评估 V-6／V-12）。dev 下由 Vite 按 root 直接服务同名路径。
+        input: {
+          index: resolve('./src/renderer/index.html'),
+          crash: resolve('./src/renderer/crash.html'),
+        },
+      },
     },
   },
 })

@@ -7,7 +7,7 @@ import {
   onWindowState,
   toggleMaximizeWindow,
 } from '@/services/desktop'
-import { Icon } from '@/ui'
+import { reportFailure } from '@/runtime/services/error-surface'
 import forgeIcon from '../../../../resources/icon.png'
 
 interface WindowBarProps {
@@ -40,8 +40,23 @@ export function WindowBar({ crumb, session, engine, maximized, onMaximize }: Win
     return t('window.engineStandby')
   }, [engine, t])
 
+  /**
+   * 1115 `R-07`：三枚控件的失败一律可见。此前 onClick 写作 `void minimizeWindow()`，
+   * 桥缺失（`DesktopError('bridge-unavailable')`）与主进程取不到窗口的拒绝都被吞掉，
+   * 用户只看到「点了没反应」。
+   */
+  async function runControl<T>(action: 'minimize' | 'maximize' | 'close', call: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await call()
+    } catch (error) {
+      reportFailure({ category: 'bridge', error, dedupKey: `window:${action}` })
+      return undefined
+    }
+  }
+
   async function toggleMaximize() {
-    const state = await toggleMaximizeWindow()
+    const state = await runControl('maximize', toggleMaximizeWindow)
+    if (!state) return
     setIsMaximized(state.maximized)
     onMaximize(state.maximized)
   }
@@ -69,9 +84,11 @@ export function WindowBar({ crumb, session, engine, maximized, onMaximize }: Win
           type="button"
           className="window-control"
           aria-label={t('window.minimize')}
-          onClick={() => void minimizeWindow()}
+          onClick={() => void runControl('minimize', minimizeWindow)}
         >
-          <Icon name="window-min" />
+          <svg className="icon" aria-hidden="true">
+            <use href="#i-window-min" />
+          </svg>
         </button>
         <button
           type="button"
@@ -79,15 +96,19 @@ export function WindowBar({ crumb, session, engine, maximized, onMaximize }: Win
           aria-label={isMaximized ? t('window.restore') : t('window.maximize')}
           onClick={() => void toggleMaximize()}
         >
-          <Icon name="window-max" />
+          <svg className="icon" aria-hidden="true">
+            <use href="#i-window-max" />
+          </svg>
         </button>
         <button
           type="button"
           className="window-control window-control--close"
           aria-label={t('window.close')}
-          onClick={() => void closeWindow()}
+          onClick={() => void runControl('close', closeWindow)}
         >
-          <Icon name="window-close" />
+          <svg className="icon" aria-hidden="true">
+            <use href="#i-window-close" />
+          </svg>
         </button>
       </div>
     </header>

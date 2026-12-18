@@ -15,7 +15,7 @@ export type SyncNoticeExit = 'report' | 'complete'
 export interface SyncConflictNotice {
   /** 该由哪个出口说出这句话：手动轮走 `reportSync`，后台轮走 `onComplete` */
   exit: SyncNoticeExit
-  /** 词条键（六语均已写明「本机保留」+「对端改动另存为副本」两半语义） */
+  /** 词条键（三语均已写明「本机保留」+「对端改动另存为副本」两半语义，1118 收敛） */
   key: 'workspace.toasts.syncConflict'
   params: { count: number }
 }

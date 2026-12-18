@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
 /**
  * 1114 I-12：助手正文与计划卡共用的极简 Markdown 渲染腿（由 `SessionPlanCard.tsx` 的 `PlanMarkdown` 抽成）。
@@ -27,6 +27,8 @@ const RULE_RE = /^\s*(?:[-*_][ \t]*){3,}$/
 const FENCE_RE = /^\s*(?:```|~~~)\s*([A-Za-z0-9+#._-]*)$/
 /** 只认 http(s)／mailto 三种协议；其余（含 `javascript:`、协议相对、站内相对路径）一律退回字面文本 */
 const SAFE_LINK_RE = /^(?:https?:\/\/|mailto:)/i
+/** 表格分隔行：`|---|:--:|---:|`，每列至少一个连字符，冒号管对齐 */
+const TABLE_DELIM_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
 
 /**
  * 行内词形：粗体优先，其次斜体、行内码、链接；嵌套只放开一层（`**a *b* c**`）。
@@ -96,6 +98,98 @@ function inlineText(text: string): ReactNode {
   return nodes.length === 1 ? nodes[0] : nodes
 }
 
+/**
+ * 管道表格（GFM）：只在「表头行含 `|` 且紧随其后的分隔行成立」时按表格收，否则两行都退回普通段落——
+ * 模型正文里的表格是交付物的一部分，摊成 `|---|---|` 字面串等于没排版。
+ */
+type CellAlign = 'left' | 'center' | 'right'
+
+/** 拆一格：去掉首尾竖线，`\|` 当字面竖线而不是列分隔 */
+function splitCells(line: string): string[] {
+  let text = line.trim()
+  if (text.startsWith('|')) text = text.slice(1)
+  if (text.endsWith('|') && !text.endsWith('\\|')) text = text.slice(0, -1)
+  const cells: string[] = []
+  let buffer = ''
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (char === '\\' && text[index + 1] === '|') {
+      buffer += '|'
+      index += 1
+      continue
+    }
+    if (char === '|') {
+      cells.push(buffer.trim())
+      buffer = ''
+      continue
+    }
+    buffer += char
+  }
+  cells.push(buffer.trim())
+  return cells
+}
+
+/** 返回 `null` 表示这不成表；列数少于 2 同样不算表，`---` 那条分割线留给 `RULE_RE` */
+function tableAlignsOf(
+  headerLine: string,
+  delimLine: string | undefined,
+): (CellAlign | undefined)[] | null {
+  const text = (delimLine ?? '').trim()
+  if (!headerLine.includes('|') || !text.includes('|')) return null
+  if (!TABLE_DELIM_RE.test(text)) return null
+  const cells = splitCells(text)
+  if (cells.length < 2) return null
+  return cells.map((cell) => {
+    const left = cell.startsWith(':')
+    const right = cell.endsWith(':')
+    if (left && right) return 'center'
+    if (left) return 'left'
+    if (right) return 'right'
+    return undefined
+  })
+}
+
+function alignStyle(align: CellAlign | undefined): CSSProperties | undefined {
+  return align ? { textAlign: align } : undefined
+}
+
+function tableNode(
+  header: string[],
+  body: string[][],
+  aligns: (CellAlign | undefined)[],
+  key: number,
+): ReactNode {
+  // 列数取表头与分隔行的较大值：GFM 允许表头少写一格，缺的补空、多的丢掉，不让行错位
+  const width = Math.max(header.length, aligns.length)
+  const shape = (cells: string[]): string[] => Array.from({ length: width }, (_, i) => cells[i] ?? '')
+  return (
+    <div key={`t${key}`} className="ws-plan-md-table-wrap">
+      <table className="ws-plan-md-table">
+        <thead>
+          <tr>
+            {shape(header).map((cell, i) => (
+              <th key={i} className="ws-plan-md-th" style={alignStyle(aligns[i])} scope="col">
+                {inlineText(cell)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((cells, rowIndex) => (
+            <tr key={rowIndex}>
+              {shape(cells).map((cell, i) => (
+                <td key={i} className="ws-plan-md-td" style={alignStyle(aligns[i])}>
+                  {inlineText(cell)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export function MarkdownLite({ body, className, testId }: MarkdownLiteProps) {
   const rows: ReactNode[] = []
   const lines = body.split(/\r?\n/)
@@ -120,6 +214,20 @@ export function MarkdownLite({ body, className, testId }: MarkdownLiteProps) {
       continue
     }
     const trimmed = line.trimEnd()
+    const aligns = tableAlignsOf(trimmed, lines[index + 1])
+    if (aligns) {
+      const header = splitCells(trimmed)
+      const body: string[][] = []
+      let cursor = index + 2
+      // 收到第一个不含竖线的行为止（空行同样终止），不吞掉表格后面的正文
+      while (cursor < lines.length && (lines[cursor] ?? '').includes('|')) {
+        body.push(splitCells(lines[cursor] ?? ''))
+        cursor += 1
+      }
+      rows.push(tableNode(header, body, aligns, index))
+      index = cursor
+      continue
+    }
     if (trimmed.trim()) {
       const heading = HEADING_RE.exec(trimmed.trim())
       if (heading) {

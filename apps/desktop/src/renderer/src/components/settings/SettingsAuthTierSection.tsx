@@ -49,7 +49,7 @@ export function SettingsAuthTierSection() {
     <div className="settings-section" data-testid="settings-default-tier">
       <div className="settings-section-head">
         <h2>{t('authTier.settings.title')}</h2>
-        {scoped ? <span>{t('authTier.settings.scope')}</span> : null} {/* 无作用域态不渲染这句落盘承诺（S-1）；六语词条数不动，闸门 C-09b 词条槽与本批键数口径均不受影响 */}
+        {scoped ? <span>{t('authTier.settings.scope')}</span> : null} {/* 无作用域态不渲染这句落盘承诺（S-1）；三语词条数不动（1118 收敛后词条面为三语），闸门 C-09b 词条槽与本批键数口径均不受影响 */}
       </div>
       <div className="settings-card">
         <div className="settings-row">

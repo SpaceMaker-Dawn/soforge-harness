@@ -81,7 +81,7 @@ import {
 } from '@/services/auth-tier-prefs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('//')).join('\n') // 第 36 轮 N-4：读侧统一走「代码面」（只剔 trimStart 后以 // 开头的整行，不剥「// 到行尾」——真源里有含 // 的串，剥到行尾会误剔代码）。上批只在 `:378` 一处收口，本件 ⑤ 组其余例仍是全文本口径：整行注释化后 needle 仍是子串、计数仍是全文本 ⇒ 同族假绿。六语 JSON 实测零枚整行注释行 ⇒ 过滤对本件的 JSON 读侧是恒等（读数见 e36-07）
+const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('//')).join('\n') // 第 36 轮 N-4：读侧统一走「代码面」（只剔 trimStart 后以 // 开头的整行，不剥「// 到行尾」——真源里有含 // 的串，剥到行尾会误剔代码）。上批只在 `:378` 一处收口，本件 ⑤ 组其余例仍是全文本口径：整行注释化后 needle 仍是子串、计数仍是全文本 ⇒ 同族假绿。三语 JSON 实测零枚整行注释行 ⇒ 过滤对本件的 JSON 读侧是恒等（读数见 e36-07）
 const SRC = 'apps/desktop/src/renderer/src'
 const CHIP = `${SRC}/components/workspace/AuthTierChip.tsx`
 const SETTINGS = `${SRC}/components/settings/SettingsAuthTierSection.tsx`
@@ -381,10 +381,10 @@ describe('1097 第 34 轮 · 落盘 ⑤：装配线源码锁（写侧、回收�
     expect(workspace.match(/writeLastWorkspace\(/g), '生产写点仍恰好七枚（没少写指针，也没多挂镜像）').toHaveLength(7); expect(workspace.match(/; syncAuthTierMirror\(\)/g), '触发面必须正好七枚，多一处少一处都算漂').toHaveLength(7); expect(workspace, '顺序反了等于没挂（先按旧作用域推一次、再把指针挪走）').not.toContain('syncAuthTierMirror(); writeLastWorkspace(')
   })
 
-  test('键布局只落在档位模块里，且命名空间与模式轴互不覆盖（六语词条也不再声称「未落盘」）', () => {
+  test('键布局只落在档位模块里，且命名空间与模式轴互不覆盖（三语词条也不再声称「未落盘」）', () => {
     expect(prefs).toContain("const NAMESPACE = 'soforge.authRunTier'")
     expect(prefs).not.toContain("const NAMESPACE = 'soforge.agentRunContext'")
-    const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']
+    const locales = ['zh-CN', 'en-US', 'ko-KR']
     for (const locale of locales) {
       const text = read(`${SRC}/locales/${locale}/workspace.json`)
       expect(text, `${locale} 的 menu.unstored 仍在说「刷新即回默认」`).not.toMatch(
@@ -472,7 +472,7 @@ describe('1097 第 34 轮 · 落盘 ⑥：M-2 作用域触发面、S-2 护栏、
     expect(hasTierScope()).toBe(true)
   })
 
-  test('S-1 纪律：六语 `authTier.*` 键数与键集一字未动（分叉走条件渲染，不新建词条）', () => {
+  test('S-1 纪律：三语 `authTier.*` 键数与键集一字未动（分叉走条件渲染，不新建词条）', () => {
     const keysOf = (locale: string): string[] => {
       const walk = (node: Record<string, unknown>, prefix: string, out: string[]): string[] => {
         for (const [key, value] of Object.entries(node)) {
@@ -490,7 +490,7 @@ describe('1097 第 34 轮 · 落盘 ⑥：M-2 作用域触发面、S-2 护栏、
     // 那句「本次选择已存本机」就是假话。除这一枚之外仍不许增删，逐语键集相等的断言一字未动。
     expect(mother, '第 33 轮登记 25 枚，1113 加一枚草稿态说明行 = 26 枚，除此之外一条都不许增删').toHaveLength(26)
     expect(mother, '1113 的草稿态说明行是这套分叉的唯一新词条').toContain('menu.draftHint')
-    for (const locale of ['zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']) {
+    for (const locale of ['en-US', 'ko-KR']) {
       expect(keysOf(locale), `${locale} 的键集与 zh-CN 母本不一致`).toEqual(mother)
     }
   })

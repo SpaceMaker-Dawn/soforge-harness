@@ -22,14 +22,14 @@ import {
  * ① 无 provider 的前提锁：包自绘件在 provider 之外就是中文（本批之前的现状，含 `en-US` 界面）；
  * ② `zh-CN` 档：关闭件无障碍名 == `zhCN.closeModal` 的**实字面**；
  * ③ `en-US` 档：== `enUS.closeModal` 的实字面（不硬编码英文串）；
- * ④ 六档映射闭集：键集恰等于 `desktopLocaleOptions` 的六枚实名；`ja-JP` / `ko-KR` / `de-DE` /
- *    `zh-TW` 落中文是**表内显式条目**（用未知档位取不到值来排除 default 兜底）；
+ * ④ 三档映射闭集：键集恰等于 `desktopLocaleOptions` 的三枚实名（1118 收敛）；`ko-KR`
+ *    落中文是**表内显式条目**（用未知档位取不到值来排除 default 兜底）；
  * ⑤ 跟随性：走 app 真实订阅（`localeStore` → `useSoforgeLocale()`），切档位后包自绘文字跟着换，
  *    不是 mount 时取一次；
  * ⑥ 挂载面：`main.tsx` 里 `LocaleProvider` 在 `ThemeProvider` 内层、且吃 `useSoforgeLocale()` 的结果。
  *
- * 覆盖面边界：本文件只证包 locale 面（自绘件无障碍名/文案），app 六语词条由既有
- * `runtime/services/i18n.ts` 的测试负责；真机上六档切换的可见效果归验收棒。
+ * 覆盖面边界：本文件只证包 locale 面（自绘件无障碍名/文案），app 三语词条由既有
+ * `runtime/services/i18n.ts` 的测试负责；真机上三档切换的可见效果归验收棒。
  */
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src')
@@ -79,16 +79,16 @@ describe('soforge-design 文案档位桥（1104 I-28 / E-04）', () => {
     expect(screen.queryByLabelText(zhCN.closeModal)).toBeNull()
   })
 
-  test('④ 六档映射闭集：全部有归属，未补表四档是表内显式落中文', () => {
+  test('④ 三档映射闭集：全部有归属，未补表一档是表内显式落中文', () => {
     const ids = desktopLocaleOptions.map((option) => option.id)
-    expect(ids).toEqual(['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'])
+    expect(ids).toEqual(['zh-CN', 'en-US', 'ko-KR'])
     expect(Object.keys(SF_LOCALE_BY_DESKTOP).sort()).toEqual([...ids].sort())
     for (const id of ids) {
       expect(soforgeLocaleOf(id), `${id} 档取不到包 locale 对象`).toBeDefined()
       expect(soforgeLocaleOf(id).strings, `${id} 档缺 strings 表`).toBeTruthy()
     }
-    // 显式回落（`E-04` 本批不补表）：这四档的表体必须就是包内置 zhCN 对象本身
-    for (const id of ['zh-CN', 'zh-TW', 'ja-JP', 'ko-KR', 'de-DE'] as DesktopLocale[]) {
+    // 显式回落（`E-04` 本批不补表）：这两档的表体必须就是包内置 zhCN 对象本身
+    for (const id of ['zh-CN', 'ko-KR'] as DesktopLocale[]) {
       expect(soforgeLocaleOf(id).strings, `${id} 档不再是显式中文回落`).toBe(zhCN)
     }
     expect(soforgeLocaleOf('en-US').strings).toBe(enUS)
@@ -105,8 +105,8 @@ describe('soforge-design 文案档位桥（1104 I-28 / E-04）', () => {
     expect(screen.queryByLabelText(zhCN.closeModal), '切到 en-US 后包自绘文字未跟随').toBeNull()
     expect(screen.getByLabelText(enUS.closeModal)).toBeInTheDocument()
 
-    act(() => localeStore.set('ja-JP'))
-    expect(screen.getByLabelText(zhCN.closeModal), 'ja-JP 应显式落中文（E-04 未补表）').toBeInTheDocument()
+    act(() => localeStore.set('ko-KR'))
+    expect(screen.getByLabelText(zhCN.closeModal), 'ko-KR 应显式落中文（E-04 未补表）').toBeInTheDocument()
   })
 
   test('⑥ 挂载面：LocaleProvider 在 ThemeProvider 内层且吃 useSoforgeLocale()', () => {

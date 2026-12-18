@@ -260,16 +260,102 @@ function lastStepTextOf(
 }
 
 /**
+ * 协议信封不是交付正文，三种形制都得挡在气泡之外：
+ * 1. 空收口 `{"calls":[]}`——模型按调用协议收口时常用它收尾，常和正文落在同一轮回复里；
+ * 2. **带内容的完整调用块** `{"calls":[{"tool":"write_article","args":{…}}]}`——旧口径只剥空信封，
+ *    于是整坨协议字符（含章节正文）会当成回答铺进气泡；
+ * 3. **未闭合的调用块**——模型把十章塞进一次回复、输出被截断时，`parseAgentReply` 认不出调用，
+ *    半截 JSON 会被当成纯文本终稿入库（1116 的源头修复见 `packages/harness-agent/src/loop.ts`）。
+ *
+ * 记录是事实源、不在源头改写，剥除只发生在取用为气泡时。流式在途还要先藏住**只打了半截的信封头**，
+ * 否则用户会看到协议字符逐字长出来又消失。
+ */
+const ENVELOPE_HEAD = '{"calls":'
+/** 信封起点：`{"calls":`，允许键前后有空白（模型会写 `{ "calls" : [...] }`） */
+const CALL_ENVELOPE_START_RE = /\{\s*"calls"\s*:/g
+/** 紧贴信封之前的围栏起头（``` 或 ```json + 换行），一并吃掉，别留一对孤儿反引号 */
+const FENCE_HEAD_RE = /```(?:json)?[ \t]*\r?\n?$/i
+/** 闭合信封之后的围栏收尾行 */
+const FENCE_TAIL_RE = /^[ \t]*```[ \t]*(?:\r?\n|$)/
+
+/**
+ * 从 `{` 起按花括号配平找闭合下标（含末字符）：字符串字面量里的花括号与转义要跳过，
+ * 否则章节正文里一个 `}` 就能把信封提前判闭。配不上返回 -1——即这封信封被截断，没有闭合点。
+ */
+function envelopeEndOf(text: string, start: number): number {
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (char === '\\') escaped = true
+      else if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === '{') depth += 1
+    else if (char === '}') {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
+/** 剥除所有调用信封；遇到未闭合的那一封，从它的起点截断到结尾（后面全是没收口的协议字符）。 */
+function stripCallEnvelopes(text: string): string {
+  let out = ''
+  let cursor = 0
+  const scanner = new RegExp(CALL_ENVELOPE_START_RE.source, 'g')
+  let match = scanner.exec(text)
+  while (match) {
+    const start = match.index
+    const fence = FENCE_HEAD_RE.exec(text.slice(Math.max(0, start - 12), start))
+    const from = Math.max(cursor, fence ? start - fence[0].length : start)
+    out += text.slice(cursor, from)
+    const end = envelopeEndOf(text, start)
+    if (end < 0) return out
+    let after = end + 1
+    const tail = FENCE_TAIL_RE.exec(text.slice(after))
+    if (tail) after += tail[0].length
+    cursor = after
+    scanner.lastIndex = after
+    match = scanner.exec(text)
+  }
+  return cursor === 0 ? text : out + text.slice(cursor)
+}
+
+/** 流式在途：还没打全的信封头（`{`、`{"cal`）整段先不显示；正文里的普通 `{` 不受影响。 */
+function hidePartialHead(text: string): string {
+  const at = text.lastIndexOf('{')
+  if (at < 0) return text
+  const compact = text.slice(at).replace(/\s+/g, '')
+  return ENVELOPE_HEAD.startsWith(compact) ? text.slice(0, at) : text
+}
+
+function answerTextOf(raw: string): string {
+  const stripped = hidePartialHead(stripCallEnvelopes(raw))
+  if (stripped === raw) return raw
+  return stripped.replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/**
  * 正文气泡（AC-08）：结算记录优先，记录缺席且该运行在途时才退回增量合并结果——
- * 顺序反过来会让界面出现「比记录多一段」的乐观尾巴（FE-03）。
+ * 顺序反过来会让界面出现「比记录多一段」的乐观尾巴（FE-03）。两条腿都先剥协议信封。
  */
 export function agentAnswerOf(
   message: WorkspaceAgentMessage,
   live?: AgentStreamView | null,
 ): AgentAnswerView | null {
   const settled = lastStepTextOf(message.steps, 'text')
-  if (settled?.text) return { text: settled.text, incomplete: settled.incomplete === true, pending: false }
-  return live?.text ? { text: live.text, incomplete: false, pending: true } : null
+  if (settled?.text) {
+    const text = answerTextOf(settled.text)
+    if (text) return { text, incomplete: settled.incomplete === true, pending: false }
+  }
+  const liveText = live?.text ? answerTextOf(live.text) : ''
+  return liveText ? { text: liveText, incomplete: false, pending: true } : null
 }
 
 /** 思考区（AC-09）：与气泡同口径；两道都空返回 null，由调用方整块不渲染（不留空壳、不放占位文案）。 */

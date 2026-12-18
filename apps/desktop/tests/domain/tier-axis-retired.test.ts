@@ -84,8 +84,8 @@ describe('1093 I-06 档位轴退场：生产代码零命中', () => {
     }
   })
 
-  test('六语词条不再有 productModes 段', () => {
-    for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']) {
+  test('三语词条不再有 productModes 段', () => {
+    for (const locale of ['zh-CN', 'en-US', 'ko-KR']) {
       const desktop = JSON.parse(
         readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/desktop.json`), 'utf8'),
       ) as Record<string, unknown>

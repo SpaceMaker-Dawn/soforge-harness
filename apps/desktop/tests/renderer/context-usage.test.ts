@@ -7,6 +7,7 @@ import {
   modelContextWindow,
   recordAiUsage,
   sessionContextUsage,
+  transcriptTokens,
 } from '@/workspace/contextUsage'
 
 describe('1081 上下文窗口映射', () => {
@@ -124,5 +125,59 @@ describe('1081 会话累计用量', () => {
   test('空会话 id 不记录', () => {
     recordAiUsage('  ', 'deepseek-chat', { promptTokens: 100 }, '', '')
     expect(sessionContextUsage('', null).usedTokens).toBe(0)
+  })
+})
+
+/**
+ * 1116：会话正文占用。
+ *
+ * 现状缺陷：`recordAiUsage` 的唯一生产调用点在「提示词整理」腿上，智能体对话链没有任何
+ * 记账点（`AgentTextCompletion` 无用量位、宿主也不透传 `LlmResult.usage`），电池条在任何
+ * 真实对话里恒为 0%。这里锁新增的第三入参，并锁「不传第三参时与 1081 逐字同形」的回归面。
+ */
+describe('1116 会话正文占用', () => {
+  beforeEach(() => {
+    clearAllUsage()
+  })
+
+  test('transcriptTokens 按字符启发式累加，空串与 null 不计', () => {
+    expect(transcriptTokens([])).toBe(0)
+    expect(transcriptTokens(['', null, undefined])).toBe(0)
+    expect(transcriptTokens(['你好世界', 'hello world'])).toBe(4 + 3)
+  })
+
+  test('没有任何记账时，会话正文即可给出非零百分比并标估算', () => {
+    // 32768 tokens 正文 / 65536 窗口 = 50%
+    const usage = sessionContextUsage('s1', 'deepseek-chat', ['x'.repeat(32768 * 4)])
+    expect(usage.usedTokens).toBe(32768)
+    expect(usage.percent).toBe(50)
+    expect(usage.estimated).toBe(true)
+  })
+
+  test('上游报过的累计用量更大时保留真实读数，不降级为估算', () => {
+    recordAiUsage('s1', 'deepseek-chat', { promptTokens: 9000, completionTokens: 1000 }, '', '')
+    const usage = sessionContextUsage('s1', null, ['x'.repeat(400)])
+    expect(usage.usedTokens).toBe(10000)
+    expect(usage.percent).toBe(15)
+    expect(usage.estimated).toBe(false)
+  })
+
+  test('正文腿更大时取大者，并标 estimated（tooltip 走「约」文案）', () => {
+    recordAiUsage('s1', 'deepseek-chat', { promptTokens: 100 }, '', '')
+    const usage = sessionContextUsage('s1', null, ['x'.repeat(8000 * 4)])
+    expect(usage.usedTokens).toBe(8000)
+    expect(usage.estimated).toBe(true)
+  })
+
+  test('空正文数组不改变既有读数（不传第三参的旧调用点逐字同形）', () => {
+    recordAiUsage('s1', 'moonshot-v1-8k', { promptTokens: 4000 }, '', '')
+    expect(sessionContextUsage('s1', null, [])).toEqual(sessionContextUsage('s1', null))
+    expect(sessionContextUsage('s9', 'moonshot-v1-8k', [])).toMatchObject({ usedTokens: 0, percent: 0 })
+  })
+
+  test('超过窗口封顶 100%，保留真实估算量', () => {
+    const usage = sessionContextUsage('s1', 'moonshot-v1-8k', ['x'.repeat(20000 * 4)])
+    expect(usage.percent).toBe(100)
+    expect(usage.usedTokens).toBe(20000)
   })
 })

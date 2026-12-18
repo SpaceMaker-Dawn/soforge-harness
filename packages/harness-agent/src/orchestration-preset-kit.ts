@@ -5,15 +5,14 @@ import { LLM_RETRIES, LLM_TIMEOUT_MS } from './preset-kit.ts'
  * 1098 R-02：编排角色骨架（DESIGN-AGENTS-SKILLS.md §5.12／§5.13／§5.15 的公共形制）。
  *
  * 四步控制流固定：**首步判定（llm）→ 确认门（gate）→ 末步产出（llm）→ 归档（persist）**。
- * 与五步视觉骨架的唯一区别是本骨架**没有技能步**——这三枚角色交付的是决策与规范，
- * 成图由被点名的子智能体完成，因此 `skillScope`／`skillBindings`／`suggestedCalls`
+ * 与五步视觉骨架的唯一区别是本骨架**没有技能步**——这三枚角色交付的是决策与规范，本身不出图，
+ * 因此 `skillScope`／`skillBindings`／`suggestedCalls`
  * 恒派生成空集（DESIGN §5.11 共同前提 3：无技能步在判据下合法，代价是该角色运行期拿不到出图工具）。
  * `toolWhitelist` 自 1114 I-10 起不再恒空：步骤可在 `tools` 上声明非技能类能力工具
  * （目前只有小说预设的末步声明章节写盘），未声明的角色仍派生成空集。
  *
- * 可调集（`callablePresets`）只在描述符上投影一次：声明点是本骨架的 spec 入参，
- * 预设文件不得再手写第二份（1098 R-04）；集合合法性由 `preset.ts` 的 `callablePresetProblem`
- * 复算；调度执行面已随 1098 I-06…I-10 落码，越集／自含／不可用三类调起在调用边界被拒。
+ * 1117 I-02：可调集轴整面退场——本骨架的 spec 不再有该入参，描述符也不再投影该字段；
+ * 调起执行链（工具模块／能力面并入腿／宿主调起支）已随 I-03／I-04 整件退场。
  *
  * 隔离红线同视觉骨架：只产出编译期预设常量，不 import 宿主能力、不 import electron。
  */
@@ -42,14 +41,12 @@ export interface OrchestrationPresetSpec {
   firstOnPayload?: boolean
   /** 首步输出是否按 JSON 解析（拆解结论、图规范给结构化字段时为真） */
   firstExpectJson?: boolean
-  /** 确认门标题与运行弹窗文案（预设自带中文，不进六语词条） */
+  /** 确认门标题与运行弹窗文案（预设自带中文，不进三语词条） */
   confirmTitle: string
   confirmText: string
   /** 末步：把判定结论落成可交付的报告／提示词序列／图规范 */
   last: OrchestrationStepSpec
-  /** 1098 R-04：可点名调起的子智能体集——声明面，不构成授权；越集调起由宿主调度支在调用边界拒 */
-  callablePresets?: readonly string[]
-  /** 运行弹窗输入位文案（预设自带中文，不走六语词条） */
+  /** 运行弹窗输入位文案（预设自带中文，不走三语词条） */
   inputHints: {
     createLabel?: string
     instructionPlaceholder?: string
@@ -93,8 +90,6 @@ export function createOrchestrationPreset(spec: OrchestrationPresetSpec): AgentP
       available: true,
       description: spec.description,
       inputHints: spec.inputHints,
-      // 不声明即不写键：旧骨架与不写集合的预设描述符形状与本批前逐字相同（实施方案 §4.3 不变式 4）
-      ...(spec.callablePresets ? { callablePresets: spec.callablePresets } : {}),
     },
     plan: steps,
   })

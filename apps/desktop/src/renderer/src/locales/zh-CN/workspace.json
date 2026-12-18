@@ -33,6 +33,22 @@
     },
     "empty": "暂无清单条目"
   },
+  "longTask": {
+    "title": "长任务进度",
+    "count": "{done}/{total} 已完成",
+    "progressAria": "长任务完成进度",
+    "unitsAria": "交付单元状态",
+    "current": "当前单元：{title}",
+    "empty": "暂无交付单元",
+    "finished": "全部单元已收口",
+    "status": {
+      "pending": "待执行",
+      "running": "进行中",
+      "done": "已完成",
+      "skipped": "已跳过",
+      "failed": "失败"
+    }
+  },
   "skills": {
     "t2i": {
       "title": "文生图",

@@ -44,6 +44,28 @@ describe('resolveCloseAction', () => {
   })
 })
 
+describe('resolveCloseAction 的后备页收紧（1115 R-06／FE-06）', () => {
+  it('缺省第四参不改既有四档判定（可选入参不改变默认行为）', () => {
+    expect(resolveCloseAction(DEFAULT_TRAY_PREFS, false, true, 0)).toBe(resolveCloseAction(DEFAULT_TRAY_PREFS, false, true, 0, false))
+    expect(resolveCloseAction(minimize, false, true, 2)).toBe(resolveCloseAction(minimize, false, true, 2, false))
+    expect(resolveCloseAction(ask, false, true, 0)).toBe(resolveCloseAction(ask, false, true, 0, false))
+    expect(resolveCloseAction(quit, false, false, 1)).toBe(resolveCloseAction(quit, false, false, 1, false))
+  })
+
+  it('后备页态一律直接退出：隐藏进托盘等于把窗口藏进打不开的界面', () => {
+    expect(resolveCloseAction(minimize, false, true, 0, true)).toBe('quit')
+    expect(resolveCloseAction(ask, false, true, 3, true)).toBe('quit')
+    // 在途任务也不再弹「仍要退出吗」——用户裁定绕过二次询问
+    expect(resolveCloseAction(quit, false, true, 5, true)).toBe('quit')
+    expect(resolveCloseAction(DEFAULT_TRAY_PREFS, false, false, 5, true)).toBe('quit')
+  })
+
+  it('退出流程仍在收紧之前', () => {
+    expect(resolveCloseAction(minimize, true, true, 0, false)).toBe('quit')
+    expect(resolveCloseAction(minimize, true, true, 0, true)).toBe('quit')
+  })
+})
+
 describe('normalizeTrayPrefs', () => {
   it('fills closeBehavior from legacy closeToTray', () => {
     expect(normalizeTrayPrefs({ closeToTray: false })).toEqual({

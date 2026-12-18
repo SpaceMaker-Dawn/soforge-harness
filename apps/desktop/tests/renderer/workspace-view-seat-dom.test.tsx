@@ -24,7 +24,7 @@ import type { WorkspaceSessionDoc } from '@desktop/shared/workspace'
  *   菜单行与 `defaultMode` 链一起退场后没有可点的第二档；
  * - 「N1：资料位回切保留正文，撤销对称回到切前形态与正文（原缺陷是清空）」：
  *   `selectableComposerModes().find((row) => row.payloadField === 'chapterText')`、
- *   `composerInstructionMode()`、`composer-mode-undo` 撤销条与「改用创作指令」菜单项（六语该词面已同步清零）。
+ *   `composerInstructionMode()`、`composer-mode-undo` 撤销条与「改用创作指令」菜单项（三语该词面已同步清零）。
  * 两条的退场由下面「挂载态零形态控件与零撤销条」那条合并反证锁承接——它在真视图里断
  * `[data-composer-mode]` 行集为 0、撤销条与芯片为 0，而不是只在 composer 组件层断。
  */
@@ -54,8 +54,8 @@ function emptyStore(): WorkspaceSessionStore {
 
 /**
  * 座位名单夹具：两枚可落座预设，用来验「敲入命中词不改座位」需要目录里确有第二枚候选。
- * 1114 Q-01：座位取值域＝启用且 `available` 的全部预设，`callablePresets` 只作设置页分组与
- * 调起面，不再决定能否落座——这里保留该字段是为了贴近真目录形制，不是落座前提。
+ * 1114 Q-01：座位取值域＝启用且 `available` 的全部预设。1117 I-02 把可调集声明位整面删除，
+ * 该字段既不再决定能否落座，也不再有设置页分组读它——夹具因此不再带这一位。
  * 1114 D-01：夹具不再有 `forms`——形态声明随轴退场，座位只认归属。
  */
 const AGENT_CHARACTER = {
@@ -64,7 +64,6 @@ const AGENT_CHARACTER = {
   version: '1',
   capabilities: ['image'],
   available: true,
-  callablePresets: ['agent-asset-probe'],
 }
 const AGENT_ECOMMERCE = {
   presetId: 'agent-ecommerce',
@@ -72,9 +71,8 @@ const AGENT_ECOMMERCE = {
   version: '1',
   capabilities: ['image'],
   available: true,
-  callablePresets: ['agent-asset-probe'],
 }
-/** 1114 Q-01 的放开面对象：与真目录里 8 枚资产预设同形制——缺省 `callablePresets`，但仍可落座 */
+/** 1114 Q-01 的放开面对象：与真目录里的资产型预设同形制（无可调集声明位），仍可落座 */
 const AGENT_ASSET_ONLY = {
   presetId: 'agent-monster',
   name: '怪物设定',
@@ -118,11 +116,12 @@ test('D-01：欢迎态（无消息、无在途运行）座位不得判锁——�
 })
 
 /**
- * 1114 Q-01（用户 2026-12-17 拍板「放开到全部 15 枚」）：可调集为空的资产预设也是座位。
+ * 1114 Q-01（用户 2026-12-17 拍板「放开到全部在册预设」）：资产型预设也是座位。
  * 原形制（行为修正批）：这枚行被 `selectableAgentEntries` 挡在名单外，未配默认座位时兜到名单里
- * 的下一枚；现形制：它排在目录首位，座位就落它，下拉也列得出它——分组只作用设置页的卡网格。
+ * 的下一枚；现形制：它排在目录首位，座位就落它，下拉也列得出它。
+ * 1117 I-02：当初把它挡在名单外的判据正是「可调集非空」，该声明位现已删除——本例只剩 `available` 一轴。
  */
-test('Q-01：无可调集的资产预设排在首位时照样落座、并在下拉里列行', async () => {
+test('Q-01：资产型预设排在首位时照样落座、并在下拉里列行', async () => {
   agentCatalogStore.set([AGENT_ASSET_ONLY, AGENT_CHARACTER] as never)
   agentCatalogStatusStore.set('ready')
   mountView()
@@ -166,7 +165,7 @@ test('D-01/D-04：座位恒为名单首枚预设，敲入命中词不再产生�
 /**
  * 1114 D-01 的挂载态退场锁（合并原 D-04 与 N1 两条的可观察面）：真视图打开「+」菜单后，
  * 菜单里既没有形态行、也没有切档留下的撤销条与芯片——这两件事原先分别由
- * 「点完菜单除了 aria-current 什么都不变」与「撤销条六语无条件播报『正文仍保留』」两条用例钉住。
+ * 「点完菜单除了 aria-current 什么都不变」与「撤销条三语无条件播报『正文仍保留』」两条用例钉住。
  * 正文不被任何切档动作销毁：本例输入长文本后开菜单、点「指定智能体」以外的常规项，正文须原样在场。
  */
 test('挂载态零形态控件：「+」菜单无形态行、无撤销条、切座不碰正文', async () => {

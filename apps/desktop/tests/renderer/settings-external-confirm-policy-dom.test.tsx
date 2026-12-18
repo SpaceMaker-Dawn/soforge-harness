@@ -7,15 +7,15 @@ import type { ExternalConfirmPolicy } from '@desktop/shared/ipc'
 import { ExternalConfirmPolicyBadge } from '@/components/settings/ExternalConfirmPolicyBadge'
 
 /**
- * 1106 AUTH-1 · I-06：只读徽标四态与六语五键（DOM 结构判据）。
+ * 1106 AUTH-1 · I-06：只读徽标四态与三语五键（DOM 结构判据）。
  *
  * 徽标只经桥面 `getExternalConfirmPolicy` 读回：一致显 `policyAsk`/`policyAllow`、失配显
  * `policyMismatch`、读回失败／无桥／`ok:false`／超时／非法值显 `policyUnknown`（失败态不得显已生效文案）；
- * 容器内零控件；六语 `externalConfirm.policy*` 五键非空且键集合一致，`settings.modes` 仍缺省。
+ * 容器内零控件；三语 `externalConfirm.policy*` 五键非空且键集合一致，`settings.modes` 仍缺省。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'] as const
+const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 const POLICY_KEYS = ['policyTitle', 'policyAsk', 'policyAllow', 'policyMismatch', 'policyUnknown'] as const
 const PANEL = join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsGeneralPanel.tsx')
 const BADGE = join(ROOT, 'apps/desktop/src/renderer/src/components/settings/ExternalConfirmPolicyBadge.tsx')
@@ -146,7 +146,7 @@ describe('1106 AUTH-1 I-06：只读徽标四态与无控件', () => {
   })
 })
 
-describe('1106 AUTH-1 I-06：挂载与六语五键', () => {
+describe('1106 AUTH-1 I-06：挂载与三语五键', () => {
   test('设置页外部确认段挂载只读徽标；徽标只读不写、不绕经 services/desktop 取数', () => {
     const panel = readFileSync(PANEL, 'utf8')
     expect(panel).toContain("import { ExternalConfirmPolicyBadge } from './ExternalConfirmPolicyBadge'")
@@ -164,7 +164,7 @@ describe('1106 AUTH-1 I-06：挂载与六语五键', () => {
     expect(badge).not.toContain('services/desktop')
   })
 
-  test('六语 externalConfirm.policy* 五键非空且键集合一致；settings.modes 仍缺省', () => {
+  test('三语 externalConfirm.policy* 五键非空且键集合一致；settings.modes 仍缺省', () => {
     const reference = [...POLICY_KEYS].sort()
     for (const locale of LOCALES) {
       const json = desktopJson(locale)

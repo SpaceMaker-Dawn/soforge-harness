@@ -1,7 +1,6 @@
-import { join } from 'node:path'
 import type { HarnessContext, HarnessPluginTable } from '@soforge/harness-core'
 import { ToolRegistry } from '@soforge/harness-core'
-import type { AgentExecutor } from '@soforge/harness-agent'
+import type { AgentExecutor, PresetPackageRoots } from '@soforge/harness-agent'
 import type { LlmService } from '@soforge/harness-llm'
 import {
   SkillPackageProvider,
@@ -24,6 +23,8 @@ import { createInfrastructurePlugins, type InfrastructureBindings } from './harn
 import type { WorkspaceDb } from './workspace-db'
 // 1114 I-09：章节写盘端口（纯 node:fs，不引 electron ⇒ host/tests 可直接构造真端口取证）
 import { createWorkspaceArticlePort } from './workspace-article'
+// Agent Long Task 规范：工作区只读端口（同一形制；路径白名单与符号链接断言在端口内再复核）
+import { createWorkspaceReadPort } from './workspace-read'
 import type { EngineManager } from './engine-manager'
 import { createModelRouter, type ModelConnectionService } from './model-connection-service'
 import { effectiveComfyEndpoint } from '@soforge/harness-protocol'
@@ -49,12 +50,20 @@ export interface HarnessPluginDeps extends InfrastructureBindings {
    * 经 `resolveAgentHistoryLimits` 校跨字段下界后才进网关。
    */
   agent?: Partial<AppAgentConfig>
-  /** 1093 I-03：技能目录三类根（宿主装配；缺省用进程工作目录下的回落路径） */
-  skillRoots?: SkillPackageRoots
+  /**
+   * 1093 I-03：技能目录三类根。1117 I-13 起为必填且**不得在此处回落 `process.cwd()`**——
+   * 打包态的 cwd 不保证指向应用目录，回落会把随包携带的目录包扫成「0 枚」并静默通过（方案评估 C-5）。
+   * 生产值由 `host/src/main/index.ts` 随应用路径解析后注入。
+   */
+  skillRoots: SkillPackageRoots
   /** 1093 I-03：信任/启停状态 JSON（缺省只在内存生效，供测试） */
   skillStatePath?: string
   /** 1093 I-03：目录扫描/信任状态变化时推送 `skill:changed` */
   broadcastSkillChanged?(): void
+  /** Agent Long Task §13／NX-04：目录化预设三根（缺省不挂目录包装载；生产由 index.ts 随应用路径注入） */
+  presetRoots?: PresetPackageRoots
+  /** 目录化预设启停/信任状态 JSON（宿主 userData/preset-packages.json） */
+  presetStatePath?: string
 }
 
 /** ctx.engine 的宿主端口：引擎生命周期与当前端点；sendStatus/autoStart/dispose 留在宿主。 */
@@ -197,17 +206,16 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
           const unregister = ctx.skills!.registerSource(new CustomSkillSource(ctx.store!))
           // 1093 I-03：磁盘能力包与旧自定义记录并存。目录包是新增权威载体，
           // 旧 custom 源仍供既有编辑器/调用面使用；两者不互相改写。
-          const roots: SkillPackageRoots = deps.skillRoots ?? {
-            project: join(process.cwd(), 'resources', 'skills'),
-            custom: join(process.cwd(), '.soforge', 'skills', 'custom'),
-            user: join(process.cwd(), '.soforge', 'skills', 'user'),
-          }
+          // 1117 I-13：根路径只取注入值（宿主按应用路径解析），本处不再猜进程工作目录。
           const provider = new SkillPackageProvider({
-            roots,
+            roots: deps.skillRoots,
             ...(deps.skillStatePath ? { statePath: deps.skillStatePath } : {}),
             audit: (entry) => deps.auditStore.audit(entry),
             onChange: () => deps.broadcastSkillChanged?.(),
           })
+          // 1117 I-13：装载完即落一条启动对账日志，把「缺根」「根在但空」「断件」三种形态分开点名
+          //（判据 AC-28／R-16：安装态扫到几枚必须读得出来，缺资源不得表现为静默空）。
+          reconcileSkillRoots(provider)
           ctx.provide('skillPackages', provider)
           ctx.effect(() => () => {
             unregister()
@@ -234,6 +242,8 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
             // 1114 I-09：章节写盘面只在此处装配——`write_article` 的落点解析与落盘都在宿主，
             // 运行时只经管道调用本端口；缺这枚注入时该工具以环境不可用拒绝（不静默放行）。
             workspaceArticles: createWorkspaceArticlePort(deps.db),
+            // Agent Long Task 规范：只读端口只读不写，`read_workspace` 的路径边界由 runtime 与端口双查。
+            workspaceRead: createWorkspaceReadPort(deps.db),
             // 1093 I-02：工具事件落到 I-01 的 session_events（只写工具观测面；
             // 渲染层永远不直写 DB，投影仍经 `session:projection` 读）。
             events: (event, context) =>
@@ -320,6 +330,8 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
       // 1114 I-05 装配锁：配置段只在**在场**时解析并透传——缺省不挂历史腿，现网测试装配行为逐字不变；
       // 生产装配（index.ts 带 `agent: appConfig.agent`）漏传时 `harness-plugin-history-leg.test.ts` 变红。
       ...(deps.agent ? { historyLimits: resolveAgentHistoryLimits(deps.agent) } : {}),
+      ...(deps.presetRoots ? { presetRoots: deps.presetRoots } : {}),
+      ...(deps.presetStatePath ? { presetStatePath: deps.presetStatePath } : {}),
     }),
   }
 }
@@ -423,7 +435,29 @@ function withAllowOverride(
  */
 export const EXTERNAL_CLIENT_PREFIX = 'mcp:'
 
-/** 只重写 `client`，其余键（含 `protocolVersion`）原样透传；四枚读侧方法同形——作用域同源，不改判定 */
+/**
+ * 1117 I-13：目录包根的启动对账日志——把「缺根」「根在但 0 枚」「断件」三种形态分开点名。
+ * 判据 AC-28／R-16 要的是**读得出来的枚数**：打包态资源没随包时，装载器只会表现为「少几枚」，
+ * 全测试绿（方案评估 C-5／E-09），所以枚数与根路径必须在装配处落一次现读日志，而不是等界面去猜。
+ * 三根各一行；`source` 与 `SkillPackageView.source` 同源，故「在册」计数与界面看到的口径一致。
+ */
+export function reconcileSkillRoots(provider: SkillPackageProvider): void {
+  const views = provider.list()
+  for (const root of provider.roots()) {
+    const hits = views.filter((view) => view.source === root.source)
+    const broken = hits.filter((view) => view.error)
+    const state = !root.exists ? '缺根' : !root.enabled ? '停用' : '在册'
+    const ids = hits.map((view) => view.id).join(',') || '无'
+    console.log(
+      `[skill-roots] ${root.source} ${state} ${hits.length} 枚 ${ids} path=${root.path}`
+        + (broken.length > 0 ? ` 断件 ${broken.map((view) => `${view.id}（${view.error}）`).join('；')}` : ''),
+    )
+  }
+}
+
+/**
+ * 只重写 `client`，其余键（含 `protocolVersion`）原样透传；四枚读侧方法同形——作用域同源，不改判定
+ */
 export function withExternalClientTag(api: HarnessApi): HarnessApi {
   const tag = <T extends { client: string }>(context: T): T => ({
     ...context,

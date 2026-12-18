@@ -27,7 +27,7 @@ interface TemplateRow extends Record<string, unknown> {
  *
  * 与线框的两处**刻意收窄**（已登记，不改文档口径）：
  * ① 帧 9 画了六列，本页只落两列——「来源文件」要写 `qwen-image-2.1-*.json` 路径（规则 8 禁）、「反查技能 /
- *    默认值摘要 / 状态」三列在六语里没有对应键且数据面属 I-06 的工具详情；列名复用 `settings.tools.colTemplate`
+ *    默认值摘要 / 状态」三列在词条面里没有对应键且数据面属 I-06 的工具详情；列名复用 `settings.tools.colTemplate`
  *    而非 `settings.workflows.colSource`（后者语义是「来源文件」，本页不呈现文件路径）。
  * ② 帧 9 的「取键错误态」是宿主 `resolveWorkflowTemplate` 的 fail closed 分支，渲染层读的是
  *    `Record<ImageToolId, …>` 全键常量（AC-21 四条键齐备），取不到键在编译期即不可能，故不画错误行，

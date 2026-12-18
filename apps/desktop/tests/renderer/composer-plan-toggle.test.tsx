@@ -258,8 +258,6 @@ describe('1095 C-16 → 退场：命中词不再产生路由提示条', () => {
       version: '1',
       capabilities: ['image'],
       available: true,
-      // 行为修正批：可调集非空才是「预设智能体」，夹具行过这道门槛才落得了座
-      callablePresets: ['agent-asset-probe'],
       routingKeywords: { object, context },
     })
     agentCatalogStore.set([
@@ -317,8 +315,6 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
     version: '1',
     capabilities: ['image'],
     available: true,
-    // 行为修正批：可调集非空才是「预设智能体」，夹具行过这道门槛才落得了座
-    callablePresets: ['agent-asset-probe'],
   })
   const setCatalog = (...entries: Array<[string, string]>) =>
     agentCatalogStore.set(entries.map(([presetId, name]) => catalog(presetId, name)) as never)
@@ -484,8 +480,6 @@ describe('1102 水合门禁：目录未就绪不发车，到货后恢复', () =>
         version: '1',
         capabilities: ['image'],
         available: true,
-        // 行为修正批：可调集非空才是「预设智能体」，夹具行过这道门槛才落得了座
-        callablePresets: ['agent-asset-probe'],
         routingKeywords: { object: ['立绘'], context: [] },
       },
     ] as never)

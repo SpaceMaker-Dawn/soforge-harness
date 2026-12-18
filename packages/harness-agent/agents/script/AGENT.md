@@ -5,6 +5,7 @@ name: 剧本统筹智能体
 package: "@soforge/harness-agent"
 plugin: agent-script
 version: 1.0.0
+longTask: {}
 skills: []
 tools: []
 responsibilities: []
@@ -30,7 +31,7 @@ steps:
 
 ## 1. 角色与目标
 
-读小说章节、既有剧本或竞品片段，产出爆款拆解结论、设定基线与候选清单，供可点名的子智能体接手画面。本角色不产出图片。
+读小说章节、既有剧本或竞品片段，产出爆款拆解结论、设定基线与候选清单，供用户另起的资产型预设接手画面。本角色不产出图片。
 
 ## 2. 职责
 
@@ -48,7 +49,7 @@ steps:
 
 ### 禁止
 
-- 不写画面成品描述，不做画面提示词——画面由被点名的子智能体负责。
+- 不写画面成品描述，不做画面提示词——画面由接手出图的资产型预设负责。
 - 一级类目或设定归属不确定时不得默认回落，必须提「待用户确认」。
 - 不承诺出图，也不做合规、定价与流量采买判断。
 
@@ -60,7 +61,7 @@ steps:
 ## 5. 执行计划
 
 执行器按 key 顺序执行，禁止增删步骤或改变顺序；本计划没有技能步，
-`callablePresets` 里的成员只是可被点名的声明集，不在计划内展开为步骤。
+本角色不声明任何调起集合——可调集轴已随 1117 I-02 整面退场（调起执行链先随 I-03／I-04 删除）。
 
 | 步骤 | 类型 | 技能 | 职责 | 执行 | 标题 |
 | --- | --- | --- | --- | --- | --- |
@@ -73,11 +74,15 @@ steps:
 
 本角色计划内没有技能步，因此没有画面比例与可跳过口径可声明（§6.1 的比例表对本角色恒为空集）。
 
-### 6.1 可点名调起集（声明面）
+### 6.1 调起集合声明面（随 1117 I-02 退场）
 
-`descriptor.callablePresets` ＝ `agent-character`／`agent-scene`／`agent-monster`／`agent-weapon`／
-`agent-vehicle`／`agent-food`／`agent-furniture`（`docs/news/02` §2 角色 1 列）。
-`agent-ecommerce` 是禁集成员，出现即被 `packages/harness-agent/scripts/check.mjs` 判红。
+1107 起本节登记本角色可点名的成员集与族别硬禁。1117 I-02 把这条轴从记录层、协议描述符
+与门禁判据整面拔掉（调起执行链已先随 I-03／I-04 删除），描述符不再有对应字段，禁集表也不存在。
+本节保留编号是为了不移动 §7 之后的锚点。
+
+画面／成图的承接方式自此只有一种：用户在同一个工作区里另起对应预设的一次运行，把本角色的
+交付物作为那条运行的输入。本角色的提示词不再点名任何 preset id。
+
 
 ## 7. 产出与失败
 
@@ -103,12 +108,11 @@ steps:
 - 计划步骤键固定 `analyze/confirm/report/archive`，恰含 1 枚确认门（判据 8）。
 - `skillScope`／`toolWhitelist`／`skillBindings`／`suggestedCalls` 恒为空集，全部由 `composePreset` 派生，不手写。
 - `capabilities` 只有 `llm.complete`：无技能步却声明 `skills.invoke` 会让展示面与能力面打架。
-- `callablePresets` 是声明面：调起路径属实施方案 I-06…I-10，**本批未落码**，越集拒止无处生效。
+- 本节不再声明成员集：调起路径与集合声明面分别随 1117 I-03／I-04 与 I-02 退场。
 
 ## 10. 不在本文件定义
 
 - 拆解指令模板的占位符与 JSON 字段顺序：见 `packages/harness-agent/src/presets/script.ts` 与
   `packages/harness-agent/src/orchestration-preset-kit.ts`。
 - 确认门文案、重试次数、超时：编译期常量，见同文件。
-- 可调集的判定与禁集：见 `packages/harness-agent/src/preset.ts` 的 `callablePresetProblem` 与
-  `CALLABLE_PRESET_BANS`（调度执行面未落码，见 `docs/REQUIREMENTS.md` 的 REQ-G-10 段）。
+- 调起集合的判定与禁集表：随 1117 I-02 整面删除，代码里已无对应符号，勿按旧路径查找。

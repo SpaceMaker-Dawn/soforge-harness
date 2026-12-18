@@ -54,8 +54,8 @@
   桌面 profile 31 个、dev profile 32 个（复算编译期 id 枚数见 [REQUIREMENTS.md](REQUIREMENTS.md) §8 `OPEN-10` ① 的 `node -e` 一句；`npm run smoke:desktop` 的行内 `"active":` 即 dev profile 读数）。
   已声明未实现：`tool-llm-text`、`skill-provider-extension`、`policy-approval/quota/egress`
   （归属策略批次）。
-- **根服务（13）**：`store`、`auth`、`audit`、`confirm`、`skills`、`tools`、`harness`、`llm`、`models`、`comfy`、`engine`、
-  `mcp`、`agents`（1070：智能体注册表 + 计划执行器，落位 `packages/harness-agent`；十五个内置预设也收在该包，
+- **根服务（14）**：`store`、`auth`、`audit`、`confirm`、`skills`、`tools`、`harness`、`llm`、`models`、`comfy`、`engine`、
+  `mcp`、`skillPackages`、`agents`（1070：智能体注册表 + 计划执行器，落位 `packages/harness-agent`；十五个内置预设也收在该包，
   `src/identity.ts` 的 `AGENT_IDENTITY_RECORDS` 是身份语义唯一声明点（1102；记录含骨架选型、spec、`forms`、`sessionShape`、`banFamilies`、`callableOverride`、`routingKeywords` 与 `docAnchor`），
   `src/presets/{character,scene,monster,weapon,vehicle,ecommerce,food,furniture,script,storyboard,artist,retail-ops,video-blogger,ad-creative,novelist}.ts` 只留语料出处与薄转发并与插件 id `agent-character`/
   `agent-scene`/`agent-monster`/`agent-weapon`/`agent-vehicle`/`agent-ecommerce`/`agent-food`/`agent-furniture`/
@@ -86,8 +86,8 @@
   1107 的三枚用户面 Agent 预设角色 `src/presets/{video-blogger,ad-creative,novelist}.ts`（插件 `agent-video-blogger`/`agent-ad-creative`/`agent-novelist`）走同一套
   `createOrchestrationPreset`，编排型成员因此由三员增至六员（复算口径＝`apps/desktop/tests/domain/agent-preset-manifest.test.ts` 的「技能步分布按 1098／1107 裁定收口」用例：9 员有技能步、6 员编排型无技能步）；
   `src/presets/artist.ts`（插件 `agent-artist`）用 `createArtistPreset`（提示词改写 `llm`→成图确认→成图 `t2i`→
-  按说明改图 `edit`（可跳过）→归档），单张 3:4 交付；1098 四员的描述符带可选 `callablePresets`（1098 R-04：只声明
-  「可点名调起谁」、不构成授权；集合合法性是编译期判据，越集/越深度拒止在运行期三层：能力面暴露判据→循环预检既有串→宿主调度支）；
+  按说明改图 `edit`（可跳过）→归档），单张 3:4 交付；**1126 起 `agent-artist` 并链为 `sessionShape: 'plan'`＋`longTask: {}` 走 `runAgentLoop`**，`analyze` 不再要求严格 JSON 建议卡（去 `expect: 'json'` 与模板占位字段），`free-create` 链与固定五步驱动保留休眠；
+  1098 四员的描述符带可选 `callablePresets`（1098 R-04：只声明「可点名调起谁」、不构成授权；集合合法性是编译期判据，越集/越深度拒止在运行期三层：能力面暴露判据→循环预检既有串→宿主调度支）；
   1102 起全部描述符可选带 `forms`／`sessionShape`／`routingKeywords` 投影（直取 `src/identity.ts` 记录，随 `agents:list` 到客户端；
   `CALLABLE_PRESET_BANS` 由 `banFamilies` 族属派生），渲染层 `apps/desktop/src/renderer/src/workspace/agentRouting.ts` 不持本地词表、
   按描述符投影路由；目录未就绪（`AgentCatalogStatus` 非 `ready`）时自动分派不可用且提交被门禁拦住，不静默退化直调或直接生成；
@@ -117,6 +117,7 @@
   实际权限由运行期 `policy` 管道裁决（调用边界拒绝面外工具、未知 id 静默跳过）。确认、限额、审计与运行快照仍归技能与 runtime；
   分层为：智能体 → 技能 → 工具（可调用能力）→ `comfy.*` 原语 → ComfyUI。
   （2026-12-02「工具拥有工作流编译入口」与 2026-12-03「能力标签」两种旧措辞均已按 Z-08 订正。）
+- **长任务脊柱（1126 现状）**：在册 15 枚内置预设全部声明 `longTask` 并走 `runAgentLoop`（14 枚 `longTask: {}`、`agent-novelist` 四键值、`agent-artist` 并链 `sessionShape: 'plan'`＋`longTask: {}`）；`capabilitySurfaceOf` 对声明 `longTask` 的预设追加 `report_unit`、非空 `readScope` 追加 `read_workspace`（当前仅小说创作）；`systemPromptOf` 注入 `longTaskRulesOf`，`long-task-gates.ts` 落单元边界确认门；宿主写 `unit`／`progress` 事件并折叠 `SessionProjection.longTask`、落盘工作区进度台账；`free-create` 链保留休眠、无在册预设命中，目录包只收 `sessionShape: plan`。
 - **工作流执行策略（2026-12-02；1093 I-04/I-06 改判）**：步骤级 `retries`/`backoffMs`/`timeoutMs`（仅对超时、
   模型/引擎不可用、执行失败等可重试错误生效，参数非法/权限类不重试）；运行期自主循环按轮次推进，
   没有宿主侧确认门：`confirmGate`/`resumeRun` 对自主循环运行直接拒绝，审批在工具管道的 `tool/approval`
@@ -132,7 +133,7 @@
   插件表编译期常量，不做目录扫描、不加载第三方可执行代码。技能自 1093 起是唯一例外：
   按 `project`/`custom`/`user` 三类根目录装载 SKILL.md 等声明式能力包（`packages/harness-skill/src/skill-fs.ts`），
   `project` 默认启用、`custom`/`user` 默认关闭；含可执行内容时须按当前哈希做一次显式信任确认并写
-  `skills.trust` 审计，未确认 `load()` fail closed。智能体 preset 仍是编译期清单，目录化未开工。
+  `skills.trust` 审计，未确认 `load()` fail closed。智能体 preset 以内置身份记录 `AGENT_IDENTITY_RECORDS` 为主清单；预设目录包装载器已落码（`packages/harness-agent/src/preset-fs.ts`：三根/信任/启停/对账/`longTask` 读取，目录包只收 `sessionShape: plan` 并拒 `free-create`），管理 UI 与资产 8 枚→Skill 迁移仍待后续批。
 
 ## 宿主（host/）
 

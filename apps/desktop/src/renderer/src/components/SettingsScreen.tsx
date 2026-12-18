@@ -66,21 +66,29 @@ export function SettingsScreen({
           icon: 'i-sparkles',
           label: t('settings.nav.agents'),
           keywords:
-            'agents 智能体管理 智能体 agent 角色智能体 场景 怪物 武器 载具 电商 食品 家具 视频博主 广告创意 小说创作 启用 停用 可调用的子智能体',
+            'agents 智能体管理 智能体 agent 角色智能体 场景 怪物 武器 载具 电商 食品 家具 视频博主 广告创意 小说创作 启用 停用',
         },
         {
           // 1105 落地、更名批：只读「Agent 预设」页（原称「会话模式」；条目由预设目录派生，不写死条数；启停仍在「智能体管理」）
+          // 1117 第五腿 keywords 的裁定＝**保留历史词形**：本字段是搜索入口的别名集合而非页面称谓，
+          // 同串已并存「会话模式／session modes」（更名前的旧页名）同一形制；D-19 的一级名词退场管的是
+          // 显示面（标题／正文／导航名），故「子智能体／subagent」留作找回旧词习惯的别名，`settings-*` 用例
+          // 把这条取舍钉成锁（词形丢失即红）。当前称谓「专项能力」已在串内。
           id: 'agent-presets',
           icon: 'i-sparkles',
           label: t('settings.nav.agentPresets'),
           keywords: 'agent presets 预设 Agent 预设 会话模式 session modes 模式 角色 专家 专项能力 会话链 形态 子智能体 subagent',
         },
         {
-          // 1109：导航名与词条不变，槽位内容已由技能管理换成子智能体只读页（移动非复制）
+          // 1109：本槽导航名与词条不变（移动非复制），内容当时是「子智能体只读页」。
+          // 1117 第三批起该页改列 `carrier: 'asset'` 的**资产预设**（`assetCarrierEntries`），故本行原述已过期；
+          // 1117 第五腿：键名亦随轴退场（`settings.skills.asset*`），页内不再出现「子智能体」词面。
+          // keywords 同上一条裁定：保留「子智能体／subagent」历史别名，并补当前称谓「资产预设／asset presets」
+          // 以便按新词也检得到——检索面缺新词是真缺口，缺旧词只是取舍。
           id: 'skills',
           icon: 'i-sparkles',
           label: t('settings.nav.skills'),
-          keywords: 'skills subagents 技能管理 子智能体 资产子智能体 预设目录 只读',
+          keywords: 'skills subagents 技能管理 子智能体 资产预设 asset presets 预设目录 只读',
         },
         {
           id: 'tools',
@@ -248,7 +256,7 @@ export function SettingsScreen({
       <SettingsPromptPresetsPanel style={visibility('prompts')} />
 
       {/* 1109（用户裁定）：技能页整页内容并入「工具管理」——`tools` 槽仍挂 `SettingsToolsPanel`，
-          该组件现转挂 `SettingsSkillsPanel`；腾空后的 `skills` 槽（导航名不变）改承载子智能体只读页。 */}
+          该组件现转挂 `SettingsSkillsPanel`；腾空后的 `skills` 槽（导航名不变）现承载资产预设只读页（1117 第三批起列 `carrier: 'asset'` 的成员）。 */}
       <SettingsSubagentsPanel style={visibility('skills')} />
 
       <SettingsAgentsPanel style={visibility('agents')} />

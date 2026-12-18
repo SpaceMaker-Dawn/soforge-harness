@@ -7,28 +7,36 @@ import {
   AgentRegistry,
   PLAN_ENTER_TOOL_ID,
   PLAN_EXIT_TOOL_ID,
-  dispatchRunInputOf,
-  isDispatchToolId,
+  REPORT_LONG_TASK_UNIT_TOOL_ID,
+  PresetPackageProvider,
+  isReportLongTaskUnitInput,
+  longTaskBudgetProblem,
+  parsePlanMarkdown,
+  resolveLongTaskPolicy,
   type AgentGateway,
   type AgentPreset,
   type AgentStepImage,
+  type PresetPackageRoots,
 } from '@soforge/harness-agent'
 import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
 import { builtinSkillSpecOf, skillIdOfTool } from '@soforge/harness-skill'
-import { SKILL_LOAD_TOOL_ID, WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
+import { SKILL_LOAD_TOOL_ID, WORKSPACE_READ_TOOL_ID, WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
 import {
   IPC,
-  type AgentRunInput,
-  type AgentRunPolicy,
-  type AgentRunSnapshot,
   type AgentTokenDelta,
   type HarnessInvokeArguments,
 } from '@soforge/harness-protocol'
 import type { HarnessAuditEntry, HarnessRuntime } from '@soforge/harness-runtime'
 import type { LlmError, LlmService } from '@soforge/harness-llm'
 import type { AuthService } from '@soforge/harness-core'
-import type { AgentHistoryLimits } from '@soforge/harness-domain'
+import type { AgentHistoryLimits, SessionEventInput } from '@soforge/harness-domain'
 import { applySessionPlanAction, sessionPlanPhaseOf } from './session-plan'
+import {
+  LONG_TASK_LEDGER_VERSION,
+  createWorkspaceLongTaskPort,
+  type LongTaskLedgerUnit,
+  type WorkspaceLongTaskPort,
+} from './workspace-long-task'
 import { appendTurnEvent, readAgentHistory, settledAnswerTextOf, turnSessionIdOf } from './session-turns'
 import type { ModelConnectionService } from './model-connection-service'
 import type { WorkspaceDb } from './workspace-db'
@@ -52,10 +60,19 @@ export interface AgentHostDeps {
   notifyRunSettled?(snapshot: import('@soforge/harness-protocol').AgentRunSnapshot): void
   /**
    * 1114 I-05：会话历史的轮数与字符上限（真值来自 `config` 的 `agent` 段，装配处以 `AppAgentConfig` 传入）。
-   * 缺省＝本装配不挂历史腿（同 `dispatch` 的晚绑定口径：现网测试调用点不传即保持改动前行为，
-   * 历史前缀为空、消息形状逐字不变），**不静默换一套默认值**。
+   * 缺省＝本装配不挂历史腿（现网测试调用点不传即保持改动前行为，历史前缀为空、消息形状逐字不变），
+   * **不静默换一套默认值**。
    */
   historyLimits?: AgentHistoryLimits
+  /**
+   * Agent Long Task：进度台账端口（缺省时按真库自动构造；测试假库没有会话/工作区方法时自动跳过，
+   * 保持既有用例的事件谱逐字不变）。
+   */
+  longTaskLedger?: WorkspaceLongTaskPort
+  /** 目录化预设三根（project/custom/user，绝对路径且不得取 process.cwd()）；缺省不挂目录包装载 */
+  presetRoots?: PresetPackageRoots
+  /** 目录化预设启停/信任状态 JSON（宿主 userData/preset-packages.json）；缺省仅内存态 */
+  presetStatePath?: string
 }
 
 type ExecutorGateway = AgentGateway
@@ -128,26 +145,10 @@ function resolveSlotModel(llm: LlmService, slot?: ModelSlot): string {
 const PLAN_READ_ONLY_REASON = '规划态只读：只允许读取技能与改写/评审计划'
 
 /**
- * 1098 I-10：调度支需要的两枚晚绑定句柄。
- *
- * `AgentExecutor` 在网关**之后**构造（网关是它的依赖），因此装配处以闭包回填；
- * `AgentHostDeps` 不新增必填成员，现读 10 处测试调用点不传该参数即保持改动前行为（调度支按
- * §4.2 第 7 行 `service_unavailable` 拒绝）。集合／深度的唯一事实源是 `registry()` 回读的描述符，
- * token 只交出自报的 `callerPresetId` 作键——宿主不采信任何自报的可调集。
+ * 1117 I-04：1098 I-10 的调起子运行支已整件退场——网关参数表回到六枚（无晚绑定句柄位），
+ * 本文件不再有「第三层拒止」，也不再有执行器未就绪的调度串。父子运行关系的**存储腿**仍在
+ * （`agent_runs.parent_run_id` 与快照 `parentRunId`），其读写腿退场归实施方案 I-05。
  */
-export interface AgentDispatchDeps {
-  /** 运行入口即 `AgentExecutor.run`：入队／持久化／步骤事件／审计／取消全部沿用（R-10，不开第二路径） */
-  run(
-    params: { presetId: string; input: AgentRunInput; dispatchedByRunId?: string },
-    client: string,
-    policy?: AgentRunPolicy,
-  ): AgentRunSnapshot
-  registry(): AgentRegistry
-}
-
-/** §4.2 第 7 行的执行器未就绪串（形制照同文件规划支的未登录串：`service_unavailable` + 中文短句）。 */
-const DISPATCH_UNREADY = '调度执行面未就绪'
-
 export function createAgentGateway(
   runtime: HarnessRuntime,
   llm: LlmService,
@@ -156,11 +157,108 @@ export function createAgentGateway(
   deps: AgentHostDeps,
   /** 1076b：会话模型的解析面；未提供时本运行没有会话腿，一律走 `llm` 的全局默认链 */
   models?: ModelConnectionService,
-  /** 1098 I-10：调度支的晚绑定句柄（缺省＝本装配没有调度执行面，调度支只拒不猜） */
-  dispatch?: AgentDispatchDeps,
 ): ExecutorGateway {
   const createdAtByRun = new Map<string, number>()
   const stepsByRun = new Map<string, unknown[]>()
+
+  // Agent Long Task：进度台账端口（仅真库/显式注入时启用；假库测试按缺口跳过，事件谱不变）。
+  const ledger: WorkspaceLongTaskPort | undefined =
+    deps.longTaskLedger
+    ?? (deps.db
+      && typeof (deps.db as { sessionWorkspaceId?: unknown }).sessionWorkspaceId === 'function'
+      && typeof (deps.db as { workspacePath?: unknown }).workspacePath === 'function'
+      ? createWorkspaceLongTaskPort(deps.db)
+      : undefined)
+
+  const warnLedger = (message: string): void => {
+    console.warn(`[long-task] ${message}`)
+  }
+
+  /** 以当前会话投影为准写/覆盖本运行台账（可选带产物路径映射）；失败只告警不打断工具调用。 */
+  const writeLedgerOfProjection = (
+    userId: string,
+    sessionId: string,
+    runId: string,
+    artifactPaths?: ReadonlyMap<string, string>,
+  ): void => {
+    if (!ledger) return
+    try {
+      const state = deps.db.projectSession(userId, sessionId).longTask
+      if (!state.known) return
+      const units: LongTaskLedgerUnit[] = state.units.map((unit) => {
+        const artifactPath = artifactPaths?.get(unit.key)
+        return { key: unit.key, title: unit.title, status: unit.status, ...(artifactPath ? { artifactPath } : {}) }
+      })
+      const written = ledger.write(userId, {
+        version: LONG_TASK_LEDGER_VERSION,
+        runId,
+        sessionId,
+        units,
+        updatedAt: new Date().toISOString(),
+      })
+      if (!written.ok) warnLedger(`台账写入跳过：${written.problem}`)
+    } catch (error) {
+      warnLedger(`台账写入异常：${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  const ledgerArtifactsOf = (userId: string, sessionId: string, runId: string): Map<string, string> => {
+    const map = new Map<string, string>()
+    if (!ledger) return map
+    try {
+      const read = ledger.read(userId, { sessionId, runId })
+      if (!read.ok) {
+        warnLedger(`台账读取跳过：${read.problem}`)
+        return map
+      }
+      for (const unit of read.ledger?.units ?? []) if (unit.artifactPath) map.set(unit.key, unit.artifactPath)
+    } catch (error) {
+      warnLedger(`台账读取异常：${error instanceof Error ? error.message : String(error)}`)
+    }
+    return map
+  }
+
+  /**
+   * Agent Long Task：新运行首次持久化时的续跑对账。
+   * 读本会话最近一次其它运行的台账并按工作区产物对账（产物为准）：
+   * - 事件面缺失（新进程/事件被裁剪）→ 按对账后的台账整表恢复 `unit`／`progress` 投影；
+   * - 事件面仍在 → 仅补记「产物已在、台账未记完成」的 `unit done`（终态不回退，下调只落台账与告警）。
+   */
+  const resumeLedgerForRun = (userId: string, sessionId: string, currentRunId: string): void => {
+    if (!ledger) return
+    try {
+      const resumed = ledger.resume(userId, { sessionId, runId: currentRunId })
+      if (!resumed.ok) {
+        warnLedger(`续跑对账跳过：${resumed.problem}`)
+        return
+      }
+      for (const problem of resumed.problems) warnLedger(`续跑对账忽略：${problem}`)
+      const record = resumed.ledger
+      if (!record || record.units.length === 0) return
+      const state = deps.db.projectSession(userId, sessionId).longTask
+      const events: SessionEventInput[] = []
+      if (!state.known) {
+        for (const unit of record.units) {
+          events.push({ kind: 'unit', payload: { key: unit.key, title: unit.title, status: unit.status } })
+        }
+        const currentKey = record.units.find((unit) => unit.status === 'running')?.key
+          ?? record.units.find((unit) => unit.status === 'pending')?.key
+        events.push({ kind: 'progress', payload: currentKey ? { currentKey } : {} })
+      } else {
+        for (const repair of resumed.repairs) {
+          if (repair.reason !== 'artifact-present') continue
+          const unit = record.units.find((item) => item.key === repair.key)
+          events.push({
+            kind: 'unit',
+            payload: { key: repair.key, status: 'done', ...(unit?.title ? { title: unit.title } : {}) },
+          })
+        }
+      }
+      if (events.length) deps.db.appendSessionEvents(userId, sessionId, events)
+    } catch (error) {
+      warnLedger(`续跑对账异常：${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 
   /** 规划中/待评审：图像生成类工具一律经管道以 `deny` 拒绝（失败在事件谱上可见）。 */
   const planReadOnly = (options: InvokeRuntimeOptions): InvokeRuntimeOptions => {
@@ -218,6 +316,68 @@ export function createAgentGateway(
     },
 
     async callTool(name, args, token) {
+      // Agent Long Task：交付单元回报工具（`report_unit`）——不生成产物，只把状态写进
+      // `session_events` 的 `unit`／`progress` 两枚事件，再由折叠层投影到 `SessionProjection.longTask`。
+      // 只有预设声明了 `longTask` 的运行（token.unitTracking）才允许写；未启用即拒（fail closed）。
+      if (name === REPORT_LONG_TASK_UNIT_TOOL_ID) {
+        const userId = auth.currentUserId()
+        if (!userId) throw new AgentError('service_unavailable', '未登录，无法回报交付单元')
+        if (!token.sessionId) throw new AgentError('invalid_arguments', '交付单元回报需要会话上下文')
+        if (token.unitTracking !== true) {
+          throw new AgentError('invalid_arguments', '当前运行未声明 longTask，不能回报交付单元')
+        }
+        if (!isReportLongTaskUnitInput(args)) {
+          throw new AgentError(
+            'invalid_arguments',
+            'report_unit 需要非空 key（≤120 字符）、合法 status（pending / running / done / skipped / failed）与可选相对 artifactPath（≤240 字符）',
+          )
+        }
+        const key = args.key.trim()
+        const title = (args.title ?? '').trim()
+        const artifactPath = args.artifactPath?.trim() || undefined
+        // Agent Long Task：以产物为准——带 artifactPath 报 done 前先核验文件确实存在于会话工作区；
+        // 不存在即拒绝且零写入（先记完成再写文件是红线）。
+        if (args.status === 'done' && artifactPath) {
+          if (!ledger) {
+            throw new AgentError('invalid_arguments', '当前装配无法核验产物文件，不能凭 artifactPath 记完成')
+          }
+          const check = ledger.checkArtifact(userId, { sessionId: token.sessionId, relPath: artifactPath })
+          if (!check.ok) {
+            throw new AgentError('invalid_arguments', `产物文件无法核验：${check.problem}`)
+          }
+          if (!check.exists) {
+            throw new AgentError(
+              'invalid_arguments',
+              `产物文件不存在：${artifactPath}，请先写入产物再回报完成（不记假完成）`,
+            )
+          }
+        }
+        const ledgerRunId = token.agentRunId ?? token.sessionId
+        const artifacts = ledgerArtifactsOf(userId, token.sessionId, ledgerRunId)
+        if (artifactPath) artifacts.set(key, artifactPath)
+        try {
+          deps.db.appendSessionEvents(userId, token.sessionId, [
+            { kind: 'unit', payload: { key, status: args.status, ...(title ? { title } : {}) } },
+            { kind: 'progress', payload: args.status === 'running' ? { currentKey: key } : {} },
+          ])
+          // 事件写入后镜像到本运行台账（同 key 去重、保留既有 artifactPath，原子替换）。
+          writeLedgerOfProjection(userId, token.sessionId, ledgerRunId, artifacts)
+          const state = deps.db.projectSession(userId, token.sessionId).longTask
+          return {
+            runId: `unit:${key}`,
+            wait: async () => ({
+              status: 'succeeded',
+              images: [],
+              content: `已回报交付单元 ${key}（${args.status}）：${state.done}/${state.total}`,
+            }),
+          }
+        } catch (error) {
+          throw new AgentError(
+            'execution_failed',
+            `交付单元进度写入失败：${error instanceof Error ? error.message : '未知错误'}`,
+          )
+        }
+      }
       // 1093 I-05：规划工具不执行生成，直接把动作落到会话事件，返回最新投影的摘要。
       // 它们不进 `runtime.invoke`（那里只有图像能力工具），也不占用第 10 个网关成员。
       if (name === PLAN_ENTER_TOOL_ID || name === PLAN_EXIT_TOOL_ID) {
@@ -255,12 +415,46 @@ export function createAgentGateway(
           }
           const plan = (args as { plan?: unknown }).plan
           if (typeof plan !== 'string' || !plan.trim()) throw new Error('缺少计划正文')
+          // Agent Long Task：预算不足启动前提示——提交评审即预检「清单交付单元数 ≤ 回合预算」，
+          // 超限在写任何计划/单元事件之前拒绝（不中途截断已开始单元）。
+          const parsedPlan = parsePlanMarkdown(plan)
+          if (token.unitTracking === true && typeof token.longTaskMaxTurns === 'number' && token.longTaskMaxTurns >= 1) {
+            const policy = resolveLongTaskPolicy({
+              maxTurns: token.longTaskMaxTurns,
+              ...(typeof token.longTaskUnitChars === 'number' ? { unitChars: token.longTaskUnitChars } : {}),
+            })
+            if (parsedPlan.todos.length > policy.maxTurns) {
+              const problem = longTaskBudgetProblem(parsedPlan.todos.length * policy.unitChars, policy)
+              throw new Error(
+                problem ?? `计划含 ${parsedPlan.todos.length} 个交付单元，超过本预设回合预算 ${policy.maxTurns} 轮`,
+              )
+            }
+          }
           const projection = applySessionPlanAction(
             deps.db,
             userId,
             { sessionId: token.sessionId, action: 'submit', body: plan },
             { runId: token.agentRunId },
           )
+          // Agent Long Task：规划提交即把计划清单播种为交付单元账本（仅启用长任务跟踪的运行）。
+          // `[x]` 已完成→done，`[ ]` 待做→pending；进度事件把当前单元指向第一个未完成项（无则省略 currentKey）。
+          if (token.unitTracking === true) {
+            const todos = projection.todo.items
+            if (todos.length > 0) {
+              const unitEvents: SessionEventInput[] = todos.map((todo) => ({
+                kind: 'unit',
+                payload: { key: todo.key, title: todo.title, status: todo.done ? 'done' : 'pending' },
+              }))
+              const firstPending = todos.find((todo) => !todo.done)?.key
+              unitEvents.push({
+                kind: 'progress',
+                payload: firstPending ? { currentKey: firstPending } : {},
+              })
+              deps.db.appendSessionEvents(userId, token.sessionId, unitEvents)
+            }
+            // 计划清单即本运行台账的初始镜像（后续 report_unit 在同 key 上推进）。
+            writeLedgerOfProjection(userId, token.sessionId, token.agentRunId ?? token.sessionId)
+          }
           return {
             runId: `plan:${projection.plan.runId ?? token.sessionId}`,
             wait: async () => ({
@@ -276,73 +470,6 @@ export function createAgentGateway(
           )
         }
       }
-      // 1098 I-09：点名调起子智能体——三层拒止的第三层（第一层是 `capabilitySurfaceOf` 的并入判据，
-      // 第二层是循环预检的既有串）。判定顺序按实施方案 I-09 ①…⑩，错误串闭集见 §4.2：本支不写第 9 条串，
-      // 「`presetId` 非空」的拒法复用 `AgentRegistry.get` 的 `智能体不存在: `（空串当然不在册）。
-      //
-      // 与 I-09 列表的一处必要偏差：目标描述符的在册读取排在集合判定**之前**（⑤′）。
-      // 若严格照 ⑥→⑧ 的先后，一枚不在册的靶会先撞「不可调度该智能体」，AC-12 要求的
-      // 「智能体不存在: 」永远出不来；§4.2 也把「目标 id 不在清单内」的判定层写在「宿主回读描述符」。
-      if (isDispatchToolId(name)) {
-        if (!dispatch) throw new AgentError('service_unavailable', DISPATCH_UNREADY)
-        const callerPresetId = token.callerPresetId
-        if (!callerPresetId) throw new AgentError('invalid_arguments', '调度工具需要调用方预设身份')
-        const registry = dispatch.registry()
-        const caller = registry.descriptorOf(callerPresetId)
-        const rawTarget = (args as { presetId?: unknown }).presetId
-        const targetId = typeof rawTarget === 'string' ? rawTarget.trim() : ''
-        const target = registry.get(targetId)
-        // 集合按宿主回读的那份判；自引用一并落进同一串（§4.2 第 3 行「含自引用」）。
-        const callable = caller.callablePresets ?? []
-        if (!callable.includes(targetId) || targetId === callerPresetId) {
-          throw new AgentError('invalid_arguments', `${caller.name}不可调度该智能体：${targetId}`)
-        }
-        // 深度上限 1：子运行不再往下派（宿主内存链 = token 带回来的父运行 id）。
-        if (token.dispatchedByRunId) {
-          throw new AgentError('invalid_arguments', '子运行不可再调起智能体（调度深度上限 1）')
-        }
-        const targetDescriptor = target.descriptor
-        if (!targetDescriptor.available) {
-          throw new AgentError(
-            'invalid_arguments',
-            `${targetDescriptor.name}当前不可用：${targetDescriptor.unavailableReason ?? '未标注原因'}`,
-          )
-        }
-        // §4.1 载荷校验行：宿主不重写空值判据——`analyze` 的空文本由 `executor.ts` 的 `validateInput`
-        // 抛既有串；非串形制在这里归零即可，不额外造文案。
-        const rawText = (args as { text?: unknown }).text
-        const text = typeof rawText === 'string' ? rawText.trim() : ''
-        const child = dispatch.run(
-          {
-            presetId: targetId,
-            input: dispatchRunInputOf(target, text),
-            ...(token.agentRunId ? { dispatchedByRunId: token.agentRunId } : {}),
-          },
-          'agent',
-          {
-            // D-05（用户裁定）：父档位原样透传，不升档也不降档——规划态的 `planReadOnly()` 压档不套到子运行上。
-            ...(token.policyOverride ? { policyOverride: token.policyOverride } : {}),
-            ...(token.policyReason ? { policyReason: token.policyReason } : {}),
-          },
-        )
-        // 1106 DISPATCH-P：父子关系已落库（`agent_runs.parent_run_id`，随快照 `parentRunId` 写入）；审计行仍不含父位。
-        // `HarnessAuditEntry` 是八字段闭集（time/client/tool/skillId/runId/confirmation/status/errorCode），本批禁改协议，故父 id 不进审计行。
-        audit.write({
-          time: new Date().toISOString(),
-          client: 'agent',
-          tool: 'agents.dispatch',
-          runId: child.agentRunId,
-        })
-        return {
-          runId: child.agentRunId,
-          // 不自锁（D-01）：本支立即收口，父运行不等子运行终态；子运行仍在队列里由 `#pump` 接管。
-          wait: async () => ({
-            status: 'succeeded',
-            images: [],
-            content: `已调起子智能体 ${targetDescriptor.name}（运行 ${child.agentRunId}，当前 ${child.status}）；本运行不等待其终态。`,
-          }),
-        }
-      }
       // 1093 I-03：skill_load 是模型可见的装载工具；与图像能力工具一样只从
       // `HarnessRuntime` 的管道入口进入（policy → guard → execute）。
       if (name === SKILL_LOAD_TOOL_ID) {
@@ -355,6 +482,30 @@ export function createAgentGateway(
         return {
           runId: `skill:${loaded.id}`,
           wait: async () => ({ status: 'succeeded', images: [], content: loaded.content }),
+        }
+      }
+      // Agent Long Task 规范：read_workspace 是只读工具（`policy: allow`，不弹确认），
+      // 边界强制落在 runtime 的路径白名单判定 + 宿主端口的工作区根/符号链接断言；
+      // 规划态允许读取（只读不违背 R-07 的只读纪律），故不套 `planReadOnly`。
+      if (name === WORKSPACE_READ_TOOL_ID) {
+        const read = await runtime.readWorkspaceFile(
+          args,
+          {
+            client: 'agent',
+            signal: token.signal,
+            ...(token.sessionId ? { sessionId: token.sessionId } : {}),
+            ...(token.agentRunId ? { agentRunId: token.agentRunId } : {}),
+            ...(token.policyOverride ? { policyOverride: token.policyOverride, policyReason: token.policyReason } : {}),
+          },
+          { readScope: Array.isArray(token.readScope) ? token.readScope : [] },
+        )
+        return {
+          runId: `read:${read.relPath}`,
+          wait: async () => ({
+            status: 'succeeded',
+            images: [],
+            content: read.content,
+          }),
         }
       }
       // 1114 I-09：章节写盘是模型可见的**副作用**工具，同样只从 `HarnessRuntime` 的管道入口进
@@ -416,6 +567,9 @@ export function createAgentGateway(
       const { snapshot, userId, input } = record
       const firstPersist = !createdAtByRun.has(snapshot.agentRunId)
       if (!createdAtByRun.has(snapshot.agentRunId)) createdAtByRun.set(snapshot.agentRunId, Date.now())
+      // Agent Long Task：新运行首次落库时按会话台账 + 工作区产物做续跑对账（缺失事件面时整表恢复）。
+      const resumeSessionId = turnSessionIdOf(input)
+      if (firstPersist && resumeSessionId && userId) resumeLedgerForRun(userId, resumeSessionId, snapshot.agentRunId)
       deps.db.putAgentRun(userId, {
         agentRunId: snapshot.agentRunId,
         agentId: snapshot.presetId,
@@ -599,8 +753,6 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
         apply(ctx: HarnessContext) {
           // 1093 I-04：启动对账——本库内在途运行统一落 interrupted（保留 outputs）。
           deps.db.interruptActiveAgentRuns?.()
-          // 1098 I-10：网关先于执行器构造，调度支的运行入口以引用回填（回填前的调用按 `DISPATCH_UNREADY` 拒）。
-          let executorRef: AgentExecutor | undefined
           const gateway = createAgentGateway(
             ctx.harness!,
             ctx.llm!,
@@ -612,17 +764,29 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
             // 而是整枚插件 `plugin_failed: agent-runtime` 并连带 16 枚 agent-* PENDING（POOL-1；1107 增 3 员后复算：`HARNESS_BUNDLES.agents` 组 = agent-runtime + 15 份预设）。
             // 装配锁：host/tests/main/harness-plugin-cascade.test.ts（真内核 state==ACTIVE）+ 仓根 npm run smoke:desktop。
             ctx.models,
-            // 1098 I-10：调度支的晚绑定句柄。`registry` 取本文件装配闭包里那份共享注册表（与
-            // 预设插件的 `registerSource` 同一实例，卸载后回读即 `智能体不存在: `）；`run` 在
-            // `new AgentExecutor` 之后回填，回填前调用按 `service_unavailable` 拒——不开第二条运行路径。
-            {
-              run: (params, client, policy) => {
-                if (!executorRef) throw new AgentError('service_unavailable', DISPATCH_UNREADY)
-                return executorRef.run(params, client, policy)
-              },
-              registry: () => registry,
-            },
           )
+          // Agent Long Task §13／NX-04：目录化预设包装载（三根 + 信任/启停状态）。
+          // 只把已启用且可信的目录包注册为预设来源；保留 id 不与内置清单冲突；启动对账日志逐行点名不可用原因。
+          if (deps.presetRoots) {
+            const provider = new PresetPackageProvider({
+              roots: deps.presetRoots,
+              ...(deps.presetStatePath ? { statePath: deps.presetStatePath } : {}),
+              audit: (entry) => {
+                ctx.audit!.write({
+                  time: entry.time,
+                  client: entry.client,
+                  tool: entry.tool,
+                  confirmation: entry.confirmation,
+                })
+              },
+            })
+            for (const line of provider.reconcileLog()) console.log(line)
+            const reserved = new Set(AGENT_PRESET_MANIFEST.map(({ preset }) => preset.descriptor.presetId))
+            const unregisterPackages = registry.registerSource({
+              list: () => provider.catalogPresets().filter((preset) => !reserved.has(preset.descriptor.presetId)),
+            })
+            ctx.effect(() => unregisterPackages)
+          }
           const executor = new AgentExecutor({
             gateway,
             registry,
@@ -639,7 +803,6 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
               },
             },
           })
-          executorRef = executor
           ctx.on('auth/account-changed', (previousUserId: string) => {
             executor.cancelOwner(previousUserId)
           })

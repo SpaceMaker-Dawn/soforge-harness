@@ -17,6 +17,18 @@
     "engineStandby": "ENGINE STANDBY",
     "engineOffline": "ENGINE OFFLINE"
   },
+  "errorSurface": {
+    "title": "Something went wrong in this panel",
+    "detail": "Error caught: {reason}",
+    "hint": "The title bar and window controls still work. Reload this view, or close the window.",
+    "toast": "Uncaught error: {reason}",
+    "reload": "Reload",
+    "close": "Close window",
+    "bridgeFailed": "Window control call failed",
+    "noBridge": "Not running in the desktop client — window controls are unavailable",
+    "count": " (same issue seen {times} times)",
+    "bootFailure": "The interface mount node is missing. Reload the app, or quit it from the system tray."
+  },
   "boot": {
     "seq": "COLD START // SYSTEM BOOT",
     "build": "SOFORGE HARNESS v{version} · {platform}",
@@ -184,11 +196,8 @@
     },
     "languages": {
       "zh-CN": "简体中文",
-      "zh-TW": "繁體中文",
       "en-US": "English",
-      "ja-JP": "日本語",
-      "ko-KR": "한국어",
-      "de-DE": "Deutsch"
+      "ko-KR": "한국어"
     },
     "signIn": "Sign in",
     "signInAria": "Sign in to your account",
@@ -232,29 +241,23 @@
       "aria": "Agent presets",
       "eyebrow": "WORKSPACE // AGENT PRESETS",
       "title": "Agent presets",
-      "desc": "The Agent presets (specialist agents) currently available; entries are derived from the preset catalog. “Set as default” on a card makes that preset the default for new sessions in this workspace. Asset sub-agents are listed under Skills.",
+      "desc": "This page lists the specialist Agent presets; entries and their partition both come from the preset catalog. “Set as default” on a card makes that preset the default for new sessions in this workspace. Asset presets are listed under Skills.",
       "descFallback": "Specialist agent",
       "loading": "Loading Agent presets…",
       "loadFailed": "Failed to load the Agent preset catalog. Please try again later.",
       "empty": "No Agent presets to show yet.",
-      "note": "Enablement is still configured on the Agent management page; this page lists the presets and lets you mark the selected one as the workspace default, without editing entries.",
+      "note": "Enablement is still configured on the Agent management page; this page lists the specialist presets and lets you mark the selected one as the workspace default, without editing entries.",
       "count": "{count} items",
       "metaSessionShape": "Session shape",
-      "metaCallable": "Callable sub-agents",
-      "callableNone": "None",
       "valueUnknown": "Not specified",
-      "callableCount": "{count}",
       "defaultBadge": "This workspace default",
       "setAsDefault": "Set as default",
       "setAsDefaultFor": "Set “{name}” as this workspace default",
       "setDefaultNoScope": "Open a workspace to set a default",
       "headHintBuiltin": "Current default: {name} (built-in first)",
+      "headHintBuiltinOffPage": "Current default: {name} (built-in first; it is an asset preset listed under Skills)",
       "headHintNone": "Current default: no Agent preset available",
       "headHintDefault": "Current default: {name} (this workspace)",
-      "groups": {
-        "rolePreset": "Specialist agents",
-        "assetAgent": "Asset sub-agents"
-      },
       "shapePlan": "Plan chain",
       "shapeFreeCreate": "Free-create chain"
     },
@@ -426,10 +429,10 @@
       "aria": "Skills",
       "eyebrow": "WORKSPACE // SKILLS",
       "title": "Skills",
-      "desc": "Read-only view of sub-agents: the asset sub-agents from the preset catalog, each row listing its name, id, description and its forms / session shape. Enable agents and change defaults in Agent management.",
-      "subagentLoading": "Loading the preset catalog…",
-      "subagentEmpty": "No sub-agents to list.",
-      "subagentNote": "Read-only page: entries come from the preset catalog. Disable an agent or change its defaults in Agent management; skills and their defaults are in Tool management.",
+      "desc": "Read-only view of the asset presets: the entries the preset catalog classes as assets, each row listing name, id, description and session shape. Enablement and defaults stay in Agent management; the specialist presets are on the Agent presets page.",
+      "assetLoading": "Loading the preset catalog…",
+      "assetEmpty": "No asset presets to list.",
+      "assetNote": "Read-only page: entries come from the preset catalog. Disable an agent or change its defaults in Agent management; skills and their defaults are in Tool management.",
       "add": "New skill",
       "searchAria": "Search skills",
       "searchPlaceholder": "Search skills",
@@ -828,11 +831,7 @@
       "defaultSeatSourceWorkspace": "Source: this workspace",
       "defaultSeatSourceBuiltin": "Source: built-in default (first enabled preset)",
       "defaultSeatStale": "Stored default Agent preset \"{name}\" is disabled or retired; opening with the first enabled preset",
-      "defaultSeatBuiltin": "Built-in: {name}",
-      "callableTitle": "Callable sub-agents",
-      "callableEmpty": "No callable sub-agents declared",
-      "callableUnknown": "Not found in the catalog",
-      "callableHint": "Read-only summary of which sub-agents this preset can call; change it in the preset definition."
+      "defaultSeatBuiltin": "Built-in: {name}"
     },
     "promptPresets": {
       "aria": "Prompt preset management",

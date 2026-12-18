@@ -17,7 +17,7 @@
  *   登记了却不在表里 = 死词条）。帧 10 删掉的 7 条属性类词（`AGENT_ROUTING_FORBIDDEN_WORDS`）不得回表。
  * - **C-09c** 溯源下限：每 preset ≥3 条「在自家语料出现且在其它语料都不出现」的独占词；
  *   帧 10 签字的 **60 条品类补齐候选必须逐条在表且逐条可溯源独占**；
- *   一级词条槽 ≥168（1098 R-01 增员后复算；1102 记录数未变）。
+ *   一级词条槽 ≥168（1098 R-01 增员后复算；1102 记录数未变；1117 I-02 可调集／族别退场后现读 186，算式见常量注释）。
  *   例外登记：某词只命中 1 份语料、但命中的不是声明方（帧 10 把这类记为声明方的口语别名），
  *   本闸**只点数不判红**，交词表维护轮 Q-12 复核。
  * - **C-09d** 实测：18 句夹具（`packages/harness-agent/test/fixtures/agent-routing.json`，单一事实源）
@@ -32,10 +32,15 @@
  * + `identity.ts` 该记录的 spec/身份块（**剔除 `routingKeywords` 及其出处注释**，避免自证）
  * + `src/presets/data/<id>/**`（data 目录当前只有 ecommerce/food/furniture）。
  *
+ * 取数面（1117 I-01 起）＝「代码记录 ∪ 预设目录包」并集，两个出处分别报枚数并在每次运行首行打印。
+ * 目录化的后续步骤（I-06 搬迁、I-26 删记录）会逐步把预设的声明点从 `identity.ts` 移到目录包，
+ * 只按代码字面切片会在「声明已删、谓词未改」或反之的那一刻取到空集合——那时脚本要么红在无关的
+ * 下游判定上，要么以空表通过。并集让「取到 0 条」只剩一种成因（两个出处同时失效），并按运行错误退出。
+ *
  * 已知局限：C-09d 复算的是本脚本内的规则镜像，不是 `resolveAgentRouting` 本体——
  * 只改实现不改规则镜像时本闸不会红，那一层由 `tests/renderer/agentRouting.test.ts` 兜。
  *
- * 退出码：0 通过；1 存在违规；2 运行错误（文件缺失/解析面为空）。
+ * 退出码：0 通过；1 存在违规；2 运行错误（文件缺失/取数面为 0 条）。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -55,7 +60,14 @@ const DATA_SRC_DIR = join(PRESET_SRC_DIR, 'data')
 const EXPECTED = { correct: 12, misroute: 0, misfall: 0 }
 /** C-09c 的下限（帧 10 的 c+ 签字读数，取「不低于」以免挡住合法补词） */
 const TRACEABLE_FLOOR_PER_PRESET = 3
-/** 1102：一级词条槽 = 表内全部词位 − 14 条二级弱词；1098 增员后实测 168（原下限 144） */
+/**
+ * 1102：一级词条槽 = 表内全部词位 − 14 条二级弱词；1098 增员后实测 168（原下限 144）。
+ * 1117 I-02 复算（可调集／族别两轴整面退场）：两轴是身份记录的声明位，不占 `routingKeywords` 词位，
+ * 故本闸的取数不变——现读表内词位 200（记录字段 `object` 109 ＋ 字段 `context` 91，15 条记录复算）
+ * − 弱词登记 14 = 本闸口径的一级词条槽 186，与开工基线 `04d23d5` 的同一算式读数逐字相同
+ * （该盘亦为 200／14）。下限因此维持 168 不收紧：
+ * 168→186 的差额来自 1098 之后的合法补词，把它钉进闸门属词表维护轮的口径，不混进本批退场。
+ */
 const TIER1_SLOT_FLOOR = 168
 /**
  * 帧 10 签字的 **60 条品类补齐独占词**（签字原文：「品类词补齐候选（60 条，逐词已复核合并语料
@@ -179,12 +191,48 @@ const recordsSlice = sliceBetween(
   IDENTITY_SRC,
 )
 const recordStarts = [...recordsSlice.text.matchAll(/^\s{4}id: '(agent-[a-z-]+)',$/gm)]
-if (recordStarts.length === 0) {
-  console.error('词表门禁运行错误：AGENT_IDENTITY_RECORDS 未解析出记录 id')
-  process.exit(2)
+
+/** 预设目录包的入口文件形制（与 `packages/harness-skill/src/skill-fs.ts :: scanSkillRoot` 同源：目录包看清单文件） */
+const PACKAGE_ENTRY_NAMES = ['AGENT.md', 'SKILL.md']
+/**
+ * 仓内的预设目录包根。运行期三根由宿主按应用路径解析（见 `host/src/main/index.ts` 的装配处），
+ * 本闸只读仓库面：`packages/harness-agent/agents/<short>/` 是预设的目录包镜像面。
+ */
+const PRESET_PACKAGE_ROOTS = [AGENT_DOC_DIR]
+
+/** 目录包在册的 preset id -> 包目录（相对路径）；缺根计 0 枚，由并集的取数告警腿兜住 */
+function discoverPackagePresets() {
+  const found = new Map()
+  for (const root of PRESET_PACKAGE_ROOTS) {
+    if (!existsSync(root)) continue
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+      const manifest = PACKAGE_ENTRY_NAMES.find((name) => existsSync(join(root, entry.name, name)))
+      if (manifest) found.set(`agent-${entry.name}`, `${shortName(join(root, entry.name))}/${manifest}`)
+    }
+  }
+  return found
 }
 
-/** presetId -> { object, context, family, sessionShape, banFamilies } */
+const codePresetIds = recordStarts.map((match) => match[1])
+const packagePresets = discoverPackagePresets()
+const fetchedPresetIds = [...new Set([...codePresetIds, ...packagePresets.keys()])]
+if (fetchedPresetIds.length === 0) {
+  console.error(
+    `词表门禁运行错误：取数面为 0 条（代码记录 ${codePresetIds.length} 条 / 预设目录包 ${packagePresets.size} 枚）`
+      + '—— 切片锚与目录包根同时失效，拒绝按空集合报绿',
+  )
+  process.exit(2)
+}
+/** 只在目录包在册、代码里已无记录：词表须随记录迁到包声明面（1117 I-27 重签），在此之前判违规而非取空 */
+const packageOnlyIds = fetchedPresetIds.filter((id) => !codePresetIds.includes(id))
+console.log(
+  `词表门禁取数面：代码记录 ${codePresetIds.length} 条 ＋ 预设目录包 ${packagePresets.size} 枚 ⇒ 并集 ${fetchedPresetIds.length} 条`
+    + `（只在目录包在册 ${packageOnlyIds.length} 条${packageOnlyIds.length ? `：${packageOnlyIds.join('/')}` : ''}）`,
+)
+
+
+/** presetId -> { object, context, sessionShape }（1117 I-02：family/banFamilies 两轴退场，解析位同删） */
 const table = new Map()
 for (const [index, match] of recordStarts.entries()) {
   const presetId = match[1]
@@ -195,15 +243,13 @@ for (const [index, match] of recordStarts.entries()) {
   const routing = block.match(
     /routingKeywords:\s*\{\s*object:\s*\[([^\]]*)\],\s*context:\s*\[([^\]]*)\],?\s*\}/,
   )
-  const family = block.match(/family:\s*'([a-z-]+)'/)
   const sessionShape = block.match(/sessionShape:\s*'([a-z-]+)'/)
-  const banFamilies = block.match(/banFamilies:\s*\[([^\]]*)\]/)
   if (!routing) {
     fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 缺 routingKeywords.object/context`)
     continue
   }
-  if (!family || !sessionShape || !banFamilies) {
-    fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 缺 family/sessionShape/banFamilies`)
+  if (!sessionShape) {
+    fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 缺 sessionShape`)
     continue
   }
   const object = parseStringArray(routing[1])
@@ -214,10 +260,16 @@ for (const [index, match] of recordStarts.entries()) {
   table.set(presetId, {
     object,
     context,
-    family: family[1],
     sessionShape: sessionShape[1],
-    banFamilies: parseStringArray(banFamilies[1]),
   })
+}
+
+for (const id of packageOnlyIds) {
+  fail(
+    shortName(IDENTITY_SRC),
+    'C-09a',
+    `${id} 只在预设目录包在册（${packagePresets.get(id)}）而无代码记录 ⇒ 词表无出处，须按 1117 I-27 重签取数口径`,
+  )
 }
 
 // ---------------------------------------------------------------- 渲染层规则面
@@ -334,8 +386,11 @@ if (/pluginId:\s*'(agent-[a-z-]+)'/.test(manifestText)) {
 }
 const manifestIds = [...table.keys()]
 if (!manifestIds.length) {
-  console.error('词表门禁运行错误：身份记录为空')
-  process.exit(2)
+  fail(
+    shortName(IDENTITY_SRC),
+    'C-09a',
+    `词表表体为空而取数面并集有 ${fetchedPresetIds.length} 条 —— 代码记录已退场而包声明面尚未接管（1117 I-27 重签取数口径）`,
+  )
 }
 if (new Set(manifestIds).size !== manifestIds.length) {
   fail(shortName(IDENTITY_SRC), 'C-09a', '身份记录 id 不唯一')
@@ -595,12 +650,12 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `智能体词表门禁通过：C-09a 身份记录 ${table.size} 条 ⇒ 清单派生；`
+  `智能体词表门禁通过：C-09a 身份记录 ${table.size} 条 / 预设目录包 ${packagePresets.size} 枚 ⇒ 清单派生；`
     + `C-09b 词条槽 ${slotTotal}（一级 ${slotTotal - weakSlots} + 二级 ${weakSlots}，弱词登记 ${weakWords.size} 条），黑名单 ${forbiddenWords.size} 条未回表；`
     + `C-09c 签字补齐 ${signedCandidates}/60 条逐条可溯源独占；一级词条槽 ${slotTotal - weakSlots}（下限 ${TIER1_SLOT_FLOOR}）；`
     + `严格可溯源独占 ${traceableTotal} 条 / 自家语料命中 ${ownCorpusTotal} 条（${[...traceableByPreset].map(([id, n]) => `${id.replace(/^agent-/, '')} ${n}`).join(' / ')}）；`
     + `C-09d ${fixtures.length} 句夹具正确命中 ${correct}（一级 ${tier1} / 二级 ${tier2}）、误派 ${misroute}、误回落 ${misfall}；${Object.keys(positive).length} 条正例唯一一级命中；`
-    + 'C-09e 投影快照 == 身份记录（逐词/逐序），协议三字段在位、渲染层无本地词表。',
+    + 'C-09e 投影快照 == 身份记录（逐词/逐序），协议两枚投影字段在位、渲染层无本地词表。',
 )
 if (advisories.length > 0) {
   console.log(`  待观察（不计违规）：${advisories.length} 条词只命中别家语料 1 份 —— ${advisories.join('；')}`)

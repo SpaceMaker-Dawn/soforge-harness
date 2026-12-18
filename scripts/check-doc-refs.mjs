@@ -142,7 +142,7 @@ function relPath(text) {
   const candidates = INDEX.get(text)
   if (candidates && candidates.length && (text.includes('/') || !existsSync(join(ROOT, text)))) return [...new Set(candidates)] // 2026-12-08 第二轮抬闸：不含 `/` 且仓根确有同名文件时不在这里返回，交给下一行按「仓根即全路径」解释（`package.json:23` 的 12 份同名（现树；`packages/harness-mode` 整包已随 1093 I-06 删除，HEAD 里是 13 份）从此只认根那一份）
   if (existsSync(join(ROOT, text))) return [text]
-  // 「尾部写法」兜底：`locales/zh-TW/desktop.json` 这类省略前缀的路径按后缀唯一匹配
+  // 「尾部写法」兜底：`locales/ko-KR/desktop.json` 这类省略前缀的路径按后缀唯一匹配
   const tail = ALL_PATHS.filter((rel) => rel.endsWith(`/${text}`))
   if (tail.length) return tail
   return [] // 2026-12-08 抬闸：原此处退回「按 basename 另指一家」，会把写死目录的死路径钉到仓内任意同名文件（`index.ts` 一家就有 22 份），路径存在性因此永远查不出来；解析失败现在就是失败，由调用方判「死路径」

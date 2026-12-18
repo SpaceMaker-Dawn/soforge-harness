@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot } from '@soforge/harness-protocol'
+import type { AgentRunInput, AgentStepSnapshot } from '@soforge/harness-protocol'
 import { AgentExecutor } from '../src/executor.ts'
 import { AgentRegistry } from '../src/registry.ts'
 import {
@@ -11,18 +10,21 @@ import {
 } from '../src/free-create-chain.ts'
 import {
   AgentError,
+  composePreset,
   type AgentGateway,
+  type AgentPlanStep,
   type AgentStepImage,
   type AgentTextCompletion,
   type AgentToolCallToken,
 } from '../src/preset.ts'
-import { artistPreset } from '../src/presets/artist.ts'
 import * as barrel from '../src/index.ts'
 
 /**
- * 1101a I-02／I-03：自由创作链与宿主确认门。
+ * 1101a I-02／I-03：自由创作链与宿主确认门（休眠保留）。
  *
- * 直接驱动 `runFreeCreateChain` 验证五步协议、建议卡解析、dispatches 过滤与失败不阻断；
+ * 1126：`agent-artist` 并链改走 `runAgentLoop`，本链不再由在册预设命中——本文件改用自造夹具预设
+ * （`sessionShape: 'free-create'`）驱动休眠链，不再 import `artistPreset`；
+ * 直接驱动 `runFreeCreateChain` 验证五步协议与建议卡解析；
  * 经 `AgentExecutor` 验证确认门的放行／拒绝／取消／无等待门拒绝与排队拉起。
  */
 
@@ -30,7 +32,39 @@ const USER = 'user-1'
 const allowPolicy = { assertCanRun() {} }
 const T2I_TOOL = 'image.t2i'
 const EDIT_TOOL = 'image.edit'
-const DISPATCH_TOOL = 'dispatch_agent'
+const FREE_CREATE_PRESET_ID = 'agent-free-create-fixture'
+
+/** 自造休眠链夹具：与在册预设解耦（`agent-artist` 已并链为 plan）。 */
+const freeCreateFixture = (() => {
+  const steps: readonly AgentPlanStep[] = [
+    {
+      kind: 'llm',
+      key: 'analyze',
+      title: '需求分析',
+      system: '夹具分析系统提示词',
+      instruction:
+        '正向提示词与成图说明。\n预设提示词：{{input.promptPresetText}}\n用户要求：{{input.instruction}}',
+      retries: 1,
+      timeoutMs: 1000,
+    },
+    { kind: 'gate', key: 'confirm', title: '确认门', confirmText: '夹具确认门文案' },
+    { kind: 'skill', key: 'generate', title: '文生图', skillId: 't2i', responsibility: 'main-visual', ratio: '3:4' },
+    { kind: 'skill', key: 'revise', title: '参考图编辑', skillId: 'edit', responsibility: 'detail', optional: true, ratio: '3:4' },
+    { kind: 'persist', key: 'archive', title: '角色档案' },
+  ]
+  return composePreset({
+    descriptor: {
+      presetId: FREE_CREATE_PRESET_ID,
+      name: '休眠链夹具',
+      version: '1.0.0',
+      capabilities: ['skills.invoke', 'llm.complete'],
+      available: true,
+      description: '自造夹具：仅用于驱动保留休眠的 free-create 链',
+      sessionShape: 'free-create',
+    },
+    plan: steps,
+  })
+})()
 
 function suggestionJson(patch: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -160,7 +194,7 @@ function makeChainRun(gateway: AgentGateway, overrides: Partial<FreeCreateChainO
   const persisted: AgentStepSnapshot[] = []
   const options: FreeCreateChainOptions = {
     gateway,
-    preset: artistPreset,
+    preset: freeCreateFixture,
     input: {instruction: '一张雪夜城门的高落差俯视图' },
     agentRunId: 'run-chain-1',
     signal: new AbortController().signal,
@@ -176,7 +210,7 @@ function makeChainRun(gateway: AgentGateway, overrides: Partial<FreeCreateChainO
 
 function makeExecutor(gateway: AgentGateway): AgentExecutor {
   const registry = new AgentRegistry()
-  registry.registerSource({ list: () => [artistPreset] })
+  registry.registerSource({ list: () => [freeCreateFixture] })
   return new AgentExecutor({ gateway, registry, policy: allowPolicy })
 }
 
@@ -188,7 +222,7 @@ async function waitFor(predicate: () => boolean, label: string): Promise<void> {
   throw new Error(`等待超时：${label}`)
 }
 
-test('parseFreeCreateSuggestion：围栏/前后杂文、缺 positive/summary、非法 intent、details 截断与 dispatches 规范化', () => {
+test('parseFreeCreateSuggestion：围栏/前后杂文、缺 positive/summary、非法 intent、details 截断与调起键退场', () => {
   const fenced = parseFreeCreateSuggestion(
     '先分析：\n```json\n' + JSON.stringify({
       positive: '  正向提示词  ',
@@ -207,7 +241,8 @@ test('parseFreeCreateSuggestion：围栏/前后杂文、缺 positive/summary、�
   )
   assert.deepEqual(fenced.intent, { subject: '城门', lighting: '月光' })
   assert.deepEqual(fenced.details, { keepPoints: '主体', changes: '补光' })
-  assert.deepEqual(fenced.dispatches, [{ presetId: 'agent-character', text: '写角色' }])
+  // 1117 第五腿（改锁）：夹具载荷里仍带 dispatches（模型会照旧吐），退场后该键不得进建议卡
+  assert.equal('dispatches' in fenced, false, '调起键解析腿已退场，建议卡不应再带 dispatches')
   assert.equal(fenced.positive, '正向提示词')
   assert.equal(fenced.negative, '反向')
   assert.equal(fenced.summary, '成图说明')
@@ -304,7 +339,7 @@ test('runFreeCreateChain approve：分析→确认→文生图→改图 skipped�
   // 分析步：system=预设步骤，user 模板两槽已替换，completeText 只带会话标识
   const request = calls.llmRequests[0]!
   assert.equal(request.messages[0]?.role, 'system')
-  assert.equal(request.messages[0]?.content, (artistPreset.steps[0] as { system?: string }).system)
+  assert.equal(request.messages[0]?.content, (freeCreateFixture.steps[0] as { system?: string }).system)
   assert.equal(request.messages[1]?.role, 'user')
   assert.ok(request.messages[1]?.content.includes('预设风格原样带入'))
   assert.ok(request.messages[1]?.content.includes('雪夜城门俯视图'))
@@ -313,7 +348,7 @@ test('runFreeCreateChain approve：分析→确认→文生图→改图 skipped�
   assert.deepEqual(Object.keys(request.options ?? {}).sort(), ['onDelta', 'sessionId'])
 
   // 建议卡：gate 步 output 含 confirmText 与规范化 suggestion
-  const confirmSpec = artistPreset.steps.find((step) => step.key === 'confirm') as { confirmText?: string }
+  const confirmSpec = freeCreateFixture.steps.find((step) => step.key === 'confirm') as { confirmText?: string }
   assert.ok(gateStep?.output)
   assert.equal((gateStep.output as { confirmText: string }).confirmText, confirmSpec.confirmText)
   assert.deepEqual((gateStep.output as { suggestion: unknown }).suggestion, {
@@ -348,7 +383,7 @@ test('runFreeCreateChain approve：分析→确认→文生图→改图 skipped�
   })
   assert.equal(t2i.token.signal, options.signal)
   assert.equal(t2i.token.agentRunId, 'run-chain-1')
-  assert.equal(t2i.token.callerPresetId, 'agent-artist')
+  assert.equal(t2i.token.callerPresetId, FREE_CREATE_PRESET_ID)
   assert.equal(t2i.token.sessionId, 'sess-1')
   assert.equal('dispatchedByRunId' in t2i.token, false)
   assert.equal('policyOverride' in t2i.token, false)
@@ -450,36 +485,6 @@ test('runFreeCreateChain 竞态：analyze 成功后写入期间取消 → 不开
   )
 })
 
-test('runFreeCreateChain 竞态：dispatch 成功后写入期间取消 → 不再进确认门、不调 awaitGate、不出图', async () => {
-  const { gateway, calls } = makeGateway({
-    replies: [suggestionJson({ dispatches: [{ presetId: 'agent-character', text: '写角色' }] })],
-  })
-  const controller = new AbortController()
-  let gateCalls = 0
-  const { options, emitted } = makeChainRun(gateway, {
-    signal: controller.signal,
-    awaitGate: async () => {
-      gateCalls += 1
-      return 'approve'
-    },
-    persistStep: async (step) => {
-      if (step.key === 'dispatch-1' && step.status === 'succeeded') controller.abort()
-    },
-  })
-  await assert.rejects(
-    () => runFreeCreateChain(options),
-    (error: unknown) => error instanceof AgentError && error.message === '运行已取消',
-  )
-  assert.equal(gateCalls, 0)
-  assert.equal(emitted.some((step) => step.key === 'confirm'), false)
-  assert.deepEqual(calls.tools.map((call) => call.name), [DISPATCH_TOOL])
-  assert.equal(
-    emitted.some((step) => step.key === 'dispatch-1' && step.status === 'succeeded'),
-    true,
-  )
-  assert.equal(emitted.some((step) => step.key === 'generate'), false)
-})
-
 test('runFreeCreateChain 竞态：confirm 步首次 emit 后取消 → 不挂确认门、不调 awaitGate、不出图', async () => {
   const { gateway, calls } = makeGateway()
   const controller = new AbortController()
@@ -506,86 +511,9 @@ test('runFreeCreateChain 竞态：confirm 步首次 emit 后取消 → 不挂确
   )
 })
 
-test('runFreeCreateChain dispatches：越集/自身/空文本过滤，失败记 failed 但不阻断建议卡，token 透传策略与父运行', async () => {
-  const { gateway, calls } = makeGateway({
-    replies: [suggestionJson({
-      dispatches: [
-        { presetId: 'agent-character', text: '写角色' },
-        { presetId: 'agent-ecommerce', text: '越集' },
-        { presetId: 'agent-artist', text: '自调' },
-        { presetId: 'agent-scene', text: '   ' },
-        { presetId: 'agent-monster', text: '写怪物' },
-        { presetId: 'agent-weapon', text: '写武器' },
-      ],
-    })],
-    callTool(name, args) {
-      if (name === DISPATCH_TOOL && args.presetId === 'agent-character') {
-        throw new AgentError('invalid_arguments', '原画智能体不可调度该智能体：agent-character')
-      }
-      if (name === DISPATCH_TOOL && args.presetId === 'agent-monster') {
-        return {
-          runId: 'child-monster',
-          wait: async () => ({ status: 'failed', images: [], error: '子运行失败' }),
-        }
-      }
-      const runId = `ok-${String(args.presetId ?? name)}`
-      return {
-        runId,
-        wait: async () => ({ status: 'succeeded', images: [], content: `已调起 ${String(args.presetId)}` }),
-      }
-    },
-  })
-  const policy: AgentRunPolicy = { policyOverride: 'ask', policyReason: 'auth.tier.standard' }
-  const { options, emitted } = makeChainRun(gateway, {
-    input: {instruction: '雪夜城门', sessionId: 'sess-9' },
-    dispatchedByRunId: 'parent-run',
-    policy,
-  })
-  await runFreeCreateChain(options)
-
-  const dispatchCalls = calls.tools.filter((call) => call.name === DISPATCH_TOOL)
-  assert.deepEqual(dispatchCalls.map((call) => call.args.presetId), ['agent-character', 'agent-monster', 'agent-weapon'])
-  for (const call of dispatchCalls) {
-    assert.deepEqual(Object.keys(call.args).sort(), ['presetId', 'text'])
-    assert.equal(call.token.callerPresetId, 'agent-artist')
-    assert.equal(call.token.agentRunId, 'run-chain-1')
-    assert.equal(call.token.dispatchedByRunId, 'parent-run')
-    assert.equal(call.token.policyOverride, 'ask')
-    assert.equal(call.token.policyReason, 'auth.tier.standard')
-    assert.equal(call.token.sessionId, 'sess-9')
-  }
-  const dispatchSteps = emitted.filter((step) => step.key.startsWith('dispatch-'))
-  const lastByKey = (key: string) => [...dispatchSteps].reverse().find((step) => step.key === key)!
-  assert.equal(lastByKey('dispatch-1').title, '调起子智能体：角色智能体')
-  assert.equal(lastByKey('dispatch-1').kind, 'skill')
-  assert.equal(lastByKey('dispatch-1').status, 'failed')
-  assert.deepEqual(lastByKey('dispatch-1').error, {
-    code: 'invalid_arguments',
-    message: '原画智能体不可调度该智能体：agent-character',
-  })
-  assert.equal(lastByKey('dispatch-2').title, '调起子智能体：怪物智能体')
-  assert.equal(lastByKey('dispatch-2').status, 'failed')
-  assert.deepEqual(lastByKey('dispatch-2').error, { code: 'execution_failed', message: '子运行失败' })
-  assert.equal(lastByKey('dispatch-3').title, '调起子智能体：武器智能体')
-  assert.equal(lastByKey('dispatch-3').status, 'succeeded')
-  assert.deepEqual(lastByKey('dispatch-3').output, {
-    tool: DISPATCH_TOOL,
-    presetId: 'agent-weapon',
-    runId: 'ok-agent-weapon',
-    status: 'succeeded',
-  })
-  // 失败不阻断：确认门与出图照常完成
-  const t2iCalls = calls.tools.filter((call) => call.name === T2I_TOOL)
-  assert.equal(t2iCalls.length, 1)
-  assert.equal(t2iCalls[0]!.token.dispatchedByRunId, 'parent-run')
-  assert.equal(t2iCalls[0]!.token.policyOverride, 'ask')
-  assert.equal(emitted.some((step) => step.key === 'analyze' && step.status === 'succeeded'), true)
-  assert.equal(emitted.some((step) => step.key === 'archive' && step.status === 'succeeded'), true)
-})
-
-test('原画预设五步、AGENT.md 镜像与导出：analyze/confirm/generate/revise/archive', () => {
+test('休眠链夹具五步与包导出：analyze/confirm/generate/revise/archive；自由创作链出口仍在', () => {
   assert.deepEqual(
-    artistPreset.steps.map((step) => `${step.key}:${step.kind}:${step.title}`),
+    freeCreateFixture.steps.map((step) => `${step.key}:${step.kind}:${step.title}`),
     [
       'analyze:llm:需求分析',
       'confirm:gate:确认门',
@@ -594,43 +522,20 @@ test('原画预设五步、AGENT.md 镜像与导出：analyze/confirm/generate/r
       'archive:persist:角色档案',
     ],
   )
-  const analyze = artistPreset.steps[0] as {
-    system?: string
-    instruction: string
-    expect?: string
-    retries?: number
-    timeoutMs?: number
-  }
-  assert.equal(analyze.expect, 'json')
+  const analyze = freeCreateFixture.steps[0] as { instruction: string; retries?: number; timeoutMs?: number }
   assert.ok(analyze.instruction.includes('{{input.promptPresetText}}'))
   assert.ok(analyze.instruction.includes('{{input.instruction}}'))
-  assert.ok(analyze.instruction.includes('agent-character'))
-  assert.ok(analyze.instruction.includes('默认最多调起一个子智能体'))
-  for (const field of ['positive', 'negative', 'summary', 'intent', 'details', 'revisePrompt', 'dispatches']) {
-    assert.ok(analyze.instruction.includes(`"${field}"`), `分析指令缺字段 ${field}`)
-  }
-  const generate = artistPreset.steps[2] as unknown as Record<string, unknown>
-  assert.equal(generate.promptFrom, 'steps.analyze.positive')
-  assert.equal(generate.negativeFrom, 'steps.analyze.negative')
+  const generate = freeCreateFixture.steps[2] as unknown as Record<string, unknown>
   assert.equal(generate.ratio, '3:4')
-  const revise = artistPreset.steps[3] as unknown as Record<string, unknown>
-  assert.equal(revise.promptFrom, 'steps.analyze.revisePrompt')
-  assert.equal(revise.when, 'steps.analyze.revisePrompt')
-  assert.equal(revise.referenceFrom, 'steps.generate.images[0]')
+  const revise = freeCreateFixture.steps[3] as unknown as Record<string, unknown>
+  assert.equal(revise.ratio, '3:4')
   assert.equal(revise.optional, true)
-  assert.deepEqual(artistPreset.descriptor.skillScope, ['t2i', 'edit'])
-  assert.deepEqual(artistPreset.descriptor.toolWhitelist, ['image.t2i', 'image.edit'])
-  assert.deepEqual(artistPreset.suggestedCalls, [
+  assert.deepEqual(freeCreateFixture.descriptor.skillScope, ['t2i', 'edit'])
+  assert.deepEqual(freeCreateFixture.descriptor.toolWhitelist, ['image.t2i', 'image.edit'])
+  assert.deepEqual(freeCreateFixture.suggestedCalls, [
     { tool: 'image.t2i', title: '文生图' },
     { tool: 'image.edit', title: '参考图编辑', optional: true },
   ])
-
-  const doc = readFileSync(new URL('../agents/artist/AGENT.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  assert.ok(doc.includes('```text analyze\n' + (analyze.system ?? '') + '\n```'))
-  assert.ok(doc.includes('| `analyze` | llm | — | — | 必做 | 需求分析 |'))
-  assert.ok(doc.includes('| `revise` | skill | `edit` | `detail` | 可跳过 | 参考图编辑 |'))
-  assert.equal(doc.includes('steps.refine'), false)
-  assert.equal(doc.includes('refineInstruction'), false)
   assert.equal(typeof barrel.runFreeCreateChain, 'function')
   assert.equal(typeof barrel.parseFreeCreateSuggestion, 'function')
 })
@@ -638,7 +543,7 @@ test('原画预设五步、AGENT.md 镜像与导出：analyze/confirm/generate/r
 test('执行器确认门：approve 放行后继续到 succeeded，审计含 agents.run.settled', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
   const waiting = executor.getRun(run.agentRunId)
   const gateStep = waiting.steps.find((step) => step.key === 'confirm')
@@ -654,7 +559,7 @@ test('执行器确认门：approve 放行后继续到 succeeded，审计含 agen
   assert.deepEqual(final.steps.map((step) => step.status), ['succeeded', 'succeeded', 'succeeded', 'skipped', 'succeeded'])
   assert.equal(final.steps.some((step) => 'turnIndex' in step || 'callIndex' in step), false)
   assert.deepEqual(calls.tools.map((call) => call.name), [T2I_TOOL])
-  assert.equal(calls.tools[0]!.token.callerPresetId, 'agent-artist')
+  assert.equal(calls.tools[0]!.token.callerPresetId, FREE_CREATE_PRESET_ID)
   const settled = calls.audits.find((entry) => entry.action === 'agents.run.settled' && entry.agentRunId === run.agentRunId)
   assert.equal(settled?.status, 'succeeded')
   assert.equal(calls.audits.some((entry) => entry.action === 'agents.run.cancel'), false)
@@ -663,7 +568,7 @@ test('执行器确认门：approve 放行后继续到 succeeded，审计含 agen
 test('执行器确认门：reject 后无 generate 步、状态 cancelled、审计含 agents.run.cancel，confirm 不写 failed', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
   const rejected = await executor.confirmGate(run.agentRunId, 'reject')
   assert.equal(rejected.status, 'cancelled')
@@ -691,7 +596,7 @@ test('执行器确认门：reject 后无 generate 步、状态 cancelled、审�
 test('执行器确认门：等待中 cancelRun 同口径（无 generate、cancelled、agents.run.cancel）', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
   const cancelled = await executor.cancelRun(run.agentRunId)
   assert.equal(cancelled.status, 'cancelled')
@@ -724,7 +629,7 @@ test('执行器确认门竞态：analyze 成功后、进入确认门前 cancelRu
   const baseOnStep = gateway.onStep
   let cancelled: Promise<unknown> | undefined
   const run = executor.run(
-    { presetId: 'agent-artist', input: {instruction: '雪夜城门' } },
+    { presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } },
     'desktop',
   )
   gateway.onStep = (agentRunId, step) => {
@@ -773,72 +678,6 @@ test('执行器确认门竞态：analyze 成功后、进入确认门前 cancelRu
   )
 })
 
-test('执行器确认门竞态：dispatch 成功后 cancelRun → 不写 awaiting-confirmation、无 confirm/generate、终态 cancelled', async () => {
-  const { gateway, calls } = makeGateway({
-    replies: [suggestionJson({ dispatches: [{ presetId: 'agent-character', text: '写角色' }] })],
-  })
-  const executor = makeExecutor(gateway)
-  const persisted: { status: string; steps: string[] }[] = []
-  gateway.persistRun = async (record) => {
-    persisted.push({
-      status: record.snapshot.status,
-      steps: record.snapshot.steps.map((step) => `${step.key}:${step.status}`),
-    })
-  }
-  const baseOnStep = gateway.onStep
-  let cancelled: Promise<unknown> | undefined
-  const run = executor.run(
-    { presetId: 'agent-artist', input: {instruction: '雪夜城门' } },
-    'desktop',
-  )
-  gateway.onStep = (agentRunId, step) => {
-    baseOnStep?.(agentRunId, step)
-    if (step.key === 'dispatch-1' && step.status === 'succeeded') {
-      cancelled = executor.cancelRun(run.agentRunId)
-    }
-  }
-  await waitFor(
-    () =>
-      calls.audits.some(
-        (entry) => entry.action === 'agents.run.settled' && entry.agentRunId === run.agentRunId,
-      ),
-    '取消后收尾审计',
-  )
-  await cancelled
-  const final = executor.getRun(run.agentRunId)
-  assert.equal(final.status, 'cancelled')
-  assert.equal(final.error, undefined)
-  assert.equal(final.steps.some((step) => step.key === 'confirm'), false)
-  assert.equal(final.steps.some((step) => step.key === 'generate'), false)
-  assert.equal(final.steps.some((step) => step.status === 'failed'), false)
-  assert.deepEqual(
-    final.steps.map((step) => `${step.key}:${step.status}`),
-    ['analyze:succeeded', 'dispatch-1:succeeded'],
-  )
-  assert.deepEqual(calls.tools.map((call) => call.name), [DISPATCH_TOOL])
-  assert.equal(
-    calls.audits.some(
-      (entry) =>
-        entry.action === 'agents.run.cancel' &&
-        entry.agentRunId === run.agentRunId &&
-        entry.status === 'cancelled',
-    ),
-    true,
-  )
-  assert.equal(
-    calls.audits.find(
-      (entry) => entry.action === 'agents.run.settled' && entry.agentRunId === run.agentRunId,
-    )?.status,
-    'cancelled',
-  )
-  assert.equal(persisted.some((item) => item.status === 'awaiting-confirmation'), false)
-  assert.equal(persisted.at(-1)?.status, 'cancelled')
-  await assert.rejects(
-    () => executor.confirmGate(run.agentRunId, 'approve'),
-    (error: unknown) => error instanceof AgentError && error.code === 'invalid_arguments',
-  )
-})
-
 test('执行器确认门：无等待门 confirmGate 抛 invalid_arguments（消息保持兼容）', async () => {
   const { gateway } = makeGateway({
     completeText: (_messages, signal) =>
@@ -847,7 +686,7 @@ test('执行器确认门：无等待门 confirmGate 抛 invalid_arguments（消�
       }),
   })
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'running', '运行中未到确认门')
   await assert.rejects(
     () => executor.confirmGate(run.agentRunId, 'approve'),
@@ -862,9 +701,9 @@ test('执行器确认门：无等待门 confirmGate 抛 invalid_arguments（消�
 test('执行器排队：等待确认占用并发槽，放行后同账号排队运行被拉起', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const first = executor.run({ presetId: 'agent-artist', input: {instruction: '第一张' } }, 'desktop')
+  const first = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第一张' } }, 'desktop')
   await waitFor(() => executor.getRun(first.agentRunId).status === 'awaiting-confirmation', '首个运行进入等待确认')
-  const second = executor.run({ presetId: 'agent-artist', input: {instruction: '第二张' } }, 'desktop')
+  const second = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第二张' } }, 'desktop')
   assert.equal(second.status, 'queued')
   assert.equal(executor.getRun(second.agentRunId).status, 'queued')
   assert.equal(executor.getRun(second.agentRunId).queuePosition, 1)
@@ -888,9 +727,9 @@ test('执行器排队：等待确认占用并发槽，放行后同账号排队�
 test('执行器排队：等待中取消后同账号排队运行被拉起', async () => {
   const { gateway, calls } = makeGateway()
   const executor = makeExecutor(gateway)
-  const first = executor.run({ presetId: 'agent-artist', input: {instruction: '第一张' } }, 'desktop')
+  const first = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第一张' } }, 'desktop')
   await waitFor(() => executor.getRun(first.agentRunId).status === 'awaiting-confirmation', '首个运行进入等待确认')
-  const second = executor.run({ presetId: 'agent-artist', input: {instruction: '第二张' } }, 'desktop')
+  const second = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第二张' } }, 'desktop')
   assert.equal(second.status, 'queued')
   const cancelled = await executor.cancelRun(first.agentRunId)
   assert.equal(cancelled.status, 'cancelled')
@@ -920,7 +759,7 @@ test('1114 D-13：自由创作链的分析步增量经执行器抵达网关出�
     deltas: chunks.map((text) => ({ channel: 'content' as const, text })),
   })
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '自由创作链进入确认门')
   const analyze = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!
   assert.deepEqual(pushed.map((frame) => frame.channel), ['content', 'content', 'content'])
@@ -939,7 +778,7 @@ test('1114 D-06：自由创作链的正文道与推理道分开送达，推理�
     ],
   })
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => pushed.length === 2, '两帧各按道推送')
   assert.deepEqual(pushed.map((frame) => `${frame.channel}:${frame.text}`), [
     'reasoning:先定机位与冷调',
@@ -1012,7 +851,7 @@ test('1114 AC-18：自由创作链在半截之后取消，已推送的正文随 
     },
   })
   const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: 'agent-artist', input: {instruction: '雪夜城门' } }, 'desktop')
+  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => pushed.length > 0, '分析步推送了半截正文')
   const analyzeStepId = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!.stepId
   await executor.cancelRun(run.agentRunId)

@@ -5,6 +5,7 @@ name: 家具智能体
 package: "@soforge/harness-agent"
 plugin: agent-furniture
 version: 1.0.0
+longTask: {}
 skills:
   - t2i
   - edit

@@ -1,12 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SKILL_LOAD_TOOL } from '@soforge/harness-tool'
+import { SKILL_LOAD_TOOL, WORKSPACE_READ_TOOL_ID } from '@soforge/harness-tool'
 import { AgentExecutor } from '../src/executor.ts'
 import { AgentRegistry } from '../src/registry.ts'
 import { type AgentGateway, type AgentPreset, type AgentToolCallToken } from '../src/preset.ts'
-import { capabilitySurfaceOf, parseAgentReply } from '../src/loop.ts'
+import { BROKEN_BLOCK_RECOVERIES, capabilitySurfaceOf, parseAgentReply } from '../src/loop.ts'
+import { REPORT_LONG_TASK_UNIT_TOOL_ID } from '../src/tools/long-task-tools.ts'
+import { AGENT_IDENTITY_PRESETS, AGENT_IDENTITY_RECORDS } from '../src/identity.ts'
 import { PLAN_TOOL_IDS } from '../src/tools/plan-tools.ts'
-import { AGENT_DISPATCH_TOOL_ID } from '../src/tools/dispatch-tools.ts'
+import * as harnessAgent from '../src/index.ts'
+import { existsSync } from 'node:fs'
 
 /**
  * 1093 I-04：运行期自主循环。
@@ -143,12 +146,32 @@ test('调用块解析：纯 JSON、围栏、前后说明文字与零调用', () 
   assert.deepEqual(parseAgentReply('{"calls":[{"tool":"image.t2i","args":{"prompt":"a"}}]}'), {
     calls: [{ tool: 'image.t2i', args: { prompt: 'a' } }],
     sawBlock: true,
+    sawBrokenBlock: false,
   })
   assert.deepEqual(
     parseAgentReply('先说明。\n```json\n{"calls":[{"tool":"skill_load","args":{"name":"demo"}}]}\n```\n后记。'),
-    { calls: [{ tool: 'skill_load', args: { name: 'demo' } }], sawBlock: true },
+    { calls: [{ tool: 'skill_load', args: { name: 'demo' } }], sawBlock: true, sawBrokenBlock: false },
   )
-  assert.deepEqual(parseAgentReply('本轮无需继续。'), { calls: [], sawBlock: false })
+  assert.deepEqual(parseAgentReply('本轮无需继续。'), { calls: [], sawBlock: false, sawBrokenBlock: false })
+})
+
+/**
+ * 1116：截断的调用块既不是「0 调用完成」也不能当终稿正文。
+ * 实测：模型一次写十章，JSON 被输出上限截断，旧腿把它判成纯文本回复 ⇒ 运行标成功、
+ * 气泡里铺出整坨协议字符。现在按 `sawBrokenBlock` 分流。
+ */
+test('调用块解析：截断的信封判为 broken，普通 JSON 正文不误伤', () => {
+  const broken = parseAgentReply('{"calls":[{"tool":"write_article","args":{"content":"第一章正文')
+  assert.equal(broken.calls.length, 0)
+  assert.equal(broken.sawBlock, false)
+  assert.equal(broken.sawBrokenBlock, true)
+
+  const fencedBroken = parseAgentReply('```json\n{"calls":[{"tool":"write_article","args":{\n```')
+  assert.equal(fencedBroken.sawBrokenBlock, true)
+
+  // 交付用的 JSON 里没有 `calls` 键，仍按纯文本终稿处理
+  assert.equal(parseAgentReply('{"title":"第一章","words":3000}').sawBrokenBlock, false)
+  assert.equal(parseAgentReply('本轮无需继续。').sawBrokenBlock, false)
 })
 
 test('能力面：白名单工具 + skill_load + 两个规划工具，未登记 id 不暴露', () => {
@@ -371,59 +394,24 @@ test('自主循环拒绝不在能力面里的工具', async () => {
 })
 
 /**
- * 1098 I-07／I-08（AC-09／AC-10）：调度工具只随**非空可调集**进能力面，缺省与空数组都不进；
- * 集合缺省的预设强行发起 `dispatch_agent` 时，循环预检按既有面外串拒绝且不触达 `callTool`。
- * 第二条同时是 I-08 的装配锁：token 里的 `callerPresetId` 与子运行的 `dispatchedByRunId` 都真到得了宿主。
+ * 1117 I-03（原 AC-09／AC-10 的反向锁）＋ I-02（声明位随之删除）：四条同咬一处能力面出口——
+ * ① 调起工具模块不在册；② 包出口不再再导出该族符号；③ 在册描述符都不带 `callablePresets` 键；
+ * ④ 按旧形制把该键塞进描述符，能力面仍逐字相等（＝无任何消费腿读它，正是原「并入工具」那一格的反向）。
+ * ③ 之前这里是「声明位仍在但无人能调」的中间态判据，I-02 落码后该前提不再成立，故补 ③ 而非沿用。
  */
-test('调度工具面：集合缺省的预设看不到 dispatch_agent，强行调用按面外拒绝且不进管道', async () => {
+test('调起工具面退场：模块与包出口退场，声明位删除且旧键无消费腿', () => {
   const surfaceOf = (patch: Record<string, unknown>) =>
     capabilitySurfaceOf(makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }], patch)).map((tool) => tool.id)
-  assert.equal(surfaceOf({}).includes(AGENT_DISPATCH_TOOL_ID), false, '缺省集合不得并入调度工具')
-  assert.equal(surfaceOf({ callablePresets: [] }).includes(AGENT_DISPATCH_TOOL_ID), false, '空数组不得并入调度工具')
-  assert.deepEqual(surfaceOf({ callablePresets: ['agent-child'] }), [
-    SKILL_LOAD_TOOL.id,
-    ...PLAN_TOOL_IDS,
-    AGENT_DISPATCH_TOOL_ID,
-    'image.t2i',
-  ])
-
-  const { gateway, calls } = makeGateway({ replies: ['{"calls":[{"tool":"dispatch_agent","args":{"presetId":"agent-x","text":"去做"}}]}'] })
-  const registry = new AgentRegistry()
-  registry.registerSource({ list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
-  const final = await settled(executor, run.agentRunId)
-
-  assert.equal(final.status, 'failed')
-  assert.equal(final.error?.code, 'invalid_arguments')
-  assert.match(final.error?.message ?? '', /工具不在能力面内：dispatch_agent/)
-  assert.deepEqual(calls.tools, [], '面外调用不得触达工具管道')
-})
-
-test('调度工具面：声明集合的预设可调起，token 带出 callerPresetId；子运行再带 dispatchedByRunId', async () => {
-  const reply = '{"calls":[{"tool":"dispatch_agent","args":{"presetId":"agent-x","text":"去做"}}]}'
-  const steps: AgentPreset['steps'] = [{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }]
-  const source = { list: () => [makePreset(steps, { callablePresets: ['agent-x'] })] }
-  // 顶层运行：token 只带调用方身份，不带父运行 id
-  const top = makeGateway({ replies: [reply, '{"calls":[]}'] })
-  const topRegistry = new AgentRegistry()
-  topRegistry.registerSource(source)
-  const topExecutor = new AgentExecutor({ gateway: top.gateway, registry: topRegistry, policy: allowPolicy })
-  const topLevel = await settled(topExecutor, topExecutor.run({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop').agentRunId)
-  assert.equal(topLevel.status, 'succeeded')
-  assert.deepEqual(top.calls.tools, [AGENT_DISPATCH_TOOL_ID])
-  assert.equal(top.calls.tokens[0]!.callerPresetId, 'agent-loop', '调用方预设身份未随 token 出循环')
-  assert.equal(top.calls.tokens[0]!.dispatchedByRunId, undefined, '顶层运行不得带父运行 id')
-
-  // 子运行：执行器把内存记录位上的父 id 交给循环，循环原样并入 token（深度判据到得了宿主）
-  const child = makeGateway({ replies: [reply, '{"calls":[]}'] })
-  const childRegistry = new AgentRegistry()
-  childRegistry.registerSource(source)
-  const childExecutor = new AgentExecutor({ gateway: child.gateway, registry: childRegistry, policy: allowPolicy })
-  const childSnapshot = await settled(childExecutor, childExecutor.run({ presetId: 'agent-loop', input: {instruction: 'x' }, dispatchedByRunId: 'run-parent' }, 'desktop').agentRunId)
-  assert.equal(childSnapshot.status, 'succeeded')
-  assert.equal('dispatchedByRunId' in childSnapshot, false, '父子关系不落快照（用户裁定：不落库）')
-  assert.equal(child.calls.tokens[0]!.dispatchedByRunId, 'run-parent', '子运行的父 id 没经 token 交给宿主')
+  assert.equal(existsSync(new URL('../src/tools/dispatch-tools.ts', import.meta.url)), false, '调起工具模块应已整件退场')
+  for (const symbol of ['AGENT_DISPATCH_TOOL_ID', 'DISPATCH_AGENT_TOOL', 'DISPATCH_TOOLS', 'DISPATCH_TOOL_IDS', 'isDispatchToolId', 'dispatchRunInputOf']) {
+    assert.equal(symbol in harnessAgent, false, `包出口仍在再导出 ${symbol}`)
+  }
+  for (const record of AGENT_IDENTITY_RECORDS) {
+    const descriptor = AGENT_IDENTITY_PRESETS[record.id].descriptor
+    assert.equal('callablePresets' in descriptor, false, `${record.id} 的描述符仍在带 callablePresets`)
+  }
+  assert.deepEqual(surfaceOf({}), [SKILL_LOAD_TOOL.id, ...PLAN_TOOL_IDS, 'image.t2i'])
+  assert.deepEqual(surfaceOf({ callablePresets: ['agent-child'] }), surfaceOf({}), '可调集声明不得再改变能力面')
 })
 
 /**
@@ -594,4 +582,193 @@ test('1114 I-05 没挂历史腿／没有会话归属时，消息形状与改动�
     (withLeg.requests[0] ?? []).map((message) => message.role),
     ['system', 'user'],
   )
+})
+
+/**
+ * 1116：截断调用块的运行期分流。
+ *
+ * 旧行为是「解析失败 ⇒ 0 调用 ⇒ 纯文本终稿」，于是运行标成功、气泡铺出整坨协议 JSON，
+ * 长任务在这一步静默夭折。现在按补救轮处理，超过上限才按失败收口。
+ */
+test('截断调用块走补救轮：不写终稿正文、补救提示进历史、运行仍可收口', async () => {
+  const broken = '{"calls":[{"tool":"write_article","args":{"content":"第一章正文'
+  const { gateway, calls, requests } = makeGateway({ replies: [broken, '{"calls":[]}'] })
+  const registry = new AgentRegistry()
+  registry.registerSource({ list: () => [makePreset([], { toolWhitelist: ['image.t2i', 'write_article'] })] })
+  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '续写十章' } }, USER)
+  const final = await settled(executor, run.agentRunId)
+
+  assert.equal(final.status, 'succeeded')
+  assert.equal(calls.llm, 2)
+  const turn1 = final.steps.find((step) => step.key === 'turn-1')
+  // 半截协议 JSON 不写 `text`：它既是气泡的内容源，也会顺着历史腿喂回模型
+  assert.equal(turn1?.output?.text, undefined)
+  assert.equal(turn1?.output?.broken, true)
+  assert.equal(turn1?.output?.incomplete, true)
+  const second = requests[1] ?? []
+  assert.ok(
+    second.some((message) => message.role === 'user' && message.content.includes('调用块没有闭合')),
+    '补救提示未进第二轮消息',
+  )
+  assert.ok(
+    second.some((message) => message.role === 'assistant' && message.content.includes('write_article')),
+    '上一轮的截断原文未随历史带回',
+  )
+})
+
+test('连续截断超过补救上限按执行失败收口，不把未完成说成完成', async () => {
+  const broken = '{"calls":[{"tool":"write_article","args":{"content":"正文'
+  const replies = Array.from({ length: BROKEN_BLOCK_RECOVERIES + 2 }, () => broken)
+  const { gateway, calls } = makeGateway({ replies })
+  const registry = new AgentRegistry()
+  registry.registerSource({ list: () => [makePreset([], { toolWhitelist: ['image.t2i', 'write_article'] })] })
+  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '续写十章' } }, USER)
+  const final = await settled(executor, run.agentRunId)
+
+  assert.equal(final.status, 'failed')
+  // 补救 N 次之后那一轮直接抛错，不再烧完整个轮次预算
+  assert.equal(calls.llm, BROKEN_BLOCK_RECOVERIES + 1)
+  assert.match(final.error?.message ?? '', /未闭合的调用块/)
+})
+
+/** 1116：交付格式与长任务规则是所有预设共享的，落盘细则只在能力面真有写盘工具时出现。 */
+test('系统提示词带交付格式与长任务分步规则，写盘细则按能力面出现', async () => {
+  const systemOf = async (preset: AgentPreset) => {
+    const { gateway, requests } = makeGateway({ replies: ['{"calls":[]}'] })
+    const registry = new AgentRegistry()
+    registry.registerSource({ list: () => [preset] })
+    const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
+    const run = executor.run({ presetId: 'agent-loop', input: { instruction: '出两张图' } }, USER)
+    await settled(executor, run.agentRunId)
+    return requests[0]?.find((message) => message.role === 'system')?.content ?? ''
+  }
+
+  const plain = await systemOf(makePreset())
+  assert.match(plain, /交付正文格式（面向用户的回答一律遵守）/)
+  assert.match(plain, /一行只写一件事/)
+  assert.match(plain, /回答里不得出现 JSON/)
+  assert.match(plain, /长任务分步推进/)
+  assert.match(plain, /一轮只写一章、只出一张图/)
+  assert.match(plain, /不要以「超出上限」「一次写不完」为由收口/)
+  assert.doesNotMatch(plain, /写进落盘工具的正文/)
+
+  const writer = await systemOf(makePreset([], { toolWhitelist: ['image.t2i', 'write_article'] }))
+  assert.match(writer, /写进落盘工具的正文用真实换行分段/)
+})
+
+/**
+ * Agent Long Task 规范：预设级 `longTask` 覆写位在循环链上的四个生效点——
+ * 回合预算驱动循环上界与超限文案（同源）、提示词注入实际预算/单元体量/读取白名单/进度档位、
+ * 读工具只在非空 `readScope` 时进入能力面、readScope 随每次 callTool token 传到调用边界。
+ */
+test('Agent Long Task：longTask 覆写回合上限、提示词与 readScope token；读工具按 readScope 暴露', async () => {
+  const longTask = { maxTurns: 2, unitChars: 500, readScope: ['outputs/articles'], progressMode: 'step' }
+  const arming = makePreset([], { longTask })
+  assert.deepEqual(
+    capabilitySurfaceOf(arming).map((tool) => tool.id),
+    [SKILL_LOAD_TOOL.id, ...PLAN_TOOL_IDS, REPORT_LONG_TASK_UNIT_TOOL_ID, WORKSPACE_READ_TOOL_ID, 'image.t2i'],
+  )
+  assert.equal(
+    capabilitySurfaceOf(makePreset()).some((tool) => tool.id === WORKSPACE_READ_TOOL_ID),
+    false,
+    '未声明 readScope 的预设不应暴露 read_workspace',
+  )
+
+  const loopingCall = '{"calls":[{"tool":"skill_load","args":{"name":"demo"}}]}'
+  const { gateway, calls, requests } = makeGateway({ replies: [loopingCall, loopingCall, loopingCall] })
+  const registry = new AgentRegistry()
+  registry.registerSource({ list: () => [arming] })
+  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '写十章' } }, 'desktop')
+  const final = await settled(executor, run.agentRunId)
+
+  assert.equal(final.status, 'failed')
+  assert.match(final.error?.message ?? '', /超过最大轮次（2）/)
+  assert.equal(calls.llm, 2, '循环上界未取 longTask.maxTurns')
+  for (const token of calls.tokens) {
+    assert.deepEqual(token.readScope, ['outputs/articles'], 'readScope 未随 callTool token 带到调用边界')
+    assert.equal(token.unitTracking, true, '声明的 longTask 未随 token 启用单元跟踪')
+    assert.equal(token.longTaskMaxTurns, 2, '解析后的回合预算未随 token 交宿主做计划预算预检')
+    assert.equal(token.longTaskUnitChars, 500, '解析后的单元体量未随 token 交宿主做计划预算预检')
+  }
+  const system = requests[0]?.find((message) => message.role === 'system')?.content ?? ''
+  assert.match(system, /最多 2 轮/)
+  assert.match(system, /约 500 字/)
+  assert.match(system, /outputs\/articles/)
+  assert.match(system, /每个步骤与交付单元边界都回报/)
+  assert.match(system, /每开始一个单元调用 report_unit/)
+  assert.match(system, /artifactPath/)
+})
+
+test('Agent Long Task 声明校验：非法字段被门禁拒，运行期解析按字段回落默认', () => {
+  assert.deepEqual(harnessAgent.longTaskPolicyProblems(undefined), [])
+  assert.deepEqual(harnessAgent.longTaskPolicyProblems({ maxTurns: 18, unitChars: 1200, readScope: ['outputs/articles'], progressMode: 'unit' }), [])
+  assert.ok(harnessAgent.longTaskPolicyProblems({ maxTurns: 0 }).some((item) => /maxTurns/.test(item)))
+  assert.ok(harnessAgent.longTaskPolicyProblems({ extra: true }).some((item) => /未知键/.test(item)))
+  assert.ok(harnessAgent.longTaskPolicyProblems({ readScope: ['../secret'] }).some((item) => /readScope/.test(item)))
+  assert.ok(harnessAgent.longTaskPolicyProblems({ readScope: ['/abs'] }).some((item) => /readScope/.test(item)))
+  assert.ok(harnessAgent.longTaskPolicyProblems({ progressMode: 'often' }).some((item) => /progressMode/.test(item)))
+  const resolved = harnessAgent.resolveLongTaskPolicy({ maxTurns: -1, readScope: ['../x'] })
+  assert.equal(resolved.maxTurns, 24)
+  assert.deepEqual(resolved.readScope, [], '非法 readScope 整表清空（fail closed＝不可读）')
+  assert.equal(resolved.progressMode, 'unit')
+})
+
+/**
+ * Agent Long Task 规范：确认门落单元边界（运行面）。
+ * 规则：单元执行中只有交付产物工具（write_article／图像工具）的 ask 可视为完成后确认，且每单元最多一次；
+ * 非产物 ask 在活动单元中判「门落单元中间」；档位覆盖 allow/deny 时不产生确认，跳过边界判据。
+ */
+test('Agent Long Task 确认门边界：单元完成后产物确认放行（每单元一次），先 report_unit 收口再进下一单元', async () => {
+  const preset = makePreset([], { longTask: { maxTurns: 6 }, toolWhitelist: ['write_article', 'image.t2i'] })
+  const replies = [
+    '{"calls":[{"tool":"report_unit","args":{"key":"item-1","status":"running"}},{"tool":"write_article","args":{"title":"第一章","content":"正文"}}]}',
+    '{"calls":[{"tool":"report_unit","args":{"key":"item-1","status":"done"}}]}',
+    '{"calls":[{"tool":"report_unit","args":{"key":"item-2","status":"running"}},{"tool":"image.t2i","args":{"prompt":"一张图"}}]}',
+    '{"calls":[{"tool":"report_unit","args":{"key":"item-2","status":"done"}}]}',
+    '{"calls":[]}',
+  ]
+  const { gateway, calls } = makeGateway({ replies })
+  const registry = new AgentRegistry()
+  registry.registerSource({ list: () => [preset] })
+  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop')
+  const final = await settled(executor, run.agentRunId)
+  assert.equal(final.status, 'succeeded')
+  assert.equal(calls.tools.filter((tool) => tool === 'write_article').length, 1)
+  assert.equal(calls.tools.filter((tool) => tool === 'image.t2i').length, 1)
+})
+
+test('Agent Long Task 确认门边界：同一活动单元第二次产物 ask 被拒（先 report_unit(done) 才能开始下一单元）', async () => {
+  const preset = makePreset([], { longTask: { maxTurns: 6 }, toolWhitelist: ['write_article', 'image.t2i'] })
+  const replies = [
+    '{"calls":[{"tool":"report_unit","args":{"key":"item-1","status":"running"}},{"tool":"write_article","args":{"title":"一","content":"正文一"}},{"tool":"write_article","args":{"title":"二","content":"正文二"}}]}',
+  ]
+  const { gateway, calls } = makeGateway({ replies })
+  const registry = new AgentRegistry()
+  registry.registerSource({ list: () => [preset] })
+  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop')
+  const final = await settled(executor, run.agentRunId)
+  assert.equal(final.status, 'failed')
+  assert.match(final.error?.message ?? '', /最多在完成后确认一次/)
+  assert.deepEqual(calls.tools, ['report_unit', 'write_article'], '被拒的第二次产物 ask 不得触达网关')
+})
+
+test('Agent Long Task 确认门边界：档位覆盖 allow（免应答）时不按确认门拦截', async () => {
+  const preset = makePreset([], { longTask: { maxTurns: 6 }, toolWhitelist: ['write_article', 'image.t2i'] })
+  const replies = [
+    '{"calls":[{"tool":"report_unit","args":{"key":"item-1","status":"running"}},{"tool":"write_article","args":{"title":"一","content":"正文一"}},{"tool":"write_article","args":{"title":"二","content":"正文二"}}]}',
+    '{"calls":[]}',
+  ]
+  const { gateway, calls } = makeGateway({ replies })
+  const registry = new AgentRegistry()
+  registry.registerSource({ list: () => [preset] })
+  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop', { policyOverride: 'allow' })
+  const final = await settled(executor, run.agentRunId)
+  assert.equal(final.status, 'succeeded')
+  assert.equal(calls.tools.filter((tool) => tool === 'write_article').length, 2)
 })

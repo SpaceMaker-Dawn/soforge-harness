@@ -1,15 +1,12 @@
 import { ARTIST_REFINE_FIELDS as IDENTITY_ARTIST_REFINE_FIELDS } from '../identity.ts'
 
 /**
- * 1098 R-01：原画智能体（agent-artist 插件，预案见 DESIGN-AGENTS-SKILLS.md §5.14）。
- *
- * 1102（1099 D-19）：骨架选型、spec 与可调集已迁 `src/identity.ts` 的记录；
- * 本文件只保留语料出处注释与薄转发，不再持有第二份可漂移的语义。
- *
- * 四枚新预设里唯一带技能步的一枚：先分析糙词给出建议卡（含正向/反向提示词与成图说明），
- * 经确认门放行后出单张成图、按需再改一版，交付「一张能直接用的成图 + 一段成图说明」，不产出设定档案。
+ * 1126：原画智能体（`agent-artist` 插件）并链改走 `runAgentLoop`——
+ * 预设记录 `sessionShape: 'plan'`、`longTask: {}`，步骤表保持五键 `analyze/confirm/generate/revise/archive`，
+ * 只作派生源与历史任务说明；`analyze` 不再要求严格 JSON 建议卡（去掉 `expect: 'json'` 与模板占位字段），
+ * 按 loop 调用协议直接给出出图方案并调用 `image.t2i`／`image.edit`（比例 3:4、单张）。
+ * free-create 链与固定五步驱动保留休眠、不再由在册预设命中。
  * 派生面 `skillScope` = `['t2i','edit']`、`toolWhitelist` = `['image.t2i','image.edit']`，与五枚视觉预设同形。
- * `callablePresets` 是 7 员全部显式点名（无默认顺序）；调起路径已随 1098 I-06…I-10 落码。
  */
 
 export { artistPreset } from '../identity.ts'

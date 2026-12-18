@@ -230,6 +230,161 @@ describe('正文气泡与思考区（1114 AC-08／AC-09）', () => {
   })
 })
 
+/**
+ * 协议信封不进气泡 + 思考区随正文自动开合。
+ *
+ * 模型按调用协议收口时常把 `{"calls":[]}` 和正文写在同一轮回复里，结算记录的 `text` 因此带着它；
+ * 记录是事实源不在源头改写，剥除发生在取用为气泡时——所以判据必须同时覆盖**结算腿**与**流式腿**：
+ * 只测结算会漏掉逐字长出来的半截信封，只测流式会漏掉入库后的历史卡片。
+ */
+describe('协议信封剥除与思考区自动开合', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    resetAgentStreams()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    resetAgentStreams()
+  })
+
+  test('结算正文前导的空信封不进气泡，正文本身逐字保留', () => {
+    const { container } = renderCard(
+      message('run-env-1', 'succeeded', [
+        {
+          key: 'turn-1',
+          kind: 'llm',
+          title: '第 1 轮',
+          status: 'succeeded',
+          stepId: 'st-1',
+          text: '{"calls":[]}\n\n已完成第一章成稿写入。\n\n一、已交付文件',
+        },
+      ]),
+      false,
+    )
+    const bubble = answerBox(container)
+    expect(bubble?.textContent).toBe('已完成第一章成稿写入。一、已交付文件')
+    expect(bubble?.textContent).not.toContain('calls')
+    expect(bubble?.querySelectorAll('p.ws-plan-md-line')).toHaveLength(2)
+  })
+
+  test('围栏形制与结尾形制同样剥除；真 JSON 正文不误伤', () => {
+    const fenced = renderCard(
+      message('run-env-2', 'succeeded', [
+        {
+          key: 'turn-1',
+          kind: 'llm',
+          title: '第 1 轮',
+          status: 'succeeded',
+          stepId: 'st-1',
+          text: '```json\n{"calls": []}\n```\n正文',
+        },
+      ]),
+      false,
+    )
+    expect(answerBox(fenced.container)?.textContent).toBe('正文')
+    fenced.unmount()
+
+    // 模型写的交付 JSON 不是信封，不能连正文一起吃掉
+    const kept = renderCard(
+      message('run-env-3', 'succeeded', [
+        {
+          key: 'turn-1',
+          kind: 'llm',
+          title: '第 1 轮',
+          status: 'succeeded',
+          stepId: 'st-1',
+          text: '{"title":"第一章","words":3000}',
+        },
+      ]),
+      false,
+    )
+    expect(answerBox(kept.container)?.textContent).toBe('{"title":"第一章","words":3000}')
+  })
+
+  test('只有信封没有正文 ⇒ 整块气泡不出现（无空壳）', () => {
+    const { container } = renderCard(
+      message('run-env-4', 'succeeded', [
+        {
+          key: 'turn-1',
+          kind: 'llm',
+          title: '第 1 轮',
+          status: 'succeeded',
+          stepId: 'st-1',
+          text: '{"calls":[]}',
+        },
+      ]),
+      false,
+    )
+    expect(container.querySelector('.agent-card-answer')).toBeNull()
+  })
+
+  test('流式腿：半截信封先不显示，补全后仍不显示，正文一到就只显示正文', () => {
+    const { container } = renderCard(
+      message('run-env-5', 'running', [
+        { key: 'turn-1', kind: 'llm', title: '第 1 轮', status: 'running', stepId: 'st-1' },
+      ]),
+    )
+    for (const piece of ['{', '"cal', 'ls":[]}', '\n\n已完成第一章']) {
+      act(() => {
+        applyAgentToken({ agentRunId: 'run-env-5', stepId: 'st-1', channel: 'content', text: piece })
+      })
+      flush()
+    }
+    expect(answerBox(container)?.textContent).toBe('已完成第一章')
+    expect(answerBox(container)?.textContent).not.toContain('{')
+  })
+
+  test('思考区在正文开始前自动展开，正文一出现自动收起', () => {
+    const { container } = renderCard(
+      message('run-th-1', 'running', [
+        { key: 'turn-1', kind: 'llm', title: '第 1 轮', status: 'running', stepId: 'st-1' },
+      ]),
+    )
+    const toggle = () => screen.getByRole('button', { name: '思考过程' })
+    act(() => {
+      applyAgentToken({ agentRunId: 'run-th-1', stepId: 'st-1', channel: 'reasoning', text: '先定基调' })
+    })
+    flush()
+    expect(container.querySelector('.agent-card-thinking')).not.toBeNull()
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    expect(container.querySelector('.agent-card-thinking-text')?.textContent).toBe('先定基调')
+
+    act(() => {
+      applyAgentToken({ agentRunId: 'run-th-1', stepId: 'st-1', channel: 'content', text: '正文开头' })
+    })
+    flush()
+    expect(toggle(), '正式输出已开始却仍摊开思考区').toHaveAttribute('aria-expanded', 'false')
+    expect(container.querySelector('.agent-card-thinking-text')).toBeNull()
+    expect(answerBox(container)?.textContent).toBe('正文开头')
+  })
+
+  test('用户手动开合后不再自动改（自动态让位于人的操作）', () => {
+    const { container } = renderCard(
+      message('run-th-2', 'running', [
+        { key: 'turn-1', kind: 'llm', title: '第 1 轮', status: 'running', stepId: 'st-1' },
+      ]),
+    )
+    act(() => {
+      applyAgentToken({ agentRunId: 'run-th-2', stepId: 'st-1', channel: 'reasoning', text: '推理' })
+      applyAgentToken({ agentRunId: 'run-th-2', stepId: 'st-1', channel: 'content', text: '正文' })
+    })
+    flush()
+    const toggle = screen.getByRole('button', { name: '思考过程' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    act(() => {
+      toggle.click()
+    })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+    act(() => {
+      applyAgentToken({ agentRunId: 'run-th-2', stepId: 'st-1', channel: 'content', text: '继续长' })
+    })
+    flush()
+    expect(toggle, '正文继续增长时把用户手动展开的思考区又收了起来').toHaveAttribute('aria-expanded', 'true')
+  })
+})
+
 describe('增量合并与结算校平（1114 AC-10／FE-02）', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -410,13 +565,114 @@ describe('卡片类名两侧读数（1114 I-08 附带判据）', () => {
       if (at < 0) throw new Error(`workspace.css 没有 ${selector} 规则`)
       return css.slice(at, css.indexOf('}', at))
     }
-    expect(ruleBody('.ws-page .agent-card-answer')).toContain('border-left')
+    // 1116 改判：交付物不是引用块，左侧高亮条撤掉（原断言为 `toContain('border-left')`）。
+    // 只锁「没有 border-left」不够——`border` 简写也能画出左缘，故连 `border-left` 的显式声明一起禁。
+    expect(ruleBody('.ws-page .agent-card-answer')).not.toContain('border-left')
+    expect(ruleBody('.ws-page .agent-card-answer')).toContain('border: 1px solid')
+    // 在途态仍要有可见区别：整圈虚线（原先只把左边改虚线，随左边框一起退场）
     expect(ruleBody('.ws-page .agent-card-answer.is-pending')).toContain('dashed')
+    // 正文是给人读的：字号与行高不得退回「一行一段挤成一片」的形制
+    expect(ruleBody('.ws-page .agent-card-answer-md')).toContain('font-size: 13px')
+    expect(ruleBody('.ws-page .agent-card-answer-md')).toContain('line-height: 1.85')
     // 推理原文要能保住换行与等宽，否则整段糊成一行
     expect(ruleBody('.ws-page .agent-card-thinking-text')).toContain('white-space: pre-wrap')
     expect(ruleBody('.ws-page .agent-card-thinking-text')).toContain('font-family: var(--font-mono)')
     // 折叠态的可访问性指示：箭头转向由 aria-expanded 驱动（不靠额外类名）
     expect(ruleBody(".ws-page .agent-card-thinking-toggle[aria-expanded='true'] .agent-card-thinking-chevron"))
       .toContain('rotate(90deg)')
+  })
+})
+
+/**
+ * 1116：带内容的调用块与截断调用块。
+ *
+ * 实测缺陷：模型把十章正文塞进一次 `write_article` 调用、输出被上限截断，
+ * `parseAgentReply` 认不出这坨半截 JSON ⇒ 走「0 调用 = 纯文本终稿」那条腿，
+ * 原始协议字符（含整章正文）当成正式回答铺进气泡。旧剥除腿只认空信封 `{"calls":[]}`。
+ */
+describe('调用块不进正式回答（1116）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    resetAgentStreams()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    resetAgentStreams()
+  })
+
+  test('带内容的完整调用块不进气泡，同轮的正文字面保留', () => {
+    const { container } = renderCard(
+      message('run-blk-1', 'succeeded', [
+        {
+          key: 'turn-1',
+          kind: 'llm',
+          title: '第 1 轮',
+          status: 'succeeded',
+          stepId: 'st-1',
+          text: '已完成第一章。\n{"calls":[{"tool":"write_article","args":{"path":"第一章.md","content":"正文"}}]}\n\n稍后继续。',
+        },
+      ]),
+      false,
+    )
+    const bubble = answerBox(container)
+    expect(bubble?.textContent).toBe('已完成第一章。稍后继续。')
+    expect(bubble?.textContent).not.toContain('write_article')
+    expect(bubble?.textContent).not.toContain('{')
+  })
+
+  test('截断的调用块整段不显示 ⇒ 不留幽灵气泡（无空壳）', () => {
+    const { container } = renderCard(
+      message('run-blk-2', 'succeeded', [
+        {
+          key: 'turn-1',
+          kind: 'llm',
+          title: '第 1 轮',
+          status: 'succeeded',
+          stepId: 'st-1',
+          text: '{"calls":[{"tool":"write_article","args":{"path":"第一章.md","content":"# 第一章\n\n陈传青今天接了个怪单',
+        },
+      ]),
+      false,
+    )
+    expect(container.querySelector('.agent-card-answer')).toBeNull()
+  })
+
+  test('正文里的花括号不提前判闭：字符串字面量感知', () => {
+    const { container } = renderCard(
+      message('run-blk-3', 'succeeded', [
+        {
+          key: 'turn-1',
+          kind: 'llm',
+          title: '第 1 轮',
+          status: 'succeeded',
+          stepId: 'st-1',
+          // content 里有一枚 `}`，按朴素花括号计数会在它这里闭合、把尾巴 `]}` 漏进气泡
+          text: '{"calls":[{"tool":"write_article","args":{"content":"他说完就走了} 关上门"}}]}\n\n第一章已写入。',
+        },
+      ]),
+      false,
+    )
+    expect(answerBox(container)?.textContent).toBe('第一章已写入。')
+  })
+
+  test('流式腿：调用块长字期间不显示，收口后的正文才进气泡', () => {
+    const { container } = renderCard(
+      message('run-blk-4', 'running', [
+        { key: 'turn-1', kind: 'llm', title: '第 1 轮', status: 'running', stepId: 'st-1' },
+      ]),
+    )
+    for (const piece of [
+      '{"calls":[{"tool":"write_article"',
+      ',"args":{"content":"十章正文',
+      '"}}]}\n\n',
+      '第一章已写入',
+    ]) {
+      act(() => {
+        applyAgentToken({ agentRunId: 'run-blk-4', stepId: 'st-1', channel: 'content', text: piece })
+      })
+      flush()
+      expect(answerBox(container)?.textContent ?? '').not.toContain('calls')
+    }
+    expect(answerBox(container)?.textContent).toBe('第一章已写入')
   })
 })

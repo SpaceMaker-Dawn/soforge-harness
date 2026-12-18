@@ -4,16 +4,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
 /**
- * 六语词条门禁：键集合一致（契约面）+ 退场词面不回流（1114 D-01 形态轴半边）。
+ * 三语词条门禁：键集合一致（契约面）+ 退场词面不回流（1114 D-01 形态轴半边）。
  *
- * 1089 Q-02 立本文件时它叫「模式词条六语齐备」；1114 D-01 形态轴整体退场后，齐备的一侧只剩
+ * 1089 Q-02 立本文件时它叫「模式词条三语齐备」；1114 D-01 形态轴整体退场后，齐备的一侧只剩
  * 与形态无关的存活词条，其余改成**退场锁**。失去对象、照录在此的原断言——
  * - 「模式名与分析/创作两态说明齐全且非空」：`agents.form.analyze` / `agents.form.create` 与
- *   `agents.formHint.analyze` / `agents.formHint.create` 六语都是非空串；
- * - 「注册表每行的 labelKey / hintKey 六语齐备（表驱动，不点名形态）」：
+ *   `agents.formHint.analyze` / `agents.formHint.create` 三语都是非空串；
+ * - 「注册表每行的 labelKey / hintKey 三语齐备（表驱动，不点名形态）」：
  *   `[...selectableComposerModes(), ...defaultableComposerModes()]` 的 `labelKey` / `hintKey` 并集
  *   逐语取串（表驱动那半边随 `composerModes.ts` 整面删除，注册表已不存在）；
- * - 「Q-02 口径：zh-CN 叫「分析模式」，en 叫 Analysis mode」：六语 `agents.form.analyze` 的逐语定稿
+ * - 「Q-02 口径：zh-CN 叫「分析模式」，en 叫 Analysis mode」：三语 `agents.form.analyze` 的逐语定稿
  *   措辞（分析模式 / 分析模式 / Analysis mode / 分析モード / 분석 모드 / Analysemodus）；
  * - 「原报区域的字形口径不变：分析说明仍走繁体字形」：
  *   `dig(desktop, 'agents.formHint.analyze')` 逐字等于「貼上資料，智慧代理分析後出圖」；
@@ -22,7 +22,7 @@ import { describe, expect, test } from 'vitest'
  *   两枚撤销条键带参——本节改成同面的**缺席锁**（1112 加注时这些键已是零消费孤儿，本批随轴删除）。
  */
 
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'] as const
+const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const localeDir = (locale: string) => join(ROOT, 'apps/desktop/src/renderer/src/locales', locale)
 const SRC = join(ROOT, 'apps/desktop/src/renderer/src')
@@ -57,12 +57,12 @@ function sourceTexts(): Array<[string, string]> {
   return files.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')] as [string, string])
 }
 
-describe('六语键集合一致（契约面）与形态词条退场', () => {
+describe('三语键集合一致（契约面）与形态词条退场', () => {
   const files = new Map<string, Record<string, unknown>>(
     LOCALES.map((locale) => [locale, readJson(join(localeDir(locale), 'desktop.json'))]),
   )
 
-  test('六语 desktop.json 键集合与数量一致', () => {
+  test('三语 desktop.json 键集合与数量一致', () => {
     const baseline = flatten(files.get('zh-CN')!).sort()
     expect(baseline.length).toBeGreaterThan(800)
     for (const locale of LOCALES) {
@@ -75,7 +75,7 @@ describe('六语键集合一致（契约面）与形态词条退场', () => {
    * 1114 D-01 的词条半边：形态名、形态说明、撤销条与设置页默认会话态四组一次性缺席。
    * 逐语断言而不是只扫 zh-CN——漏删任何一语都会在这一节露出来。
    */
-  test('形态轴词条六语全退：`agents.form*` / `composer.modeUndo` / `defaultMode*` / `unknownMode` 均不在场', () => {
+  test('形态轴词条三语全退：`agents.form*` / `composer.modeUndo` / `defaultMode*` / `unknownMode` 均不在场', () => {
     for (const locale of LOCALES) {
       const desktop = files.get(locale)!
       const workspace = readJson(join(localeDir(locale), 'workspace.json'))
@@ -140,9 +140,9 @@ describe('六语键集合一致（契约面）与形态词条退场', () => {
 
   /**
    * 1094 路由提示条退场锁（行为修正批 2026-12-16 已翻正为反向锁，本批并入形态轴同一条链）：
-   * 既防六语里词条复活，也防源码把提示条接回来。
+   * 既防三语里词条复活，也防源码把提示条接回来。
    */
-  test('1094 路由提示词条整组退场：六语无 `composer.routing`、源码零引用', () => {
+  test('1094 路由提示词条整组退场：三语无 `composer.routing`、源码零引用', () => {
     for (const locale of LOCALES) {
       const workspace = readJson(join(localeDir(locale), 'workspace.json'))
       expect(dig(workspace, 'composer.routing'), `${locale} 仍有已退场的 composer.routing`).toBeUndefined()
@@ -153,118 +153,14 @@ describe('六语键集合一致（契约面）与形态词条退场', () => {
   })
 })
 
-/**
- * 1089 第三批（B4）：zh-TW 的极简说明原本是简体「不经智能体」。
- * 只钉改动过的区域（1094 起并入座位与「+」菜单两组；1114 D-01 起 `agents.form*`、
- * `composer.modeUndo` 与 `settings.agents.defaultMode*` 三组随形态轴退场、移出扫描面），
- * 口径是「繁简异形单字」黑名单——命中即视为泄漏；不做全量繁体验证（那是 1080 的存量面）。
- */
-describe('1089 B4：zh-TW 存活区域不混入简体字形', () => {
-  /**
-   * 判据（2026-12-13 F 节复核后写死，避免下次又按「看着像简体」往里加）：
-   * 只收「**规范繁体改用另一字形**」的单字（经→經、图→圖、确→確…），命中即视为简体泄漏。
-   * 繁简同形（传承字）不得进表——它们在繁体正文里就是规范写法，收进来会把合法繁体措辞误判成泄漏。
-   * 本表原有 7 枚属误收，已删：集 / 徽 / 久 / 及 / 泛 / 略 / 域。两路复核：
-   * 一、CP950/Big5 实占码位 B6B0/C0B2/A45B/A4CE/AA78/B2A4/B0EC（Windows CP950 往返与 Node ICU
-   * `big5` 全表解码一致）；集另经 Unihan 复核：无 kTraditionalVariant，kIRG_TSource=T1-6275
-   * （台湾标准一级字），kBigFive=B6B0。
-   * 二、本仓 zh-TW 现文就用这一字形——`archiveUpload.accessVip`「VIP 及以上」（及）、
-   * `toasts.syncWorkspaceUnknown`「已略過同步」与 `boot.demoSkip`「略過啟動」（略）、
-   * `settings.plugins.shellDesc`「工作台區域組合」与 `settings.connection.corsHint`「跨網域存取」（域）；
-   * 集 / 徽 / 久 / 泛 在现文里 0 命中，属「将来写进去就会被误伤」的那一类。
-   * 反例登记（勿据此再删）：于 / 与 / 确 / 据 / 后 / 复 / 准 / 离 同样能在 Big5 里编出码位，
-   * 但那是同形异字（于＝姓於之於、后＝皇后、复＝往復之古字…），在界面取「於/與/確/據/後/復/準/離」义时
-   * 仍是简体专用字形——所以「Big5 是否收录」不能当判据，「规范繁体是否用这一字形写该词」才是。
-   * 其中「准」在本仓 zh-TW 现文有 4 处合法用例（`plan.chip.locked` / `plan.approve`「批准」、
-   * `authTier.auto-approve.label`「自動核准」、`.announce` 同词，取「許可」义作 准，非「準確」之 準），
-   * 「简」另有 1 处（`zh-TW/desktop.json:186` `account.languages.zh-CN` =「简体中文」，那是语言名的
-   * 自指称、照抄简体形才对）——两枚留在表里只因本扫描面不覆盖这些键，扫描面一旦加宽即会误伤，
-   * 属下一轮判据要处理的事（现登记不动表；2026-12-14 逐键现算）。
-   */
-  const SIMPLIFIED_ONLY_GLYPHS = [
-    '经', '过', '于', '与', '确', '认', '档', '据', '关', '联', '简', '单', '图', '后', '个',
-    '为', '说', '请', '运', '动', '变', '让', '从', '会', '线', '产', '亲', '启', '删', '复',
-    '准', '滤', '离', '频', '标', '势', '实', '举',
-  ]
-
-  function entries(value: unknown, prefix = ''): Array<[string, unknown]> {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return prefix ? [[prefix, value]] : []
-    return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) =>
-      entries(child, prefix ? `${prefix}.${key}` : key),
-    )
-  }
-
-  const desktop = readJson(join(localeDir('zh-TW'), 'desktop.json'))
-  const workspace = readJson(join(localeDir('zh-TW'), 'workspace.json'))
-  const areas: Array<[string, unknown]> = [
-    ['agents.free', dig(desktop, 'agents.free')],
-    ['workspace.draft', dig(workspace, 'draft')],
-    // 1094 座位重构并入的组（同一台 face：workspace.json）
-    ['composer.agentSeat', dig(workspace, 'composer.agentSeat')],
-    // 行为修正批：路由提示条整组退场，改扫新挂载的参考图轮入口提示（裸串包成对象才过区域在场断言）
-    ['composer.seatAttachTitle', { note: dig(workspace, 'composer.seatAttachTitle') }],
-    ['composer.addMenu', dig(workspace, 'composer.addMenu')],
-  ]
-
-  test('逐条扫描存活区域的字符串值', () => {
-    let checked = 0
-    for (const [area, value] of areas) {
-      expect(value, `${area} 区域不存在`).toBeTypeOf('object')
-      for (const [key, leaf] of entries(value, area)) {
-        if (typeof leaf !== 'string') continue
-        checked += 1
-        const hits = SIMPLIFIED_ONLY_GLYPHS.filter((glyph) => leaf.includes(glyph))
-        expect(hits, `${key} 含简体字形：${leaf}`).toEqual([])
-      }
-    }
-    /**
-     * 断言扫描面本身没有缩水。口径＝把本节 `areas` 逐组数 zh-TW 的字符串叶子：
-     * `agents.free=1 workspace.draft=49 composer.agentSeat=7 composer.seatAttachTitle=1 composer.addMenu=11`
-     * 合计 **69**（1114 D-01 现读）。上一轮记的 92 含三组随形态轴退场的词条
-     * （`agents.form` 2 + `agents.formHint` 2 + `composer.modeUndo` 2 + `settings.agents.defaultMode*` 12
-     * 与 `composer.addMenu` 16 → 11 的差额），那半边已移入上面的缺席锁。
-     * 下限取 65：容得下正常的词条增减，但整组被摘掉（`addMenu` 11 → 0 得 58、
-     * `composer.agentSeat` 7 → 0 得 62）必拦；单枚词条消失由下面的双向对账拦。
-     */
-    expect(checked).toBeGreaterThanOrEqual(65)
-  })
-
-  /**
-   * 2026-12-13 F 节：上表曾误收 7 枚**繁简同形**字（集 / 徽 / 久 / 及 / 泛 / 略 / 域）——它们不是
-   * 「只出现在简体」，规范繁体照用这一字形（本仓繁体现文即证据：`archiveUpload.accessVip`
-   * 「VIP 及以上」、`toasts.syncWorkspaceUnknown`「已略過同步」、`settings.plugins.shellDesc`
-   * 「工作台區域組合」；七枚另经 CP950/Big5 码位实测：B6B0/C0B2/A45B/A4CE/AA78/B2A4/B0EC）。
-   * 现文面上收着它们也不会红——上面那条扫描只覆盖本批改动的区域，实测把七枚加回字表套件仍全绿，
-   * 所以这是**潜在假阳**：谁把「忽略／策略／區域／及以上」写进被扫描区域，闸门就误报一次繁体泄漏。
-   * 本条把「删除本身」钉成可证伪的锁：任一枚回到黑名单即红。
-   */
-  test('F：繁简同形字不得回表（黑名单判据 = 只出现在简体、繁体不用同一字形）', () => {
-    for (const glyph of ['集', '徽', '久', '及', '泛', '略', '域']) {
-      expect(SIMPLIFIED_ONLY_GLYPHS, `${glyph} 是传承字，繁体正文用它不算泄漏`).not.toContain(glyph)
-    }
-    /**
-     * 2026-12-14 必修 6b：上面那条只防「把误收的再加回来」，不防「把该收的继续删掉」——删到空表也全绿。
-     * 反例登记那 8 枚是**真**简繁异形（於/與/確/據/後/復/準/離），摘掉任何一枚都会让对应简体字形
-     * 在被扫描区域里静默过关，故给逐枚在场锁 + 表长下限（现值 38 枚，取「不得更少」而非相等，
-     * 正常增表不该被拦）。
-     */
-    for (const glyph of ['于', '与', '确', '据', '后', '复', '准', '离']) {
-      expect(SIMPLIFIED_ONLY_GLYPHS, `${glyph} 的繁体是异形字，摘掉即漏报`).toContain(glyph)
-    }
-    expect(SIMPLIFIED_ONLY_GLYPHS.length).toBeGreaterThanOrEqual(38)
-    // 复核「繁体确实用它」的活证据取自本仓繁体现文（不再用字面量自证）
-    expect(String(dig(workspace, 'archiveUpload.accessVip'))).toContain('及以上')
-    expect(String(dig(workspace, 'toasts.syncWorkspaceUnknown'))).toContain('已略過同步')
-  })
-})
 
 /**
  * 1089 第二批（O-A）：确认卡标题不再是硬编码英文。
  * 第五批收口：措辞按 O-E 定稿（卡片头是「草稿」这件事，不是「整理」这个动作）；
  * O-M 把失败态标题也收进词条；O-I 补完 zh-CN/zh-TW 的 `toasts.syncUnavailable`（1080 存量漂移）后，
- * 六语键集合一致**成为契约**——上一批把「唯一差异」钉死的断言随之作废（缺口已闭，钉差异等于钉 bug）。
+ * 三语键集合一致**成为契约**——上一批把「唯一差异」钉死的断言随之作废（缺口已闭，钉差异等于钉 bug）。
  */
-describe('1089 O-A/O-E/O-M/O-I：草稿词条六语齐备且键集合一致', () => {
+describe('1089 O-A/O-E/O-M/O-I：草稿词条三语齐备且键集合一致', () => {
   const workspace = new Map<string, Record<string, unknown>>(
     LOCALES.map((locale) => [locale, readJson(join(localeDir(locale), 'workspace.json'))]),
   )
@@ -273,20 +169,17 @@ describe('1089 O-A/O-E/O-M/O-I：草稿词条六语齐备且键集合一致', ()
   )
   const DRAFT_TITLE: Record<(typeof LOCALES)[number], string> = {
     'zh-CN': '提示词草稿',
-    'zh-TW': '提示詞草稿',
     'en-US': 'Prompt draft',
-    'ja-JP': 'プロンプト草稿',
     'ko-KR': '프롬프트 초안',
-    'de-DE': 'Prompt-Entwurf',
   }
 
-  test('draft.title 六语齐备且与 O-E 定稿措辞一致', () => {
+  test('draft.title 三语齐备且与 O-E 定稿措辞一致', () => {
     for (const locale of LOCALES) {
       expect(dig(workspace.get(locale)!, 'draft.title'), `${locale} 缺 draft.title`).toBe(DRAFT_TITLE[locale])
     }
   })
 
-  test('O-B 放行门禁与第五批守卫的提示词条六语齐备且非空', () => {
+  test('O-B 放行门禁与第五批守卫的提示词条三语齐备且非空', () => {
     for (const locale of LOCALES) {
       for (const key of ['draft.chainBlocked', 'draft.replaced', 'draft.emptyBlocked']) {
         const text = dig(workspace.get(locale)!, key)
@@ -310,7 +203,7 @@ describe('1089 O-A/O-E/O-M/O-I：草稿词条六语齐备且键集合一致', ()
     expect(card).not.toMatch(/ORGANIZER FAILED/)
   })
 
-  test('O-I：workspace.json 六语键集合一致（缺口已闭，不再钉"唯一差异"）', () => {
+  test('O-I：workspace.json 三语键集合一致（缺口已闭，不再钉"唯一差异"）', () => {
     const baseline = flatten(workspace.get('en-US')!).sort()
     for (const locale of LOCALES) {
       const keys = flatten(workspace.get(locale)!).sort()
@@ -319,12 +212,12 @@ describe('1089 O-A/O-E/O-M/O-I：草稿词条六语齐备且键集合一致', ()
   })
 
   /**
-   * 原「O-F：六语 needChapter 不再出现退役模式名」的半边失去对象后改成退场锁：
+   * 原「O-F：三语 needChapter 不再出现退役模式名」的半边失去对象后改成退场锁：
    * `agents.error.needChapter`（zh-CN 现文「粘贴小说章节文本后才能开始分析」）的触发面是
-   * 形态轴的资料位空值提示，1114 D-01 起全仓零消费点，六语同批删除。
+   * 形态轴的资料位空值提示，1114 D-01 起全仓零消费点，三语同批删除。
    * 空框提示只剩 `agents.error.needInstruction` 一枚，其措辞仍要念出两个输入位。
    */
-  test('O-F：`needChapter` 随资料位空值面退场，指令位空值文案六语齐备', () => {
+  test('O-F：`needChapter` 随资料位空值面退场，指令位空值文案三语齐备', () => {
     for (const locale of LOCALES) {
       const errors = (dig(desktop.get(locale)!, 'agents.error') ?? {}) as Record<string, unknown>
       expect(errors.needChapter, `${locale} 仍有零消费的 agents.error.needChapter`).toBeUndefined()
@@ -341,13 +234,13 @@ describe('1089 O-A/O-E/O-M/O-I：草稿词条六语齐备且键集合一致', ()
 
 /**
  * 1094 座位重构的词条门禁：hero 行座位 / 「+」菜单两组 + 挂载入口提示一枚。
- * 键集合六语一致由上一节 O-I 全局兜底，这里守三件 O-I 兜不到的事：
+ * 键集合三语一致由上一节 O-I 全局兜底，这里守三件 O-I 兜不到的事：
  * ① 新增键非空且带插值参数；② 源码引用集与词条集双向对账（少键=运行期露 key，多键=死词条）；
  * ③ 随面板/芯片/自动分派/撤销条退场的旧键不得回流。
  * 帧 16 时代扫描面还含 `composerModes.ts`（词条键是注册表的数据列），该文件随形态轴整面删除后
  * 键位只住两枚组件，扫描面对应收窄——本批「+」菜单与「会话态撤销条」两项键位同批退场。
  */
-describe('1094 座位/「+」菜单词条六语齐备且与源码对账', () => {
+describe('1094 座位/「+」菜单词条三语齐备且与源码对账', () => {
   const GROUPS = ['agentSeat', 'addMenu'] as const
   const workspace = new Map<string, Record<string, unknown>>(
     LOCALES.map((locale) => [locale, readJson(join(localeDir(locale), 'workspace.json'))]),
@@ -383,7 +276,7 @@ describe('1094 座位/「+」菜单词条六语齐备且与源码对账', () => 
     expect([...used].sort()).toEqual([...declared].sort())
   })
 
-  test('六语两组键齐备、非空且插值参数不丢', () => {
+  test('三语两组键齐备、非空且插值参数不丢', () => {
     for (const locale of LOCALES) {
       for (const key of declared) {
         const text = dig(workspace.get(locale)!, key)
@@ -405,7 +298,7 @@ describe('1094 座位/「+」菜单词条六语齐备且与源码对账', () => 
     }
   })
 
-  test('座位态措辞互不冒充：六语各句不同、zh 双语按本批口径定稿', () => {
+  test('座位态措辞互不冒充：三语各句不同、zh-CN 按本批口径定稿', () => {
     const KEYS = [
       'composer.agentSeat.none',
       'composer.agentSeat.pickManual',
@@ -423,8 +316,6 @@ describe('1094 座位/「+」菜单词条六语齐备且与源码对账', () => 
     }
     expect(dig(workspace.get('zh-CN')!, 'composer.agentSeat.none')).toBe('暂无可落座的智能体')
     expect(dig(workspace.get('zh-CN')!, 'composer.agentSeat.pickManual')).toBe('手动指定该智能体')
-    expect(dig(workspace.get('zh-TW')!, 'composer.agentSeat.none')).toBe('暫無可落座的智慧代理')
-    expect(dig(workspace.get('zh-TW')!, 'composer.agentSeat.pickManual')).toBe('手動指定此智慧代理')
   })
 
   /**
@@ -457,10 +348,10 @@ describe('1094 座位/「+」菜单词条六语齐备且与源码对账', () => 
 })
 
 /**
- * 六语「不得出现模式名硬编码」的存活半边（判据 C-18 的形态轴部分已随轴退场）：
+ * 三语「不得出现模式名硬编码」的存活半边（判据 C-18 的形态轴部分已随轴退场）：
  * 会话可见词条里不得再写「分析模式 / 创作模式 / 极简模式」，也不得出现已退役的模式 id 裸串。
  */
-describe('1114 D-01：六语词条不再硬编码形态名', () => {
+describe('1114 D-01：三语词条不再硬编码形态名', () => {
   const RETIRED_COPY = ['分析模式', '创作模式', '极简模式']
   const RETIRED_IDS = ['"analyze"', '"create"', '"extract"', '"minimal"']
 

@@ -4,7 +4,11 @@ import { useSyncExternalStore } from 'react'
  * 1101a I-05：直通态（本轮直通）。
  *
  * 「引用」按钮把上一张卡的正 / 反向提示词写回输入框，并给该会话挂上直通标记；
- * 下一次发送跳过整理 / 调起，直接按输入框原文与引用的反向提示词起图。
+ * 下一次发送跳过三处加工：座位智能体的运行分支（`WorkspaceComposer.tsx` 的 `runsAgent` 判据）、
+ * 命中预设的正／负向串合并（`composeFreePrompt`／`composeFreeNegative`）、草稿卡 settle（视图侧直接走
+ * `submitPassThrough`），也就是按输入框原文与引用的反向提示词起图。
+ * 原句「跳过整理 / 调起」里的调起一半已无处可跳——调起执行链随 1117 I-03／I-04 整件退场，
+ * 第六腿按现态改写成上面的逐项枚举；状态面本身不变（仍只活在渲染层内存）。
  * 状态只活在渲染层内存：模块级表 + 版本号 + useSyncExternalStore，无 IPC、无偏好落盘。
  */
 

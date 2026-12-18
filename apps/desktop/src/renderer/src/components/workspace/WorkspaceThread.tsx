@@ -4,6 +4,7 @@ import type {
   WorkspaceMessage,
 } from '@/workspace/types'
 import type { PendingPromptDraft } from '@/workspace/promptDraft'
+import type { SessionLongTaskProjection } from '@desktop/shared/workspace'
 import { WorkspaceAgentCard } from './WorkspaceAgentCard'
 import { WorkspaceGenerationCard } from './WorkspaceGenerationCard'
 import { WorkspacePromptDraftCard } from './WorkspacePromptDraftCard'
@@ -19,6 +20,8 @@ export interface WorkspaceThreadProps {
   draft?: PendingPromptDraft
   /** 1088：当前在途的智能体运行；只有它可取消/确认/续跑，历史卡片只读 */
   liveAgentRunId?: string | null
+  /** Agent Long Task：当前会话的交付单元进度投影（运行中的卡片内显示紧凑进度条） */
+  longTask?: SessionLongTaskProjection | null
   onCopy: (text: string) => void
   onZoom: (image: WorkspaceImage) => void
   onDownload: (image: WorkspaceImage) => void
@@ -49,6 +52,7 @@ export function WorkspaceThread({
   canUploadArchive,
   draft,
   liveAgentRunId = null,
+  longTask = null,
   onCopy,
   onZoom,
   onDownload,
@@ -97,6 +101,7 @@ export function WorkspaceThread({
               onCancel={onAgentCancel}
               onZoomImage={onAgentZoom}
               onCopyInput={onCopy}
+              longTask={longTask}
             />
           )
         }

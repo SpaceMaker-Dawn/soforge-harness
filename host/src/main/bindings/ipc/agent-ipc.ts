@@ -16,6 +16,13 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
     const input = (candidate.input ?? {}) as Partial<AgentRunInput>
     // 1114 D-01：形态轴退场——宿主不再校验 `input.mode`（该字段已从协议移除，携带即被忽略）。
     // 历史 `input_json` 里残留的 `mode` 键读侧零消费，不做迁移、不改写。
+    const executor = services.agents()
+    // Agent Long Task §13（NX-04 补充）：不可用目录包（停用/撤信/坏包）在**会话锁写入之前**拒，
+    // 避免把会话定格到一个永远跑不起来的 presetId；原因来自 `agents:list` 同源描述符。
+    const unavailable = unavailableReasonOf(executor, candidate.presetId)
+    if (unavailable !== undefined) {
+      throw new Error(unavailable ? `智能体不可用：${unavailable}` : '智能体不可用')
+    }
     // 1093 I-06：绑定即锁定——带会话归属的运行先把智能体落到 `agent/select` 事件
     // （首值权威；历史会话允许补齐，异值拒绝且不创建运行）。没有会话归属的调用面不受影响。
     const sessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : ''
@@ -24,7 +31,7 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
       if (!owner) throw new Error('未登录，无法运行智能体')
       db.selectSessionAgent(owner, sessionId, candidate.presetId)
     }
-    const snapshot = services.agents().run(
+    const snapshot = executor.run(
       {
         presetId: candidate.presetId,
         input: input as AgentRunInput,
@@ -62,6 +69,20 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
       ...(typeof run.parentRunId === 'string' && run.parentRunId ? { parentRunId: run.parentRunId } : {}),
     })) as never
   })
+}
+
+/** 从同一执行器目录读 `available:false` 的原因；无目录面（旧替身）返回 undefined。 */
+function unavailableReasonOf(
+  executor: ReturnType<IpcServices['agents']>,
+  presetId: string,
+): string | undefined {
+  try {
+    const found = executor.list().agents.find((agent) => agent.presetId === presetId)
+    if (found && found.available === false) return found.unavailableReason ?? ''
+  } catch {
+    // 测试替身可能只挂 run；无目录面按未知放行，由执行器 run 自行拒绝
+  }
+  return undefined
 }
 
 /**

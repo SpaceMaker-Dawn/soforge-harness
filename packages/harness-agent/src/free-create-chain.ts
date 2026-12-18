@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
+import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel } from '@soforge/harness-protocol'
 import {
   AgentError,
   skillToolId,
@@ -14,8 +14,6 @@ import {
 } from './preset.ts'
 import { renderTemplate } from './executor.ts'
 import { materializeReference } from './loop.ts'
-import { AGENT_DISPATCH_TOOL_ID } from './tools/dispatch-tools.ts'
-import { AGENT_PRESET_MANIFEST } from './presets/index.ts'
 
 /**
  * 1101a I-02：自由创作链（`agent-artist` 的 `free-create` 会话形态）。
@@ -39,7 +37,6 @@ export interface FreeCreateSuggestion {
   intent?: Record<string, string>
   details?: Record<string, string>
   revisePrompt: string
-  dispatches?: { presetId: string; text: string }[]
 }
 
 export interface FreeCreateChainOptions {
@@ -63,7 +60,7 @@ export interface FreeCreateChainOptions {
  *
  * 容忍 Markdown 围栏与前后说明文字：依次尝试原文、围栏内容、首个 `{` 至末个 `}`。
  * `positive`／`summary` 必须为非空串；负向缺省空串；`intent` 只收七键串值子集；
- * `details` 只收四键串值（序列化超 4KB 时截断最长值）；`dispatches` 只保留成对的非空串。
+ * `details` 只收四键串值（序列化超 4KB 时截断最长值）。1117 第五腿：调起链退场后本函数不再解析 `dispatches`——模型若仍输出该键，按未知键丢弃。
  */
 export function parseFreeCreateSuggestion(text: string): FreeCreateSuggestion {
   const candidates: string[] = [text.trim()]
@@ -124,19 +121,6 @@ export function parseFreeCreateSuggestion(text: string): FreeCreateSuggestion {
     }
   }
 
-  if (Array.isArray(raw.dispatches)) {
-    const dispatches: { presetId: string; text: string }[] = []
-    for (const item of raw.dispatches) {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
-      const entry = item as { presetId?: unknown; text?: unknown }
-      const presetId = typeof entry.presetId === 'string' ? entry.presetId.trim() : ''
-      const body = typeof entry.text === 'string' ? entry.text.trim() : ''
-      if (!presetId || !body) continue
-      dispatches.push({ presetId, text: body })
-    }
-    if (dispatches.length) suggestion.dispatches = dispatches
-  }
-
   return suggestion
 }
 
@@ -151,10 +135,6 @@ function truncateDetails(details: Record<string, string>): void {
     details[longest] = value.slice(0, Math.max(0, Math.floor(value.length / 2)))
   }
 }
-
-const PRESET_NAME_BY_ID = new Map<string, string>(
-  AGENT_PRESET_MANIFEST.map((entry) => [entry.pluginId, entry.preset.descriptor.name]),
-)
 
 function stepSpecOf(preset: AgentPreset, key: string, kind: AgentPlanStep['kind']): AgentPlanStep {
   const step = preset.steps.find((item) => item.key === key && item.kind === kind)
@@ -291,50 +271,8 @@ export async function runFreeCreateChain(options: FreeCreateChainOptions): Promi
   stampStep(analyzeStep)
   await emitAndPersist(options, analyzeStep)
 
-  // 2. 点名调起子智能体（分析之后、确认门之前；越集/自身/空文本过滤，失败不阻断建议卡）
-  const callable: readonly string[] = preset.descriptor.callablePresets ?? []
-  const dispatches = (suggestion.dispatches ?? []).filter(
-    (entry) =>
-      entry.presetId !== preset.descriptor.presetId &&
-      callable.includes(entry.presetId) &&
-      entry.text.trim().length > 0,
-  )
-  for (let index = 0; index < dispatches.length; index += 1) {
-    const entry = dispatches[index]!
-    const targetName = PRESET_NAME_BY_ID.get(entry.presetId) ?? entry.presetId
-    const dispatchStep = openStep(`dispatch-${index + 1}`, 'skill', `调起子智能体：${targetName}`)
-    await emitAndPersist(options, dispatchStep)
-    try {
-      throwIfAborted(signal)
-      const invocation = await gateway.callTool(
-        AGENT_DISPATCH_TOOL_ID,
-        { presetId: entry.presetId, text: entry.text } as unknown as Omit<HarnessInvokeArguments, 'skillId'>,
-        toolTokenOf(options),
-      )
-      const outcome = await invocation.wait()
-      throwIfAborted(signal)
-      if (outcome.status !== 'succeeded') {
-        throw new AgentError('execution_failed', outcome.error || '调起子智能体失败')
-      }
-      dispatchStep.status = 'succeeded'
-      dispatchStep.output = {
-        tool: AGENT_DISPATCH_TOOL_ID,
-        presetId: entry.presetId,
-        runId: invocation.runId,
-        status: outcome.status,
-      }
-      stampStep(dispatchStep)
-      await emitAndPersist(options, dispatchStep)
-    } catch (error) {
-      settleFailed(dispatchStep, error, signal.aborted)
-      await emitAndPersist(options, dispatchStep)
-      if (signal.aborted) throw error
-      // 建议卡继续：单条调起失败只记该步 failed，不抛出
-    }
-  }
-
-  // 3. 确认门：先把带建议卡的 gate 步落给宿主，再挂起等待放行/取消
-  // 1101a 返工：分析/派发的最后一个 await 之后取消时，不得再开确认门或覆写已落定的终态。
+  // 2. 确认门：先把带建议卡的 gate 步落给宿主，再挂起等待放行/取消
+  // 1101a 返工：分析步最后一个 await 之后取消时，不得再开确认门或覆写已落定的终态。
   throwIfAborted(signal)
   const confirmStep = openStep('confirm', 'gate', confirmSpec.title)
   await emitAndPersist(options, confirmStep)
@@ -359,7 +297,7 @@ export async function runFreeCreateChain(options: FreeCreateChainOptions): Promi
   }
   throwIfAborted(signal)
 
-  // 4. 文生图
+  // 3. 文生图
   const t2iToolId = skillToolId('t2i')!
   const generateStep = openStep('generate', 'skill', generateSpec.title)
   await emitAndPersist(options, generateStep)
@@ -396,7 +334,7 @@ export async function runFreeCreateChain(options: FreeCreateChainOptions): Promi
     throw error
   }
 
-  // 5. 参考图编辑（可选）：无改图要求时产一枚 skipped 步，不调用技能
+  // 4. 参考图编辑（可选）：无改图要求时产一枚 skipped 步，不调用技能
   const reviseStep = openStep('revise', 'skill', reviseSpec.title)
   if (!suggestion.revisePrompt.trim()) {
     reviseStep.status = 'skipped'
@@ -447,7 +385,7 @@ export async function runFreeCreateChain(options: FreeCreateChainOptions): Promi
     }
   }
 
-  // 6. 角色档案（归档）
+  // 5. 角色档案（归档）
   const archiveStep = openStep('archive', 'persist', archiveSpec.title)
   await emitAndPersist(options, archiveStep)
   archiveStep.status = 'succeeded'

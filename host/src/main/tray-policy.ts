@@ -38,8 +38,12 @@ export function resolveCloseAction(
   quitting: boolean,
   hasTray: boolean,
   runningTasks: number,
+  degraded = false,
 ): CloseAction {
   if (quitting) return 'quit'
+  // 1115 `R-06`／`D-06`：后备页态下渲染层已不可信，隐藏到托盘等于把窗口藏进一个打不开的界面里。
+  // 收紧只作用关闭这一条腿（最小化/最大化不收紧），且靠入参而非给 CloseAction 加取值。
+  if (degraded) return 'quit'
   // 没有托盘宿主时不能隐藏，否则窗口将无法再次唤起。
   if (!hasTray) return shouldConfirmQuit(runningTasks) ? 'confirm' : 'quit'
   // 兼容旧渲染层或旧实现只传 closeToTray 的调用方。

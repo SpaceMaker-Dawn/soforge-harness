@@ -423,8 +423,6 @@ describe('1101a I-05：直通发送（挂载态）', () => {
         version: '1',
         capabilities: ['image'],
         available: true,
-        // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
-        callablePresets: ['agent-character'],
         sessionShape: 'free-create',
       },
     ]
@@ -562,8 +560,6 @@ describe('1101a AC-07：直通槽五类失效', () => {
         version: '1',
         capabilities: ['image'],
         available: true,
-        // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
-        callablePresets: ['agent-character'],
         sessionShape: 'free-create',
       },
       {
@@ -572,8 +568,6 @@ describe('1101a AC-07：直通槽五类失效', () => {
         version: '1',
         capabilities: ['image'],
         available: true,
-        // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
-        callablePresets: ['agent-character'],
         sessionShape: 'free-create',
       },
     ]
@@ -679,8 +673,6 @@ describe('1101a AC-07：空正向直通（智能体在座）不入智能体空�
         version: '1',
         capabilities: ['image'],
         available: true,
-        // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
-        callablePresets: ['agent-character'],
         sessionShape: 'free-create',
       },
     ]
@@ -718,5 +710,95 @@ describe('1101a AC-07：空正向直通（智能体在座）不入智能体空�
     expect(stub.agentsRunCalls).toHaveLength(0)
     expect(stub.harnessCalls).toHaveLength(0)
     expect(toastStore.get().visible).toBe(true)
+  })
+})
+
+/**
+ * 1116 装配锁：`sessionContextUsage` 的第三枚入参（会话正文）必须在 `WorkspaceView` 的调用点真的挂上。
+ * 只测 `contextUsage.ts` 自身会令「写了但没挂上」全绿通过（AGENTS.md 的透传红线：包装器/透传类改动
+ * 须回查唯一生产调用点并配装配锁）。本组判据一律走真挂载后的**可见读数** `.composer-context__usage b`，
+ * 并以「空会话 + 空输入」那条作对照臂——读数抬起来必须是因为线程里真有正文，而不是凭空给一个百分比。
+ */
+function makeThreadDoc(id: string, answerText: string) {
+  const now = Date.now()
+  return {
+    schemaVersion: 1,
+    id,
+    userId: USER_ID,
+    workspaceId: WS_ID,
+    skill: 'archive',
+    title: '用量会话',
+    cover: null,
+    imageCount: 0,
+    messages: [
+      { kind: 'user', id: `${id}-u1`, text: '按前面的设定续写第一章', time: '20:00' },
+      {
+        kind: 'agent',
+        id: `${id}-a1`,
+        time: '20:01',
+        agentRunId: `run-${id}`,
+        presetId: 'agent-novelist',
+        agentName: '小说创作',
+        input: '按前面的设定续写第一章',
+        status: 'completed',
+        steps: [
+          { key: 'llm-1', kind: 'llm', title: '思考', status: 'succeeded', turnIndex: 1, text: answerText },
+        ],
+        images: [],
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+    revision: 1,
+    deletedAt: null,
+    sync: { state: 'local', lastSyncedAt: null, remoteRevision: null },
+  }
+}
+
+function batteryPercent(): number {
+  const raw = document.querySelector('.composer-context__usage b')?.textContent ?? ''
+  const value = Number.parseInt(raw, 10)
+  return Number.isFinite(value) ? value : -1
+}
+
+describe('1116：会话正文占用进电池条（真挂载的装配锁）', () => {
+  // CJK 逐字折 token：9000 字 ⇒ 约 9000 tokens，÷ 缺省 65536 窗口 ≈ 14%
+  const chapterBody = '月色把城墙的砖缝填成一条亮线，风从垛口灌进来。'.repeat(225)
+
+  test('结算正文与用户消息共同计入：读数离开 0% 且提示语标注估算', async () => {
+    stub.docs = [makeThreadDoc('sess-usage', chapterBody)]
+    writeLastSession(USER_ID, 'sess-usage')
+    signIn()
+    mountView()
+    await screen.findByRole('textbox')
+    await waitFor(() => expect(userBubbles().length).toBe(1))
+
+    const percent = batteryPercent()
+    expect(percent, '线程里有近 9000 字正文，电池条仍停在 0% = 第三枚入参没挂上').toBeGreaterThan(0)
+    expect(percent).toBeLessThanOrEqual(30)
+    const title = document.querySelector('.composer-context__usage')?.getAttribute('title') ?? ''
+    expect(title).toContain('本会话已用约')
+    expect(title).toContain(`${percent}%`)
+  })
+
+  test('待发消息同样计入：同一会话输入长文本让读数上升', async () => {
+    stub.docs = [makeThreadDoc('sess-usage-draft', '夜色里的古城墙。'.repeat(60))]
+    writeLastSession(USER_ID, 'sess-usage-draft')
+    const { box } = await mountWithComposer()
+    await waitFor(() => expect(userBubbles().length).toBe(1))
+    const before = batteryPercent()
+
+    fireEvent.change(box, { target: { value: chapterBody } })
+    await waitFor(() => expect(batteryPercent()).toBeGreaterThan(before))
+  })
+
+  test('对照臂：空会话且输入框为空时读数恒 0%（不凭空抬占用）', async () => {
+    stub.docs = [makeEmptySessionDoc()]
+    writeLastSession(USER_ID, 'sess-seat')
+    signIn()
+    mountView()
+    await screen.findByRole('textbox')
+    expect(batteryPercent()).toBe(0)
+    expect(document.querySelector('.context-battery i')?.getAttribute('style') ?? '').toContain('width: 0%')
   })
 })

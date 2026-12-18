@@ -1,0 +1,21 @@
+/*
+ * 1115 `R-05`／`D-10`：崩溃后备页的样式面（唯一入口件）。
+ *
+ * 只做一件事：按 `main.tsx` 的同序把正常态那五张本仓自有表引进来，使后备页的栏高、控件尺寸、
+ * 卡片形制与色值全部落在同一批规则上（K-4：兜底面不得自带一套皮）。不引 `soforge-design`
+ * 与 `soforge-patch`（那两层服务于包件，后备页不渲染包件——前端对接 T-07）。
+ *
+ * 为什么要单独一份 `@import` 件，而不是在 `crash.ts` 里逐个 import 五张表：
+ * 多入口共用同一批 CSS 模块时，Rollup 会把样式并进**共享块**，Vite 只给 `index.html` 挂
+ * `<link>`，`crash.html` 产物里一件样式都拿不到（本批产物实测：`<link>` 数为 0）。
+ * 有了这枚只被后备页引用的入口件，样式必然随 crash 入口一起产出。
+ *
+ * 也不用 `crash.html` 里的 `<link rel="stylesheet" href="/src/styles/*.css">`：
+ * dev 下 Vite 对该 URL 返回 `text/javascript`（`curl -I` 实测 `ct=text/javascript`），
+ * 浏览器按 MIME 拒收，后备页在开发态会静默变成无样式页。
+ */
+@import './theme.css';
+@import './website.css';
+@import './ui-kit.css';
+@import './workspace.css';
+@import './desktop.css';

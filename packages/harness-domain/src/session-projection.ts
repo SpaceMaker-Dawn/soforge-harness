@@ -90,6 +90,9 @@ export const SESSION_EVENT_KINDS = [
   'agent/select',
   'turn/user',
   'turn/assistant',
+  // Agent Long Task 规范（DESIGN-LONG-TASK-SPEC）：交付单元状态与进度快照。
+  'unit',
+  'progress',
 ] as const
 
 export type SessionEventKind = (typeof SESSION_EVENT_KINDS)[number]
@@ -261,6 +264,39 @@ export interface SessionTurnProjection {
   derivedFromSeq: number
 }
 
+/** Agent Long Task 交付单元状态闭集（`done`／`skipped`／`failed` 为终态）。 */
+export const SESSION_LONG_TASK_UNIT_STATUSES = ['pending', 'running', 'done', 'skipped', 'failed'] as const
+export type SessionLongTaskUnitStatus = (typeof SESSION_LONG_TASK_UNIT_STATUSES)[number]
+
+function isLongTaskUnitStatus(value: unknown): value is SessionLongTaskUnitStatus {
+  return typeof value === 'string' && (SESSION_LONG_TASK_UNIT_STATUSES as readonly string[]).includes(value)
+}
+
+function isTerminalLongTaskStatus(status: SessionLongTaskUnitStatus): boolean {
+  return status === 'done' || status === 'skipped' || status === 'failed'
+}
+
+export interface SessionLongTaskUnit {
+  key: string
+  title: string
+  status: SessionLongTaskUnitStatus
+}
+
+/**
+ * Agent Long Task 进度投影（`unit`／`progress` 折叠结果）。
+ *
+ * `units` 以稳定 `key` 标识（续跑不按序号错位）；终态单元不回退；
+ * `done` 由 `units` 现算（只计 `done`），`currentKey` 只指向最近一次 `running` 的单元。
+ */
+export interface SessionLongTaskProjection {
+  known: boolean
+  units: SessionLongTaskUnit[]
+  total: number
+  done: number
+  currentKey: string | null
+  derivedFromSeq: number
+}
+
 export interface SessionProjection {
   plan: SessionPlanProjection
   goal: SessionGoalProjection
@@ -269,6 +305,8 @@ export interface SessionProjection {
   selection: SessionSelectionProjection
   /** 1114 I-04：轮次问答载体（`turn/user`／`turn/assistant` 折叠结果） */
   turns: SessionTurnProjection
+  /** Agent Long Task：交付单元与进度事实（`unit`／`progress` 折叠结果） */
+  longTask: SessionLongTaskProjection
   /** 整条流的水位（已折叠的最大 `seq`）；续跑与去重用 */
   watermark: number
 }
@@ -313,6 +351,16 @@ function unknownSelection(): SessionSelectionProjection {
 
 function unknownTurns(): SessionTurnProjection {
   return { known: false, items: [], rounds: 0, userCount: 0, assistantCount: 0, derivedFromSeq: 0 }
+}
+
+function unknownLongTask(): SessionLongTaskProjection {
+  return { known: false, units: [], total: 0, done: 0, currentKey: null, derivedFromSeq: 0 }
+}
+
+function countLongTaskDone(units: readonly SessionLongTaskUnit[]): number {
+  let done = 0
+  for (const unit of units) if (unit.status === 'done') done += 1
+  return done
 }
 
 function textOf(value: unknown): string {
@@ -389,6 +437,7 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
   let todo = unknownTodo()
   let selection = unknownSelection()
   let turns = unknownTurns()
+  let longTask = unknownLongTask()
   let watermark = 0
 
   for (const event of normalizedEvents(events)) {
@@ -538,6 +587,44 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
         }
         break
       }
+      case 'unit': {
+        // Agent Long Task：交付单元按稳定 key 追加/更新；终态不回退（与 plan/step 同一条单调纪律）。
+        const key = textOf(payload.key).trim()
+        if (!key) break
+        const rawStatus = textOf(payload.status).trim()
+        const incomingStatus: SessionLongTaskUnitStatus = isLongTaskUnitStatus(rawStatus) ? rawStatus : 'running'
+        const existing = longTask.units.find((unit) => unit.key === key)
+        const status = existing && isTerminalLongTaskStatus(existing.status) && !isTerminalLongTaskStatus(incomingStatus)
+          ? existing.status
+          : incomingStatus
+        const title = textOf(payload.title) || existing?.title || ''
+        const units = existing
+          ? longTask.units.map((unit) => (unit.key === key ? { ...unit, title, status } : unit))
+          : [...longTask.units, { key, title, status }]
+        longTask = {
+          known: true,
+          units,
+          total: units.length,
+          done: countLongTaskDone(units),
+          currentKey: status === 'running' ? key : (longTask.currentKey === key ? null : longTask.currentKey),
+          derivedFromSeq: event.seq,
+        }
+        break
+      }
+      case 'progress': {
+        // Agent Long Task：进度快照推进水位与当前单元；已完成/总数由 units 现算，不信任自报计数。
+        const rawCurrent = payload.currentKey
+        let currentKey = longTask.currentKey
+        if (rawCurrent === null) currentKey = null
+        else if (typeof rawCurrent === 'string') currentKey = rawCurrent.trim() || null
+        longTask = {
+          ...longTask,
+          known: true,
+          currentKey,
+          derivedFromSeq: event.seq,
+        }
+        break
+      }
       default:
         // 未知 kind：忽略内容但水位照常前进——新批次往同一张表写事件不影响本批读路径。
         break
@@ -551,7 +638,7 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
     goal,
     derivedFromSeq: todo.known ? Math.max(todo.derivedFromSeq, goal.derivedFromSeq) : todo.derivedFromSeq,
   }
-  return { plan, goal, todo: todoCard, selection, turns, watermark }
+  return { plan, goal, todo: todoCard, selection, turns, longTask, watermark }
 }
 
 function countSucceeded(steps: Iterable<Pick<SessionPlanStep, 'status'>>): number {

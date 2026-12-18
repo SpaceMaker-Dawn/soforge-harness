@@ -6,18 +6,17 @@ import { extendIdentityRecords, validateRuntimeIdentity } from '../src/identity-
 /**
  * 1105 会话模式落地（WP-RUNTIME）：运行期身份记录校验与装配纯函数。
  *
- * 判据：合法记录通过；结构类非法记录逐类被拒并带点名理由；可调集校验复用
- * `callablePresetProblem`（不在册／自身／禁集）且禁集同时覆盖 `banFamilies` 派生与
- * `CALLABLE_PRESET_BANS` 既有表；`extendIdentityRecords` 只追加合法且不重名记录，
- * 不修改入参与编译期 `AGENT_IDENTITY_RECORDS`。
+ * 判据：合法记录通过；结构类非法记录逐类被拒并带点名理由；`extendIdentityRecords` 只追加合法
+ * 且不重名记录，不修改入参与编译期 `AGENT_IDENTITY_RECORDS`。
+ * 1117 I-02：原「可调集校验（复用 `callablePresetProblem`：不在册／自身／`banFamilies` 派生禁集／
+ * `CALLABLE_PRESET_BANS` 既有表）」一条判据随校验腿整面删除，本文件只剩它的反向锁。
  */
 
 const baseIds = AGENT_IDENTITY_RECORDS.map((record) => record.id)
 const scriptRecord = AGENT_IDENTITY_RECORDS.find((record) => record.id === 'agent-script')!
-const retailRecord = AGENT_IDENTITY_RECORDS.find((record) => record.id === 'agent-retail-ops')!
 
 function candidate(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { ...scriptRecord, id: 'agent-probe', callableOverride: ['agent-character'], ...overrides }
+  return { ...scriptRecord, id: 'agent-probe', ...overrides }
 }
 
 test('合法候选记录通过校验，原样返回记录', () => {
@@ -37,14 +36,14 @@ test('结构类非法记录逐类被拒并给出点名理由', () => {
     [candidate({ id: 'agent-script' }), /重名/],
     [candidate({ name: '' }), /缺少名称/],
     [candidate({ description: '' }), /缺少描述/],
-    [candidate({ family: 'unknown' }), /族别/],
+    // 1117 I-02：`family`／`banFamilies`／`callableOverride` 三枚拒枝随校验腿一起删除（下方反向锁钉住）。
     [candidate({ skeleton: 'createUnknownPreset' }), /骨架/],
     // 1114 D-01：形态轴退场，原三枚 `forms` 拒枝（空数组／未知形态／重复项）随校验分支一起删除。
     [candidate({ sessionShape: 'other' }), /会话链形态/],
+    // 1117 第三批：承载形态未知值必须拒；缺该位仍通过（协议侧可选，渲染层按 `dedicated` 回落）
+    [candidate({ carrier: 'notACarrier' }), /承载形态/],
     [candidate({ spec: null }), /spec/],
     [candidate({ docAnchor: '' }), /docAnchor/],
-    [candidate({ banFamilies: ['unknown'] }), /banFamilies/],
-    [candidate({ callableOverride: 'agent-character' }), /callableOverride/],
     [candidate({ routingKeywords: { object: [], context: ['x'] } }), /routingKeywords/],
     [candidate({ routingKeywords: { object: ['x'], context: 'x' } }), /routingKeywords/],
   ]
@@ -55,52 +54,40 @@ test('结构类非法记录逐类被拒并给出点名理由', () => {
   }
 })
 
-test('可调集校验：不在册、自身、banFamilies 派生禁集、CALLABLE_PRESET_BANS 禁集都被拒', () => {
-  const unknown = validateRuntimeIdentity(candidate({ callableOverride: ['agent-unknown'] }), baseIds)
-  assert.equal(unknown.ok, false)
-  assert.match(String(unknown.reason), /不在册/)
-
-  const self = validateRuntimeIdentity(candidate({ callableOverride: ['agent-probe'] }), baseIds)
-  assert.equal(self.ok, false)
-  assert.match(String(self.reason), /自身/)
-
-  const bannedByFamily = validateRuntimeIdentity(
-    candidate({ banFamilies: ['visual'], callableOverride: ['agent-character'] }),
-    baseIds,
-  )
-  assert.equal(bannedByFamily.ok, false)
-  assert.match(String(bannedByFamily.reason), /禁调/)
-
-  // CALLABLE_PRESET_BANS 分支：零售运营既有禁集为视觉族五员（从在册集去掉其自身以避开重名先判）
-  const knownWithoutRetail = baseIds.filter((id) => id !== 'agent-retail-ops')
-  const bannedByTable = validateRuntimeIdentity(
-    { ...retailRecord, callableOverride: ['agent-character'] },
-    knownWithoutRetail,
-  )
-  assert.equal(bannedByTable.ok, false)
-  assert.match(String(bannedByTable.reason), /禁调/)
-
-  const dup = validateRuntimeIdentity(candidate({ callableOverride: ['agent-character', 'agent-character'] }), baseIds)
-  assert.equal(dup.ok, false)
-  assert.match(String(dup.reason), /重复项/)
+/**
+ * 1117 I-02 退场锁（替换原「可调集校验：不在册、自身、banFamilies 派生禁集、
+ * CALLABLE_PRESET_BANS 禁集都被拒」用例——四条拒枝的判定函数已无声明位可读）。
+ *
+ * 落地后的行为判据是反向的：按旧形制带三枚键的候选记录必须**通过**校验，
+ * 否则「校验腿偷偷回来」会红；在册 id 集也不因旧键引用未知成员而被拒。
+ */
+test('可调集校验腿退场：带旧键的候选记录不再被判定，也不因残留键被拒', () => {
+  const legacy = candidate({
+    family: 'visual',
+    banFamilies: ['visual'],
+    callableOverride: ['agent-unknown', 'agent-probe'],
+  })
+  const verdict = validateRuntimeIdentity(legacy, baseIds)
+  assert.equal(verdict.ok, true, `旧轴键不应再触发拒枝：${String(verdict.reason)}`)
+  const clean = validateRuntimeIdentity(candidate(), baseIds)
+  assert.equal(clean.ok, true)
 })
 
 test('extendIdentityRecords：只追加合法且不重名记录，不改入参、不改编译期记录数组', () => {
   const base = [...AGENT_IDENTITY_RECORDS]
+  const baseLen = AGENT_IDENTITY_RECORDS.length
   const validA = candidate({ id: 'agent-probe-a' }) as unknown as AgentIdentityRecord
-  const validB = candidate({
-    id: 'agent-probe-b',
-    callableOverride: ['agent-scene'],
-  }) as unknown as AgentIdentityRecord
+  const validB = candidate({ id: 'agent-probe-b' }) as unknown as AgentIdentityRecord
   const duplicate = candidate({ id: 'agent-probe-a' }) as unknown as AgentIdentityRecord
   const invalid = candidate({ id: 'agent-probe-bad', skeleton: 'createUnknownPreset' }) as unknown as AgentIdentityRecord
   const inherited = candidate({ id: 'agent-script' }) as unknown as AgentIdentityRecord
 
   const extended = extendIdentityRecords(base, [invalid, validA, duplicate, inherited, validB])
-  assert.equal(base.length, 15)
-  assert.equal(AGENT_IDENTITY_RECORDS.length, 15)
-  assert.equal(extended.length, 17)
-  assert.deepEqual(extended.map((record) => record.id).slice(15), ['agent-probe-a', 'agent-probe-b'])
-  assert.equal(extendIdentityRecords(base, []).length, 15)
+  assert.equal(base.length, baseLen)
+  assert.equal(AGENT_IDENTITY_RECORDS.length, baseLen)
+  // 条数按在册记录现读复算：五枚候选里只有两枚合法且不重名。
+  assert.equal(extended.length, baseLen + 2)
+  assert.deepEqual(extended.map((record) => record.id).slice(baseLen), ['agent-probe-a', 'agent-probe-b'])
+  assert.equal(extendIdentityRecords(base, []).length, baseLen)
   assert.notEqual(extendIdentityRecords(base, []), base)
 })

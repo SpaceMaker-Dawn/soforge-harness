@@ -26,11 +26,11 @@ describe('1090 I-07b AC-30 ③：冲突提示的出口分配', () => {
     expect(manual!.exit).not.toBe(background!.exit)
   })
 
-  test('词条键与计数参数：提示要说清「几个副本」，且用六语共有的键', () => {
+  test('词条键与计数参数：提示要说清「几个副本」，且用三语共有的键', () => {
     const notice = resolveSyncConflictNotice({ conflicts: 3 }, 'manual')!
     expect(notice.key).toBe('workspace.toasts.syncConflict')
     expect(notice.params).toEqual({ count: 3 })
-    for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']) {
+    for (const locale of ['zh-CN', 'en-US', 'ko-KR']) {
       const json = JSON.parse(
         readFileSync(new URL(`../../src/renderer/src/locales/${locale}/workspace.json`, import.meta.url), 'utf8'),
       ) as { toasts: Record<string, string> }

@@ -18,7 +18,7 @@ import { describe, expect, test } from 'vitest'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const VIEW = 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'
 const LOCK_MODULE = 'packages/harness-domain/src/session-lock.ts'
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']
+const LOCALES = ['zh-CN', 'en-US', 'ko-KR']
 // 1104：`ui/` 整包已删（原 `@soforge/react-ui`），扫描根随之收口；其余四根不变。
 const SCAN_ROOTS = ['packages', 'host/src', 'core', 'apps/desktop/src']
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'coverage', '.vite', 'test', 'tests'])
@@ -207,7 +207,7 @@ describe('1090 I-07b 覆盖可见：冲突计数 → 提示 → 列表刷新（A
     expect((codeOnly(text).match(/workspace\.toasts\.syncConflict/g) ?? []).length).toBe(0)
   })
 
-  test('六语 syncConflict 词条同时说明「本机保留」与「对端另存副本」，且只改值不改键名', () => {
+  test('三语 syncConflict 词条同时说明「本机保留」与「对端另存副本」，且只改值不改键名', () => {
     for (const locale of LOCALES) {
       const path = `apps/desktop/src/renderer/src/locales/${locale}/workspace.json`
       const json = JSON.parse(source(path)) as { toasts: Record<string, string> }

@@ -33,6 +33,22 @@
     },
     "empty": "No checklist items yet"
   },
+  "longTask": {
+    "title": "Long task progress",
+    "count": "{done}/{total} done",
+    "progressAria": "Long task completion progress",
+    "unitsAria": "Delivery unit status",
+    "current": "Current unit: {title}",
+    "empty": "No delivery units yet",
+    "finished": "All units settled",
+    "status": {
+      "pending": "Pending",
+      "running": "Running",
+      "done": "Done",
+      "skipped": "Skipped",
+      "failed": "Failed"
+    }
+  },
   "skills": {
     "t2i": {
       "title": "Text to Image",

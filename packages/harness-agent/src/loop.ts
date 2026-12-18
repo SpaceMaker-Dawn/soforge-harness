@@ -1,8 +1,22 @@
 import { randomUUID } from 'node:crypto'
-import { IMAGE_TOOLS, SKILL_LOAD_TOOL, WORKSPACE_WRITE_TOOL, ToolRegistry, type ToolDefinition } from '@soforge/harness-tool'
+import {
+  IMAGE_TOOLS,
+  SKILL_LOAD_TOOL,
+  WORKSPACE_READ_TOOL,
+  WORKSPACE_WRITE_TOOL,
+  ToolRegistry,
+  type ToolDefinition,
+} from '@soforge/harness-tool'
 import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
+import {
+  DEFAULT_LONG_TASK_MAX_TURNS,
+  longTaskRulesOf,
+  resolveLongTaskPolicy,
+  type ResolvedAgentLongTask,
+} from './long-task.ts'
 import { PLAN_EXIT_TOOL_ID, PLAN_TOOLS } from './tools/plan-tools.ts'
-import { DISPATCH_TOOLS } from './tools/dispatch-tools.ts'
+import { REPORT_LONG_TASK_UNIT_TOOL, REPORT_LONG_TASK_UNIT_TOOL_ID } from './tools/long-task-tools.ts'
+import { classifyLongTaskGate } from './long-task-gates.ts'
 import {
   AgentError,
   PLACEHOLDER_PATTERN,
@@ -32,8 +46,12 @@ export interface AgentLoopOptions {
   agentRunId: string
   signal: AbortSignal
   /**
-   * 1098 I-08：本运行是**被点名调起的子运行**时携带父运行 id（执行器内存记录位，不落库）。
-   * 循环只把它并进 `callTool` 的 token，不解析语义——深度判定在宿主调度支（§4.2 第 5 行）。
+   * 1098 I-08：本运行是**被点名调起的子运行**时携带父运行 id。原述「执行器内存记录位，不落库」已过期：
+   * 1106 DISPATCH-P 起执行器同时把它写进快照 `parentRunId` 并落 `agent_runs.parent_run_id`（见 `executor.ts`）。
+   * 原述「深度判定在宿主调度支」同样过期：1117 I-04 拔掉宿主调度支后，本文件不再有任何读者按它判深度——
+   * 循环只在调用点把它并进 `callTool` 的 token，宿主侧的 token 读者已归零（现读＝`host/src` 对
+   * `dispatchedByRunId` 0 命中）。第五腿按现态把它留作父子归因的透传位，整轴退场需另批授权
+   * （协议字段＋可空列与索引，见回报 §3.3）。
    */
   dispatchedByRunId?: string
   /** 每个轮次/调用记录都经此出口投影（宿主映射为 agentStepEvent） */
@@ -68,17 +86,39 @@ export interface ParsedAgentReply {
   calls: AgentCallRequest[]
   /** 是否真的读到调用块；false = 纯文本回复，同样按 0 调用完成处理 */
   sawBlock: boolean
+  /**
+   * 1116：读到了调用信封的起头（`{"calls":`）但 JSON 收不拢——绝大多数情形是模型把整个长篇
+   * 塞进一次回复、输出被上限截断。此前这种半截块会走「解析失败 ⇒ 0 调用 ⇒ 纯文本终稿」那条腿，
+   * 于是原始协议 JSON 当成正式回答入库、运行还标成功。带这个标记即按「本轮未交付」处理。
+   */
+  sawBrokenBlock: boolean
 }
 
-/** 防止模型持续输出调用、永不收口；超限按执行失败（不是 `interrupted`）。 */
-export const MAX_LOOP_TURNS = 24
+/** 防止模型持续输出调用、永不收口；超限按执行失败（不是 `interrupted`）。唯一事实源在 long-task.ts。 */
+export const MAX_LOOP_TURNS = DEFAULT_LONG_TASK_MAX_TURNS
+
+/** 1116：截断调用块的补救轮次上限——超过即按执行失败收口，不再烧完整个轮次预算。 */
+export const BROKEN_BLOCK_RECOVERIES = 3
 
 const RESULT_CONTENT_LIMIT = 4_000
 const ARG_PREVIEW_LIMIT = 2_000
 
+/** 补救提示：把「一次写不完」转成「一次写一个单元」，而不是让模型复述一遍长文。 */
+const BROKEN_BLOCK_RETRY_NOTE =
+  '上一轮的调用块没有闭合（正文过长被输出上限截断），系统无法执行。' +
+  '请缩小本轮交付体量：一次只写一个单元（例如一章），把该单元完整放进一次调用，写完再继续下一轮。'
+
+const BROKEN_BLOCK_EXHAUSTED =
+  '模型连续多次输出未闭合的调用块（正文过长被截断），本轮已停止。' +
+  '已写入的文件仍然有效；请发送「继续」，或改为一次只要求若干章。'
+
+/** 调用信封的形制痕迹：写了 `"calls"` 键却收不拢 JSON，即本轮是被截断的调用而非终稿正文 */
+const CALL_ENVELOPE_HINT_RE = /\{\s*"calls"\s*:/
+
 /**
  * 解析模型回复里的调用块。容忍 ```json 围栏与前后说明文字；没有可解析的 `calls` 数组时
  * 返回 0 调用（而不是把普通文本当失败）——「无调用即完成」是 I-04 的完成判据。
+ * 但带 `{"calls":` 起头的解析失败例外：那是被截断的调用块，交回调用方按补救处理。
  */
 export function parseAgentReply(text: string): ParsedAgentReply {
   const candidates: string[] = [text.trim()]
@@ -99,9 +139,9 @@ export function parseAgentReply(text: string): ParsedAgentReply {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue
     const rawCalls = (parsed as { calls?: unknown }).calls
     if (!Array.isArray(rawCalls)) continue
-    return { calls: rawCalls.map((raw, index) => normalizeCall(raw, index)), sawBlock: true }
+    return { calls: rawCalls.map((raw, index) => normalizeCall(raw, index)), sawBlock: true, sawBrokenBlock: false }
   }
-  return { calls: [], sawBlock: false }
+  return { calls: [], sawBlock: false, sawBrokenBlock: CALL_ENVELOPE_HINT_RE.test(text) }
 }
 
 /**
@@ -110,16 +150,18 @@ export function parseAgentReply(text: string): ParsedAgentReply {
  * 未知白名单 id 静默跳过（fail closed）。1114 I-09 的章节写盘工具同理入表但**不**默认暴露，
  * 只有预设在自己的步骤里点名（目前只有小说末步）才进能力面。
  *
- * 1098 I-07：调度工具是三层拒止的**第一层**——只在该预设声明了非空可调集时并入（集合缺省或空数组都不并入，
- * 于是「无调起能力」的角色连工具名都不会出现在提示词目录里）。越界调用由下面的循环预检按既有串
- * `工具不在能力面内：dispatch_agent` 拒绝（第二层），宿主调度支再按回读的描述符复算集合／深度／可用性（第三层，
- * 不信任模型与 token 自报）。
+ * 1117 I-03／I-02：原 1098 I-07 在此按「可调集非空」并入的点名调起工具已整件退场，描述符侧的声明位
+ * 也已随 I-02 删除——调用边界收成单层，「调起他人」在能力面里既无入口也无字段可表达。
  */
 export function capabilitySurfaceOf(preset: AgentPreset): ToolDefinition[] {
-  const registry = new ToolRegistry([...IMAGE_TOOLS, SKILL_LOAD_TOOL, WORKSPACE_WRITE_TOOL])
+  const registry = new ToolRegistry([...IMAGE_TOOLS, SKILL_LOAD_TOOL, WORKSPACE_READ_TOOL, WORKSPACE_WRITE_TOOL])
   const whitelist = preset.descriptor.toolWhitelist ?? []
   const tools = [SKILL_LOAD_TOOL, ...PLAN_TOOLS]
-  if (preset.descriptor.callablePresets?.length) tools.push(...DISPATCH_TOOLS)
+  // Agent Long Task：声明了 longTask 的预设才暴露交付单元回报工具（未声明不暴露，保持旧面闭集）。
+  if (preset.descriptor.longTask !== undefined) tools.push(REPORT_LONG_TASK_UNIT_TOOL)
+  // 读工具只在预设声明了非空 readScope 时暴露（缺省不可读＝fail closed）；
+  // 暴露只是入口，路径白名单强制仍在调用边界（runtime + 宿主端口）。
+  if (resolveLongTaskPolicy(preset.descriptor.longTask).readScope.length > 0) tools.push(WORKSPACE_READ_TOOL)
   for (const id of whitelist) {
     const tool = registry.get(id)
     if (tool?.available && !tools.some((item) => item.id === tool.id)) tools.push(tool)
@@ -134,19 +176,25 @@ export function suggestedCallsOf(preset: AgentPreset): AgentSuggestedCall[] {
 
 export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const { gateway, preset, input, agentRunId, signal } = options
+  const longTask = resolveLongTaskPolicy(preset.descriptor.longTask)
   const surface = capabilitySurfaceOf(preset)
   const allowed = new Set(surface.map((tool) => tool.id))
   const suggested = suggestedCallsOf(preset)
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
-    { role: 'system', content: systemPromptOf(preset, input, surface, suggested) },
+    { role: 'system', content: systemPromptOf(preset, input, surface, suggested, longTask) },
     // 1114 I-05：历史前缀排在本次运行输入之前——上一轮的问与答先可见，模型才接得住「追问链」
     //（实施方案 §3.3：这条链不新增控制流，成立完全依赖历史注入）。
     ...(options.history ?? []),
     { role: 'user', content: `运行输入：\n${JSON.stringify(inputSummaryOf(input), null, 2)}` },
   ]
   let totalCalls = 0
+  let brokenRecoveries = 0
+  // Agent Long Task：确认门落单元边界判据的运行水位——由本循环成功调用 `report_unit` 推进。
+  let activeUnitKey: string | null = null
+  const afterUnitGateUsed = new Set<string>()
 
-  for (let turn = 1; turn <= MAX_LOOP_TURNS; turn += 1) {
+  // Agent Long Task：循环上界与超限文案读同一个解析结果（单源＝预设 longTask.maxTurns）。
+  for (let turn = 1; turn <= longTask.maxTurns; turn += 1) {
     throwIfAborted(signal)
     const turnStep = recordOf(`turn-${turn}`, 'llm', `第 ${turn} 轮`, turn)
     await emitAndPersist(options, turnStep)
@@ -200,6 +248,16 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     await emitAndPersist(options, turnStep)
 
     if (parsed.calls.length === 0) {
+      // 1116：被截断的调用块不是「纯文本完成」——先要求缩小本轮交付体量重发，超过补救上限才按失败收口。
+      if (parsed.sawBrokenBlock) {
+        if (brokenRecoveries >= BROKEN_BLOCK_RECOVERIES) {
+          throw new AgentError('execution_failed', BROKEN_BLOCK_EXHAUSTED)
+        }
+        brokenRecoveries += 1
+        messages.push({ role: 'assistant', content: text.slice(0, ARG_PREVIEW_LIMIT) })
+        messages.push({ role: 'user', content: BROKEN_BLOCK_RETRY_NOTE })
+        continue
+      }
       return { status: 'completed', turns: turn, calls: totalCalls }
     }
     messages.push({ role: 'assistant', content: text.slice(0, ARG_PREVIEW_LIMIT) })
@@ -221,6 +279,31 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       await emitAndPersist(options, callStep)
       totalCalls += 1
       try {
+        const toolDef = surface.find((tool) => tool.id === call.tool)
+        // Agent Long Task：确认门落单元边界——仅声明 longTask 的运行生效。
+        // 档位覆盖为 allow（免应答）/ deny（管道直拒）时不产生交互确认，跳过边界判据。
+        if (
+          preset.descriptor.longTask !== undefined
+          && toolDef?.policy === 'ask'
+          && options.policy?.policyOverride !== 'allow'
+          && options.policy?.policyOverride !== 'deny'
+        ) {
+          const verdict = classifyLongTaskGate({
+            toolId: call.tool,
+            asksConfirmation: true,
+            activeUnitKey,
+          })
+          if (!verdict.ok) throw new AgentError('invalid_arguments', verdict.problem)
+          if (verdict.gate && verdict.boundary === 'after-unit' && verdict.unitKey) {
+            if (afterUnitGateUsed.has(verdict.unitKey)) {
+              throw new AgentError(
+                'invalid_arguments',
+                `一个单元最多在完成后确认一次：单元 ${verdict.unitKey} 已有关联确认门，请先 report_unit(done) 收口再进入下一单元`,
+              )
+            }
+            afterUnitGateUsed.add(verdict.unitKey)
+          }
+        }
         const invocation = await gateway.callTool(
           call.tool,
           // 工具参数由模型按能力面 schema 生成，管道侧负责校验；这里只做形状收窄。
@@ -229,19 +312,39 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
             signal,
             ...(input.sessionId ? { sessionId: input.sessionId } : {}),
             agentRunId,
-            // 1098 I-08：调用方的预设身份随每次调用带出——宿主调度支按它回读描述符，
-            // 不接受 token 自报的可调集（本文件只写身份，集合判定全在宿主）。
+            // 1098 I-08：调用方的预设身份随每次调用带出。1117 I-03 起宿主已无调度支按它复算集合，
+            // 1117 I-02 又删掉了集合的声明位，本字段因此只剩「身份出口」（写侧仍在、读侧待实施方案 I-05）。
             callerPresetId: preset.descriptor.presetId,
-            // 子运行的 token 带父运行 id，宿主据此拒绝再调起（调度深度上限 1）。
+            // 1098 I-08：子运行 token 带父运行 id。原述「宿主按它落 `agent_runs.parent_run_id`」是假话——
+            // 宿主落库读的是快照 `parentRunId`（`harness-agent-host.ts` 的 persistRun 映射），token 上这个键
+            // 在 `host/src` 现读 0 读者；「深度上限 1」的拒止腿与调度支同批随 1117 I-04 退场，透传位本身归 I-05。
             ...(options.dispatchedByRunId ? { dispatchedByRunId: options.dispatchedByRunId } : {}),
             // 1097 L2-②：本轮策略逐调用生效（无 `begin()` 快照），Q-01 已签「只影响后续调用」
             ...(options.policy?.policyOverride ? { policyOverride: options.policy.policyOverride } : {}),
             ...(options.policy?.policyReason ? { policyReason: options.policy.policyReason } : {}),
+            // Agent Long Task：read_workspace 的路径白名单随调用传到边界（runtime + 宿主端口），
+            // 不依赖模型自觉；缺省不写键即空集（不可读）。
+            ...(longTask.readScope.length > 0 ? { readScope: longTask.readScope } : {}),
+            // Agent Long Task：本运行按预设声明启用了长任务单元跟踪（宿主据此落 unit/progress 事件）。
+            ...(preset.descriptor.longTask !== undefined ? { unitTracking: true } : {}),
+            // Agent Long Task：解析后的预算/单元体量随 token 交宿主做计划提交前的预算预检（不落盘不审计）。
+            ...(preset.descriptor.longTask !== undefined
+              ? { longTaskMaxTurns: longTask.maxTurns, longTaskUnitChars: longTask.unitChars }
+              : {}),
           },
         )
         const outcome = await invocation.wait()
         if (outcome.status !== 'succeeded') {
           throw new AgentError('execution_failed', outcome.error || `工具 ${call.tool} 执行失败`)
+        }
+        // Agent Long Task：交付单元水位随成功的 report_unit 推进（running 开头、终态收口）。
+        if (preset.descriptor.longTask !== undefined && call.tool === REPORT_LONG_TASK_UNIT_TOOL_ID) {
+          const unitKey = typeof call.args.key === 'string' ? call.args.key.trim() : ''
+          const unitStatus = typeof call.args.status === 'string' ? call.args.status : ''
+          if (unitKey && unitStatus === 'running') activeUnitKey = unitKey
+          else if (unitKey && activeUnitKey === unitKey && (unitStatus === 'done' || unitStatus === 'skipped' || unitStatus === 'failed')) {
+            activeUnitKey = null
+          }
         }
         callStep.status = 'succeeded'
         callStep.output = {
@@ -273,7 +376,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     }
     messages.push({ role: 'user', content: `第 ${turn} 轮工具结果：\n${results.join('\n')}` })
   }
-  throw new AgentError('execution_failed', `自主循环超过最大轮次（${MAX_LOOP_TURNS}）`)
+  throw new AgentError('execution_failed', `自主循环超过最大轮次（${longTask.maxTurns}）`)
 }
 
 function normalizeCall(raw: unknown, index: number): AgentCallRequest {
@@ -291,11 +394,40 @@ function normalizeCall(raw: unknown, index: number): AgentCallRequest {
   return { tool: tool.trim(), args: (args as Record<string, unknown> | undefined) ?? {} }
 }
 
+/**
+ * 1116：所有预设共享的**交付正文格式**。此前只规定调用协议、没规定回答长什么样，
+ * 于是模型把整篇内容堆成一行、或把协议字符混进正文，渲染层无从排版。
+ * 落点是提示词而不是 CSS：排版词表（`MarkdownLite`）只认 Markdown 形制。
+ */
+function answerFormatRules(writeCapable: boolean): string {
+  const lines = [
+    '交付正文格式（面向用户的回答一律遵守）：',
+    '- 用 Markdown 排版：分节用 `##` 小标题，段落之间空一行，并列要点用 `- `，有先后顺序用 `1.` 编号。',
+    '- 一行只写一件事，不要把整段内容堆成一行；一段超过约 120 字就分段。',
+    '- 表格只在确实是行列数据时使用；文件名、参数、字段名用反引号包裹；不要用星号装饰普通句子。',
+    '- 除调用块本身，回答里不得出现 JSON、`{"calls"` 这类协议字符，也不要复述工具名与调用过程。',
+    '- 不写「我将」「接下来我会」这类自述过程的话，直接给内容本身。',
+  ]
+  if (writeCapable) {
+    lines.push(
+      '- 写进落盘工具的正文用真实换行分段（段落之间空一行），章名或篇名用 `# ` 起头，正文里不得再夹调用协议。',
+    )
+  }
+  return lines.join('\n')
+}
+
+/**
+ * 1116 → Agent Long Task 规范：所有预设共享的**长任务分步推进**规则，现由预设级
+ * `longTask` 策略参数化（预算、单元体量、读取白名单、进度回喂档位）。实测缺陷：用户要求
+ * 续写十章，模型在推理里判「一次写十章超出回答上限」后把整篇塞进一枚调用块 ⇒ JSON 被截断
+ * ⇒ 运行静默「完成」。期望行为是先拆单元、再逐轮交付，而不是宣告写不完。
+ */
 function systemPromptOf(
   preset: AgentPreset,
   input: AgentRunInput,
   surface: readonly ToolDefinition[],
   suggested: readonly AgentSuggestedCall[],
+  longTask: ResolvedAgentLongTask,
 ): string {
   const catalog = surface.map((tool) => ({
     id: tool.id,
@@ -323,6 +455,10 @@ function systemPromptOf(
 - 工具结果会下一轮回传给你；不要编造工具结果。
 - skill_load 可按名称装载技能正文，用来了解工作方式。
 ${history}
+${answerFormatRules(surface.some((tool) => tool.id === WORKSPACE_WRITE_TOOL.id))}
+
+${longTaskRulesOf(longTask, { unitReporting: surface.some((tool) => tool.id === REPORT_LONG_TASK_UNIT_TOOL_ID) })}
+
 能力面（工具注册表元数据）：
 ${JSON.stringify(catalog, null, 2)}
 
@@ -401,6 +537,17 @@ function completionOutputOf(
   parsed: ParsedAgentReply,
   meta: { reasoning: string; incomplete: boolean },
 ): Record<string, unknown> {
+  // 1116：被截断的调用块**不写 `text`**——半截协议 JSON 既不是交付正文，也会顺着历史腿喂回模型；
+  // 打 `broken` 与 `incomplete` 让界面与排查都看得见这一轮没收口。
+  if (parsed.sawBrokenBlock) {
+    return {
+      calls: 0,
+      sawBlock: true,
+      broken: true,
+      incomplete: true,
+      ...(meta.reasoning ? { reasoning: meta.reasoning } : {}),
+    }
+  }
   const output: Record<string, unknown> = {
     calls: 0,
     sawBlock: parsed.sawBlock,

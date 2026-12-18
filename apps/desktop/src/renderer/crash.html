@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN" data-theme-style="ironcore">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SoForge Harness</title>
+    <meta name="theme-color" content="#0b0c0f" />
+    <!--
+      1115 `R-05`／`D-04`／`D-10`：渲染进程崩溃后由主进程装载的静态后备页。
+
+      本页刻意**零内联样式、零内联脚本、零新增数值**（K-4：兜底面不得自带一套皮）：
+      骨架与卡片直接复用正常态的类名 `.app-window`／`.window-bar`／`.window-controls`／
+      `.window-control`／`.window-body`／`.render-failure*`，栏高与控件尺寸因此与正常态同源
+      （`--window-bar-h` 在 `desktop.css` 里唯一声明处），色值全取既有语义令牌。
+      样式面唯一入口是 `src/crash.ts` 里的 `import './styles/crash.css'`（该件按 `main.tsx`
+      的同序 `@import` 五张本仓自有表：theme → website → ui-kit → workspace → desktop），
+      不引 `soforge-design` 与词条包（T-07）。刻意不在本页写 `<link rel="stylesheet">`：
+      dev 下 Vite 对源 CSS 的 URL 返回 `text/javascript`，浏览器按 MIME 拒收样式表；
+      写进 JS 模块图则两种模式都由同一条链产出（P-6）。
+      sprite 的三枚 symbol 逐字取自 `apps/desktop/src/renderer/index.html`，零新增图标面（V-11）。
+
+      `body` 内不写 `data-view`：正常态那把档位只用于隐藏 `.ws-page`／`.engine-status` 等
+      本页根本不渲染的节点，写上一把只会多出零命中的选择器。
+      CSS 一件都取不到时（产物损坏、`app` 协议自身故障）仍是可读文本 + 可点按钮——
+      后备页的可用性不依赖样式到位（方案评估 K-1 的最坏分支）。
+    -->
+  </head>
+  <body>
+    <!-- 三枚 symbol 与 index.html 同源同形，正常态的 WindowBar 用的也是这三枚 -->
+    <svg class="svg-sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-window-min" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="i-window-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1" /></symbol>
+      <symbol id="i-window-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+    </svg>
+    <div class="app-window sf-site" data-testid="crash-shell">
+      <header class="window-bar" data-testid="crash-window-bar">
+        <div class="window-brand">
+          <b>SOFORGE</b>
+          <span>HARNESS</span>
+        </div>
+        <div class="window-crumb">
+          <span id="crash-crumb">界面保护</span>
+        </div>
+        <div class="window-controls">
+          <button type="button" class="window-control" id="crash-minimize" data-testid="crash-minimize" aria-label="最小化">
+            <svg class="icon" aria-hidden="true">
+              <use href="#i-window-min" />
+            </svg>
+          </button>
+          <button type="button" class="window-control" id="crash-maximize" data-testid="crash-maximize" aria-label="最大化">
+            <svg class="icon" aria-hidden="true">
+              <use href="#i-window-max" />
+            </svg>
+          </button>
+          <button type="button" class="window-control window-control--close" id="crash-close" data-testid="crash-close" aria-label="关闭">
+            <svg class="icon" aria-hidden="true">
+              <use href="#i-window-close" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div class="window-body">
+        <!-- 与内容区错误卡同形制：`.window-body` 的直接子节点，卡片自身 `margin: auto` 居中 -->
+        <section class="render-failure" role="alert" data-testid="crash-card">
+          <h1 class="render-failure-title" id="crash-title">界面已停止工作</h1>
+          <p class="render-failure-detail" id="crash-detail">
+            渲染界面已经崩溃，应用切到了静态后备页。顶部标题栏与三枚窗口控件仍然可用。
+          </p>
+          <p class="render-failure-hint" id="crash-hint">
+            重新载入只恢复界面，不会重启后台内核；在途任务不会因此恢复。
+          </p>
+          <p class="render-failure-fallback" id="crash-reason" data-testid="crash-reason" hidden></p>
+          <p class="render-failure-fallback" id="crash-note" role="status" aria-live="polite" hidden></p>
+          <div class="render-failure-actions">
+            <button type="button" class="btn btn-sm" data-testid="crash-retry" id="crash-retry">重新载入界面</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="crash-quit" id="crash-quit">退出应用</button>
+          </div>
+        </section>
+      </div>
+    </div>
+    <!-- CSP 的 script-src 是 'self' app:（禁内联脚本），因此逻辑走外链件（方案评估 V-7／D-10） -->
+    <script type="module" src="/src/crash.ts"></script>
+  </body>
+</html>

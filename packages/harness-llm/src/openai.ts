@@ -19,15 +19,30 @@ export interface OpenAiCompatibleOptions {
 
 interface ChatCompletionResponse {
   model?: string
-  choices?: Array<{ message?: { content?: string | null; reasoning_content?: string | null } }>
+  choices?: Array<{
+    message?: { content?: string | null; reasoning_content?: string | null }
+    finish_reason?: string | null
+  }>
   usage?: { prompt_tokens?: number; completion_tokens?: number }
 }
 
 /** 流式分帧：OpenAI 兼容端点把增量放在 `choices[0].delta`，推理道放同一层的 `reasoning_content`。 */
 interface ChatCompletionChunk {
   model?: string
-  choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null } }>
+  choices?: Array<{
+    delta?: { content?: string | null; reasoning_content?: string | null }
+    finish_reason?: string | null
+  }>
   usage?: { prompt_tokens?: number; completion_tokens?: number }
+}
+
+/**
+ * 1116：`finish_reason: 'length'` 是唯一能证明「正文被输出上限截断」的上游信号。
+ * 此前只按流是否干净收口判残缺，而截断的流照样发 `[DONE]`，于是半截 JSON 会被下游
+ * 当成完整终稿（`parseAgentReply` 认不出 ⇒ 误判纯文本完成）。
+ */
+function truncatedByLength(finishReason: string | null | undefined): boolean {
+  return finishReason === 'length'
 }
 
 /** OpenAI 兼容的列表响应形状：只认 `data[].id` 是字符串的那些条目。 */
@@ -130,6 +145,7 @@ export function createOpenAiCompatibleLlm(
         text,
         model: payload.model ?? request.model ?? (model as string),
         ...(typeof reasoning === 'string' && reasoning.length > 0 ? { reasoning } : {}),
+        ...(truncatedByLength(payload.choices?.[0]?.finish_reason) ? { incomplete: true } : {}),
         ...(usage ? { usage } : {}),
       }
     } catch (error) {
@@ -180,6 +196,7 @@ export function createOpenAiCompatibleLlm(
     let reasoning = ''
     let sawReasoning = false
     let sawDone = false
+    let sawLengthLimit = false
     let sawDataLine = false
     let unclean = false
     let streamModel = ''
@@ -201,7 +218,7 @@ export function createOpenAiCompatibleLlm(
       text,
       model: streamModel || request.model || (model as string),
       ...(sawReasoning ? { reasoning } : {}),
-      ...(!sawDone || unclean || forcedIncomplete ? { incomplete: true } : {}),
+      ...(!sawDone || unclean || sawLengthLimit || forcedIncomplete ? { incomplete: true } : {}),
       ...(usage ? { usage } : {}),
     })
 
@@ -222,6 +239,7 @@ export function createOpenAiCompatibleLlm(
       const projected = projectUsage(frame.usage)
       if (projected) usage = projected
       const delta = frame.choices?.[0]?.delta
+      if (truncatedByLength(frame.choices?.[0]?.finish_reason)) sawLengthLimit = true
       const content = delta?.content
       if (typeof content === 'string' && content.length > 0) {
         text += content
@@ -249,6 +267,7 @@ export function createOpenAiCompatibleLlm(
       if (typeof payload.model === 'string' && payload.model.length > 0) streamModel = payload.model
       const projected = projectUsage(payload.usage)
       if (projected) usage = projected
+      if (truncatedByLength(payload.choices?.[0]?.finish_reason)) sawLengthLimit = true
       if (typeof piece === 'string' && piece.length > 0) {
         sawReasoning = true
         reasoning += piece

@@ -16,7 +16,7 @@ export interface SettingsToolsPanelProps {
  *
  * 1091 I-04／OBS-1 的两组空骨架（`imageGroup`／`primitiveGroup`，当时靠「标题下暂无条目」指向
  * 编译期词表）随本批不再渲染：I-06／I-07 从未落码，页面已有真实内容后两组空标题只会误导。
- * `imageGroup` 仍被「工作流模板」页复用故键位保留；`primitiveGroup` 无渲染点，已随本批从六语删除。
+ * `imageGroup` 仍被「工作流模板」页复用故键位保留；`primitiveGroup` 无渲染点，已随该批从当时的六语词条面删除（1118 收敛后词条面为三语）。
  */
 export function SettingsToolsPanel({ style }: SettingsToolsPanelProps) {
   return <SettingsSkillsPanel style={style} />

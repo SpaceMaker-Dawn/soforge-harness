@@ -132,7 +132,7 @@ test('回归：两枚文本位各自都能起运行，且描述符不带形态�
  * 不得再出现声明表／元组／`input.mode` 三类标识符（否则「定义了但没挂上」会以旧字面残留的形式复现）。
  */
 test('形态轴符号退场锁：包源码内不再有声明表、协议元组或 input.mode', () => {
-  const files = ['executor.ts', 'loop.ts', 'preset.ts', 'identity.ts', 'identity-runtime.ts', 'free-create-chain.ts', 'tools/dispatch-tools.ts']
+  const files = ['executor.ts', 'loop.ts', 'preset.ts', 'identity.ts', 'identity-runtime.ts', 'free-create-chain.ts']
   const offenders = files
     .filter((name) =>
       /AGENT_RUN_MODES|AgentRunInputMode|agentRunModeSpecOf|AGENT_RUN_MODE_SPECS|agentRunModeTableProblem|input\.mode\b/.test(

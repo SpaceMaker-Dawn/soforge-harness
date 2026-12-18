@@ -17,6 +17,18 @@
     "engineStandby": "ENGINE STANDBY",
     "engineOffline": "ENGINE OFFLINE"
   },
+  "errorSurface": {
+    "title": "这一块界面出了点问题",
+    "detail": "已拦下的错误：{reason}",
+    "hint": "顶部标题栏与窗口控件仍然可用。可重新载入这一页，或直接关闭窗口。",
+    "toast": "出现一处未捕获的错误：{reason}",
+    "reload": "重新载入",
+    "close": "关闭窗口",
+    "bridgeFailed": "窗口控件调用失败",
+    "noBridge": "当前不是桌面客户端，窗口控件不可用",
+    "count": "（同类问题已出现 {times} 次）",
+    "bootFailure": "界面挂载节点缺失，请重新载入应用，或从系统托盘退出。"
+  },
   "boot": {
     "seq": "COLD START // SYSTEM BOOT",
     "build": "SOFORGE HARNESS v{version} · {platform}",
@@ -184,11 +196,8 @@
     },
     "languages": {
       "zh-CN": "简体中文",
-      "zh-TW": "繁體中文",
       "en-US": "English",
-      "ja-JP": "日本語",
-      "ko-KR": "한국어",
-      "de-DE": "Deutsch"
+      "ko-KR": "한국어"
     },
     "signIn": "登录",
     "signInAria": "登录账号",
@@ -232,29 +241,23 @@
       "aria": "Agent 预设",
       "eyebrow": "WORKSPACE // AGENT PRESETS",
       "title": "Agent 预设",
-      "desc": "当前可用的 Agent 预设（专项能力智能体）；条目由预设目录派生。点卡上「设为默认」后，该工作区之后新建的会话默认使用这个预设。资产子智能体改在「技能管理」列示。",
+      "desc": "本页列出专项能力的 Agent 预设；条目与分区都由预设目录派生。点卡上「设为默认」后，该工作区之后新建的会话默认使用这个预设。资产类预设改在「技能管理」列示。",
       "descFallback": "专项能力智能体",
       "loading": "正在加载 Agent 预设…",
       "loadFailed": "Agent 预设目录加载失败，请稍后重试。",
       "empty": "当前没有可展示的 Agent 预设。",
-      "note": "Agent 预设的启停仍在「智能体管理」页设置；本页列出预设，并可把选中的一枚记为本工作区的默认预设，不提供条目编辑入口。",
+      "note": "Agent 预设的启停仍在「智能体管理」页设置；本页列出专项能力那一批预设，并可把选中的一枚记为本工作区的默认预设，不提供条目编辑入口。",
       "count": "{count} 项",
       "metaSessionShape": "会话链",
-      "metaCallable": "可调用的子智能体",
-      "callableNone": "无",
       "valueUnknown": "未标注",
-      "callableCount": "{count} 枚",
       "defaultBadge": "本工作区默认",
       "setAsDefault": "设为默认",
       "setAsDefaultFor": "将「{name}」设为本工作区默认",
       "setDefaultNoScope": "未进入工作区，暂时无法设默认",
       "headHintBuiltin": "当前默认：{name}（内置首枚）",
+      "headHintBuiltinOffPage": "当前默认：{name}（内置首枚，属资产承载，在「技能管理」列示）",
       "headHintNone": "当前默认：暂无可落座的 Agent 预设",
       "headHintDefault": "当前默认：{name}（本工作区）",
-      "groups": {
-        "rolePreset": "专项能力智能体",
-        "assetAgent": "资产子智能体"
-      },
       "shapePlan": "计划链",
       "shapeFreeCreate": "自由创作链"
     },
@@ -426,10 +429,10 @@
       "aria": "技能管理",
       "eyebrow": "WORKSPACE // SKILLS",
       "title": "技能管理",
-      "desc": "子智能体只读一览：本页列出预设目录里的资产子智能体，逐员给名称、id、描述与可用形态／会话链标签；启停与默认值仍在「智能体管理」设置。",
-      "subagentLoading": "正在读取预设目录…",
-      "subagentEmpty": "没有可列出的子智能体。",
-      "subagentNote": "本页只读：条目来自预设目录；停用智能体或改默认值请去「智能体管理」，技能与默认参数已在「工具管理」。",
+      "desc": "资产预设只读一览：本页列出预设目录里的资产类条目，逐员给名称、id、描述与会话链标签；启停与默认值仍在「智能体管理」设置，专项能力那一批在「Agent 预设」页列示。",
+      "assetLoading": "正在读取预设目录…",
+      "assetEmpty": "没有可列出的资产预设。",
+      "assetNote": "本页只读：条目来自预设目录；停用智能体或改默认值请去「智能体管理」，技能与默认参数已在「工具管理」。",
       "add": "新增技能",
       "searchAria": "搜索技能",
       "searchPlaceholder": "搜索技能",
@@ -828,11 +831,7 @@
       "defaultSeatSourceWorkspace": "来源：本工作区默认值",
       "defaultSeatSourceBuiltin": "来源：内置默认（名单首枚启用预设）",
       "defaultSeatStale": "存着的默认 Agent 预设“{name}”已停用或退役，按名单首枚启用预设打开",
-      "defaultSeatBuiltin": "内置：{name}",
-      "callableTitle": "可调用的子智能体",
-      "callableEmpty": "未声明可调用的子智能体",
-      "callableUnknown": "目录中未找到该智能体",
-      "callableHint": "只读展示：可在此核对当前预设可调用的子智能体，不可在设置页修改。"
+      "defaultSeatBuiltin": "内置：{name}"
     },
     "promptPresets": {
       "aria": "预设提示词管理",

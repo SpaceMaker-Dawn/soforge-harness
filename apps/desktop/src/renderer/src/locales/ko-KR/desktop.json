@@ -17,6 +17,18 @@
     "engineStandby": "ENGINE STANDBY",
     "engineOffline": "ENGINE OFFLINE"
   },
+  "errorSurface": {
+    "title": "이 패널에서 문제가 발생했습니다",
+    "detail": "잡힌 오류: {reason}",
+    "hint": "제목 표시줄과 창 제어 버튼은 계속 사용할 수 있습니다. 이 뷰를 다시 불러오거나 창을 닫으세요.",
+    "toast": "잡히지 않은 오류: {reason}",
+    "reload": "다시 불러오기",
+    "close": "창 닫기",
+    "bridgeFailed": "창 제어 호출에 실패했습니다",
+    "noBridge": "데스크톱 클라이언트가 아니어서 창 제어를 사용할 수 없습니다",
+    "count": "(같은 문제 {times}회)",
+    "bootFailure": "인터페이스 마운트 노드가 없습니다. 앱을 다시 불러오거나 시스템 트레이에서 종료하세요."
+  },
   "boot": {
     "seq": "COLD START // SYSTEM BOOT",
     "build": "SOFORGE HARNESS v{version} · {platform}",
@@ -184,11 +196,8 @@
     },
     "languages": {
       "zh-CN": "简体中文",
-      "zh-TW": "繁體中文",
       "en-US": "English",
-      "ja-JP": "日本語",
-      "ko-KR": "한국어",
-      "de-DE": "Deutsch"
+      "ko-KR": "한국어"
     },
     "signIn": "로그인",
     "signInAria": "계정에 로그인",
@@ -232,29 +241,23 @@
       "aria": "Agent 프리셋",
       "eyebrow": "WORKSPACE // AGENT PRESETS",
       "title": "Agent 프리셋",
-      "desc": "현재 사용할 수 있는 Agent 프리셋(전문 능력 에이전트)입니다. 항목은 프리셋 카탈로그에서 파생됩니다. 카드의 \"기본으로 설정\"을 누르면 이 프리셋이 이 작업 공간에서 새로 만드는 세션의 기본값으로 지정됩니다. 에셋 서브 에이전트는 「스킬 관리」에서 나열합니다.",
+      "desc": "이 페이지는 전문 능력 Agent 프리셋을 나열합니다. 항목과 구분 모두 프리셋 카탈로그에서 파생됩니다. 카드의 \"기본으로 설정\"을 누르면 이 프리셋이 이 작업 공간에서 새로 만드는 세션의 기본값으로 지정됩니다. 에셋 프리셋은 「스킬 관리」에서 나열합니다.",
       "descFallback": "전문 능력 에이전트",
       "loading": "Agent 프리셋을 불러오는 중…",
       "loadFailed": "Agent 프리셋 카탈로그를 불러오지 못했습니다. 잠시 후 다시 시도하세요.",
       "empty": "표시할 Agent 프리셋이 아직 없습니다.",
-      "note": "활성화는 여전히 \"에이전트 관리\" 페이지에서 설정합니다. 이 페이지는 프리셋을 나열하고 선택한 항목을 이 작업 공간의 기본값으로 지정할 수 있지만 항목 편집은 지원하지 않습니다.",
+      "note": "활성화는 여전히 \"에이전트 관리\" 페이지에서 설정합니다. 이 페이지는 전문 능력 프리셋을 나열하고 선택한 항목을 이 작업 공간의 기본값으로 지정할 수 있지만 항목 편집은 지원하지 않습니다.",
       "count": "{count}개",
       "metaSessionShape": "세션 체인",
-      "metaCallable": "호출 가능한 서브 에이전트",
-      "callableNone": "없음",
       "valueUnknown": "미지정",
-      "callableCount": "{count}개",
       "defaultBadge": "이 작업 공간 기본",
       "setAsDefault": "기본으로 설정",
       "setAsDefaultFor": "\"{name}\"을(를) 이 작업 공간 기본으로 설정",
       "setDefaultNoScope": "작업 공간을 열면 기본값을 설정할 수 있습니다",
       "headHintBuiltin": "현재 기본: {name}(내장 첫 번째)",
+      "headHintBuiltinOffPage": "현재 기본: {name}(내장 첫 번째, 에셋 프리셋이며 「스킬 관리」에 나열됨)",
       "headHintNone": "현재 기본: 배정 가능한 Agent 프리셋이 없습니다",
       "headHintDefault": "현재 기본: {name}(이 작업 공간)",
-      "groups": {
-        "rolePreset": "전문 능력 에이전트",
-        "assetAgent": "에셋 서브 에이전트"
-      },
       "shapePlan": "계획 체인",
       "shapeFreeCreate": "자유 창작 체인"
     },
@@ -426,10 +429,10 @@
       "aria": "스킬 관리",
       "eyebrow": "WORKSPACE // SKILLS",
       "title": "스킬 관리",
-      "desc": "서브 에이전트 읽기 전용 목록입니다. 프리셋 카탈로그의 에셋 서브 에이전트를 나열하고, 각 행에 이름·id·설명·사용 가능한 형태와 세션 체인을 표시합니다. 활성화와 기본값은 「에이전트 관리」에서 설정합니다.",
-      "subagentLoading": "프리셋 카탈로그를 불러오는 중…",
-      "subagentEmpty": "나타낼 서브 에이전트가 없습니다.",
-      "subagentNote": "이 페이지는 읽기 전용입니다. 항목은 프리셋 카탈로그에서 오며, 에이전트 비활성화와 기본값 변경은 「에이전트 관리」에서 합니다. 스킬과 기본값은 「도구 관리」에 있습니다.",
+      "desc": "에셋 프리셋 읽기 전용 목록입니다. 프리셋 카탈로그에서 에셋으로 구분된 항목을 나열하고, 각 행에 이름·id·설명·세션 체인을 표시합니다. 활성화와 기본값은 「에이전트 관리」에서 설정하며, 전문 능력 항목은 「Agent 프리셋」 페이지에 있습니다.",
+      "assetLoading": "프리셋 카탈로그를 불러오는 중…",
+      "assetEmpty": "나타낼 에셋 프리셋이 없습니다.",
+      "assetNote": "이 페이지는 읽기 전용입니다. 항목은 프리셋 카탈로그에서 오며, 에이전트 비활성화와 기본값 변경은 「에이전트 관리」에서 합니다. 스킬과 기본값은 「도구 관리」에 있습니다.",
       "add": "스킬 추가",
       "searchAria": "스킬 검색",
       "searchPlaceholder": "스킬 검색",
@@ -828,11 +831,7 @@
       "defaultSeatSourceWorkspace": "출처: 이 작업 공간 기본값",
       "defaultSeatSourceBuiltin": "출처: 내장 기본값(목록의 첫 사용 가능 프리셋)",
       "defaultSeatStale": "저장된 기본 Agent 프리셋 \"{name}\" 이(가) 비활성화되거나 폐지되어 목록의 첫 사용 가능 프리셋으로 엽니다",
-      "defaultSeatBuiltin": "내장: {name}",
-      "callableTitle": "호출 가능한 서브 에이전트",
-      "callableEmpty": "선언된 호출 가능한 서브 에이전트가 없습니다",
-      "callableUnknown": "목록에서 찾을 수 없음",
-      "callableHint": "읽기 전용: 이 프리셋이 호출할 수 있는 서브 에이전트를 보여 주며 설정 화면에서는 변경할 수 없습니다."
+      "defaultSeatBuiltin": "내장: {name}"
     },
     "promptPresets": {
       "aria": "프리셋 프롬프트 관리",

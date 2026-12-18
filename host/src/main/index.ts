@@ -45,6 +45,30 @@ import type { WorkspaceKeyProtector } from './workspace-snapshot'
 import { pluginAssetMime, resolvePluginAsset } from './extensions'
 import { setAppLocale, systemLocale, tNative } from './locale'
 import { TrayController, TRAY_PREFS_FILE } from './tray'
+// 1115 `R-04`／`R-11`：渲染进程故障的恢复决策（判定本体是纯函数，见该文件）
+import {
+  UNRESPONSIVE_GRACE_MS,
+  appIsQuitting,
+  buildFallbackDialog,
+  buildFatalErrorDialog,
+  buildUnresponsiveDialog,
+  crashPagePath,
+  crashPageUrl,
+  failureAttempts,
+  forgetWindow,
+  isDegraded,
+  isFallbackHref,
+  isNavigationGuardSuspended,
+  isRecoveryNavigationAllowed,
+  markAppQuitting,
+  markDegraded,
+  noteAndDecide,
+  resetFailureAttempts,
+  resumeNavigationGuard,
+  settleRecoveryAttempts,
+  shouldShowFatalDialog,
+  suspendNavigationGuard,
+} from './renderer-recovery'
 import { NotificationController, NOTIFICATION_PREFS_FILE } from './notifications'
 import { describeLoadedConfig, loadAppConfig, type LoadedAppConfig } from './config-loader'
 import { IPC } from '@soforge/harness-protocol'
@@ -52,6 +76,13 @@ import type { WindowState } from '@soforge/harness-protocol'
 
 const APP_SCHEME = 'app'
 const WINDOW_STATE_FILE = 'window-state.json'
+/**
+ * 主界面入口地址：dev 走 Vite 的多入口服务，打包走 `app://soforge` 协议。
+ * 首装、后备页装载失败后的重试、以及后备页上「重新载入界面」的放行判定都以它为锚。
+ */
+function appStartUrl(): string {
+  return process.env.ELECTRON_RENDERER_URL ?? `${APP_SCHEME}://soforge/index.html`
+}
 const CSP = [
   "default-src 'self' app:",
   "script-src 'self' app:",
@@ -287,19 +318,228 @@ function createWindow(): BrowserWindow {
   win.webContents.on('will-navigate', (event, url) => {
     const current = win.webContents.getURL()
     if (url !== current) {
+      // 1115 `K-8`：后备页由主进程装载，若沿用「URL 不同即拦下」，后备页根本装不上。
+      // 放行窗口由 renderer-recovery 的开关持有，落定后逐次关闭。
+      if (isNavigationGuardSuspended()) return
+      // 1115 `C-06`：协议面不新开 channel，后备页的「重新载入界面」只能由页面发起导航，
+      // 因此按 `isRecoveryNavigationAllowed` 逐条放行（当前在后备页 + 同源 + 主界面入口地址）。
+      if (isRecoveryNavigationAllowed(url, current, appStartUrl())) {
+        console.info(`[1115] renderer-retry window=${win.id} target=${url}`)
+        return
+      }
       event.preventDefault()
       if (url.startsWith('https://')) void shell.openExternal(url)
     }
   })
   win.webContents.on('will-attach-webview', (event) => event.preventDefault())
 
-  if (process.env.ELECTRON_RENDERER_URL) {
-    void win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  } else {
-    void win.loadURL(`${APP_SCHEME}://soforge/index.html`)
-  }
+  attachRendererRecovery(win)
+
+  void win.loadURL(appStartUrl())
   return win
 }
+
+/**
+ * 1115 `R-04`／`R-11`／`D-05`／`D-11`：渲染进程故障的恢复接线。
+ *
+ * 判定本体是 `renderer-recovery.ts` 的纯函数（`decideRecoveryAction`／`noteAndDecide`），
+ * 本函数只做事件→动作→副作用，因此 `node:test` 能不开窗口覆盖阶梯，真机臂只证接线到位。
+ * 阶梯（实施方案 §3.2）：首轮故障自动重载一次 → 第二轮起置 degraded 并装静态后备页 →
+ * 后备页自身也装不上时只剩原生弹框与托盘。`did-finish-load` 落回正常态时清计数与 degraded。
+ *
+ * 每步都留一行可 `grep` 复算的 `[1115]` 日志（`R-11`）：只进宿主日志，不新增审计闭键。
+ */
+function attachRendererRecovery(win: BrowserWindow): void {
+  let unresponsiveTimer: NodeJS.Timeout | null = null
+  let settleTimer: NodeJS.Timeout | null = null
+  let fallbackNoticeOpen = false
+
+  /** 后备页的原生弹框（`K-1` 双保险）：重新载入回主界面，或直接退出应用 */
+  const askFallback = async (): Promise<void> => {
+    if (win.isDestroyed() || fallbackNoticeOpen || appIsQuitting()) return
+    fallbackNoticeOpen = true
+    try {
+      const result = await dialog.showMessageBox(win, buildFallbackDialog(tNative))
+      console.info(`[1115] fallback-notice-chosen window=${win.id} response=${result.response}`)
+      if (result.response === 1) {
+        app.quit()
+        return
+      }
+      resetFailureAttempts(win.id)
+      suspendNavigationGuard()
+      await win.webContents.loadURL(appStartUrl())
+    } catch (error) {
+      console.error('[1115] fallback-notice-failed', error)
+    } finally {
+      resumeNavigationGuard()
+      fallbackNoticeOpen = false
+    }
+  }
+
+  /** `reason` 只取 Electron 的故障枚举或 `did-fail-load` 的错误码，经 hash 上屏给后备页（`R-10`） */
+  const loadFallback = (reason?: string): void => {
+    markDegraded()
+    const target = crashPageUrl(undefined, reason)
+    console.warn(`[1115] renderer-fallback window=${win.id} url=${target}`)
+    suspendNavigationGuard()
+    win.webContents.loadURL(target).catch(() => {
+      // dev 下后备页与主界面同属 Vite 服务，服务没起时这条也会失败：退到磁盘产物再试一次
+      const disk = crashPagePath()
+      if (win.isDestroyed() || !existsSync(disk)) {
+        console.error(`[1115] renderer-fallback-unreachable url=${target}`)
+        resumeNavigationGuard()
+        void askFallback()
+        return
+      }
+      console.warn(`[1115] renderer-fallback-loadfile path=${disk}`)
+      win.webContents.loadFile(disk).catch(() => {
+        console.error(`[1115] renderer-fallback-unreachable path=${disk}`)
+      }).finally(() => {
+        resumeNavigationGuard()
+        void askFallback()
+      })
+    })
+  }
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    const { action, attempt } = noteAndDecide(win.id, {
+      event: 'render-process-gone',
+      reason: details.reason,
+      isQuitting: appIsQuitting(),
+    })
+    console.warn(
+      `[1115] renderer-gone window=${win.id} reason=${details.reason} exitCode=${details.exitCode} attempt=${attempt} action=${action}`,
+    )
+    if (action === 'ignore') return
+    if (action === 'reload') {
+      // `reload()` 无返回Promise（Electron 45 的签名是 void），重载失败经 `did-fail-load`
+      // 那条腿退到后备页——两条腿共用同一套轮次计数，不会各计各的
+      win.webContents.reload()
+      return
+    }
+    loadFallback(details.reason)
+  })
+
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    const { action, attempt } = noteAndDecide(win.id, {
+      event: 'did-fail-load',
+      errorCode,
+      isMainFrame,
+      isQuitting: appIsQuitting(),
+    })
+    console.warn(
+      `[1115] renderer-fail-load window=${win.id} code=${errorCode} description=${errorDescription} mainFrame=${isMainFrame} url=${validatedURL} attempt=${attempt} action=${action}`,
+    )
+    if (action !== 'fallback') return
+    if (isFallbackHref(validatedURL)) {
+      // 后备页自身失败：不再进后备页（否则自我递归），只给渲染层之外的出口
+      resumeNavigationGuard()
+      void askFallback()
+      return
+    }
+    loadFallback(`load-failed:${errorCode}`)
+  })
+
+  win.webContents.on('did-finish-load', () => {
+    resumeNavigationGuard()
+    const url = win.webContents.getURL()
+    if (isFallbackHref(url)) {
+      void askFallback()
+      return
+    }
+    if (failureAttempts(win.id) === 0 && !isDegraded()) return
+    // 回到正常界面并**连续在场满稳定窗**才算自愈：落定即清零会让外部连崩每轮都重新拿到
+    // 首轮重载额度（真机 2026-12-17 的无界重载），故未满窗只挂一次性复查定时器
+    const settled = settleRecoveryAttempts(win.id)
+    if (settled.settled) {
+      console.info(`[1115] renderer-recovered window=${win.id} url=${url}`)
+      return
+    }
+    console.info(`[1115] renderer-unsettled window=${win.id} url=${url} pendingMs=${settled.pendingMs}`)
+    if (settleTimer) clearTimeout(settleTimer)
+    settleTimer = setTimeout(() => {
+      settleTimer = null
+      if (win.isDestroyed()) return
+      if (settleRecoveryAttempts(win.id).settled) {
+        console.info(`[1115] renderer-recovered window=${win.id} url=${win.webContents.getURL()} by=stable-window`)
+      }
+    }, settled.pendingMs)
+    settleTimer.unref()
+  })
+
+  win.on('unresponsive', () => {
+    if (unresponsiveTimer) return
+    console.warn(`[1115] renderer-unresponsive window=${win.id} graceMs=${UNRESPONSIVE_GRACE_MS}`)
+    unresponsiveTimer = setTimeout(() => {
+      unresponsiveTimer = null
+      if (win.isDestroyed() || appIsQuitting()) return
+      dialog
+        .showMessageBox(win, buildUnresponsiveDialog(tNative))
+        .then((result) => {
+          console.info(`[1115] unresponsive-notice-chosen window=${win.id} response=${result.response}`)
+          // 强制重新载入借道崩溃事件：与后备页阶梯共用同一套轮次计数
+          if (result.response === 1) {
+            if (isDegraded()) return
+            win.webContents.forcefullyCrashRenderer()
+          }
+        })
+        .catch((error) => console.error('[1115] unresponsive-notice-failed', error))
+    }, UNRESPONSIVE_GRACE_MS)
+    unresponsiveTimer.unref()
+  })
+
+  win.on('responsive', () => {
+    if (!unresponsiveTimer) return
+    clearTimeout(unresponsiveTimer)
+    unresponsiveTimer = null
+    console.info(`[1115] renderer-responsive window=${win.id}`)
+  })
+
+  win.on('closed', () => {
+    if (unresponsiveTimer) {
+      clearTimeout(unresponsiveTimer)
+      unresponsiveTimer = null
+    }
+    if (settleTimer) {
+      clearTimeout(settleTimer)
+      settleTimer = null
+    }
+    forgetWindow(win.id)
+  })
+}
+
+/**
+ * 1115 `R-11`／`D-08`：主进程未捕获异常的兜底。
+ *
+ * 只记日志 + 原生弹框给一条出口，**不 `app.quit()`、不自动重启**：自动重启会把
+ * 「数据写了一半」变成常态，静默退出正是用户最怕的「进程没了所以窗口关不掉」。
+ * 同因异常在 `FATAL_DIALOG_WINDOW_MS` 窗内只弹一次，避免弹框风暴。
+ * 弹框刻意不带异常正文（`R-10`）：原因只进上一行的宿主日志，屏上只给一条出口。
+ */
+function showFatalHostDialog(): void {
+  const options = buildFatalErrorDialog(tNative)
+  const parent = BrowserWindow.getAllWindows().find((candidate) => !candidate.isDestroyed())
+  const request = parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)
+  request
+    .then((result) => {
+      console.info(`[1115] fatal-notice-chosen response=${result.response}`)
+      if (result.response === 0) app.quit()
+    })
+    .catch((dialogError) => console.error('[1115] fatal-notice-failed', dialogError))
+}
+
+process.on('uncaughtException', (error) => {
+  console.error('[1115] main-uncaught-exception', error)
+  if (!shouldShowFatalDialog(error)) return
+  showFatalHostDialog()
+})
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[1115] main-unhandled-rejection', reason)
+  if (!shouldShowFatalDialog(reason)) return
+  showFatalHostDialog()
+})
+
 
 /** 同步弹框的最小投影：与 `dialog.showMessageBoxSync` 同形，测试注入桩函数即可取证钮序与默认项。 */
 export type AskSync = (options: MessageBoxSyncOptions) => number
@@ -571,7 +811,7 @@ if (!singleInstance) {
     // 1093 I-02：桌面审批面（渲染层对话框）；与 `tool:approval-decide` 共用一张等待表。
     const requestDesktopApproval = createToolApprovalBridge({
       // 1097 第 9 轮 N1：V5-04 后智能体链不再落原生框，`onPermissionRequest` 那条通知对 `agent` 失效
-      // ⇒ 应用切到后台时审批只在等待表里静默到点。这里补一条 waiting-answer 唤回（正文复用既有六语，
+      // ⇒ 应用切到后台时审批只在等待表里静默到点。这里补一条 waiting-answer 唤回（正文复用既有三语宿主词条，
       // 不新增词条）；`waitingAnswer` 偏好开关与「点击把工作区带到前台」都在 `NotificationController` 里。
       onApprovalPending: () => notifications?.notify('waiting-answer'),
     })
@@ -609,13 +849,24 @@ if (!singleInstance) {
         license,
         auditStore,
         skillRoots: {
-          // project：随应用资源携带；custom/user：用户数据目录，默认关闭须显式开启。
-          project: resourcePath('skills'),
+          // project：随应用资源携带。1117 I-13 起分两态——打包态 `app.getAppPath()` 已是 `app.asar`，
+          // 随包目录面由 electron-builder 的 `extraResources` 落在安装目录的 `resources/` 下，故取
+          // `process.resourcesPath`；dev 态仍随应用目录解析。两态都不取 `process.cwd()`。
+          project: app.isPackaged ? join(process.resourcesPath, 'skills') : resourcePath('skills'),
+          // custom/user：用户数据目录，默认关闭须显式开启。
           custom: join(app.getPath('userData'), 'skills', 'custom'),
           user: join(app.getPath('userData'), 'skills', 'user'),
         },
         skillStatePath: join(app.getPath('userData'), 'skill-packages.json'),
         broadcastSkillChanged,
+        // Agent Long Task §13／NX-04：目录化预设包三根随应用资源目录解析（不取 process.cwd()）；
+        // 用户根与信任状态落 userData，缺省根关闭（仅内置预设启用，目录包须显式启用+信任）。
+        presetRoots: {
+          project: app.isPackaged ? join(process.resourcesPath, 'presets') : resourcePath('presets'),
+          custom: join(app.getPath('userData'), 'presets', 'custom'),
+          user: join(app.getPath('userData'), 'presets', 'user'),
+        },
+        presetStatePath: join(app.getPath('userData'), 'preset-packages.json'),
         confirm: createNativeConfirmBinding({
           requestDesktopApproval,
           onPermissionRequest: (request) => {
@@ -698,6 +949,8 @@ if (!singleInstance) {
       if (quitStarted) return
       event.preventDefault()
       quitStarted = true
+      // 1115：退出流程一旦开始，渲染进程消失就是预期收尾，不能再翻后备页（`appIsQuitting` 的忽略臂）
+      markAppQuitting()
       tray?.beginQuit()
       void (async () => {
         console.info('[harness] quit: stopping kernel (mcp → runs → skills → infra)')

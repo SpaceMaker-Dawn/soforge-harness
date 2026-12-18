@@ -603,3 +603,46 @@ test('流式腿的 usage 只在帧里带时才投影，缺省不写键', async (
   ).completeStreaming(ask, () => {})
   assert.deepEqual(withUsage.usage, { promptTokens: 5, completionTokens: 2 })
 })
+
+/**
+ * 1116：`finish_reason: 'length'` 是唯一能证明「正文被输出上限截断」的上游信号。
+ * 旧实现完全不读它，而截断的流照样发 `[DONE]`，于是半截 JSON 在下游被判成完整终稿。
+ * 两态成对：`length` 标残缺、`stop` 不标，缺字段同样不标（老端点不破）。
+ */
+test('finish_reason 为 length 时标 incomplete（流式与整段两条腿）', async () => {
+  const cut = '{"calls":[{"tool":"write_article","args":{"content":"第一章'
+  const streamed = streamLlm(sseBody([
+    `data: ${JSON.stringify({ choices: [{ delta: { content: cut }, finish_reason: 'length' }] })}\n\n`,
+    'data: [DONE]\n\n',
+  ]))
+  const live = await streamed.completeStreaming(ask, () => {})
+  assert.equal(live.text, cut)
+  assert.equal(live.incomplete, true)
+
+  const whole = createOpenAiCompatibleLlm({
+    ...base,
+    fetchImpl: (async () => new Response(JSON.stringify({
+      model: 'demo-plain',
+      choices: [{ message: { content: cut }, finish_reason: 'length' }],
+    }), { status: 200 })) as unknown as typeof fetch,
+  })
+  assert.equal((await whole.complete(ask)).incomplete, true)
+})
+
+test('finish_reason 为 stop 或缺席时不标 incomplete（正常收口的对照臂）', async () => {
+  for (const reason of ['stop', undefined]) {
+    const streamed = streamLlm(sseBody([
+      `data: ${JSON.stringify({ choices: [{ delta: { content: '完' }, finish_reason: reason }] })}\n\n`,
+      'data: [DONE]\n\n',
+    ]))
+    assert.equal((await streamed.completeStreaming(ask, () => {})).incomplete, undefined)
+  }
+  const whole = createOpenAiCompatibleLlm({
+    ...base,
+    fetchImpl: (async () => new Response(JSON.stringify({
+      model: 'demo-plain',
+      choices: [{ message: { content: '完' }, finish_reason: 'stop' }],
+    }), { status: 200 })) as unknown as typeof fetch,
+  })
+  assert.equal((await whole.complete(ask)).incomplete, undefined)
+})

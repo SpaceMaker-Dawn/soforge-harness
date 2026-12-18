@@ -39,8 +39,8 @@ function tsFiles(dir: string, out: string[] = []): string[] {
   return out
 }
 
-/** 六语 locale 目录（`desktop.json` / `workspace.json` 两份词条面） */
-const LOCALE_DIRS = ['zh-CN', 'en-US', 'ja-JP', 'ko-KR', 'de-DE', 'zh-TW']
+/** 三语 locale 目录（`desktop.json` / `workspace.json` 两份词条面） */
+const LOCALE_DIRS = ['zh-CN', 'en-US', 'ko-KR']
 
 /**
  * 取渲染层处理器（顶层组件内的函数固定 4 空格缩进）。
@@ -669,7 +669,7 @@ describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管�
  * 三者都与被退场的会话形态轴无关）：
  * ① 生产源码（排除 test/tests 目录，含渲染层）的**标识符**里零命中被删符号；
  * ② 生产源码的**词条键**里零命中 `agents.form` / `agents.formHint` / `agents.mode.*` / `composer.modeUndo`；
- * ③ 六语 `desktop.json` 的**叶子键名**里零命中本轮删掉的六枚键；
+ * ③ 三语 `desktop.json` 的**叶子键名**里零命中本轮删掉的六枚键；
  * ④ 领域卡片文档类型不再声明 `mode` 字段位（读侧只保留零消费，见 `core/tests/domain.test.ts`）。
  */
 describe('1114 D-01 · T1 形态轴死名锁', () => {
@@ -693,7 +693,7 @@ describe('1114 D-01 · T1 形态轴死名锁', () => {
     expect(hits).toEqual([])
   })
 
-  test('六语 desktop.json / workspace.json 零形态轴键与被退场文案（与生产源码同一扫描面）', () => {
+  test('三语 desktop.json / workspace.json 零形态轴键与被退场文案（与生产源码同一扫描面）', () => {
     // 键名取本轮实际删掉的那几枚（`git diff` 删除行复算），逐枚以 `"key"` 形制判定
     const DEAD_KEYS = [
       '"metaForms"',
@@ -721,7 +721,7 @@ describe('1114 D-01 · T1 形态轴死名锁', () => {
       '"noChapterStep"',
       '"unknownMode"',
     ]
-    // 「已切到」不入锁：1113 授权档位 announce 也用这一句（zh-CN/zh-TW workspace.json 各两处），
+    // 「已切到」不入锁：1113 授权档位 announce 也用这一句（zh-CN workspace.json 两处），
     // 那是档位轴的活文案；形态轴的退场由上面四枚词面钉住即可。
     const DEAD_COPY = ['分析模式', '创作模式', '输入形态', '会话态注册表']
     for (const locale of LOCALE_DIRS) {
@@ -735,8 +735,8 @@ describe('1114 D-01 · T1 形态轴死名锁', () => {
         }
       }
     }
-    // 下限：本锁真扫到内容（六语两份共 12 份、每份非空），空读会让上面两组断言真空通过
-    expect(LOCALE_DIRS.length * 2).toBe(12)
+    // 下限：本锁真扫到内容（三语两份共 6 份、每份非空），空读会让上面两组断言真空通过
+    expect(LOCALE_DIRS.length * 2).toBe(6)
     expect(source('apps/desktop/src/renderer/src/locales/zh-CN/desktop.json').length).toBeGreaterThan(1000)
   })
 

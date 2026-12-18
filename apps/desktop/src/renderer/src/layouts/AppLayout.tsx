@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ComfyLinkState } from '@/workspace/types'
+import { SkeletonBoundary } from '@/components/SkeletonBoundary'
 import { WindowBar } from '@/components/WindowBar'
 import { SlotHost } from '@/ui'
 import { useI18n } from '@/i18n'
@@ -35,13 +36,15 @@ export function AppLayout({
 
   return (
     <div className="app-window sf-site">
-      <WindowBar
-        crumb={crumb}
-        session={session}
-        engine={engine}
-        maximized={maximized}
-        onMaximize={onMaximize}
-      />
+      <SkeletonBoundary scope="header">
+        <WindowBar
+          crumb={crumb}
+          session={session}
+          engine={engine}
+          maximized={maximized}
+          onMaximize={onMaximize}
+        />
+      </SkeletonBoundary>
 
       {safeMode && (
         <div className="desktop-safe-mode" role="status" aria-live="polite">
@@ -53,7 +56,7 @@ export function AppLayout({
       )}
 
       <div className="window-body">
-        {children}
+        <SkeletonBoundary scope="body">{children}</SkeletonBoundary>
         <div className={`proto-toast${toastVisible ? ' is-visible' : ''}`} role="status" aria-live="polite">
           <svg className="icon" aria-hidden="true">
             <use href="#i-check" />

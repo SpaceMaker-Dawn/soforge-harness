@@ -60,9 +60,15 @@ export class AgentExecutor {
   }
 
   /**
-   * 运行入口（桌面 IPC 与 1098 I-09 的调度支共用）。
+   * 运行入口（桌面 IPC 用；1098 I-09 的调度支已随 1117 I-04 退场，本入口不再有人按父子关系拒深度）。
    * `params.dispatchedByRunId` 是**子运行**的父运行 id：自 1106 DISPATCH-P 起随快照落 `parentRunId` 进
-   * `agent_runs.parent_run_id`（内存记录位保留作深度判据）；其余入队／持久化／步骤事件／审计／取消口径与顶层运行逐字相同（R-10）。
+   * `agent_runs.parent_run_id`（内存记录位仍随 token 透传，宿主侧已无读者；读写腿退场归实施方案 I-05）；
+   * 其余入队／持久化／步骤事件／审计／取消口径与顶层运行逐字相同（R-10）。
+   * 1117 第五腿现读（读写点枚举，供 I-05 判整轴退场）：**生产供给点为 0**——`host/src` 与 `apps/desktop` 调
+   * `run()` 时都不带该入参，全仓只有 `packages/harness-agent/test/executor.test.ts` 与
+   * `host/tests/main/harness-agent-dispatch.test.ts` 两条用例喂值；下游读写腿（快照 → `parent_run_id` →
+   * IPC `parentRunId` → `listAgentRunsByParent`）除按父查询在 `host/src` 无生产读者外都完整在位。
+   * 故本列现在是「写得进、读得出、无人写」的中间态，不是断链——整轴退场要连协议字段与可空列一起摘，需另批授权。
    */
   run(
     params: { presetId: string; input: AgentRunInput; dispatchedByRunId?: string },
@@ -71,6 +77,14 @@ export class AgentExecutor {
   ): AgentRunSnapshot {
     if (this.#disposing) throw new AgentError('execution_failed', '桌面正在退出')
     const preset = this.#registry.get(params.presetId)
+    if (preset.descriptor.available === false) {
+      throw new AgentError(
+        'plugin_unavailable',
+        preset.descriptor.unavailableReason
+          ? `智能体不可用：${preset.descriptor.unavailableReason}`
+          : '智能体不可用',
+      )
+    }
     const userId = this.#gateway.currentUser()
     if (!userId) throw new AgentError('forbidden', '未登录，无法运行智能体')
     validateInput(params.input, preset.descriptor)
@@ -92,7 +106,7 @@ export class AgentExecutor {
       userId,
       client,
       input: params.input, ...(policy?.policyOverride ? { policy } : {}), // 1097 L2-②：缺省不落字段，队列里的运行按记录态携带
-      ...(params.dispatchedByRunId ? { dispatchedByRunId: params.dispatchedByRunId } : {}), // 1098 I-08：子运行归因，兼深度判据
+      ...(params.dispatchedByRunId ? { dispatchedByRunId: params.dispatchedByRunId } : {}), // 1098 I-08：子运行归因（1117 I-04 后不再作深度判据）
       controller: new AbortController(),
     }
     this.#runs.set(record.snapshot.agentRunId, record)
@@ -253,6 +267,19 @@ export class AgentExecutor {
       this.#pump(userId)
       return
     }
+    if (preset.descriptor.available === false) {
+      // 目录化预设包在排队期间被停用/撤信/坏包：该运行失败并带原因，不阻塞队列
+      record.snapshot.status = 'failed'
+      record.snapshot.error = {
+        code: 'plugin_unavailable',
+        message: preset.descriptor.unavailableReason
+          ? `智能体不可用：${preset.descriptor.unavailableReason}`
+          : '智能体不可用',
+      }
+      void this.#persistSnapshot(record)
+      this.#pump(userId)
+      return
+    }
     void this.#execute(record, preset)
   }
 
@@ -347,7 +374,7 @@ export class AgentExecutor {
         policy: record.policy,
         history,
         agentRunId: record.snapshot.agentRunId,
-        ...(record.dispatchedByRunId ? { dispatchedByRunId: record.dispatchedByRunId } : {}), // 1098 I-08：深度判据经 token 交给宿主
+        ...(record.dispatchedByRunId ? { dispatchedByRunId: record.dispatchedByRunId } : {}), // 1098 I-08：父子归因经 token 交给宿主（宿主侧读者随 1117 I-04 退场）
         signal: record.controller.signal,
         emitStep: (step: AgentStepSnapshot) => {
           const index = record.snapshot.steps.findIndex((item) => item.stepId === step.stepId)

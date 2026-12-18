@@ -5,8 +5,7 @@
  * 两部分：
  * 1. 校验 `AGENT_PRESET_MANIFEST` 的编译期数据不变量——**单计划 + 能力面派生**（档位轴已退场）：
  *    `pluginId` 与预设身份同源、计划非空且键唯一、`descriptor.plan/skillScope/toolWhitelist/
- *    skillBindings/suggestedCalls` 与 `composePreset` 的派生结果逐项相等、长任务计划恰含 1 个确认门、
- *    `descriptor.callablePresets` 在册且不含自身与本角色族别禁集成员；
+ *    skillBindings/suggestedCalls` 与 `composePreset` 的派生结果逐项相等、长任务计划恰含 1 个确认门；
  * 2. 校验 15 份 `agents/<short>/AGENT.md` 与各自 preset 一致，并断言清单与目录一一配对。
  *
  * 根门禁 `scripts/check-ai-constraints.mjs` 只做聚合与覆盖检查，不 import 产品包；
@@ -21,9 +20,8 @@ import { IMAGE_TOOL_IDS, WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
 // 1092 复核修正：ratioOptions 属工作流编译词表；本入口是包内文档门禁（非运行时代码），
 // 用相对源码导入，避免 agent → workflow 的未声明包依赖（五层允许矩阵不含该边）。
 import { ratioOptions } from '../../harness-workflow/src/config.ts'
-import { callablePresetProblem, planSummaries, skillBindingsOf, skillScopeOf, suggestedCallsFromSteps, toolWhitelistOf } from '../src/preset.ts'
-// 1102：族别禁集由身份记录派生（`banFamilies`）；判据函数仍在 preset.ts。
-import { CALLABLE_PRESET_BANS } from '../src/identity.ts'
+import { planSummaries, skillBindingsOf, skillScopeOf, suggestedCallsFromSteps, toolWhitelistOf } from '../src/preset.ts'
+import { longTaskPolicyProblems } from '../src/long-task.ts'
 // 1095 A1（方案 ②）：此处的 run-modes.ts 导入随按预设的形态白名单一起退场——表与元组的同集性由 test/run-modes.test.ts 复算。
 import {
   AGENT_PRESET_MANIFEST,
@@ -108,8 +106,6 @@ const knownSkills = new Set(BUILTIN_SKILL_SPECS.map((spec) => spec.skillId))
 // 1114 I-10：能力工具词表除图像工具外含章节写盘工具（`write_article` 不是技能派生工具，
 // 由步骤 `tools` 声明；两侧共用这一个集合，避免「文档允许、代码拒绝」或反之的错配）。
 const knownTools = new Set([...Object.values(IMAGE_TOOL_IDS), WORKSPACE_WRITE_TOOL_ID])
-/** 1098 R-05：可调集的在册判定基准＝清单自身的 `pluginId` 集（清单是单一事实源，不再另取名册）。 */
-const knownPresetIds = AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)
 
 // ---------- 第一部分：清单数据不变量（单计划 + 能力面派生） ----------
 
@@ -182,16 +178,23 @@ for (const { pluginId, preset } of AGENT_PRESET_MANIFEST) {
    */
   if ('inputModes' in descriptor) fail(pluginId, 'descriptor 不得携带 inputModes（1095 A1 方案 ②：按预设的形态白名单已退场）')
 
-  // 判据 10：1098 R-05 可调子智能体集的编译期判定（DESIGN §5.16「判定归属」第 1 层）。
-  // 在册／非自含／族别禁集三类问题各由 `callablePresetProblem` 返回首个串；运行期调度支（I-06…I-10）
-  // 只按描述符声明集判越集，本判据仍是族别硬禁（P-1）的编译期强制点——不写集合的旧预设走空集分支。
-  const callableProblem = callablePresetProblem({
-    presetId: descriptor.presetId,
-    callablePresets: descriptor.callablePresets,
-    knownPresetIds,
-    bannedPresetIds: CALLABLE_PRESET_BANS[pluginId] ?? [],
-  })
-  if (callableProblem) fail(pluginId, callableProblem)
+  // 判据 12（Agent Long Task）：预设级 longTask 必须声明且四键闭集与取值域合法——
+  // 非法回合上限/单元体量/进度档位或越出相对路径形制的 readScope 都在声明面拒绝（fail closed）。
+  // 1126：所有在册预设必须声明 longTask，且在册预设不得声明 sessionShape=free-create（15/15 并链 runAgentLoop）。
+  if (descriptor.longTask === undefined) {
+    fail(pluginId, '未声明 longTask：所有在册预设必须声明')
+  }
+  if (descriptor.sessionShape === 'free-create') {
+    fail(pluginId, '在册预设不得声明 sessionShape=free-create（1126：15/15 并链 runAgentLoop）')
+  }
+  for (const problem of longTaskPolicyProblems(descriptor.longTask)) {
+    fail(pluginId, `descriptor.longTask 不合法：${problem}`)
+  }
+
+  // 判据 10 已随 1117 I-02 的可调集轴整面退场删除（在册／非自含／族别禁集三判的判据函数与
+  // 派生禁集表同批删除）。编号保留不复用：文档与用例按号交叉引用。`docs/CONTRACTS.md` 的判据 10 句
+  // 已翻正——第六腿现读该段自带「［2026-12-18 现态翻正］」并把三段标成退场前史述读（:159-162），
+  // 故本件不再挂「待文档棒」的欠账；文档若被后续改写，以 `check:docs` 与本行编号约定为准。
 
   // 判据 11：1114 I-10 步骤声明的非技能类工具必须在能力工具词表内。
   // 没有这条，白名单里的一枚拼错的 id 会被 `capabilitySurfaceOf` 静默丢弃（fail closed 的对侧
@@ -258,13 +261,11 @@ function report() {
     const shapes = AGENT_PRESET_MANIFEST.map((entry) => {
       const { preset } = entry
       const skills = kindCount(preset.steps, 'skill')
-      return `${entry.pluginId}(steps:${preset.steps.length},skills:${skills},tools:${preset.descriptor.toolWhitelist.length},calls:${preset.suggestedCalls?.length ?? 0},callable:${preset.descriptor.callablePresets?.length ?? 0})`
+      return `${entry.pluginId}(steps:${preset.steps.length},skills:${skills},tools:${preset.descriptor.toolWhitelist.length},calls:${preset.suggestedCalls?.length ?? 0})`
     }).join(' ')
-    const declared = AGENT_PRESET_MANIFEST.filter((entry) => entry.preset.descriptor.callablePresets?.length)
     console.log(
       `AGENT_PRESET_MANIFEST 检查通过：${AGENT_PRESET_MANIFEST.length} 条；单计划非空且键唯一；`
-      + `计划/作用域/白名单/绑定/建议调用均由 composePreset 派生；每条计划恰 1 个确认门；`
-      + `可调集声明 ${declared.length} 条 / 成员 ${declared.reduce((sum, entry) => sum + entry.preset.descriptor.callablePresets.length, 0)} 枚（在册、非自含、不撞族别禁集）。\n  ${shapes}`,
+      + `计划/作用域/白名单/绑定/建议调用均由 composePreset 派生；每条计划恰 1 个确认门。\n  ${shapes}`,
     )
     return
   }

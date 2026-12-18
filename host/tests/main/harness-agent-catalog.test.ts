@@ -55,7 +55,7 @@ const PLAN_LENGTH: Readonly<Record<string, number>> = {
  * 不能沿用八员的 `t2i`/`edit` 锁。空集合法性的正向证据在 §14.3 V-14。
  * 1107 的三枚新角色也是编排型，同集参与该锁。
  * 1114 I-10 例外：`toolWhitelist` 不再随「无技能步」恒空——小说员的 `sample` 步声明 `write_article`，
- * 该面按员分叉的断言在 `packages/harness-agent/test/callable-presets.test.ts` 的 V-14，本文件只锁作用域。
+ * 该面按员分叉的断言在 `packages/harness-agent/test/orchestration-surface.test.ts` 的 V-14，本文件只锁作用域。
  */
 const ORCHESTRATION_PLUGIN_IDS = [
   'agent-script',
@@ -91,8 +91,15 @@ type ExecutorLike = {
       description?: string
       skillScope?: readonly string[]
       plan?: readonly unknown[]
-      /** 1098 I-01：协议字段应原样穿过 `registry.descriptors()` 到达目录（无投影白名单吞位） */
-      callablePresets?: readonly string[]
+      /** 1117 第三批只增：承载形态位（分区唯一真值源在身份记录，本文件锁它穿过目录）。 */
+      carrier?: string
+      /** 1126：会话链形态与长任务声明（全部在册预设计划为 plan 且声明 longTask）。 */
+      sessionShape?: string
+      longTask?: unknown
+      /**
+       * 1098 I-01 曾用 `callablePresets` 作「协议字段原样穿过 `registry.descriptors()` 到达目录」的靶；
+       * 1117 I-02 该协议字段整面删除，本类型不再声明它，目录侧只留一条反向锁（见下方退场断言）。
+       */
     }>
   }
 }
@@ -236,12 +243,12 @@ describe('1078 智能体目录装配', () => {
 
     const agents = executor().list().agents
     const byId = (presetId: string) => agents.find((agent) => agent.presetId === presetId)!
-    // 工程名进 descriptor.name（用户裁定），六语词条零新键（§14.3 V-16）。
+    // 工程名进 descriptor.name（用户裁定），三语词条零新键（§14.3 V-16）。
     expect(byId('agent-script').name).toBe('剧本统筹智能体')
     expect(byId('agent-storyboard').name).toBe('分镜统筹智能体')
     expect(byId('agent-artist').name).toBe('原画智能体')
     expect(byId('agent-retail-ops').name).toBe('网店运营智能体')
-    // 1107：三枚新角色的工程名同样只进 descriptor.name，六语词条零新键。
+    // 1107：三枚新角色的工程名同样只进 descriptor.name，三语词条零新键。
     expect(byId('agent-video-blogger').name).toBe('视频博主智能体')
     expect(byId('agent-ad-creative').name).toBe('广告创意智能体')
     expect(byId('agent-novelist').name).toBe('小说创作智能体')
@@ -251,23 +258,60 @@ describe('1078 智能体目录装配', () => {
     }
     // 角色 3 是唯一带技能步的新角色：作用域与既有八员同形。
     expect(byId('agent-artist').skillScope).toEqual(['t2i', 'edit'])
-    // 1098 I-01/I-02：可调集经装配面到达目录——声明 `callableOverride` 的成员有条目、未声明者整位缺席（fail closed 可读前提）。
-    // 计数取 packages/harness-agent/src/identity.ts 各记录 `callableOverride` 的现读长度（1107 增 8／3／5 三条）。
-    const CALLABLE_COUNT: Readonly<Record<string, number>> = {
-      'agent-script': 7,
-      'agent-storyboard': 7,
-      'agent-artist': 7,
-      'agent-retail-ops': 3,
-      'agent-video-blogger': 8,
-      'agent-ad-creative': 3,
-      'agent-novelist': 5,
-    }
-    for (const [presetId, count] of Object.entries(CALLABLE_COUNT)) {
-      expect(byId(presetId).callablePresets?.length, presetId).toBe(count)
-    }
+    // 1117 I-02：可调集从协议描述符整面退场——目录侧全员取不到该键（原两臂「声明员有条目／未声明者缺席」
+    // 的正向臂随字段消失，条数口径也不再存在）。
     for (const presetId of PRESET_PLUGIN_IDS) {
-      if (presetId in CALLABLE_COUNT) continue
-      expect(byId(presetId).callablePresets, presetId).toBeUndefined()
+      expect('callablePresets' in byId(presetId), presetId).toBe(false)
+    }
+  })
+
+  it('1126 全预设长任务声明穿过目录：15 枚 sessionShape=plan 且 longTask 均在场', () => {
+    const { context, executor } = makeContext()
+    const plugins = createAgentHostPlugins({
+      db: { listAgentSettings: () => [] } as never,
+      license: { requireAccess: () => ({ userId: 'user-1' }) },
+      broadcastStep: vi.fn(),
+    })
+    plugins['agent-runtime']!.component.apply(context as never)
+    for (const id of PRESET_PLUGIN_IDS) plugins[id]!.component.apply(context as never)
+
+    const agents = executor().list().agents
+    expect(agents).toHaveLength(15)
+    for (const agent of agents) {
+      expect(agent.sessionShape, agent.presetId).toBe('plan')
+      expect(agent.longTask, agent.presetId).toBeDefined()
+    }
+    expect(agents.find((agent) => agent.presetId === 'agent-artist')?.longTask).toEqual({})
+  })
+
+  /**
+   * 1117 第三批：设置中心分区依赖的承载形态位必须穿过 `registry.descriptors()` 到达目录面。
+   * 条数与桶成员一律由目录读数现算（本批不写死 7／8／15）；编排型六员用本文件既有清单复算，
+   * 分区改了装配顺序或漏投字段都会在这里露出来。
+   */
+  it('1117 承载形态位穿过目录到达 IPC 面：两桶非空、互斥、并集＝全量', () => {
+    const { context, executor } = makeContext()
+    const plugins = createAgentHostPlugins({
+      db: { listAgentSettings: () => [] } as never,
+      license: { requireAccess: () => ({ userId: 'user-1' }) },
+      broadcastStep: vi.fn(),
+    })
+    plugins['agent-runtime']!.component.apply(context as never)
+    for (const id of PRESET_PLUGIN_IDS) plugins[id]!.component.apply(context as never)
+
+    const agents = executor().list().agents
+    const CARRIERS = new Set(['dedicated', 'asset'])
+    for (const agent of agents) {
+      expect(CARRIERS.has(agent.carrier), `${agent.presetId} 目录面 carrier=${String(agent.carrier)}`).toBe(true)
+    }
+    const asset = agents.filter((agent) => agent.carrier === 'asset').map((agent) => agent.presetId)
+    const dedicated = agents.filter((agent) => agent.carrier === 'dedicated').map((agent) => agent.presetId)
+    expect(asset.length, '资产桶为空——两页分区前提不成立').toBeGreaterThan(0)
+    expect(dedicated.length, '专项桶为空——两页分区前提不成立').toBeGreaterThan(0)
+    expect(asset.length + dedicated.length).toBe(agents.length)
+    expect([...asset, ...dedicated].sort()).toEqual(agents.map((agent) => agent.presetId).sort())
+    for (const presetId of ORCHESTRATION_PLUGIN_IDS) {
+      expect(dedicated.includes(presetId), presetId).toBe(true)
     }
   })
 })

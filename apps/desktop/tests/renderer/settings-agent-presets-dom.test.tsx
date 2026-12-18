@@ -19,14 +19,18 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
  * 面板命名避让退役锁（`SettingsModesPanel`／`id: 'modes'`／`settings.modes` 属 1093 退场面，
  * 其旧锁在 `settings-modes-retired.test.tsx` 保留）。
  *
- * 1109（裁定 1「搬家深度＝只搬 `assetAgent` 分组」）：分组仍由 `agentPresetGroupsOf` 一次返回，
- * 面板在消费处过滤 ⇒ 「资产组在场」的两条断言保持残留锁形式。
- * 1110（裁定 Q-08=b）：卡面可调用轴改显枚数，可调用的 id 全串退到 Phase 2 的展开区；
- * 资产行与 id 全串的阅读面由 `settings-agents-callable-dom.test.tsx` 在「智能体管理」页覆盖。
+ * 1117 I-02：可调集轴整面退场——分组纯函数与「可调用的子智能体」元信息一起删除，本页不再有任何
+ * `agent-presets-group-*` 节点。原 1109 裁定 1「只搬 `assetAgent` 分组」与 1110 裁定 Q-08=b
+ * 「卡面显枚数」两条判据失去对象，这里登记为**改锁**而不是删锁：本页当时钉的是「资产行也在场」
+ * ＋「卡片元信息只剩会话链一枚」，那条分区真空（8 枚资产预设同列两页）已在此登记 FE-04／D-22。
+ *
+ * 1117 第三批：真空已填——描述符新增承载形态位 `carrier`，本页只列 `dedicated` 那一批，
+ * 资产那一批改由「技能管理」页列示。原「资产行也在场」的正向锁因此**改判**为「资产行不在场」，
+ * 并补一条跨页互斥＋并集全覆盖的锁（两页都由 `SettingsScreen` 同时挂载，可在同一棵树里对账）。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'] as const
+const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 const WORKSPACE_ID = 'ws-b1-1'
 const PREFS_NAMESPACE = 'soforge.agentRunContext'
 
@@ -75,7 +79,7 @@ interface FixtureDescriptor {
   available: boolean
   description?: string
   sessionShape?: string
-  callablePresets?: string[]
+  carrier?: string
 }
 
 const ASSETS: FixtureDescriptor[] = [
@@ -95,7 +99,8 @@ const ASSETS: FixtureDescriptor[] = [
   capabilities: ['skills.invoke', 'llm.complete'],
   available: true,
   sessionShape: 'plan',
-  callablePresets: [],
+  // 1117 第三批：夹具按真值源形制声明承载形态（资产侧骨架＝`asset`），不写死枚数
+  carrier: 'asset',
 }))
 
 const PRESETS: FixtureDescriptor[] = [
@@ -107,7 +112,7 @@ const PRESETS: FixtureDescriptor[] = [
     capabilities: ['llm.complete'],
     available: true,
     sessionShape: 'plan',
-    callablePresets: ['agent-character', 'agent-scene'],
+    carrier: 'dedicated',
   },
   {
     presetId: 'agent-storyboard',
@@ -117,7 +122,7 @@ const PRESETS: FixtureDescriptor[] = [
     capabilities: ['llm.complete'],
     available: true,
     sessionShape: 'plan',
-    callablePresets: ['agent-scene'],
+    carrier: 'dedicated',
   },
   {
     presetId: 'agent-artist',
@@ -127,7 +132,7 @@ const PRESETS: FixtureDescriptor[] = [
     capabilities: ['llm.complete'],
     available: true,
     sessionShape: 'free-create',
-    callablePresets: ['agent-character'],
+    carrier: 'dedicated',
   },
   {
     presetId: 'agent-retail-ops',
@@ -137,7 +142,7 @@ const PRESETS: FixtureDescriptor[] = [
     capabilities: ['llm.complete'],
     available: true,
     sessionShape: 'plan',
-    callablePresets: ['agent-food', 'agent-furniture'],
+    carrier: 'dedicated',
   },
   // 1107 三枚新增专项能力预设：名称与描述取自描述符数据（非本地化词条），此处只锁渲染管线。
   {
@@ -148,7 +153,7 @@ const PRESETS: FixtureDescriptor[] = [
     capabilities: ['llm.complete'],
     available: true,
     sessionShape: 'plan',
-    callablePresets: ['agent-character', 'agent-scene', 'agent-ecommerce'],
+    carrier: 'dedicated',
   },
   {
     presetId: 'agent-ad-creative',
@@ -158,7 +163,7 @@ const PRESETS: FixtureDescriptor[] = [
     capabilities: ['llm.complete'],
     available: true,
     sessionShape: 'plan',
-    callablePresets: ['agent-ecommerce', 'agent-food', 'agent-furniture'],
+    carrier: 'dedicated',
   },
   {
     presetId: 'agent-novelist',
@@ -168,16 +173,17 @@ const PRESETS: FixtureDescriptor[] = [
     capabilities: ['llm.complete'],
     available: true,
     sessionShape: 'plan',
-    callablePresets: ['agent-character', 'agent-scene', 'agent-monster'],
+    carrier: 'dedicated',
   },
 ]
 
 const FIXTURE: FixtureDescriptor[] = [...ASSETS, ...PRESETS]
 
-/** 枚数期望值按夹具复算，不写死数字：加一枚可调项时这里自动跟随 */
-function callableCountOf(presetId: string): number {
-  return PRESETS.find((item) => item.presetId === presetId)?.callablePresets?.length ?? 0
-}
+/** 1117 第三批：两桶都由夹具现算（判据里不出现 7／8／15 这类写死条数） */
+const DEDICATED_IDS = FIXTURE.filter((item) => item.carrier === 'dedicated').map((item) => item.presetId)
+const ASSET_IDS = FIXTURE.filter((item) => item.carrier === 'asset').map((item) => item.presetId)
+
+/** 1117 I-02：原 `callableCountOf`（按夹具复算可调枚数）随声明位一起删除——卡片已无该元信息位 */
 
 function storedSeat(): unknown {
   return prefsService.pluginValues(PREFS_NAMESPACE)[`ws.${WORKSPACE_ID}`]
@@ -210,18 +216,18 @@ function renderSettings(initialSection: string) {
 }
 
 describe('1105 Agent 预设设置页（WP-PANEL）', () => {
-  test('设置导航出现「Agent 预设」，面板按卡网格列专项能力一层', async () => {
+  test('设置导航出现「Agent 预设」，面板按卡网格平铺在册清单（分组轴已退场）', async () => {
     renderSettings('agent-presets')
     expect(screen.getByRole('button', { name: /Agent 预设/ })).toBeTruthy()
-    await waitFor(() => expect(screen.getByTestId('agent-presets-groups')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
 
-    const modes = screen.getByTestId('agent-presets-group-rolePreset')
-    // 1110 WP-GRID：卡数按分组条目复算，判据里不出现写死条数
-    expect(within(modes).getAllByTestId(/^agent-preset-row-/)).toHaveLength(PRESETS.length)
-    expect(modes.querySelectorAll('.agent-preset-card')).toHaveLength(PRESETS.length)
-    // 1109 裁定 1：资产子智能体组整组搬到「技能管理」页——本页不再出现第二组，也不出现其任何一行
-    expect(screen.queryByTestId('agent-presets-group-assetAgent')).toBeNull()
-    expect(screen.queryAllByTestId(/^agent-preset-row-/)).toHaveLength(PRESETS.length)
+    const grid = screen.getByTestId('agent-preset-grid')
+    // 1117 第三批：卡数＝夹具专项桶长度（原断言是「在册清单全量」，随分区改判；仍不写死条数）
+    expect(within(grid).getAllByTestId(/^agent-preset-row-/)).toHaveLength(DEDICATED_IDS.length)
+    expect(grid.querySelectorAll('.agent-preset-card')).toHaveLength(DEDICATED_IDS.length)
+    // 原 1109 裁定 1 的两条「资产组不在本页」断言失去对象：分组节点整面退场，
+    // 无论角色还是资产都不再有 `agent-presets-group-*` 这一层
+    expect(screen.queryAllByTestId(/^agent-presets-group-/)).toHaveLength(0)
 
     const scriptRow = screen.getByTestId('agent-preset-row-agent-script')
     expect(scriptRow.textContent).toContain('剧本统筹智能体')
@@ -231,9 +237,12 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     // 形态轴整枚退场后行内只剩会话链一枚标签。「模式文案不在场」收在下面那条面板级反锁里
     // 一次守住，不逐行重复。
     expect(scriptRow.textContent).toContain('计划链')
-    // 1110 Q-08=b：可调用轴只显枚数，id 全串退场（标签仍在，防整轴静默消失）
-    expect(scriptRow.textContent).toContain(`可调用的子智能体: ${callableCountOf('agent-script')} 枚`)
+    // 1110 Q-08=b 原断言锁「可调用的子智能体: N 枚」，1117 I-02 该元信息位随声明一起删除；
+    // 反向锁改钉两件事：可调轴文案不得回流，且卡面不得再铺别人的 id（可调名单曾是唯一的第二枚 id 源）
+    expect(scriptRow.textContent).not.toContain('可调用的子智能体')
     expect(scriptRow.textContent).not.toContain('agent-character')
+    // 行内元信息只剩会话链一枚：枚数按渲染节点复算，写死会挡住后来新增的合法元信息
+    expect(scriptRow.querySelectorAll('.agent-preset-meta')).toHaveLength(1)
     // 1110 D-05：两行截断的全文兜底只能锁 `title`（jsdom 不解算 clamp，高度判据走真机）
     expect(screen.getByTestId('agent-preset-row-agent-script').querySelector('.agent-preset-desc')?.getAttribute('title')).toBe(
       '短剧分析',
@@ -252,30 +261,38 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     expect(bloggerRow.textContent).toContain('计划链')
     const adRow = screen.getByTestId('agent-preset-row-agent-ad-creative')
     expect(adRow.textContent).toContain('广告创意智能体')
-    expect(adRow.textContent).toContain(`可调用的子智能体: ${callableCountOf('agent-ad-creative')} 枚`)
+    expect(adRow.querySelectorAll('.agent-preset-meta')).toHaveLength(1)
     const novelistRow = screen.getByTestId('agent-preset-row-agent-novelist')
     expect(novelistRow.textContent).toContain('小说创作智能体')
 
-    // 1114 D-01 面板级反锁：行内元信息只剩「会话链」与「可调用的子智能体」两枚，
+    // 1114 D-01 面板级反锁：行内元信息只剩「会话链」一枚，
     // 原先那枚「可用形态: 分析模式 / 创作模式」的三档文案一律不得回流（含未在本页出现的极简档）。
     // 逐枚点名而不是泛匹配「模式」：`agent-artist` 的目录描述本身就是「自由模式」，那是数据不是词条。
-    const panelText = screen.getByTestId('agent-presets-groups').textContent ?? ''
+    const panelText = screen.getByTestId('agent-presets-list').textContent ?? ''
     for (const copy of ['分析模式', '创作模式', '极简模式', '可用形态']) {
       expect(panelText, `Agent 预设页又出现形态文案：${copy}`).not.toContain(copy)
     }
+    // 1117 I-02 同轴反锁：可调集的两档读数（「无」／「N 枚」）都无宿主，整轴不得回来
+    expect(panelText, 'Agent 预设页又出现可调集文案').not.toContain('可调用的子智能体')
 
-    // 1109 原断言：资产行 `agent-character` 在本页、行内可调元信息显「无」（空集臂）
-    // → 该行不再属于本页（资产组已搬走）；行内空集臂由 `settings-agents-callable-dom.test.tsx`
-    //   在「智能体管理」页覆盖，本页角色行的可调读数不变
+    // 1109 原断言：`agent-character` 不属于本页（资产组已搬走）；1117 I-02 分组轴退场后这里一度
+    // 改钉「资产行也在场」，第三批分区落码 ⇒ 改判回「资产行一律不在场」，逐枚按夹具现算。
+    // 8 枚资产行的去向由「技能管理」页与下面那条跨页对账锁覆盖，真空已填（FE-04 只剩目录技能装载）。
     expect(screen.queryByTestId('agent-preset-row-agent-character')).toBeNull()
+    for (const presetId of ASSET_IDS) {
+      expect(screen.queryByTestId(`agent-preset-row-${presetId}`), `${presetId} 又挤回 Agent 预设页`).toBeNull()
+    }
+    expect(within(grid).getAllByTestId(/^agent-preset-row-/).map((node) => node.getAttribute('data-testid')).sort())
+      .toEqual([...DEDICATED_IDS].map((presetId) => `agent-preset-row-${presetId}`).sort())
 
     // 1110 Q-03=c 翻正旧只读锁：写侧收在卡上——每卡一枚「设为默认」，页头一枚「恢复内置默认」，
     // 除此之外面板内没有输入控件（启停仍属「智能体管理」页，整卡不可点）
-    const panel = screen.getByTestId('agent-presets-groups').closest('section')
+    const panel = screen.getByTestId('agent-presets-list').closest('section')
     expect(panel).not.toBeNull()
     expect(panel!.querySelectorAll('input, select, textarea, [role="switch"]')).toHaveLength(0)
     const setButtons = panel!.querySelectorAll<HTMLButtonElement>('button[data-testid^="agent-preset-set-default-"]')
-    expect(setButtons).toHaveLength(PRESETS.length)
+    // 1117 第三批：卡上写侧只覆盖本页在册的专项桶（资产预设的默认座位仍由 composer／智能体管理落）
+    expect(setButtons).toHaveLength(DEDICATED_IDS.length)
     expect(screen.getByTestId('agent-presets-reset-default')).toBeTruthy()
     // 未配过默认 ⇒ 任何卡都不亮 badge（§5.1 的负断言）；行为修正批起内置层＝名单首枚，
     // 页头 hint 显「当前默认：…（内置首枚）」而非「自动分派」，且默认卡仍不亮（badge 只标工作区层配过的值）
@@ -285,10 +302,49 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     expect(Array.from(setButtons).every((node) => !node.disabled)).toBe(true)
   })
 
+  /**
+   * 1117 第三批的正靶：两页分区互斥且并集＝目录全量。
+   *
+   * 设置中心把所有面板同时挂载（DOM 在场 ≠ 可见，1107 验收记过这个陷阱），所以两页的行集能在
+   * 同一棵树里直接对账——这条锁比逐页各钉一条更能挡「把同一批塞进两页」的改法。
+   * 条数一律由夹具现算，两页计数行的读数一并钉住（分错页时计数会先漂）。
+   */
+  test('两页分区互斥且并集＝目录全量，计数行读数随桶走', async () => {
+    renderSettings('agent-presets')
+    await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('subagents-list')).toBeTruthy())
+
+    const rowIds = (prefix: string) =>
+      [...document.querySelectorAll(`[data-testid^="${prefix}-"]`)]
+        .map((node) => (node.getAttribute('data-testid') ?? '').slice(prefix.length + 1))
+        .filter((id) => id.startsWith('agent-'))
+    const here = rowIds('agent-preset-row')
+    const there = rowIds('subagents-row')
+    expect([...here].sort()).toEqual([...DEDICATED_IDS].sort())
+    expect([...there].sort()).toEqual([...ASSET_IDS].sort())
+    expect(here.filter((id) => there.includes(id)), '同一枚预设出现在两页').toEqual([])
+    expect([...here, ...there].sort()).toEqual(FIXTURE.map((item) => item.presetId).sort())
+    expect(screen.getByTestId('agent-presets-list').textContent).toContain(`${DEDICATED_IDS.length} 项`)
+    expect(screen.getByTestId('subagents-list').textContent).toContain(`${ASSET_IDS.length} 项`)
+  })
+
+  /**
+   * 兼容臂：目录未带 `carrier`（旧形制／装载腿未落）时整批按 `dedicated` 读——
+   * 预设页不会画成空目录，「技能管理」页走自己的空态；缺省口径只在共享层一处声明。
+   */
+  test('目录未带 carrier 时按专项回落：预设页不平铺为空', async () => {
+    stub.descriptors = FIXTURE.map(({ carrier, ...rest }) => rest)
+    renderSettings('agent-presets')
+    await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
+    expect(document.querySelectorAll('[data-testid^="agent-preset-row-"]')).toHaveLength(FIXTURE.length)
+    await waitFor(() => expect(screen.getByTestId('subagents-empty')).toBeTruthy())
+    expect(screen.queryByTestId('subagents-list')).toBeNull()
+  })
+
   test('点卡上「设为默认」→ 落库 ws.<id>.defaultSeat，badge／页头 hint／钮禁用态同帧更新', async () => {
     const user = userEvent.setup()
     render(<SettingsAgentPresetsPanel />)
-    await waitFor(() => expect(screen.getByTestId('agent-presets-groups')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
     expect(storedSeat()).toBeUndefined()
 
     await user.click(screen.getByTestId('agent-preset-set-default-agent-storyboard'))
@@ -331,7 +387,7 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     // 启停记录走真 `agentSettingsStore`：与「智能体管理」页同一把夹子
     agentSettingsStore.set({ 'agent-artist': false })
     render(<SettingsAgentPresetsPanel />)
-    await waitFor(() => expect(screen.getByTestId('agent-presets-groups')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
 
     const offCard = screen.getByTestId('agent-preset-row-agent-artist')
     expect(offCard.textContent).toContain('已停用')
@@ -342,20 +398,94 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     expect(screen.getByTestId('agent-presets-head-hint').textContent).toContain('内置首枚')
   })
 
+  /**
+   * 1117 第五腿（工单项 4）：本页逐臂都能按 `data-testid` 指认——页级 section／计数行／脚注三枚此前
+   * 未渲 testid（锁只能靠 class），卡内名称·键位·描述·会话链四形也只在部分用例里被顺带覆盖。
+   * 本例把「testid 节点 ⊂ 行节点 ＋ 文案＝词条现值」逐一钉住：任一臂改名或漏渲即红，失败信息按臂可分。
+   */
+  test('逐臂 testid 齐备：页／计数／脚注与卡内四形都能按 id 指认到同一节点', async () => {
+    render(<SettingsAgentPresetsPanel />)
+    await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
+
+    const section = screen.getByTestId('agent-presets-panel')
+    expect(section.getAttribute('aria-label'), '页级 testid 没指到本页 section').toBe(ZH.agentPresets.aria)
+    expect(section.contains(screen.getByTestId('agent-presets-list')), '列示段不在页级 testid 内').toBe(true)
+    expect(screen.getByTestId('agent-presets-reset-default').closest('section')).toBe(section)
+    expect(screen.getByTestId('agent-presets-note').closest('section')).toBe(section)
+    expect(screen.getByTestId('agent-presets-count').textContent).toBe(
+      ZH.agentPresets.count.replace('{count}', String(DEDICATED_IDS.length)),
+    )
+
+    for (const presetId of DEDICATED_IDS) {
+      const row = screen.getByTestId(`agent-preset-row-${presetId}`)
+      for (const [arm, node] of [
+        ['name', screen.getByTestId(`agent-preset-name-${presetId}`)],
+        ['key', screen.getByTestId(`agent-preset-key-${presetId}`)],
+        ['desc', screen.getByTestId(`agent-preset-desc-${presetId}`)],
+        ['shape', screen.getByTestId(`agent-preset-shape-${presetId}`)],
+        ['set-default', screen.getByTestId(`agent-preset-set-default-${presetId}`)],
+      ] as const) {
+        expect(row.contains(node), `${presetId} 卡的 ${arm} 臂不在卡级 testid 内`).toBe(true)
+      }
+      expect(screen.getByTestId(`agent-preset-key-${presetId}`).textContent).toBe(presetId)
+    }
+    // 资产桶既不在本页列示，就不该留下任何一形 testid（分区谓词写反时本行先红）
+    for (const presetId of ASSET_IDS) {
+      expect(screen.queryByTestId(`agent-preset-row-${presetId}`), `${presetId} 又挤回预设页`).toBeNull()
+    }
+  })
+
+  /**
+   * 1117 第五腿（工单项 6）：座位取值域＝目录全量，故「内置首枚」可能属**资产**承载而不在本页列示
+   * （真值源现读＝`agent-character` 排首且为 asset）。修法取「提示仍报真实生效值 ＋ 点名它在哪一页」，
+   * 而不是把提示改指本桶首枚——后者会把生效值说假。
+   * 两臂对照才证得出分支活着：默认夹具（首枚在页外）走 `headHintBuiltinOffPage`，
+   * 把专项桶挪到名单首位后走 `headHintBuiltin` 且不得再提「技能管理」。
+   */
+  test('内置首枚属资产承载时：页头仍报该枚真值并点名它在「技能管理」；首枚在本页时用原词条', async () => {
+    const zh = JSON.parse(
+      readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/locales/zh-CN/desktop.json'), 'utf8'),
+    ) as { settings: { agentPresets: Record<string, string> } }
+    const fill = (key: string, name: string) => zh.settings.agentPresets[key].replace('{name}', name)
+    const first = ASSETS[0]!
+    expect(first.carrier, '夹具首枚不再是资产——本例的两臂前提已变，需按现盘重写').toBe('asset')
+
+    render(<SettingsAgentPresetsPanel />)
+    await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
+    const hint = screen.getByTestId('agent-presets-head-hint')
+    expect(hint.textContent, '页外首枚的提示文案与新词条逐字不符').toBe(fill('headHintBuiltinOffPage', first.name))
+    expect(hint.textContent).toContain('技能管理')
+    // 生效值仍是被指的那枚，而不是本桶首枚（后者不在本页，指它即假话）
+    expect(hint.textContent).not.toContain(
+      zh.settings.agentPresets.headHintBuiltin.replace('{name}', DEDICATED_IDS[0]!),
+    )
+
+    // 对照臂：专项挪到名单首位 ⇒ 内置首枚落在本页 ⇒ 用不带去向句的原词条
+    stub.descriptors = [...PRESETS, ...ASSETS]
+    agentCatalogStore.set([])
+    agentCatalogStatusStore.set('idle')
+    render(<SettingsAgentPresetsPanel />)
+    await waitFor(() => expect(screen.getAllByTestId('agent-presets-head-hint').length).toBe(2))
+    const second = screen.getAllByTestId('agent-presets-head-hint')[1]!
+    const onPageFirst = PRESETS[0]!
+    expect(second.textContent, '本页首枚的提示被改写或丢了名').toBe(fill('headHintBuiltin', onPageFirst.name))
+    expect(second.textContent, '首枚已在本页，仍挂着「技能管理」去向句').not.toContain('技能管理')
+  })
+
   test('目录加载失败：只显示 role=alert 告警，不显示空态或分组（不出现 0 个预设假读数）', async () => {
     stub.fail = true
     render(<SettingsAgentPresetsPanel />)
     await waitFor(() => expect(screen.getByTestId('agent-presets-error')).toBeTruthy())
     expect(screen.getByTestId('agent-presets-error').getAttribute('role')).toBe('alert')
     expect(screen.queryByTestId('agent-presets-empty')).toBeNull()
-    expect(screen.queryByTestId('agent-presets-groups')).toBeNull()
+    expect(screen.queryByTestId('agent-presets-list')).toBeNull()
   })
 
   test('ready 且空目录：显示空态，不显示分组与告警', async () => {
     stub.descriptors = []
     render(<SettingsAgentPresetsPanel />)
     await waitFor(() => expect(screen.getByTestId('agent-presets-empty')).toBeTruthy())
-    expect(screen.queryByTestId('agent-presets-groups')).toBeNull()
+    expect(screen.queryByTestId('agent-presets-list')).toBeNull()
     expect(screen.queryByTestId('agent-presets-error')).toBeNull()
   })
 
@@ -364,17 +494,21 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     render(<SettingsAgentPresetsPanel />)
     expect(screen.getByTestId('agent-presets-loading')).toBeTruthy()
     expect(screen.queryByTestId('agent-presets-empty')).toBeNull()
-    expect(screen.queryByTestId('agent-presets-groups')).toBeNull()
+    expect(screen.queryByTestId('agent-presets-list')).toBeNull()
     expect(screen.queryByTestId('agent-presets-error')).toBeNull()
   })
 
   test('idle 挂载触发一次目录加载并进入就绪', async () => {
     render(<SettingsAgentPresetsPanel />)
-    await waitFor(() => expect(screen.getByTestId('agent-presets-groups')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
     expect(stub.calls).toBe(1)
   })
 
-  test('六语新增词条齐备且非空，settings.modes 仍缺省', () => {
+  test('三语新增词条齐备且非空，settings.modes 仍缺省', () => {
+    // 1117 I-02：`metaCallable`／`callableNone`／`callableCount` 与 `groups.*` 五枚键位失去消费者
+    // （分组函数与卡内可调元信息同批删除），先从「该在的在」清单移出；第三批 locales 转可写面后
+    // 已逐枚删除，故这里补上「不在场」锁——键位不留第二份分区词表，也不给回流位。
+    const RETIRED_KEYS = ['metaCallable', 'callableNone', 'callableCount', 'groups']
     const keys = [
       'aria',
       'eyebrow',
@@ -387,13 +521,10 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
       'note',
       'count',
       'metaSessionShape',
-      'metaCallable',
-      'callableNone',
       'valueUnknown',
       'shapePlan',
       'shapeFreeCreate',
       // 1110 Phase 1 新增
-      'callableCount',
       'defaultBadge',
       'setAsDefault',
       'setAsDefaultFor',
@@ -402,12 +533,14 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
       'headHintBuiltin',
       'headHintDefault',
       'headHintNone',
+      // 1117 第五腿：内置首枚属资产承载（不在本页）时的去向句，与 `headHintBuiltin` 同参数形制
+      'headHintBuiltinOffPage',
     ]
     const PARAMS: Record<string, string[]> = {
-      callableCount: ['{count}'],
       setAsDefaultFor: ['{name}'],
       headHintDefault: ['{name}'],
       headHintBuiltin: ['{name}'],
+      headHintBuiltinOffPage: ['{name}'],
     }
     for (const locale of LOCALES) {
       const json = JSON.parse(
@@ -440,14 +573,20 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
           `${locale} 的 settings.agentPresets.${key} 仍写着只读`,
         ).not.toMatch(/只读|唯讀|read-only|読み取り専用|읽기 전용|schreibgeschützt/)
       }
-      for (const key of ['rolePreset', 'assetAgent']) {
-        const value = json.settings.agentPresets.groups?.[key]
-        expect(typeof value, `${locale} 缺 groups.${key}`).toBe('string')
-        expect((value as string).trim(), `${locale} 的 groups.${key} 为空`).not.toBe('')
-      }
+      // 1117 I-02：原此处逐枚校 `groups.rolePreset`／`groups.assetAgent` 齐备——分组整面退场后
+      // 这两枚键位已无消费者；第三批把它们连同可调词面从 locales 删除，此处钉「不在场」防回流。
       // 1114 D-01：keys 清单只校「该在的在」，这里补一枚「不该在的不在」——`metaForms` 是本页
-      // 唯一随形态轴退场的键（六语键集合一致面见 `locale-mode-terms.test.ts`，不重复铺）。
+      // 唯一随形态轴退场的键（三语键集合一致面见 `locale-mode-terms.test.ts`，不重复铺）。
       expect(json.settings.agentPresets, `${locale} 仍有 settings.agentPresets.metaForms`).not.toHaveProperty('metaForms')
+      for (const key of RETIRED_KEYS) {
+        expect(json.settings.agentPresets, `${locale} 仍有无消费者的 settings.agentPresets.${key}`).not.toHaveProperty(
+          key,
+        )
+      }
+      // 1117 第三批：desc 现文必须说得出本页现在的承载面（专项），且不再自称「列出全部预设」
+      expect(json.settings.agentPresets.desc, `${locale} agentPresets.desc 未写专项承载`).toMatch(
+        /专项|specialist|전문 능력/,
+      )
     }
   })
 
@@ -499,4 +638,46 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     }
     expect(alias.get('agent-presets'), 'App.tsx 未把 agent-presets 段映射到 agentPresets 词条').toBe('agentPresets')
   })
+
+  /**
+   * 1117 第三批：分区只有一处实现（共享谓词），两页各取互补的一桶；面板不得手写第二份成员清单
+   * （真值源＝`packages/harness-agent/src/identity.ts` 的记录，按 `REQ-G-04` 派生）。
+   * 本文件内出现退场词面只在被读文件里判缺席，故不会自污染。
+   */
+  test('1117 第三批：分区落在共享谓词、面板零手写清单，旧可调集词面不回场', () => {
+    const shared = readFileSync(join(ROOT, 'apps/desktop/src/shared/agents.ts'), 'utf8')
+    const presetsPanel = readFileSync(
+      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx'),
+      'utf8',
+    )
+    const skillsPanel = readFileSync(
+      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsSubagentsPanel.tsx'),
+      'utf8',
+    )
+    expect(shared).toContain('export function dedicatedCarrierEntries')
+    expect(shared).toContain('export function assetCarrierEntries')
+    expect((presetsPanel.match(/dedicatedCarrierEntries\(agents\)/g) ?? []).length, '专项页取用点数异常').toBe(1)
+    expect(presetsPanel, '专项页取了资产桶——两页不再互斥').not.toContain('assetCarrierEntries(agents)')
+    expect((skillsPanel.match(/assetCarrierEntries\(agents\)/g) ?? []).length, '技能页取用点数异常').toBe(1)
+    expect(skillsPanel, '技能页取了专项桶——两页不再互斥').not.toContain('dedicatedCarrierEntries(agents)')
+    for (const [name, src] of [['专项页', presetsPanel], ['技能页', skillsPanel]] as const) {
+      expect([...src.matchAll(/'agent-[a-z-]+'/g)].length, `${name} 出现硬编码预设 id（第二份清单）`).toBe(0)
+    }
+    for (const [name, src] of [['共享谓词', shared], ['专项页', presetsPanel], ['技能页', skillsPanel]] as const) {
+      for (const retired of ['callablePresets', 'isRolePresetDescriptor', 'agentPresetGroupsOf', 'callableSummaryOf']) {
+        expect(src, `${name} 仍出现已退场的 ${retired}`).not.toContain(retired)
+      }
+    }
+  })
 })
+
+/**
+ * 1117 第五腿（工单项 4）：逐臂 testid 锁需要词条现值来比文案，故按落盘直读取 zh-CN 的 `settings.*`
+ * 放在文件尾，是为了不把 `ROOT`／夹具之间的既有行号整体推走（本仓文档面对该文件有行锚）。
+ */
+const ZH = (() => {
+  const json = JSON.parse(
+    readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/locales/zh-CN/desktop.json'), 'utf8'),
+  ) as { settings: { agentPresets: Record<string, string> } }
+  return json.settings
+})()

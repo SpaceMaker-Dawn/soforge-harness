@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -369,7 +369,7 @@ function makeSecondRecord() {
   }
 }
 
-/** 座位夹具：只给「能进下拉」必需的位（`available` + 可调集 + 档名 + 描述符说明），其余按描述符缺省读 */
+/** 座位夹具：只给「能进下拉」必需的位（`available` + 档名 + 描述符说明），其余按描述符缺省读；1117 I-02 后可调集声明位已删除 */
 function seatRow(presetId: string, name: string) {
   return {
     presetId,
@@ -377,8 +377,6 @@ function seatRow(presetId: string, name: string) {
     version: '1',
     capabilities: ['image'],
     available: true,
-    // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
-    callablePresets: ['agent-asset-probe'],
     skillScope: [],
     toolWhitelist: [],
     description: `${name}的描述符说明`,
@@ -594,8 +592,6 @@ async function mountReadyToRun() {
       version: '1',
       capabilities: ['image'],
       available: true,
-      // 行为修正批：可调集非空才落得了座
-      callablePresets: ['agent-asset-probe'],
       skillScope: [],
       toolWhitelist: [],
       // 1102：词面随描述符投影。行为修正批（2026-12-16）起它不再参与座位判定——算法与 C-09 闸门
@@ -866,8 +862,6 @@ test('轻②：排队中的智能体运行占住会话——删除入口即给�
       version: '1',
       capabilities: ['image'],
       available: true,
-      // 行为修正批：可调集非空才落得了座
-      callablePresets: ['agent-asset-probe'],
       skillScope: [],
       toolWhitelist: [],
       // 词面自行为修正批起不再参与座位判定，留着只为让夹具句仍是「真会命中」的那句
@@ -1351,6 +1345,20 @@ const workspaceCss = readFileSync(WORKSPACE_CSS, 'utf8')
 const degradedRules = (workspaceCss.match(/\.ws-page \.msg-draft\.is-degraded \.(?:forge-avatar|forge-id span)\s*\{[^}]*\}/g) ?? []).map(squash)
 const warningDecls = (workspaceCss.match(/--ws-warning:[^;]+/g) ?? []).map(squash)
 /** 只有「产物整件缺失」（从没跑过 build）才返回 null；在场就一律读，不再拿 mtime 当免检理由 */
+/**
+ * 1115 起 `out/renderer/assets/` 里有**两张**表：`index.html` 挂的主表层与 `crash.html` 挂的后备页层
+ * （同源样式，见 `src/styles/crash.css`）。拼接读数会让 `lastIndexOf(READY)` 落在后一张、
+ * `indexOf(DEGRADED)` 落在前一张——跨块取偏移是假红，不是样式回归。故主表判据只吃 `index.html`
+ * 真正 `<link>` 的那些块，后备页另立一条同序断。
+ */
+const entryCssNames = (() => {
+  try {
+    const html = readFileSync(join(DESKTOP, 'out/renderer/index.html'), 'utf8')
+    return [...html.matchAll(/assets\/([A-Za-z0-9_-]+\.css)/g)].map((m) => m[1]!)
+  } catch {
+    return []
+  }
+})()
 const builtCss = (() => {
   let names: string[]
   try {
@@ -1359,8 +1367,22 @@ const builtCss = (() => {
     return null
   }
   if (!names.length) return null
-  return squash(names.map((name) => readFileSync(join(BUILD_ASSETS, name), 'utf8')).join('\n'))
+  const linked = names.filter((name) => entryCssNames.includes(name))
+  return squash((linked.length ? linked : names).map((name) => readFileSync(join(BUILD_ASSETS, name), 'utf8')).join('\n'))
 })()
+const crashCssNames = (() => {
+  try {
+    const html = readFileSync(join(DESKTOP, 'out/renderer/crash.html'), 'utf8')
+    return [...html.matchAll(/assets\/([A-Za-z0-9_-]+\.css)/g)]
+      .map((m) => m[1]!)
+      .filter((name) => existsSync(join(BUILD_ASSETS, name)))
+  } catch {
+    return []
+  }
+})()
+const crashCss = crashCssNames.length
+  ? squash(crashCssNames.map((name) => readFileSync(join(BUILD_ASSETS, name), 'utf8')).join('\n'))
+  : null
 
 test('项 1 样式源锁：workspace.css 声明 is-degraded 两条头部规则与 --ws-warning 转引（不依赖构建）', () => {
   expect(degradedRules.length, '源里 .msg-draft.is-degraded 的 .forge-avatar / .forge-id span 少于两枚 = 被改名或误删').toBeGreaterThanOrEqual(2)

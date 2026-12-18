@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { APP_LOCALES } from '@soforge/harness-protocol'
 import { EncryptedWorkspaceSnapshot, type WorkspaceKeyProtector } from '@host/main/workspace-snapshot'
 import { SCHEMA_VERSION, WorkspaceDb, WorkspaceRebuildDeclinedError } from '@host/main/workspace-db'
 import { setAppLocale, tNative } from '@host/main/locale'
@@ -28,7 +27,7 @@ import { confirmWorkspaceRebuild, pickWorkspaceArchive, rebuildDialogPlan, showS
  * 7. 落盘失败进告知面（第四批应修#5）：`flushWrites()` 抛错不再只进 `console.error`，
  *    `startupNoticeState()` 给出 `kind:'flush'` / `flushFailed`，且重试后事件确实落盘；
  * 8. 四类判据**钮序对称**（第五批必修#2 / DEF-28）：安全项恒在钮 0、`defaultId = cancelId = 0`、
- *    放行只认钮 1，六语同判，Enter / ESC / × 三种输入都落在不动盘那一侧；
+ *    放行只认钮 1，三语同判，Enter / ESC / × 三种输入都落在不动盘那一侧；
  * 9. 留不出副本的三种成因分开措辞、动盘前不写「已另存」（第五批应修#7 / DEF-24）；
  *    副本读不出可信结构的 WAL 空壳判「不确定」⇒ 不起闸门、不动盘、报错退出（第五批应修#3 / DEF-25）；
  * 10. `container` 分支的历史明文三件同搬（第五批应修#4）；探针临时目录按前缀 + 龄期回收，
@@ -452,8 +451,9 @@ describe('1093 第二批 AC-49/AC-61/IX-09：取消即不动盘（除密钥件�
       }
       expect(() => confirmWorkspaceRebuild(() => 1, info), `${reason} 只有钮 1 放行`).not.toThrow()
     }
-    // 六语同步：换语言后钮序与标签同源，「继续重建」不会在任何一种语言里回到钮 0。
-    for (const locale of APP_LOCALES) {
+    // 三语同步：换语言后钮序与标签同源，「继续重建」不会在任何一种语言里回到钮 0。
+    // 三语闭集现读，不取协议的 `APP_LOCALES`（那份仍列六值，越界档位在宿主侧归一，拿它循环等于自证）
+    for (const locale of ['zh-CN', 'en-US', 'ko-KR']) {
       setAppLocale(locale)
       for (const reason of reasons) {
         const plan = rebuildDialogPlan({ reason, from: SCHEMA_VERSION - 1, keyFile: false, backup: 'x.enc' })

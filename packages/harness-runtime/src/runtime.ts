@@ -20,10 +20,13 @@ import {
   imageTool,
   isSkillLoadInput,
   isWorkspaceArticleInput,
+  isWorkspaceReadInput,
   MAX_ARTICLE_CONTENT_CHARS,
   resolveArticlePath,
+  resolveWorkspaceReadPath,
   SKILL_LOAD_TOOL,
   TOOL_ERROR_CODES,
+  WORKSPACE_READ_TOOL,
   WORKSPACE_WRITE_TOOL,
   type ToolPolicy,
 } from '@soforge/harness-tool'
@@ -124,6 +127,23 @@ export interface WorkspaceArticlePort {
   ): { ok: true } | { ok: false; problem: string }
 }
 
+/**
+ * Agent Long Task 规范：工作区只读端口（宿主实现）。
+ *
+ * `relPath` 已由工具边界按 `readScope` 归一校验；宿主仍在真实工作区根下做一次归一后
+ * 前缀断言与符号链接/体积检查。问题串只述形制与计数，不回传绝对路径。
+ */
+export type WorkspaceReadResult =
+  | { ok: true; content: string; bytes: number }
+  | { ok: false; problem: string }
+
+export interface WorkspaceReadPort {
+  read(
+    userId: string,
+    args: { sessionId: string; relPath: string; readScope: readonly string[] },
+  ): WorkspaceReadResult
+}
+
 interface HarnessRuntimeOptions {
   catalog: HarnessSkillCatalog
   comfy: HarnessComfyGateway
@@ -137,6 +157,8 @@ interface HarnessRuntimeOptions {
   skillPackages?: SkillPackageProvider
   /** 1114 I-09：章节写盘面；缺失时 `write_article` 以环境不可用拒绝（不静默放行） */
   workspaceArticles?: WorkspaceArticlePort
+  /** Agent Long Task：工作区只读面；缺失时 `read_workspace` 以环境不可用拒绝（不静默放行） */
+  workspaceRead?: WorkspaceReadPort
 }
 
 interface ComfyHistoryEntry {
@@ -173,6 +195,7 @@ export class HarnessRuntime {
   private readonly events: ToolEventSink | undefined
   private readonly skillPackages: SkillPackageProvider | undefined
   private readonly workspaceArticles: WorkspaceArticlePort | undefined
+  private readonly workspaceRead: WorkspaceReadPort | undefined
   private readonly pipeline = new ToolExecutionPipeline()
   private readonly runs = new Map<string, RunRecord>()
   private readonly queuePromises = new Set<Promise<ComfyQueueResult>>()
@@ -189,6 +212,7 @@ export class HarnessRuntime {
     this.events = options.events
     this.skillPackages = options.skillPackages
     this.workspaceArticles = options.workspaceArticles
+    this.workspaceRead = options.workspaceRead
   }
 
   async listSkills(_context: HarnessRuntimeContext): Promise<ReturnType<HarnessSkillCatalog['listSkills']>> {
@@ -422,6 +446,58 @@ export class HarnessRuntime {
         throw new HarnessToolError('execution_failed', `章节写入失败：${committed.problem}`)
       }
       return { relPath: target.relPath, bytes }
+    }, undefined, (result) => ({ relPath: result.relPath, bytes: result.bytes }))
+  }
+
+  /**
+   * Agent Long Task 规范：工作区只读工具（`read_workspace`）的运行入口。
+   *
+   * 只从 `this.pipeline` 进（`policy: allow` 不弹确认；强制点在两端：此处 `resolveWorkspaceReadPath`
+   * 按 `readScope` 做纯路径归一与白名单前缀断言，宿主端口再做真实根目录内前缀与符号链接断言）。
+   * 规划态读盘不违背只读纪律，因此本入口不套调用方的 `planReadOnly` 覆盖。
+   */
+  async readWorkspaceFile(
+    input: unknown,
+    context: HarnessRuntimeContext,
+    options: { readScope?: readonly string[] } = {},
+  ): Promise<{ relPath: string; content: string; bytes: number }> {
+    this.assertAccepting()
+    const userId = this.catalog.currentUser()
+    const port = this.workspaceRead
+    if (!port) {
+      throw new HarnessToolError('TOOL_ENVIRONMENT_UNAVAILABLE', '当前装配没有工作区读取面')
+    }
+    const sessionId = context.sessionId
+    if (!sessionId) {
+      throw new HarnessToolError('TOOL_ENVIRONMENT_UNAVAILABLE', '读取工作区文件需要会话上下文')
+    }
+    if (!isWorkspaceReadInput(input)) {
+      throw new HarnessToolError(TOOL_ERROR_CODES.argsInvalid, 'read_workspace 需要非空 path')
+    }
+    const readScope = options.readScope ?? []
+    const resolved = resolveWorkspaceReadPath(input.path, readScope)
+    if (!resolved.ok) {
+      throw new HarnessToolError(TOOL_ERROR_CODES.argsInvalid, `读取路径不合法：${resolved.problem}`)
+    }
+    const target = { relPath: resolved.relPath }
+    const execution = await this.pipeline.begin({
+      tool: WORKSPACE_READ_TOOL,
+      input: { path: target.relPath },
+      client: context.client,
+      sessionId,
+      ...(context.agentRunId ? { agentRunId: context.agentRunId } : {}),
+      signal: context.signal,
+      ...(context.policyOverride ? { policyOverride: context.policyOverride } : {}),
+      ...(context.policyReason ? { policyReason: context.policyReason } : {}),
+      ...(this.events ? { events: this.events } : {}),
+      prepare: () => target,
+    })
+    return execution.execute(async () => {
+      const result = port.read(userId, { sessionId, relPath: target.relPath, readScope })
+      if (!result.ok) {
+        throw new HarnessToolError('TOOL_ENVIRONMENT_UNAVAILABLE', `读取工作区文件失败：${result.problem}`)
+      }
+      return { relPath: target.relPath, content: result.content, bytes: result.bytes }
     }, undefined, (result) => ({ relPath: result.relPath, bytes: result.bytes }))
   }
 

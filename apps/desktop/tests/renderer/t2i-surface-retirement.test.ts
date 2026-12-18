@@ -24,7 +24,7 @@ const SKILLS_PANEL = 'apps/desktop/src/renderer/src/components/settings/Settings
 const PRESET_PANEL = 'apps/desktop/src/renderer/src/components/settings/SettingsPromptPresetsPanel.tsx'
 const RUNTIME_SKILLS = 'packages/harness-runtime/src/skills.ts'
 const STYLE = 'apps/desktop/src/renderer/src/styles/workspace.css'
-const LOCALE_DIRS = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'de-DE', 'ko-KR'] as const
+const LOCALE_DIRS = ['zh-CN', 'en-US', 'ko-KR'] as const
 
 describe('1108 I-05：高级设置按钮与抽屉整体退场', () => {
   test('抽屉文件已删除，输入区不再挂载它，样式表不再留残余规则', () => {
@@ -38,7 +38,7 @@ describe('1108 I-05：高级设置按钮与抽屉整体退场', () => {
     expect(css).not.toContain('composer-advanced-label')
   })
 
-  test('退场入口的词条在六语里都不再被引用（死键不留消费面）', () => {
+  test('退场入口的词条在三语里都不再被引用（死键不留消费面）', () => {
     const retired = [
       'composer.advanced',
       'composer.negative',

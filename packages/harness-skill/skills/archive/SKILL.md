@@ -44,5 +44,5 @@ agentCallable: false
 
 - 工作流模板与采样默认值：`packages/harness-domain/src/workflow`。
 - 能力实现（请求 → 工作流）：`packages/harness-runtime/src/tools.ts`。
-- 逐次确认的原生弹窗文案：`host/src/main/bindings/confirm-native.ts` 与六语词条。
+- 逐次确认的原生弹窗文案：`host/src/main/bindings/confirm-native.ts` 与三语词条（1118 收敛）。
 - 分辨率档位（1K/2K/4K/8K）与横竖屏尺寸：`packages/harness-domain/RESOLUTION.md`（词表已定义、出图未接线）。

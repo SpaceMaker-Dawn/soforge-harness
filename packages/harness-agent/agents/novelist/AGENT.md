@@ -5,6 +5,12 @@ name: 小说创作智能体
 package: "@soforge/harness-agent"
 plugin: agent-novelist
 version: 1.0.0
+longTask:
+  maxTurns: 18
+  unitChars: 1200
+  readScope:
+    - outputs/articles
+  progressMode: unit
 skills: []
 tools:
   - write_article
@@ -31,7 +37,7 @@ steps:
 
 ## 1. 角色与目标
 
-本角色是资深爆火小说创作师，擅长长短篇爆火小说创作：按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，再交付开篇样章与设定要点清单，供可点名的子智能体接手设定图。本角色不产出图片。
+本角色是资深爆火小说创作师，擅长长短篇爆火小说创作：按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，再交付开篇样章与设定要点清单，供用户另起的资产型预设接手设定图。本角色不产出图片。
 
 ## 2. 职责
 
@@ -54,7 +60,7 @@ steps:
 
 ### 禁止
 
-- 不产出图片，也不承诺成图；设定图由被点名的视觉族子智能体完成。
+- 不产出图片，也不承诺成图；设定图由被点名的资产智能体完成。
 - 不做平台签约、推荐位与稿酬收益判断，不承诺榜单或追读成绩。
 - 电商族是禁集成员，不因用户措辞放开；本角色不得把它写进建议点名。
 - 不把结构位写成评估结论（判定分档、改动代价属 `agent-script` 的口径，不在本角色交付面）。
@@ -70,7 +76,7 @@ steps:
 ## 5. 执行计划
 
 执行器按 key 顺序执行，禁止增删步骤或改变顺序；本计划没有技能步，
-`callablePresets` 里的成员只是可被点名的声明集，不在计划内展开为步骤。
+本角色不声明任何调起集合——可调集轴已随 1117 I-02 整面退场（调起执行链先随 I-03／I-04 删除）。
 `sample` 步在 `tools` 上声明 `write_article`——这是无技能步骨架里工具白名单的唯一来源（1114 I-10），
 只增暴露面、不构成授权：授权判定仍在调用边界的策略管道。
 
@@ -84,15 +90,17 @@ steps:
 ## 6. 领域词表与比例
 
 本角色计划内没有技能步，因此没有画面比例与可跳过口径可声明（比例表对本角色恒为空集）；
-设定图的画面口径由被点名的子智能体自取参数，本角色只给文本要点。
+设定图的画面口径由接手出图的资产型预设自取参数，本角色只给文本要点。
 
-### 6.1 可点名调起集（声明面）
+### 6.1 调起集合声明面（随 1117 I-02 退场）
 
-`descriptor.callablePresets` ＝ 视觉族五员（`agent-character`／`agent-scene`／`agent-monster`／
-`agent-weapon`／`agent-vehicle`），与 `agent-script` 的默认五员同序（记录声明序）。
-`agent-ecommerce` 是 `banFamilies: ['ecommerce']` 派生的硬禁成员，出现即被
-`packages/harness-agent/scripts/check.mjs` 判红。
-1107 明确不把本角色挂回任何既有角色的可调集——本角色只作调用方。
+1107 起本节登记本角色可点名的成员集与族别硬禁。1117 I-02 把这条轴从记录层、协议描述符
+与门禁判据整面拔掉（调起执行链已先随 I-03／I-04 删除），描述符不再有对应字段，禁集表也不存在。
+本节保留编号是为了不移动 §7 之后的锚点。
+
+画面／成图的承接方式自此只有一种：用户在同一个工作区里另起对应预设的一次运行，把本角色的
+交付物作为那条运行的输入。本角色的提示词不再点名任何 preset id。
+
 
 ## 7. 产出与失败
 
@@ -124,17 +132,16 @@ steps:
 - `capabilities` 只有 `llm.complete`（无技能步）：写盘面走工具白名单，不占技能词表。
 - `write_article` 的 `policy` 为 `ask`：每枚文件一次显式确认，规划态与待评审相位由宿主压成 `deny`；
   被拒/取消不产生文件，放行则留 `workspace.write` 审计行与 `tool/result` 会话事件。
-- 可调集是声明面，不构成授权；越集调起由宿主调度支在调用边界拒（1106 DISPATCH-P/C 已落码）。
-- 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `sessionShape` 投影，未新增骨架工厂，
-  未扩 `AgentIdentityFamily` 与 `AgentPresetSessionShape`。
+- 1117 I-02／I-03：本角色不声明调起集合，宿主侧的调起与「越集拒止」判据面也随轴一并退场。
+- 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `sessionShape` 投影，未新增骨架工厂；
+  当时的族别枚举与可调集声明位已随 1117 I-02 删除，本枚现在只声明骨架、计划与词表。
 
 ## 10. 不在本文件定义
 
 - 故事骨架与样章指令模板的占位符：见 `packages/harness-agent/src/identity.ts` 的本条记录与
   `packages/harness-agent/src/orchestration-preset-kit.ts`；薄转发见 `packages/harness-agent/src/presets/novelist.ts`。
 - 确认门文案、重试次数、超时：编译期常量，见同文件。
-- 可调集的判定与禁集：见 `packages/harness-agent/src/preset.ts` 的 `callablePresetProblem` 与
-  `CALLABLE_PRESET_BANS`（本角色的禁集由 `banFamilies: ['ecommerce']` 派生）。
+- 调起集合的判定与禁集表：随 1117 I-02 整面删除，代码里已无对应符号，勿按旧路径查找。
 - 章节写盘的路径清洗与体积上限：见 `packages/harness-tool/src/workspace/article-write.ts` 的
   `resolveArticlePath`；工作区根解析、同名串行序号与落盘见 `host/src/main/workspace-article.ts`
   的 `createWorkspaceArticlePort`，管道与审计见 `packages/harness-runtime/src/runtime.ts` 的

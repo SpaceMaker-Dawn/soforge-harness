@@ -4,13 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
 /**
- * 1093 I-05：规划/清单卡词条的六语契约。
+ * 1093 I-05：规划/清单卡词条的三语契约。
  *
- * 键集合必须六语一致（少一条即 `t()` 回退中文，等于界面混语）；
+ * 键集合必须三语一致（少一条即 `t()` 回退中文，等于界面混语）；
  * 占位符沿用 `interpolate` 的单花括号口径（`{done}/{total}`），双花括号会把花括号原样漏到界面。
  */
 
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'] as const
+const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
 function workspaceOf(locale: string): Record<string, unknown> {
@@ -33,10 +33,10 @@ function leaf(value: unknown, path: string): unknown {
   }, value)
 }
 
-describe('1093 I-05 规划/清单词条六语齐备', () => {
+describe('1093 I-05 规划/清单词条三语齐备', () => {
   const files = new Map<string, Record<string, unknown>>(LOCALES.map((locale) => [locale, workspaceOf(locale)]))
 
-  test('plan/todo 键集合六语一致，且没有空词条', () => {
+  test('plan/todo 键集合三语一致，且没有空词条', () => {
     const baseline = ['plan', 'todo'].flatMap((area) => flatten(files.get('zh-CN')![area], area)).sort()
     expect(baseline.length).toBeGreaterThan(20)
     for (const locale of LOCALES) {

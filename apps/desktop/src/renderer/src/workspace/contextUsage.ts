@@ -64,6 +64,25 @@ interface SessionUsageEntry {
 
 const sessionUsage = new Map<string, SessionUsageEntry>()
 
+/**
+ * 1116：会话正文占用（token 估算）。
+ *
+ * 为什么需要它：`recordAiUsage` 的唯一生产调用点在「提示词整理」腿上，智能体对话链
+ * 从不记账（`AgentTextCompletion` 没有用量位、宿主也不透传 `LlmResult.usage`），
+ * 于是电池条在任何真实对话里恒为 0%。这里改用**渲染层看得见的事实**：线程内的用户消息
+ * 与智能体回答正文 + 输入框待发消息，按同一套字符启发式折算。
+ * 口径是「这段对话本身有多大」，不含系统提示词与工具目录开销——`estimated` 因此恒为真。
+ */
+export function transcriptTokens(
+  texts: readonly (string | null | undefined)[],
+): number {
+  let tokens = 0
+  for (const text of texts) {
+    if (typeof text === 'string' && text) tokens += estimateTokens(text)
+  }
+  return tokens
+}
+
 export function recordAiUsage(
   sessionId: string,
   model: string,
@@ -88,20 +107,33 @@ export function recordAiUsage(
   })
 }
 
+/**
+ * 读数取两腿的较大值：上游报过的累计用量（整理腿记账）与本地可见的会话正文占用。
+ * 只给 `conversation` 时后一腿不参与，行为与 1081 逐字同形（既有用例不破）。
+ */
 export function sessionContextUsage(
   sessionId: string | null | undefined,
   fallbackModel: string | null,
+  conversation?: readonly (string | null | undefined)[],
 ): AiContextUsage {
   const entry = sessionId ? sessionUsage.get(sessionId) : undefined
   const model = entry?.model ?? fallbackModel
   const windowTokens = modelContextWindow(model)
-  const usedTokens = entry?.tokens ?? 0
+  const recorded = entry?.tokens ?? 0
+  const transcript = conversation ? transcriptTokens(conversation) : 0
+  const usedTokens = Math.max(recorded, transcript)
   // 非零用量至少显示 1%，避免一次整理后仍停在 0%
   const percent =
     usedTokens > 0
       ? Math.min(100, Math.max(1, Math.round((usedTokens / windowTokens) * 100)))
       : 0
-  return { percent, usedTokens, windowTokens, model, estimated: Boolean(entry?.estimated) }
+  return {
+    percent,
+    usedTokens,
+    windowTokens,
+    model,
+    estimated: Boolean(entry?.estimated) || transcript > recorded,
+  }
 }
 
 export function clearSessionUsage(sessionId: string): void {

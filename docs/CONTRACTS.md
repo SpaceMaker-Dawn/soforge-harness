@@ -62,6 +62,8 @@ Origin/Host 校验）暴露且仅暴露四个工具；`skillId` 语义保持，�
 MCP 四工具快照零差异（`node scripts/contract-snapshot.mjs --check` 退出码 0 复算）。
 
 **流式增量是推送腿，不是新契约面**（1114 D-04／D-06）：协议事件闭集 `packages/harness-protocol/src/index.ts` 的 `HarnessEvent` 增 `'agent/token'`，载荷 `AgentTokenDelta = { agentRunId, stepId, channel, text }`，`channel` 取 `AgentTokenChannel = 'content' | 'reasoning'`（正文道与推理道分离，互不并入）；桌面 IPC 投影是 `packages/harness-protocol/src/desktop-ipc.ts` 的 `agentTokenEvent: 'agents:token-event'`，宿主只向存活窗口广播。**该腿一律不落盘**：不进 `persistStep`、不进会话事件、不进审计与日志、不进任务快照；`agent/step` 仍是整步快照且**只有它**是事实源，其 `output` 自 1114 起带 `text`／`reasoning`／`incomplete` 三枚可选字段（推理原文只进本机 SQLite，不进 MCP 面）。渲染层按合并窗口归并（现读 `apps/desktop/src/renderer/src/services/agent-stream.ts` 的 `AGENT_STREAM_FLUSH_MS`），运行进入终态即作废在途读数。通道名三点（协议声明 → 宿主发送 → 预加载订阅）由 `host/tests/main/agent-token-leg.test.ts` 与 `apps/desktop/tests/renderer/agent-token-assembly.test.ts` 复算。
+**结算步 `output` 的截断标记（1116）**：`agent/step` 快照的 `output` 自 1116 起在**轮次步**多一枚可选布尔 `broken`，含义是「本轮模型输出是一段未闭合的调用块（正文被输出上限截断）」；同条快照此时**不写 `text`**——半截协议 JSON 既不是交付正文，也不得顺着 `packages/harness-agent/src/loop.ts` 的历史腿喂回模型——并连带 `incomplete: true`。执行层的恢复上限是 `BROKEN_BLOCK_RECOVERIES`，超限后整轮以 `AgentError` 的 `execution_failed` 落 `failed` 终态，不再静默报完成。该位只出现在桌面 IPC 的 `agent/step` 快照与本机结算记录里：`packages/harness-protocol` 的类型未扩（`AgentStepSnapshot.output` 本就是自由形状 `Record<string, unknown>`）、MCP 四工具零改动、`LlmResult` 的字段面只沿用既有 `incomplete`（1116 新增的是它的**置位来源**＝`packages/harness-llm/src/openai.ts` 的 `truncatedByLength` 读 `finish_reason`）。复算＝`node --test packages/harness-agent/test/loop.test.ts` 与 `node --test packages/harness-llm/test/llm.test.ts`。
+
 
 **轮次是会话事件，历史不是第二处真值**（1114 I-04／I-05）：一问一答以两枚具名 kind 进 `session_events`——`packages/harness-domain/src/session-projection.ts` 的 `SESSION_EVENT_KINDS` 只增 `turn/user`／`turn/assistant`，载荷 `{role,text,runId,presetId}`，`role` 与 kind 同轴、空正文整条丢弃。写侧唯一入口是宿主 `host/src/main/session-turns.ts` 的 `appendTurnEvent`，挂在 `host/src/main/harness-agent-host.ts` 的 `persistRun` 上（用户轮记在**首次**持久化、不看运行状态；助手轮只记 `succeeded` 的结算终稿，取消与失败的半截正文留在气泡但不进下一轮），并按 `(runId, role)` 幂等；**无 `sessionId` 的调用（MCP 面）整条轮次面不参与**。读侧 `readAgentHistory` 经网关只读成员 `sessionHistory(sessionId, excludeRunId)` 交给 `packages/harness-agent/src/executor.ts` 拼在本次输入之前，**取数在执行时而非派发时**（同账号串行排队下，派发后才结束的上一轮必须被看见）；`packages/harness-agent/src/free-create-chain.ts` 那条链不消费历史（见 1114 实施方案 §7）。上限取统一配置 `config/config.yaml` 的 `agent:` 段（`historyRounds`／`historyMaxChars`，两枚数值**未冻结**，见 `docs/REQUIREMENTS.md` §8 `OPEN-13`），该段不进 `packages/harness-protocol/src/desktop-config.ts` 的 `PublicAppConfig`，故渲染层与 MCP 面都拿不到；越界在装载处整段回落默认并留一条 `[turns] 历史上限不合法` 告警。轮次事件**不在** `SESSION_EVENT_TRIM_KINDS` 里（永不裁剪），满库且无可裁行时按既有规则整批 fail-closed 拒写、由写侧留痕而不改运行语义。装配链四段（`host/src/main/index.ts` → `createHarnessPlugins` → `createAgentHostPlugins` → 网关两腿）由 `host/tests/main/harness-plugin-history-leg.test.ts` 现文锁住，端到端两轮问答的模型可见面由 `host/tests/main/agent-turn-leg.test.ts` 的 AC-06 组复算。
 
@@ -123,7 +125,7 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
 - **`free` 只是渲染层直调链标记**：不进协议、不发 `agents:run`；1114 D-01 之后它的载体是 `apps/desktop/src/renderer/src/workspace/composerOwnership.ts` 的 `FREE_COMPOSER_OWNERSHIP` 与 `isDirectDispatchOwnership`（原 `AGENT_RUN_MODES` 元组与渲染层 `COMPOSER_MODES` 注册表已随形态轴一并删除，`runsAgent`／`selectable`／`defaultable` 这类行字段不再由形态表承载，直调分叉依据见下）；
   座位表末位「直接生成（不归属智能体）」走该直调链：它只是工具位，不是第五个座位、不是模式，不叫自由模式；
   **自由模式只指角色③（`agent-artist`）的自由创作链**（1099 D-21）。
-  **［2026-12-16 行为修正批］** 该行与「自动（按需求）」一并从座位下拉删除，座位下拉只剩预设那一组（`apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries`＝启用 ∧ `available` ∧ 可调集非空，分组判据 `apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor`），`free` 直调链改由附件／自定义技能／归档导入进入。**［2026-12-17 1114 Q-01 现态加注］** 本句的三重判据按当轮裁定收回到两重：座位下拉＝启用 ∧ `available` 的**全部**预设，可调集非空不再是落座条件，`isRolePresetDescriptor` 只剩设置页分组一处用途；本句照录是为保留 12-16 那一轮的当时态，不作现态引用
+  **［2026-12-16 行为修正批］** 该行与「自动（按需求）」一并从座位下拉删除，座位下拉只剩预设那一组（`apps/desktop/src/shared/agents.ts` 的 `selectableAgentEntries`＝启用 ∧ `available` ∧ 可调集非空，分组判据 `apps/desktop/src/shared/agentPresets.ts` 的 `isRolePresetDescriptor`），`free` 直调链改由附件／自定义技能／归档导入进入。**［2026-12-17 1114 Q-01 现态加注］** 本句的三重判据按当轮裁定收回到两重：座位下拉＝启用 ∧ `available` 的**全部**预设，可调集非空不再是落座条件，`isRolePresetDescriptor` 只剩设置页分组一处用途；本句照录是为保留 12-16 那一轮的当时态，不作现态引用。**［2026-12-18 三次加注］** 连那句加注本身也已过期：`isRolePresetDescriptor` 连同它所在的 `apps/desktop/src/shared/agentPresets.ts` 整件已随 1117 退场（复算＝`git grep -n isRolePresetDescriptor -- apps packages host core scripts` 的在场文件全部在测试目录（判据＝同条命令接 `| grep -vc test`，本棒实跑＝**0**；本棒另测在场文件共 2 枚，枚数随并行代码腿漂移、不作现态口径），覆盖面＝该四目录的已跟踪件；限定生产面另加路径排除后取退出码＝**1**，即 0 命中），故「只剩设置页分组一处用途」不再成立——设置中心两页分区的新判据由 1117 落码批新立，本段不复述其字段名（代码腿定名未收口），活探针＝`git grep -n "^export function" -- apps/desktop/src/shared/agents.ts`（现读该文件另有分区 helper 与两页取集函数）
   （`apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` 的 `roundEdit`，分叉依据＝`apps/desktop/src/renderer/src/workspace/agentRouting.ts` 的 `resolveAgentSeat` 返回的 `runsAgent`），不再由座位选；
   现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条。
 - **1099 当时不抬 `SCHEMA_VERSION`**：`host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION` 当时保持现读值（6）；旧记录遗留形态值查表未命中落默认，
@@ -154,23 +156,48 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
 - `AgentPresetDescriptor` 只增可选 `skillBindings`（`{ skillId, toolId, responsibilities }[]`）；
   `AgentPlanStepSummary` 只增可选 `responsibility`（`main-visual`/`detail`/`scene`/`variant`/`proof`）。
   预设步骤的 `responsibility` 是编译期常量字段，不进线上 DTO，经计划摘要投影给界面。`AgentPresetDescriptor.capabilities` 是展示/审计用字符串，**不构成授权**；授权一律来自注册表与运行期 `policy`（1093 I-02b；W-11）。
-- `AgentPresetDescriptor` 只增可选 `callablePresets`（`readonly string[]`，1098 R-04／`REQ-G-11`，挂协议面见 OPEN-06 裁定）：
-  它只表达「可以点名调起谁」，**同样不构成授权**——集合内容的合法判定在编译期（`packages/harness-agent/src/preset.ts`
-  的纯函数 `callablePresetProblem`，由 `packages/harness-agent/scripts/check.mjs` 判据 10 消费：在册、非自含、
-  不撞 `CALLABLE_PRESET_BANS`）；越集调起的运行期拒止属 `REQ-G-16`（实施方案 I-06…I-10），**已落码**为三层拒止：
-  `capabilitySurfaceOf` 只在集合非空时并入 `dispatch_agent`（`packages/harness-agent/src/tools/dispatch-tools.ts`）→
-  循环预检抛既有串「工具不在能力面内：dispatch_agent」→ 宿主调度支按 `AgentRegistry` **回读**的那份集合判集合／深度／
-  `available`（`host/src/main/harness-agent-host.ts`，串闭集见其实施方案 §4.2；调用方身份取 `AgentToolCallToken.callerPresetId`，
-  宿主不信 token 自报的集合）。缺省或空数组 ⇒ 该角色没有任何调起能力（fail closed）。
-  父子关系**已落库（1106 DISPATCH-P 起）**：子运行的 `AgentRunSnapshot` 增可选 `parentRunId`（取自派发入参 `dispatchedByRunId`，缺省不出现键），
-  宿主 `persistRun` 写入 `agent_runs.parent_run_id`（`SCHEMA_VERSION` 7，索引 `idx_agent_runs_parent`；`WorkspaceDb.putAgentRun` 的 `ON CONFLICT` 只更新状态／产物／错误／更新时间，不覆盖父列），
-  `getAgentRun`／`listAgentRuns` 与新增 `WorkspaceDb.listAgentRunsByParent(userId, parentRunId, limit)` 按账号读回（行值非空才带 `parentRunId` 键，无父记录不出键）；
-  `agents:runs-list`（`IPC.agentRunsList`／`DesktopBridge.agentRunsList`）的行 `AgentRunRecordSummary` 同增可选 `parentRunId`，有值才透出。
+- `AgentPresetDescriptor` 曾只增可选 `callablePresets`（`readonly string[]`，1098 R-04／`REQ-G-11`，挂协议面见 OPEN-06 裁定）：
+  它当时只表达「可以点名调起谁」（以下三段均为退场前的口径，逐句作史述读），**同样不构成授权**——集合内容的合法判定**当时**在编译期（`packages/harness-agent/src/preset.ts`
+  的纯函数 `callablePresetProblem`，**当时**由 `packages/harness-agent/scripts/check.mjs` 的判据 10 消费（判据本身已随同一批删除，见本节末的判据位注）：在册、非自含、
+  不撞 `CALLABLE_PRESET_BANS`）。**［2026-12-18 现态翻正］该字段与整条越集拒止链已随 1117 退场**（工作树未提交，代码腿在飞）：
+  复算＝`git grep -n dispatch_agent -- packages host core scripts apps/desktop/src` 取退出码（本棒实跑＝**1**，即 0 命中），
+  `callablePresets` 与 `dispatch_agent` 在生产面同样 0 命中（复算＝`git grep -n "callablePresets" -- "packages/*/src/**" "host/src/**" "core/src/**" "apps/desktop/src/**"` 取退出码，本棒实跑＝**1**；覆盖面＝这四条 glob 下的 323 枚已跟踪件）。
+  该字面剩下的在场点只在测试侧，形制是反证锁与退役名清单而非残留声明；枚数随并行代码腿漂移故本行不钉数，判据改写成不变量：
+  `git grep -l "callablePresets" -- apps packages host core scripts | grep -vc test` 现读＝**0**（即在场文件全部含 `test`，本棒另测在场文件共 6 枚）；两层判据与逐枚读数见
+  [1117 方案验收](02-需求/1117-子智能体维度退场与预设目录化/1117-子智能体维度退场与预设目录化-方案验收.md) §1.5 的定义行）。
+  **判据位注（2026-12-18 本棒补）**：上行「判据 10 消费」里的两个在场点都已消失——`callablePresetProblem` 在四条源 glob
+  （`packages/*/src/**`／`host/src/**`／`core/src/**`／`apps/desktop/src/**`）现读 0 命中（复算＝`git grep -n "callablePresetProblem" -- "packages/*/src/**" "host/src/**" "core/src/**" "apps/desktop/src/**"`
+  取退出码，本棒实跑＝**1**；该字面现只活在 `packages/harness-agent/test/identity.test.ts` 的反证锁与两处注释），`check.mjs` 侧那条判据也已删净、原位只留注释
+  「判据 10 已随 1117 I-02 的可调集轴整面退场删除……编号保留不复用：文档与用例按号交叉引用」（复算＝`git grep -n "判据 10" -- packages/harness-agent/scripts/check.mjs`
+  现读只命中该条退场注释的连续三行，无在册实现）。故本节的「判据 10」自此只是**历史编号**、不再指向任何现行校验；编号不复用是为让 1098／1106 的按号引用继续可解。
+  退场前它是三层拒止（**史述，保留供 1098／1106 的验收记录对账**）：① `capabilitySurfaceOf` 只在集合非空时并入
+  `dispatch_agent`（`packages/harness-agent/src/tools/dispatch-tools.ts`，该件已整件删除）→ ② 循环预检抛既有串
+  「工具不在能力面内：dispatch_agent」→ ③ 宿主调度支按 `AgentRegistry` **回读**的那份集合判集合／深度／`available`
+  （`host/src/main/harness-agent-host.ts` 的 `isDispatchToolId` 分支与 `AgentDispatchDeps` 端口随 1117 I-04 删；串闭集见
+  1098 实施方案 §4.2；调用方身份取 `AgentToolCallToken.callerPresetId`，宿主不信 token 自报的集合）。
+  「缺省或空数组 ⇒ 该角色没有任何调起能力」的 fail-closed 语义随字段一并失去承载位，**不再是运行期事实**。
+  父子关系**曾落库（1106 DISPATCH-P 起），2026-12-18 现读是「结构仍在、写入腿已无生产调用方」的中间态**：
+  子运行的 `AgentRunSnapshot` 仍带可选 `parentRunId`（取自派发入参 `dispatchedByRunId`，缺省不出现键），
+  宿主 `persistRun` 仍写 `agent_runs.parent_run_id`（`SCHEMA_VERSION` 7，索引 `idx_agent_runs_parent`；`WorkspaceDb.putAgentRun` 的 `ON CONFLICT` 只更新状态／产物／错误／更新时间，不覆盖父列），
+  `getAgentRun`／`listAgentRuns` 与 `WorkspaceDb.listAgentRunsByParent(userId, parentRunId, limit)` 仍按账号读回（行值非空才带 `parentRunId` 键，无父记录不出键）；
+  `agents:runs-list`（`IPC.agentRunsList`／`DesktopBridge.agentRunsList`）的行 `AgentRunRecordSummary` 同带可选 `parentRunId`，有值才透出。
+  **中间态的成因与射程**：调起工具与宿主调度支删除后，`executor.run(params)` 的 `dispatchedByRunId` 入参在 `host/src/main` 已无调用方（复算＝`git grep -n dispatchedByRunId -- host/src`，本棒现读 0 命中；仅剩测试与 `free-create-chain` 的形参透传），
+  而读写腿本身归 [1117 实施方案](02-需求/1117-子智能体维度退场与预设目录化/1117-子智能体维度退场与预设目录化-实施方案.md) 的 I-05、**尚未执行**（`listAgentRunsByParent` 仍是 `WorkspaceDb` 的在册方法）。
+  列与索引按用户裁定**刻意保留**为两步拆分的中间态、不是兼容层（见同件 §6 与需求清单 §1.2 第 1 条），不得据此条推论其它字段也可保留。
   父子关系**不写入审计闭集**：`HarnessAuditEntry` 仍是 8 枚字段（`time`／`client`／`tool`／`skillId`／`runId`／`confirmation`／`status`／`errorCode`），没有父 id 位；
-  内存记录位 `AgentRunRecord.dispatchedByRunId` 与调度深度判据保留，调度工具 `wait()` 返回的 `succeeded` 是**该调度步自身**的终态（＝调起已受理），不是子运行的终态，
+  内存记录位 `AgentRunRecord.dispatchedByRunId` **仍在**（`packages/harness-agent/src/preset.ts` 与协议同名接口，只作出入参透传），
+  而**调度深度判据已随 1117 I-04 退场**——`host/src/main` 不再有任何按深度拒止的分支（复算＝`git grep -n "深度" -- host/src/main/harness-agent-host.ts`，本棒现读 0 命中；
+  注意 `packages/harness-agent/src/loop.ts` 的头注仍写「深度判定在宿主调度支」，那是**指向已删分支的过期注释**，登记给代码腿改写，不属本棒写面）。
+  原「调度工具 `wait()` 返回的 `succeeded` 是**该调度步自身**的终态（＝调起已受理），不是子运行的终态」一条随调度工具整件退场，**自此无承载对象**（史述保留）。
   审计行的 `runId` 仍是**子运行** id（补审计父位属待拍板项）。1106 DISPATCH-P 只增可选字段，不改枚举与错误码。
   描述符字段集不受 MCP 快照保护（见本节上文「`AgentPresetDescriptor` 的**字段集不受 MCP 快照保护**」一段），
-  故该字段只增不让 `contract-snapshot --check` 变红。
+  故 1117 的两项描述符变更——删 `callablePresets`、只增可选 `carrier`（承载形态分区字段，见下条）——都不让 `contract-snapshot --check` 变红。
+- `AgentPresetDescriptor` 只增可选 `carrier`（`'dedicated' | 'asset'`，见 `packages/harness-protocol/src/index.ts` 的 `AgentPresetCarrier`，1117 D-25／I-30）：
+  它是设置中心两页分区的**唯一判据**，真值源只有 `packages/harness-agent/src/identity.ts :: AGENT_IDENTITY_RECORDS` 一份，描述符经投影直取该字段，
+  渲染层按 `apps/desktop/src/shared/agents.ts :: agentPresetCarrier` 派生（缺省按 `dedicated` 读，目录未带该位时资产条目只是不出现，不会被错列进「Agent 预设」页），
+  **不得再写第二份 id 清单**。该字段与 1114 退场的运行形态轴、1117 退场的可调集轴均无关，且**不作用座位取值域**——
+  座位名单仍取 `selectableAgentEntries`（1114 Q-01：在册全量，不按任何分组轴筛选）。「可调集非空是分层硬前提」这条旧判据已随 `callablePresets` 退场而失效，
+  由本字段接替（成因与登记见需求清单 §8 的 V-8／D-25）。
 - `AgentPresetDescriptor` 只增可选投影字段 `forms`（有序、首项默认）、`sessionShape`（`'plan' | 'free-create'`）与
   `routingKeywords`（`{ object: readonly string[]; context: readonly string[] }`，1102／1099 D-19 与 D-03 偏离）：
   由 `packages/harness-agent/src/identity.ts` 的 `AGENT_IDENTITY_RECORDS` 直取装配、随 `agents:list` 到客户端
@@ -184,10 +211,23 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
   `create`（含 8 资产从零创作）行为不变，`AGENT_RUN_MODE_SPECS.create.requiresPayload` 保持 `false`、`analyze` 保持 `true`（`run-modes.ts` 不动）；
   渲染层 `WorkspaceComposer.tsx` 与 `WorkspaceView.tsx` 的 `startAgentFromComposer` 提交前读同一描述符字段并入既有空值判据，不写角色 id 名单。
   该字段属描述符字段集，不受 MCP 快照保护；只增可选不改既有枚举与错误码。
+- `AgentPresetDescriptor` 只增可选 `longTask?: AgentLongTaskPolicy`（2026-12-18，现行规范 [DESIGN-LONG-TASK-SPEC.md](DESIGN-LONG-TASK-SPEC.md)）：
+  四键可选闭集 `{ maxTurns?: number; unitChars?: number; readScope?: readonly string[]; progressMode?: 'off' | 'step' | 'unit' }`，缺省值由 `packages/harness-agent/src/long-task.ts` 的 `resolveLongTaskPolicy` 单源给出（24／1200／`[]`／`unit`）。
+  真值源仍是 `packages/harness-agent/src/identity.ts` 的 `AGENT_IDENTITY_RECORDS`（`agent-novelist` 声明 18／1200／`['outputs/articles']`／`unit`），描述符经 `withDescriptorProjection` 直取；
+  声明面由 `packages/harness-agent/scripts/check.mjs` 判据 12 与 `validateRuntimeIdentity` 校验。该字段只增可选，不进 MCP 快照保护面。
+- **只读工作区工具（2026-12-18）**：`WORKSPACE_READ_TOOL_ID = 'read_workspace'`（`packages/harness-tool/src/workspace/read.ts` 的 `WORKSPACE_READ_TOOL`，`policy: 'allow'`，入参 `{ path: string }`）。
+  仅当预设 `longTask.readScope` 非空时由 `capabilitySurfaceOf` 暴露；路径由 `resolveWorkspaceReadPath` 按段前缀匹配白名单，宿主经 `HarnessRuntime.readWorkspaceFile` 与 `createWorkspaceReadPort` 再复核真实根、符号链接、UTF-8 与 64 KiB 上限。
+  与 `write_article` 同为模型可见工具但无确认门；不新增 MCP 工具、不改 `skills.list` 字段集。
+- **长任务交付单元事件与回报工具（2026-12-18 细化批）**：`SESSION_EVENT_KINDS` 只增 `unit`／`progress` 两枚；`foldSessionEvents` 产出 `SessionProjection.longTask`（`known/units/total/done/currentKey/derivedFromSeq`，终态不回退、`done` 现算、乱序与重放幂等）。
+  **写侧已落码**：`exit_plan_mode` 在 `token.unitTracking === true` 时把计划清单播种为 `unit`（`[x]`→`done`、`[ ]`→`pending`）+ `progress`（`currentKey` 首未完成项）；模型可见工具 `REPORT_LONG_TASK_UNIT_TOOL_ID = 'report_unit'`（`{key, status, title?, artifactPath?}`，`status ∈ pending/running/done/skipped/failed`；`artifactPath` 为只增可选相对工作区路径）在宿主 `callTool` 支路写 `unit`+`progress` 并经折叠回执 `已回报交付单元 <key>（<status>）：<done>/<total>`；带 `artifactPath` 报 `done` 时宿主先核验产物存在（缺失 `invalid_arguments` 零写入）。
+  `report_unit` 仅在预设声明 `longTask` 时进入能力面；`AgentToolCallToken` 只增可选 `unitTracking?: boolean`，未置位的运行调用 `report_unit` 或提交计划均不写单元事件（旧事件谱不变）；未登录/缺会话/非法入参零写入。该工具不进 MCP 四工具与 `skills.list` 字段集。
+  **界面消费（同批落码）**：`apps/desktop/src/renderer/src/components/workspace/SessionLongTaskCard.tsx` 的 `SessionLongTaskCard` 只读 `SessionProjection.longTask`，在会话流顶部显示计数/当前单元/进度条/单元状态/终态 chip；`WorkspaceAgentCard` 在 `running` 时显示同组件紧凑条；三语 `workspace.longTask.*` 词条，空/未知态不渲染、不伪造。
+- **长任务进度台账（同批 2）**：`host/src/main/workspace-long-task.ts` 的 `createWorkspaceLongTaskPort` 在会话工作区内读写 `.soforge/long-task/<sha256(sessionId)[:16]>/<sha256(runId)[:16]>.json`，形制 `{version:1, runId, sessionId, units:[{key,title,status,artifactPath?}], updatedAt}`（字段闭集、重复 key/未知键整份拒、256 KiB 上限、临时文件 + `rename` 原子替换）；`exit_plan_mode`/`report_unit` 后按投影镜像覆盖本运行台账（同 key 去重、终态不回退）；`persistRun` 首次持久化按旧台账 + 产物对账并在事件面缺失时恢复 `unit`/`progress` 投影。该台账不进 MCP 四工具与协议消息；`AgentToolCallToken` 只增可选 `longTaskMaxTurns`/`longTaskUnitChars`（计划提交预算预检，不落盘不审计）。确认门落单元边界判据（`packages/harness-agent/src/long-task-gates.ts`）为执行面内部规则：不新增协议字段/事件，活动单元中仅 `write_article`/图像等产物工具的 `ask` 视为完成边界确认（每单元一次），其余 `ask` 以 `invalid_arguments` 拒；`policyOverride=allow/deny` 不构成确认门故豁免。目录化预设包（`packages/harness-agent/src/preset-fs.ts`）为声明面补充载体：`AGENT.md` frontmatter 闭集＋`longTask` 块/流式声明（经 `longTaskPolicyProblems` 校验），不新增协议字段；启停/信任状态落 `userData/preset-packages.json`（不入库、不进任务快照），信任/撤销写 `presets.trust` 审计行；坏包以 `AgentPresetDescriptor.unavailableReason` 呈现。**IPC 透出（2026-12-18 补充）**：`agents:list` 的 `AgentListResult.agents` 含不可用目录包条目（`available: false` + `unavailableReason`，字段既有、无增删）；`agents:run` 在写会话锁（`agent/select`）之前按同源目录拒绝不可用预设（错误文案带原因），`AgentExecutor.run` 与排队拉起入口以 `plugin_unavailable` 拒绝。
+  **仍待实现**：台账落盘与跨进程续跑、独立交付清单结论字段（见 `docs/VERSION-NEXT-BACKLOG.md` §2）。
 - **行为变化（同一批）**：内置预设的 `toolWhitelist` 由 `[]` 改为 `['image.t2i','image.edit']`（**适用面更正（1098 实现批）**：该值属有技能步的预设；三员编排型 `agent-script`／`agent-storyboard`／`agent-retail-ops` 无技能步，派生面仍是 `[]`）；
   1093 I-04/I-06 起统一由 `toolWhitelistOf(steps)` 从建议调用序列派生，是运行期**能力面的唯一来源**：
   `capabilitySurfaceOf` 按「白名单 ∩ 工具注册表」构造可调用面（另加恒定的 `skill_load` 与规划工具，
-  以及 1098 I-07 起**仅当** `callablePresets` 非空时并入的 `dispatch_agent`），
+  1098 I-07 起曾「仅当 `callablePresets` 非空时并入 `dispatch_agent`」那一支**已随 1117 退场**，现面只剩白名单 ∩ 注册表 ＋ 恒定两项），
   自主循环在调用边界拒绝面外工具（`invalid_arguments`），未知白名单 id 静默跳过（fail closed）。
   该字段不构成授权，实际放行由运行期 `policy → approval → guard → exec` 管道裁决。
 - 治理边界不变：确认、并发限额、审计、运行快照仍由技能与 runtime 负责；工具不向渲染层或 MCP 直接暴露通道，
@@ -430,6 +470,37 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
     （正文上限 `SKILL_BODY_MAX_BYTES = 128 KiB`）、`SKILL_FRONTMATTER_INVALID`、`SKILL_DISABLED`、
     `SKILL_TRUST_REQUIRED`；frontmatter 键闭集，未知/重复键即拒载。
   - 数据面：`custom_skills` 表不删除、不迁移、不双写，退化为只读 legacy；工作台快照照旧。
+- 1115 桌面骨架存续与崩溃兜底（**协议面零改动**：不新增 channel、不扩 `DesktopErrorCode`、不改 `CloseAction`
+  四值；只改变既有窗口通道在失败时的表现与宿主对「关闭」的档位）：
+  - 失败回执（D-07 路径甲）：`host/src/main/bindings/ipc/window-ipc.ts` 的 `requireWindow` 在取不到窗口
+    或窗口已销毁时**抛错**，经本节末尾那条信封规则落成 `{ok:false,error:{code:'desktop_error',message}}`；
+    渲染层 `apps/desktop/src/renderer/src/runtime/adapters/electron/bridge.ts` 的 `KNOWN_CODES` 不含该码，
+    按既有回落得到 `DesktopError('bridge-failed')`——**不扩枚举**，粒度只到「桥调用失败」。改前三条 action
+    是 `activeWindow()` 上加可选链再 `return null`，即「无窗口＝成功」的静默假回执。只读的 `windowState`
+    刻意保持宽松（取不到窗口仍回 `{maximized:false,focused:false}`），否则每次挂载都会变成一条提示。
+  - degraded 关闭档：`host/src/main/tray-policy.ts` 的 `resolveCloseAction` 增**第 5 枚可选入参**（缺省 `false`），
+    为真时直接判 `quit`、跳过托盘询问；调用侧 `host/src/main/tray.ts` 传 `host/src/main/renderer-recovery.ts`
+    的 `isDegraded()`。枚举 `hide | ask | confirm | quit` 取值与语义不变，收紧靠入参而非新取值；正常态四档
+    判定逐字保持。该位作用域整进程，**重载落定不等于恢复**：需连续在场满稳定窗（`STABLE_RELOAD_MS`）才由
+    `settleRecoveryAttempts()` 结算并 `clearDegraded()`，不得粘滞到后续会话。理由是真机读数——本机 `app://`
+    首页约 98–140ms 即落定，落定即清零会让外部连崩的每一轮都重新拿到首轮重载额度（重载无界），
+    见 [1115 方案验收](02-需求/1115-桌面骨架存续与崩溃兜底/1115-桌面骨架存续与崩溃兜底-方案验收.md) §4 D-10。
+  - 后备页装载不属于协议面：`crash.html` 由宿主 `loadURL`／`loadFile` 装入既有 `app://soforge` 公共配置协议，
+    零新增 scheme、零 `extraResources`、不放宽 CSP。技术原因只经 URL **hash** 的 `#reason=<slug>` 位携带，
+    写侧 `crashPageUrl` 与读侧 `crash.ts` 的 `crashReason` 各有一道 slug 形制闸，不匹配即整段不显示——
+    stack、原始 message 与**故障描述里的**本机路径都不进地址、不进界面。本批新增的 `[1115]` 日志行只带窗口号、
+    Electron 自己的 `reason` 枚举、退出码与轮次（真机崩溃会话现读：47 行日志中 7 行 `[1115]`，
+    无 stack、无 message、无仓库路径），不带故障描述；宿主既有的诊断日志（如
+    `host/src/main/config-loader.ts` 的解析失败行会打印配置文件路径）不属本条约束面。
+  - `windowStateEvent` 的推送在后备页装载后仍会到达：消费方**不得**把「收到推送」读成渲染层健康
+    （口径同[前端对接文档](02-需求/1115-桌面骨架存续与崩溃兜底/1115-桌面骨架存续与崩溃兜底-前端对接文档.md) §3）。
+  - 崩溃与无响应事件只进宿主日志（`[1115]` 前缀行），不占 `HarnessAuditEntry` 任何闭键、不开自由文本位；
+    凭据面不因本批扩围。
+  - 判据落点：`host/tests/main/window-ipc-envelope.test.ts`、`host/tests/main/renderer-recovery.test.ts`、
+    `host/tests/tray-policy.test.ts`、`apps/desktop/tests/renderer/crash-page-dom.test.tsx`、
+    `apps/desktop/tests/renderer/skeleton-survivability.test.tsx`、
+    `apps/desktop/tests/renderer/window-bar-failure-dom.test.tsx`；MCP 四工具以
+    `node scripts/contract-snapshot.mjs --check` 反证未受影响。
 - `IpcResult` 信封与 channel 名不变；错误响应为 `{ok:false,error:{code,message}}`，`HarnessToolError`、
   `AgentError`、`LlmError` 的协议错误码透传，其他宿主异常归为 `desktop_error`。
 - 每次 invoke 有独立 AbortSignal，sender 销毁即触发；harness 调用将 signal 传入运行时，请求中止会

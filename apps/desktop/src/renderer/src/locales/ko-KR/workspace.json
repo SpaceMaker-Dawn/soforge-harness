@@ -33,6 +33,22 @@
     },
     "empty": "체크리스트 항목이 없습니다"
   },
+  "longTask": {
+    "title": "장기 작업 진행률",
+    "count": "{done}/{total} 완료",
+    "progressAria": "장기 작업 완료 진행률",
+    "unitsAria": "전달 단위 상태",
+    "current": "현재 단위: {title}",
+    "empty": "아직 전달 단위가 없습니다",
+    "finished": "모든 단위 마무리됨",
+    "status": {
+      "pending": "대기 중",
+      "running": "진행 중",
+      "done": "완료",
+      "skipped": "건너뜀",
+      "failed": "실패"
+    }
+  },
   "skills": {
     "t2i": {
       "title": "텍스트→이미지",

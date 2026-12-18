@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n'
 import { comfyViewUrl } from '@/workspace/data/comfyClient'
 import { useAgentStream } from '@/services/agent-stream'
 import { MarkdownLite } from '@/components/workspace/MarkdownLite'
 import { agentAnswerOf, agentThinkingOf } from '@/workspace/agentCard'
 import type { WorkspaceAgentImageRefDoc, WorkspaceAgentMessage } from '@/workspace/types'
+import type { SessionLongTaskProjection } from '@desktop/shared/workspace'
+import { SessionLongTaskCard } from './SessionLongTaskCard'
 
 export interface WorkspaceAgentCardProps {
   message: WorkspaceAgentMessage
@@ -13,11 +15,16 @@ export interface WorkspaceAgentCardProps {
   onCancel: (agentRunId: string) => void
   onZoomImage: (src: string) => void
   onCopyInput: (text: string) => void
+  /** Agent Long Task：当前会话的交付单元进度投影（仅运行中显示紧凑进度条） */
+  longTask?: SessionLongTaskProjection | null
 }
 
 function imageUrl(ref: WorkspaceAgentImageRefDoc): string {
   return comfyViewUrl({ filename: ref.filename, subfolder: ref.subfolder, type: ref.type })
 }
+
+/** 思考区距底多少像素内仍算「在读最新」 */
+const THINKING_STICK_GAP = 12
 
 /**
  * 1088：会话流内的智能体运行卡片（替代原运行弹窗的进度、产物图与结构化结果）。
@@ -31,11 +38,15 @@ export function WorkspaceAgentCard({
   onCancel,
   onZoomImage,
   onCopyInput,
+  longTask,
 }: WorkspaceAgentCardProps) {
   const { t } = useI18n()
   const [missing, setMissing] = useState<Set<string>>(() => new Set())
-  // 1114 AC-09：思考区默认收起——它是模型原文而非交付物，摊开会把会话流压成一大块灰字
+  // 1114 AC-09：思考区随正文是否开始而自动开合（见下方 effect）；用户手动开关过就不再自动改
   const [thinkingOpen, setThinkingOpen] = useState(false)
+  const [thinkingManual, setThinkingManual] = useState(false)
+  const thinkingBoxRef = useRef<HTMLPreElement | null>(null)
+  const thinkingPinnedRef = useRef(true)
 
   // 1114 I-08／FE-02：在途读数只作兜底，结算记录到达即优先（见 agentAnswerOf 的顺序）
   const stream = useAgentStream(message.agentRunId)
@@ -51,6 +62,22 @@ export function WorkspaceAgentCard({
   const liveView = running ? stream : null
   const answer = agentAnswerOf(message, liveView)
   const thinking = agentThinkingOf(message, liveView)
+
+  // 正式输出开始前把思考过程摊开（模型在想什么是当下唯一可读的东西），正文一出现就收起让位给交付物
+  const answerStarted = Boolean(answer)
+  useEffect(() => {
+    if (!thinkingManual) setThinkingOpen(Boolean(thinking) && !answerStarted)
+  }, [thinkingManual, thinking, answerStarted])
+
+  // 思考区自己是限高滚动盒：流式增长时跟着读，除非用户已经往上翻
+  useEffect(() => {
+    if (!thinkingOpen) {
+      thinkingPinnedRef.current = true
+      return
+    }
+    const box = thinkingBoxRef.current
+    if (box && thinkingPinnedRef.current) box.scrollTop = box.scrollHeight
+  }, [thinking, thinkingOpen])
 
   function markMissing(filename: string): void {
     setMissing((current) => (current.has(filename) ? current : new Set([...current, filename])))
@@ -85,6 +112,9 @@ export function WorkspaceAgentCard({
           {t('agents.card.progress', { turn: loop.turn, calls: loop.calls })}
         </p>
       )}
+      {running && longTask?.known ? (
+        <SessionLongTaskCard longTask={longTask} watermark={longTask.derivedFromSeq} compact />
+      ) : null}
       {interruptedHint && (
         <p className="agent-card-interrupted" role="status">{t('agents.card.interruptedHint')}</p>
       )}
@@ -97,7 +127,10 @@ export function WorkspaceAgentCard({
             className="agent-card-thinking-toggle"
             aria-expanded={thinkingOpen}
             aria-controls="agent-thinking-text"
-            onClick={() => setThinkingOpen((open) => !open)}
+            onClick={() => {
+              setThinkingManual(true)
+              setThinkingOpen((open) => !open)
+            }}
           >
             <svg className="icon agent-card-thinking-chevron" aria-hidden="true">
               <use href="#i-chevron-right" />
@@ -106,7 +139,17 @@ export function WorkspaceAgentCard({
           </button>
           {/* 推理原文按字面呈现（FE-04），过 Markdown 会把模型写的星号变成排版 */}
           {thinkingOpen && (
-            <pre className="agent-card-thinking-text" id="agent-thinking-text" data-testid="agent-thinking-text">
+            <pre
+              className="agent-card-thinking-text"
+              id="agent-thinking-text"
+              data-testid="agent-thinking-text"
+              ref={thinkingBoxRef}
+              onScroll={(event) => {
+                const box = event.currentTarget
+                thinkingPinnedRef.current =
+                  box.scrollHeight - box.scrollTop - box.clientHeight <= THINKING_STICK_GAP
+              }}
+            >
               {thinking}
             </pre>
           )}

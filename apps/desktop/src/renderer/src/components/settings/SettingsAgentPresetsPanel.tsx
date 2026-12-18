@@ -1,8 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useI18n } from '@/i18n'
 import type { AgentPresetDescriptor } from '@desktop/shared/ipc'
-import { agentPresetGroupsOf } from '@desktop/shared/agentPresets'
-import { selectableAgentEntries } from '@desktop/shared/agents'
+import { dedicatedCarrierEntries, selectableAgentEntries } from '@desktop/shared/agents'
 import { readLastWorkspace } from '@/services/prefs'
 import {
   hasWorkspaceDefaultSeat,
@@ -32,9 +31,12 @@ export interface SettingsAgentPresetsPanelProps {
  * 启停控件仍属「智能体管理」页，本页只把停用态显出来（`available` 在描述符里恒真，不是停用信号）。
  * 状态按 `useAgentCatalogStatus()` 分支：`error` 只显示告警，不渲染空态或分组，避免把加载失败画成「0 个预设」。
  *
- * 1109（裁定 1「搬家深度＝只搬 `assetAgent` 分组」）：本面不再渲染「资产子智能体」那组，该组改由
- * `SettingsSubagentsPanel.tsx` 挂在「技能管理」槽。分层判据仍在 `@desktop/shared/agentPresets.ts`，
- * 本面只在消费处过滤。
+ * 1117 I-02：可调集轴整面退场，本页不再分「资产型／调度型」两组（FE-01）。
+ * 1117 第三批：本页只列 `carrier: 'dedicated'` 的专项能力预设，资产预设改由「技能管理」页列示
+ * （`assetCarrierEntries`，两页互斥且并集＝目录全量；FE-04 的目录技能装载属另一腿）。
+ * 默认座位的取值域仍是目录全量（1114 Q-01），不随本页分区收窄——故停用／生效链仍读 `agents`。
+ * 1117 第五腿：正因取值域是全目录，内置首枚可能落在资产侧 ⇒ 页头提示按真值分两枚词条
+ * （`headHintBuiltin` / `headHintBuiltinOffPage`），不改成「只指本桶首枚」——那会把生效值说假。
  */
 export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelProps) {
   const { t } = useI18n()
@@ -54,9 +56,9 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
     setScope({ workspaceId: readLastWorkspace(userId) })
   }, [])
 
-  // 1109：只取专项能力组——资产子智能体组改在「技能管理」页渲染，分组函数本身不改
-  const groups = agentPresetGroupsOf(agents).filter((group) => group.id === 'rolePreset')
+  // 1117 第三批：本页列专项那一批，条数由分区结果现读（不写死）；分组轴本身已在 I-02 退场
   // 生效值不缓存：每次渲染重读同一条链；`scope` 是对象形制，写后必触发重渲染
+  const presets = dedicatedCarrierEntries(agents)
   const workspaceId = scope?.workspaceId ?? null
   // 与「智能体管理」页的默认座位下拉同一把夹子：停用与 `available: false` 的行都不落座
   const seatIds = selectableAgentEntries(agents, settings).map((agent) => agent.presetId)
@@ -77,26 +79,30 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
       : agent.sessionShape === 'plan'
         ? t('settings.agentPresets.shapePlan')
         : t('settings.agentPresets.valueUnknown')
-  // Q-08=b：卡面只显枚数，可调用的 id 全串退到 Phase 2 的展开区
-  const callableLabel = (agent: AgentPresetDescriptor): string =>
-    agent.callablePresets && agent.callablePresets.length > 0
-      ? t('settings.agentPresets.callableCount', { count: agent.callablePresets.length })
-      : t('settings.agentPresets.callableNone')
   const isDefaultSeat = (agent: AgentPresetDescriptor): boolean =>
     defaultSeat.layer === 'workspace' && defaultSeat.presetId === agent.presetId
   const isOff = (agent: AgentPresetDescriptor): boolean => !(settings[agent.presetId] ?? true)
   // 生效值自行为修正批起分三档：本工作区配过 / 内置层＝名单首枚 / 名单为空（全停用或目录未到货）
+  // 1117 第五腿：内置首枚取的是**座位取值域**（目录全量）的首枚，第三批分区后它可能属资产承载
+  // （不在本页列示）。提示仍报真实生效的那枚（改指本桶首枚会把生效值说假），只补一句它在哪一页。
   const headHint = defaultSeat.presetId
     ? t(
         defaultSeat.layer === 'workspace'
           ? 'settings.agentPresets.headHintDefault'
-          : 'settings.agentPresets.headHintBuiltin',
+          : presets.some((agent) => agent.presetId === defaultSeat.presetId)
+            ? 'settings.agentPresets.headHintBuiltin'
+            : 'settings.agentPresets.headHintBuiltinOffPage',
         { name: names.get(defaultSeat.presetId) ?? defaultSeat.presetId },
       )
     : t('settings.agentPresets.headHintNone')
 
   return (
-    <section className="settings-page" aria-label={t('settings.agentPresets.aria')} style={style}>
+    <section
+      className="settings-page"
+      aria-label={t('settings.agentPresets.aria')}
+      data-testid="agent-presets-panel"
+      style={style}
+    >
       <header className="settings-page-head is-split">
         <div className="settings-head-copy">
           <span className="settings-eyebrow">{t('settings.agentPresets.eyebrow')}</span>
@@ -131,73 +137,75 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
         </p>
       )}
 
-      {status === 'ready' && agents.length === 0 && (
+      {status === 'ready' && presets.length === 0 && (
         <p className="settings-agents-empty" data-testid="agent-presets-empty">
           {t('settings.agentPresets.empty')}
         </p>
       )}
 
-      {status === 'ready' && agents.length > 0 && (
-        <div data-testid="agent-presets-groups">
-          {groups.map((group) => (
-            <div key={group.id} className="settings-section" data-testid={`agent-presets-group-${group.id}`}>
-              <div className="settings-section-head">
-                <h2>{t(`settings.agentPresets.groups.${group.id}`)}</h2>
-                <span>{t('settings.agentPresets.count', { count: group.items.length })}</span>
-              </div>
-              <div className="agent-preset-card-grid" data-testid={`agent-preset-grid-${group.id}`}>
-                {group.items.map((agent) => (
-                  <div
-                    key={agent.presetId}
-                    className={`agent-preset-card${isDefaultSeat(agent) ? ' is-current' : ''}${
-                      isOff(agent) ? ' is-off' : ''
-                    }`}
-                    data-testid={`agent-preset-row-${agent.presetId}`}
-                  >
-                    <div className="agent-preset-head">
-                      <b className="agent-preset-name">{agent.name}</b>
-                      {isDefaultSeat(agent) && (
-                        <span
-                          className="settings-badge agent-preset-badge is-default"
-                          data-testid={`agent-preset-default-badge-${agent.presetId}`}
-                        >
-                          {t('settings.agentPresets.defaultBadge')}
-                        </span>
-                      )}
-                      {isOff(agent) && (
-                        <span className="settings-badge agent-preset-badge is-off">
-                          {t('settings.agents.disabled')}
-                        </span>
-                      )}
-                      <code className="agent-preset-key">{agent.presetId}</code>
-                    </div>
-                    <p className="agent-preset-desc" title={agent.description ?? t('settings.agentPresets.descFallback')}>
-                      {agent.description ?? t('settings.agentPresets.descFallback')}
-                    </p>
-                    <div className="agent-preset-meta">
-                      {t('settings.agentPresets.metaSessionShape')}: {shapeLabel(agent)} ·{' '}
-                      {t('settings.agentPresets.metaCallable')}: {callableLabel(agent)}
-                    </div>
-                    <button
-                      type="button"
-                      className="settings-badge agent-preset-set-default"
-                      data-testid={`agent-preset-set-default-${agent.presetId}`}
-                      aria-label={t('settings.agentPresets.setAsDefaultFor', { name: agent.name })}
-                      disabled={!workspaceId || isOff(agent) || isDefaultSeat(agent)}
-                      title={workspaceId ? undefined : t('settings.agentPresets.setDefaultNoScope')}
-                      onClick={() => writeDefault(agent.presetId)}
+      {status === 'ready' && presets.length > 0 && (
+        <div data-testid="agent-presets-list" className="settings-section">
+          <div className="settings-section-head">
+            <span data-testid="agent-presets-count">{t('settings.agentPresets.count', { count: presets.length })}</span>
+          </div>
+          <div className="agent-preset-card-grid" data-testid="agent-preset-grid">
+            {presets.map((agent) => (
+              <div
+                key={agent.presetId}
+                className={`agent-preset-card${isDefaultSeat(agent) ? ' is-current' : ''}${
+                  isOff(agent) ? ' is-off' : ''
+                }`}
+                data-testid={`agent-preset-row-${agent.presetId}`}
+              >
+                <div className="agent-preset-head">
+                  <b className="agent-preset-name" data-testid={`agent-preset-name-${agent.presetId}`}>
+                    {agent.name}
+                  </b>
+                  {isDefaultSeat(agent) && (
+                    <span
+                      className="settings-badge agent-preset-badge is-default"
+                      data-testid={`agent-preset-default-badge-${agent.presetId}`}
                     >
-                      {t('settings.agentPresets.setAsDefault')}
-                    </button>
-                  </div>
-                ))}
+                      {t('settings.agentPresets.defaultBadge')}
+                    </span>
+                  )}
+                  {isOff(agent) && (
+                    <span className="settings-badge agent-preset-badge is-off">{t('settings.agents.disabled')}</span>
+                  )}
+                  <code className="agent-preset-key" data-testid={`agent-preset-key-${agent.presetId}`}>
+                    {agent.presetId}
+                  </code>
+                </div>
+                <p
+                  className="agent-preset-desc"
+                  data-testid={`agent-preset-desc-${agent.presetId}`}
+                  title={agent.description ?? t('settings.agentPresets.descFallback')}
+                >
+                  {agent.description ?? t('settings.agentPresets.descFallback')}
+                </p>
+                <div className="agent-preset-meta" data-testid={`agent-preset-shape-${agent.presetId}`}>
+                  {t('settings.agentPresets.metaSessionShape')}: {shapeLabel(agent)}
+                </div>
+                <button
+                  type="button"
+                  className="settings-badge agent-preset-set-default"
+                  data-testid={`agent-preset-set-default-${agent.presetId}`}
+                  aria-label={t('settings.agentPresets.setAsDefaultFor', { name: agent.name })}
+                  disabled={!workspaceId || isOff(agent) || isDefaultSeat(agent)}
+                  title={workspaceId ? undefined : t('settings.agentPresets.setDefaultNoScope')}
+                  onClick={() => writeDefault(agent.presetId)}
+                >
+                  {t('settings.agentPresets.setAsDefault')}
+                </button>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
-      <p className="settings-agents-note">{t('settings.agentPresets.note')}</p>
+      <p className="settings-agents-note" data-testid="agent-presets-note">
+        {t('settings.agentPresets.note')}
+      </p>
     </section>
   )
 }

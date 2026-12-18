@@ -1,6 +1,7 @@
 # SoForge Harness
 
-SoForge Harness 是一套参照 DeepSeek Harness（DSH）架构范式构建的 AI 工作台工程：
+SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepSeek Harness（DSH）架构范式），
+所有预设 Agent 都支持 Agent Long Task Spec：
 **一套核心执行体，多形态客户端即插即用**——桌面端之外，Web、CLI、平板与手机等
 未来客户端复用同一批核心架构层，各形态只自带自己的 UI 交互层与适配装配，
 不影响工程执行。

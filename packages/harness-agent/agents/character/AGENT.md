@@ -5,6 +5,7 @@ name: 角色智能体
 package: "@soforge/harness-agent"
 plugin: agent-character
 version: 1.0.0
+longTask: {}
 skills:
   - t2i
   - edit

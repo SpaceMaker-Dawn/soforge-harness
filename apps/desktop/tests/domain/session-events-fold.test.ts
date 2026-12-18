@@ -451,3 +451,64 @@ describe('1114 I-04 轮次事件：turn/user／turn/assistant 折叠', () => {
     expect(SESSION_EVENT_TRIM_KINDS).not.toContain('turn/assistant')
   })
 })
+
+/**
+ * Agent Long Task 规范：交付单元/进度事件折叠（`unit`／`progress`）。
+ * 判据：按稳定 key 追加与更新、终态不回退、done/total 由 units 现算、乱序与重放幂等。
+ */
+describe('Agent Long Task 事件：unit／progress 折叠', () => {
+  const unit = (seq: number, key: unknown, status: unknown, title?: unknown) =>
+    event(seq, 'unit', { key, status, ...(title === undefined ? {} : { title }) })
+
+  test('词表收编两枚 kind；未知态不伪造 units', () => {
+    expect(SESSION_EVENT_KINDS).toContain('unit')
+    expect(SESSION_EVENT_KINDS).toContain('progress')
+    expect(projectSession([]).longTask).toEqual({
+      known: false,
+      units: [],
+      total: 0,
+      done: 0,
+      currentKey: null,
+      derivedFromSeq: 0,
+    })
+  })
+
+  test('按稳定 key 追加/更新：done 由 units 现算，终态不回退', () => {
+    const projection = foldSessionEvents([
+      unit(1, 'ch-1', 'running', '第一章'),
+      unit(2, 'ch-2', 'running', '第二章'),
+      unit(3, 'ch-1', 'done'),
+      unit(4, 'ch-1', 'running'),
+      event(5, 'progress', { currentKey: 'ch-2' }),
+    ])
+    expect(projection.longTask).toMatchObject({
+      known: true,
+      total: 2,
+      done: 1,
+      currentKey: 'ch-2',
+      derivedFromSeq: 5,
+    })
+    expect(projection.longTask.units).toEqual([
+      { key: 'ch-1', title: '第一章', status: 'done' },
+      { key: 'ch-2', title: '第二章', status: 'running' },
+    ])
+  })
+
+  test('乱序与重放幂等；脏载荷不炸读路径', () => {
+    const base = [
+      unit(1, 'ch-1', 'running', '第一章'),
+      unit(2, 'ch-1', 'done'),
+      event(3, 'progress', { currentKey: 'ch-1' }),
+    ]
+    const once = foldSessionEvents(base)
+    expect(foldSessionEvents([...base].reverse())).toEqual(once)
+    expect(foldSessionEvents([...base, ...base.map((item) => ({ ...item }))])).toEqual(once)
+    const dirty = foldSessionEvents([
+      unit(1, '', 'done'),
+      unit(2, 'ch-1', 'not-a-status'),
+      event(3, 'progress', { currentKey: 42 }),
+    ])
+    expect(dirty.longTask.units).toEqual([{ key: 'ch-1', title: '', status: 'running' }])
+    expect(dirty.longTask.currentKey).toBe('ch-1')
+  })
+})

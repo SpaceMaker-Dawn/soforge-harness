@@ -1,4 +1,6 @@
 import type {
+  AgentLongTaskPolicy,
+  AgentPresetCarrier,
   AgentPresetRoutingKeywords,
   AgentPresetSessionShape,
 } from '@soforge/harness-protocol'
@@ -43,12 +45,15 @@ import { FURNITURE_STYLES } from './presets/data/furniture/styles.ts'
  * 1102（1099 D-19）：内置智能体身份的**唯一声明点**。
  *
  * 一条记录同时承载过去分散在六面的语义：清单条目（`id`／顺序）、骨架选型与 spec 入参、
- * 可调集与族别禁集、分派词表、描述符投影（`sessionShape`／`routingKeywords`）与
- * `AGENT.md` 镜像锚。`AGENT_PRESET_MANIFEST`、`CALLABLE_PRESET_BANS`、`VISUAL_FAMILY_PRESET_IDS`
- * 与各预设常量全部由本数组派生；`presets/*.ts` 只保留语料出处注释与指向本文件的薄转发。
+ * 分派词表、描述符投影（`sessionShape`／`routingKeywords`）与
+ * `AGENT.md` 镜像锚。1117 I-02 起本文件不再声明可调集与族别禁集；`AGENT_PRESET_MANIFEST`
+ * 与 `AGENT_IDENTITY_PRESETS` 等派生集全部由本数组派生；`presets/*.ts` 只保留语料出处注释与指向本文件的薄转发。
  *
- * 顺序即清单顺序即界面顺序（前 8 枚既有子智能体、尾 7 枚用户面模式角色：1098 的 4 枚 + 1107 的 3 枚）。
- * `sessionShape` 只给 `agent-artist` 自由创作链（1114 D-01：`forms` 随形态轴退场，记录不再声明形态）。
+ * 顺序即清单顺序即界面顺序（前 8 枚 `carrier: 'asset'` 的资产智能体、尾 7 枚用户面模式角色：1098 的 4 枚 + 1107 的 3 枚）。
+ * D-19 词形轴（1117 第六腿）：本文件的描述正文与发给模型的指令不再写「子智能体」，承接方一律称「资产智能体」，
+ * 指代对象就是本文件 `carrier: 'asset'` 的那 8 枚（1117 后它们塌成角色技能，在「技能管理」槽逐条列示）。
+ * `sessionShape` 现读 15 枚全为 `plan`（1126：`agent-artist` 并链改走 `runAgentLoop`；free-create 链保留休眠）；
+ * 15 枚全部声明 `longTask`（14 枚 `{}`，`agent-novelist` 四键值）；1114 D-01：`forms` 随形态轴退场，记录不再声明形态。
  * `routingKeywords` 的 `object`／`context` 两档权重由渲染层规则常量持有（2／1），这里只承载词面。
  */
 
@@ -139,14 +144,6 @@ export const ARTIST_REFINE_FIELDS: readonly FieldSpec[] = [
 
 // ---------------------------------------------------------------- 记录类型
 
-export type AgentIdentityFamily =
-  | 'visual'
-  | 'ecommerce'
-  | 'food'
-  | 'furniture'
-  | 'orchestration'
-  | 'artist'
-
 /** 六份骨架工厂的选型名（不得新开第七份）。 */
 export type AgentIdentitySkeleton =
   | 'createVisualPreset'
@@ -156,20 +153,26 @@ export type AgentIdentitySkeleton =
   | 'createOrchestrationPreset'
   | 'createArtistPreset'
 
-type SpecBody<T> = Omit<T, 'presetId' | 'name' | 'description' | 'callablePresets'>
+type SpecBody<T> = Omit<T, 'presetId' | 'name' | 'description'>
 
 interface AgentIdentityRecordBase {
   readonly id: string
   readonly name: string
   readonly description: string
-  readonly family: AgentIdentityFamily
   /** 会话链形态：`plan` 走计划事件链，`free-create` 走自由创作链；与 1114 D-01 退场的运行形态轴无关。 */
   readonly sessionShape: AgentPresetSessionShape
+  /**
+   * 1117 第三批：承载形态归属（两值闭集，见协议的 `AgentPresetCarrier`）——
+   * `dedicated` 专项能力预设，`asset` 资产预设（后续 I-06…I-16 改由目录技能承载）。
+   * 记录逐枚必填：本表是设置中心分区的唯一真值源，渲染层不得另立清单。
+   */
+  readonly carrier: AgentPresetCarrier
+  /**
+   * Agent Long Task 规范（`DESIGN-LONG-TASK-SPEC`）预设级覆写位；缺省即内置默认，
+   * 声明时由 `longTaskPolicyProblems` 校验、装载器投影到描述符同键。
+   */
+  readonly longTask?: AgentLongTaskPolicy
   readonly skeleton: AgentIdentitySkeleton
-  /** 所属族别禁集：声明可调集时按族成员整体排除（新 id 归族即自动受禁）。 */
-  readonly banFamilies: readonly AgentIdentityFamily[]
-  /** 族别默认集之外的显式可调集；`null` = 本记录不声明可调集。 */
-  readonly callableOverride: readonly string[] | null
   /** 1106 AUTH-2：该预设运行前必须有非空用户输入载荷；仅声明该规则的记录写 `true`，其余缺省。 */
   readonly payloadRequired?: boolean
   readonly routingKeywords: AgentPresetRoutingKeywords
@@ -210,8 +213,9 @@ export const AGENT_IDENTITY_RECORDS = [
     id: 'agent-character',
     name: '角色智能体',
     description: '从小说章节提取或从零创作角色设定，调用文生图生成角色主图，并按需生成细节设定图。',
-    family: 'visual',
     sessionShape: 'plan',
+    carrier: 'asset',
+    longTask: {},
     skeleton: 'createVisualPreset',
     spec: {
       topic: '角色',
@@ -224,8 +228,6 @@ export const AGENT_IDENTITY_RECORDS = [
       promptFallback: '高质量角色概念立绘，完整人物形象，清晰五官与服饰细节，纯色背景，概念设计光影',
     },
     // 角色立绘即主体主图，细节设定图按 detailPrompt 局部细化（服饰纹样、配饰、武器结构）。
-    banFamilies: [],
-    callableOverride: null,
     /**
      * 可溯源（character 独占）：立绘 / 肖像 / 身份 / 发型 / 纹样 / 角色设定 / 人物设定 / 五官 / 服饰纹样
      *   出处：packages/harness-agent/src/presets/character.ts、agents/character/AGENT.md
@@ -243,8 +245,9 @@ export const AGENT_IDENTITY_RECORDS = [
     id: 'agent-scene',
     name: '场景智能体',
     description: '从小说章节提取或从零创作场景设定，调用文生图生成场景主图，并按需生成细节设定图。',
-    family: 'visual',
     sessionShape: 'plan',
+    carrier: 'asset',
+    longTask: {},
     skeleton: 'createVisualPreset',
     spec: {
       topic: '场景',
@@ -256,8 +259,6 @@ export const AGENT_IDENTITY_RECORDS = [
       detailPromptHint: '在场景主图上强化的局部材质、建筑结构或氛围细节',
       promptFallback: '高质量场景概念设定图，恢弘环境与标志性建筑，电影感构图，体积光与丰富材质细节',
     },
-    banFamilies: [],
-    callableOverride: null,
     /**
      * 可溯源（scene 独占，全靠 c+ 补齐的 4 条）：陈设 / 标志性元素 / 世界观设定 / 组图
      *   出处：packages/harness-agent/agents/scene/AGENT.md、src/presets/scene.ts
@@ -275,8 +276,9 @@ export const AGENT_IDENTITY_RECORDS = [
     id: 'agent-monster',
     name: '怪物智能体',
     description: '从小说章节提取或从零创作怪物设定，调用文生图生成怪物主图，并按需生成细节设定图。',
-    family: 'visual',
     sessionShape: 'plan',
+    carrier: 'asset',
+    longTask: {},
     skeleton: 'createVisualPreset',
     spec: {
       topic: '怪物',
@@ -288,8 +290,6 @@ export const AGENT_IDENTITY_RECORDS = [
       detailPromptHint: '怪物局部细节：头部、爪牙、体表纹理或能力特效',
       promptFallback: '高质量怪物概念设定图，完整生物形态，体型与辨识特征清晰，中立纯色背景，概念设计光影',
     },
-    banFamilies: [],
-    callableOverride: null,
     /**
      * 可溯源（monster 独占）：亡灵 / 妖兽 / 辨识特征 / 习性 / 物种 / 体表 / 体型比例
      *   出处：packages/harness-agent/agents/monster/AGENT.md、src/presets/monster.ts
@@ -307,8 +307,9 @@ export const AGENT_IDENTITY_RECORDS = [
     id: 'agent-weapon',
     name: '武器智能体',
     description: '从小说章节提取或从零创作武器设定，调用文生图生成武器主图，并按需生成细节设定图。',
-    family: 'visual',
     sessionShape: 'plan',
+    carrier: 'asset',
+    longTask: {},
     skeleton: 'createVisualPreset',
     spec: {
       topic: '武器',
@@ -320,8 +321,6 @@ export const AGENT_IDENTITY_RECORDS = [
       detailPromptHint: '武器局部细节：刃面纹理、握柄、机括、铭文或发光特效',
       promptFallback: '高质量武器概念设定图，完整武器结构与材质表现，三分之四视角，纯净背景，棚拍光线，细节丰富',
     },
-    banFamilies: [],
-    callableOverride: null,
     /**
      * 可溯源（weapon 独占）：弓 / 枪械 / 道具设定 / 机括 / 刃面 / 握柄 / 铭文
      *   出处：packages/harness-agent/agents/weapon/AGENT.md、src/presets/weapon.ts
@@ -338,8 +337,9 @@ export const AGENT_IDENTITY_RECORDS = [
     id: 'agent-vehicle',
     name: '载具智能体',
     description: '从小说章节提取或从零创作载具设定，调用文生图生成载具主图，并按需生成细节设定图。',
-    family: 'visual',
     sessionShape: 'plan',
+    carrier: 'asset',
+    longTask: {},
     skeleton: 'createVisualPreset',
     spec: {
       topic: '载具',
@@ -351,8 +351,6 @@ export const AGENT_IDENTITY_RECORDS = [
       detailPromptHint: '载具局部细节：驾驶舱、引擎、装甲、武器挂载或涂装标识',
       promptFallback: '高质量载具概念设定图，完整载具结构与工业设计细节，三分之四视角，纯净背景，棚拍光线，细节丰富',
     },
-    banFamilies: [],
-    callableOverride: null,
     /**
      * 可溯源（vehicle 独占）：飞船 / 涂装 / 引擎 / 驾驶舱 / 挂载 / 武装 / 机甲 / 装甲 / 工业设计
      *   出处：packages/harness-agent/agents/vehicle/AGENT.md、src/presets/vehicle.ts
@@ -371,8 +369,9 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '电商智能体',
     description:
       '按平台规范与商品类目生成商品详情页配图：识别投放平台与类目，输出白底主图、场景图与卖点图（无字底图，文案后期添加）。',
-    family: 'ecommerce',
     sessionShape: 'plan',
+    carrier: 'asset',
+    longTask: {},
     skeleton: 'createCommercePreset',
     spec: {
       categories: ECOMMERCE_CATEGORIES,
@@ -387,8 +386,6 @@ export const AGENT_IDENTITY_RECORDS = [
         instructionPlaceholder: '需求：平台 京东；类目 蓝牙耳机；人群 通勤白领；卖点 降噪与续航',
       },
     },
-    banFamilies: [],
-    callableOverride: null,
     /**
      * 可溯源（ecommerce 独占）：详情页 / SKU / 天猫 / 淘宝 / 拼多多 / 卖点图 / 投放 / 平台档案 / 竖屏 / 连衣裙 / 智能手表 / 空气炸锅
      *   出处：packages/harness-agent/agents/ecommerce/AGENT.md、src/presets/ecommerce.ts、
@@ -408,8 +405,9 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '食品智能体',
     description:
       '为点餐系统生成餐品配图：识别菜品形态、风味区与点餐渠道，输出菜品主图、质感特写与套餐场景图（无字底图，菜名价格后期添加）。',
-    family: 'food',
     sessionShape: 'plan',
+    carrier: 'asset',
+    longTask: {},
     skeleton: 'createMenuPreset',
     spec: {
       forms: FOOD_FORMS,
@@ -432,8 +430,6 @@ export const AGENT_IDENTITY_RECORDS = [
         instructionPlaceholder: '需求：菜名 水煮鱼；渠道 外卖平台；口味 中辣；份量 分享装（大盆）；器皿 深盘',
       },
     },
-    banFamilies: [],
-    callableOverride: null,
     /**
      * 可溯源（food 独占，词库最厚）：菜单 / 餐品 / 点餐 / 饮品 / 甜点 / 风味 / 食材 / 火候 / 摆盘 / 菜系
      *   + 套餐 / 器皿 / 菜名 / 断面 / 份量 / 质感特写 / 小碟 / 汤碗 / 竹笼蒸屉 / 小程序点餐 / 团购海报
@@ -453,8 +449,9 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '家具智能体',
     description:
       '为家具商品系统生成配图：识别家具形态、空间、风格与材质，输出白底主图、空间场景图、材质细节与成套系列图（无字底图，尺寸与文案后期添加）。',
-    family: 'furniture',
     sessionShape: 'plan',
+    carrier: 'asset',
+    longTask: {},
     skeleton: 'createFurniturePreset',
     spec: {
       forms: FURNITURE_FORMS,
@@ -480,8 +477,6 @@ export const AGENT_IDENTITY_RECORDS = [
         instructionPlaceholder: '需求：L 型转角真皮沙发；空间 客厅；风格 意式极简；材质 头层牛皮+黑钛；渠道 电商主图',
       },
     },
-    banFamilies: [],
-    callableOverride: null,
     /**
      * 可溯源（furniture 独占）：桌椅 / 柜 / 软装 / 户型 / 北欧 / 原木
      *   + 床垫 / 衣柜 / 抽屉 / 拉手 / 布艺 / 胡桃 / 藤编 / 封边 / 岩板 / 软包 / 硬装 / 纱帘 / 高低床 / 吧凳 / 适老 / 社媒种草图 / 主卧 / 奶油风
@@ -501,9 +496,10 @@ export const AGENT_IDENTITY_RECORDS = [
     id: 'agent-script',
     name: '剧本统筹智能体',
     description:
-      '拆解小说章节或既有剧本，给出爆款拆解结论、设定基线与候选清单，供可点名的子智能体接手画面；不产出图片。',
-    family: 'orchestration',
+      '拆解小说章节或既有剧本，给出爆款拆解结论、设定基线与候选清单，供接手画面的资产智能体逐条取用；不产出图片。',
     sessionShape: 'plan',
+    carrier: 'dedicated',
+    longTask: {},
     skeleton: 'createOrchestrationPreset',
     spec: {
       first: {
@@ -549,17 +545,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
         instructionPlaceholder: '粘贴小说章节、已有剧本或竞品片段：可以只给关键几场，长文本更利于定位钩子。',
       },
     },
-    banFamilies: ['ecommerce'],
-    // 1098 R-04：集合按 docs/news/02 §2 的调度矩阵转写（默认 5 员 + 2 员显式点名，ecommerce 不进）。
-    callableOverride: [
-      'agent-character',
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-      'agent-food',
-      'agent-furniture',
-    ],
     /**
      * 可溯源（script 独占）：爆款拆解 / 候选清单 / 拆解结论 / 钩子 / 转折点 / 悬念
      *   出处：packages/harness-agent/src/presets/script.ts、agents/script/AGENT.md
@@ -576,10 +561,11 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     id: 'agent-storyboard',
     name: '分镜统筹智能体',
     description:
-      '按创作指令给出设定要点与分镜表，逐镜产出镜头提示词与拍摄理由，供可点名的子智能体接手成图；不产出图片。',
-    family: 'orchestration',
+      '按创作指令给出设定要点与分镜表，逐镜产出镜头提示词与拍摄理由，供接手成图的资产智能体按镜取用；不产出图片。',
     payloadRequired: true,
     sessionShape: 'plan',
+    carrier: 'dedicated',
+    longTask: {},
     skeleton: 'createOrchestrationPreset',
     spec: {
       first: {
@@ -604,7 +590,7 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
 - 镜号与画幅；
 - 镜头提示词（中文，60词以内，写清主体、景别、视角与基调）；
 - 一句拍摄理由；
-- 该镜建议点名哪一位子智能体——只是建议顺序，不构成执行步骤。
+- 该镜建议点名哪一位资产智能体接手出图——只是建议顺序，不构成执行步骤。
 
 分镜脚本骨架：
 {{steps.brief.text}}`,
@@ -615,17 +601,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
           '指令：边城第 3 集；主角视觉锚 红色斗篷；画幅 9:16；先立边境集市的空间，再让人物入场。',
       },
     },
-    banFamilies: ['ecommerce'],
-    // 1098 R-04：同角色 1 的成员集，但 scene 优先（DESIGN §5.13 首镜规则）；ecommerce 不进。
-    callableOverride: [
-      'agent-scene',
-      'agent-character',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-      'agent-food',
-      'agent-furniture',
-    ],
     /**
      * 可溯源（storyboard 独占）：分镜表 / 分镜脚本 / 镜头提示词 / 首镜 / 镜号 / 画幅
      *   出处：packages/harness-agent/src/presets/storyboard.ts、agents/storyboard/AGENT.md
@@ -641,13 +616,14 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     id: 'agent-artist',
     name: '原画智能体',
     description:
-      '先分析用户的一句糙词，给出含正向、反向提示词与成图说明的建议卡，确认后出一张能直接用的单张成图；有改图要求时再按说明改图。',
-    family: 'artist',
+      '先把用户的糙词整理成出图方案（正向／反向提示词与成图说明），再按需调用文生图生成一张能直接用的单张成图；有改图要求时以成图为参考按说明改图。',
     payloadRequired: true,
-    sessionShape: 'free-create',
+    sessionShape: 'plan',
+    carrier: 'dedicated',
+    longTask: {},
     skeleton: 'createArtistPreset',
     spec: {
-      refineSystem: '你是资深的原画提示词工程师与画面评审。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
+      refineSystem: '你是资深原画提示词工程师与画面评审，先简要给出出图方案（正向／反向提示词与成图说明），再按需调用图像工具产出单张成图，不产出成套图组。',
       fields: ARTIST_REFINE_FIELDS,
       mainPromptHint: '写清主体、构图、风格与光线，保留用户原话里的意图',
       revisePromptHint: '只写要改的那一处局部，以已产出的成图为参考',
@@ -659,17 +635,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
         instructionPlaceholder: '需求：一张雪夜城门的高落差俯视图，人物只有剪影，主体占画面三分之二。',
       },
     },
-    banFamilies: ['ecommerce'],
-    // 1098 R-04：7 员全部显式点名、无默认顺序；ecommerce 不进（docs/news/01 §6.1 的 D-01 定案）。
-    callableOverride: [
-      'agent-character',
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-      'agent-food',
-      'agent-furniture',
-    ],
     /**
      * 可溯源（artist 独占）：单张成图 / 成图说明 / 改图要求 / 糙词 / 改写说明 / 按说明改图
      *   出处：packages/harness-agent/src/presets/artist.ts、agents/artist/AGENT.md、
@@ -688,8 +653,9 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     name: '网店运营智能体',
     description:
       '读商品资料先定平台与类目，按类目换位判定由哪一员主力交付，产出成套图规范、留白位清单与运营结论；不产出图片。',
-    family: 'orchestration',
     sessionShape: 'plan',
+    carrier: 'dedicated',
+    longTask: {},
     skeleton: 'createOrchestrationPreset',
     spec: {
       first: {
@@ -724,9 +690,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
         instructionPlaceholder: '粘贴商品标题、卖点、规格与目标渠道：资料越全，类目换位判定越稳。',
       },
     },
-    banFamilies: ['visual'],
-    // 1098 R-04：商业配图族三员同级（docs/news/02 §2 角色 4 列）；视觉族五员按 `banFamilies` 派生硬禁。
-    callableOverride: ['agent-food', 'agent-furniture', 'agent-ecommerce'],
     /**
      * 可溯源（retail-ops 独占）：图规范 / 运营结论 / 类目换位 / 归属三选一 / 留白位 / 换位判定
      *   出处：packages/harness-agent/src/presets/retail-ops.ts、agents/retail-ops/AGENT.md
@@ -742,9 +705,10 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     id: 'agent-video-blogger',
     name: '视频博主智能体',
     description:
-      '读账号现状与热点素材，给出起号路线、选题排期、开场抓手与更新节奏，并把封面与画面口径交给可点名的子智能体接手；不产出图片。',
-    family: 'orchestration',
+      '读账号现状与热点素材，给出起号路线、选题排期、开场抓手与更新节奏，并把封面与画面口径交给接手出图的资产智能体；不产出图片。',
     sessionShape: 'plan',
+    carrier: 'dedicated',
+    longTask: {},
     skeleton: 'createOrchestrationPreset',
     spec: {
       first: {
@@ -789,18 +753,6 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
         instructionPlaceholder: '粘贴账号数据、对标片段与在跟的热点素材：素材越具体，起号路线与选题排期越稳。',
       },
     },
-    banFamilies: [],
-    // 1107：本角色只作调用方，可调集取八员资产子智能体（按本文件的记录声明序，不挂回既有角色）。
-    callableOverride: [
-      'agent-character',
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-      'agent-ecommerce',
-      'agent-food',
-      'agent-furniture',
-    ],
     /**
      * 可溯源（video-blogger 独占）：起号路线 / 选题排期 / 更新节奏 / 账号现状 / 开场抓手 / 长线选题
      *   出处：packages/harness-agent/src/presets/video-blogger.ts、agents/video-blogger/AGENT.md
@@ -818,10 +770,11 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     id: 'agent-ad-creative',
     name: '广告创意智能体',
     description:
-      '按广告创作指令先定创意概念与主视觉方向，给出广告脚本骨架与逐条画面口径建议，供可点名的子智能体接手成图；不产出图片。',
-    family: 'orchestration',
+      '按广告创作指令先定创意概念与主视觉方向，给出广告脚本骨架与逐条画面口径建议，供接手成图的资产智能体逐条取用；不产出图片。',
     payloadRequired: true,
     sessionShape: 'plan',
+    carrier: 'dedicated',
+    longTask: {},
     skeleton: 'createOrchestrationPreset',
     spec: {
       first: {
@@ -846,7 +799,7 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
 - 广告脚本条目与时长或尺寸口径；
 - 该条的画面口径建议（主体、视角、底色与文字避让区）；
 - 一句创意理由；
-- 该条建议点名哪一位子智能体——只是建议顺序，不构成执行步骤。
+- 该条建议点名哪一位资产智能体接手出图——只是建议顺序，不构成执行步骤。
 
 创意概念：
 {{steps.concept.text}}`,
@@ -857,9 +810,6 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
           '指令：新款便携榨汁杯；主打一人食；尺寸 9:16 与 1:1；先立产品本体，再给使用瞬间。',
       },
     },
-    banFamilies: ['visual'],
-    // 1107：照 `agent-retail-ops` 的商业族同级写法——三员同级、无优先级；视觉族五员按族别禁集硬禁。
-    callableOverride: ['agent-ecommerce', 'agent-food', 'agent-furniture'],
     /**
      * 可溯源（ad-creative 独占）：创意概念 / 主视觉方向 / 广告脚本 / 广告创意 / 产品视觉广告 / 卖点提炼
      *   出处：packages/harness-agent/src/presets/ad-creative.ts、agents/ad-creative/AGENT.md
@@ -878,10 +828,17 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     id: 'agent-novelist',
     name: '小说创作智能体',
     description:
-      '按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，给出开篇样章与设定要点清单，供可点名的子智能体接手设定图；不产出图片。',
-    family: 'orchestration',
+      '按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，给出开篇样章与设定要点清单，供接手设定图的资产智能体逐条取用；不产出图片。',
     payloadRequired: true,
     sessionShape: 'plan',
+    carrier: 'dedicated',
+    // Agent Long Task 规范：小说创作的长跑样板——按章为交付单元、只读章节落点目录、逐单元回喂进度。
+    longTask: {
+      maxTurns: 18,
+      unitChars: 1200,
+      readScope: ['outputs/articles'],
+      progressMode: 'unit',
+    },
     skeleton: 'createOrchestrationPreset',
     spec: {
       first: {
@@ -904,7 +861,7 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
         system: '你是资深的网文开篇作者与设定要点整理者。给样章与要点清单，逐条建议点名接手方。',
         instruction: `请按故事骨架产出两份内容：
 一、开篇样章：第一章正文片段（800 字以内），结尾留追更位；
-二、设定要点清单：世界观要点、人物弧线落点、地点与器物条目，逐条建议点名哪一位子智能体出设定图——只是建议顺序，不构成执行步骤。
+二、设定要点清单：世界观要点、人物弧线落点、地点与器物条目，逐条建议点名哪一位资产智能体出设定图——只是建议顺序，不构成执行步骤。
 
 需要交付整章正文时（用户点名要某一章，或确认骨架后要求成稿），按章节结构逐章调用 write_article：path 取章节标题、content 为该章正文，一次一章；写完在回答里只报文件名与一句话摘要，不把整章正文回贴在对话里。
 
@@ -918,15 +875,6 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
         instructionPlaceholder: '指令：都市异能长篇连载；主角是失忆的调解员；前三章要立住金手指与对手。',
       },
     },
-    banFamilies: ['ecommerce'],
-    // 1107：本角色的交付面是文本与设定，可调集取视觉族五员（与 agent-script 的默认五员同序）；ecommerce 按族别禁集硬禁。
-    callableOverride: [
-      'agent-character',
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-    ],
     /**
      * 可溯源（novelist 独占）：开篇样章 / 故事线 / 章节结构 / 人物弧线 / 爆火小说 / 长短篇
      *   出处：packages/harness-agent/src/presets/novelist.ts、agents/novelist/AGENT.md
@@ -944,23 +892,6 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
 
 export type AgentIdentityId = (typeof AGENT_IDENTITY_RECORDS)[number]['id']
 
-/** 视觉族名册（记录声明序；`agent-retail-ops` 的族别禁集按此派生）。 */
-export const VISUAL_FAMILY_PRESET_IDS: readonly AgentIdentityId[] = AGENT_IDENTITY_RECORDS.filter(
-  (record) => record.family === 'visual',
-).map((record) => record.id)
-
-/**
- * 逐角色的族别禁集：由 `banFamilies` 与记录族属派生，不再按 id 点名——
- * 新身份归入被禁族即自动受禁，删族或改族只动记录一处。
- * 键集＝声明了可调集的角色；表外角色不判禁集（缺省即无禁集）。
- */
-export const CALLABLE_PRESET_BANS: Readonly<Record<string, readonly AgentIdentityId[]>> = Object.fromEntries(
-  AGENT_IDENTITY_RECORDS.filter((record) => record.banFamilies.length > 0).map((record) => {
-    const bannedFamilies = new Set<AgentIdentityFamily>(record.banFamilies)
-    return [record.id, AGENT_IDENTITY_RECORDS.filter((other) => bannedFamilies.has(other.family)).map((other) => other.id)]
-  }),
-)
-
 function presetSpecBody(record: AgentIdentityRecord): Record<string, unknown> {
   const common = { presetId: record.id, name: record.name, description: record.description }
   switch (record.skeleton) {
@@ -973,9 +904,9 @@ function presetSpecBody(record: AgentIdentityRecord): Record<string, unknown> {
     case 'createFurniturePreset':
       return { ...common, ...record.spec }
     case 'createOrchestrationPreset':
-      return { ...common, ...record.spec, ...(record.callableOverride ? { callablePresets: record.callableOverride } : {}) }
+      return { ...common, ...record.spec }
     case 'createArtistPreset':
-      return { ...common, ...record.spec, ...(record.callableOverride ? { callablePresets: record.callableOverride } : {}) }
+      return { ...common, ...record.spec }
   }
 }
 
@@ -998,7 +929,7 @@ function createPresetOf(record: AgentIdentityRecord): AgentPreset {
 }
 
 /**
- * 描述符投影：`forms`／`sessionShape`／`routingKeywords` 直取记录字段。
+ * 描述符投影：`sessionShape`／`routingKeywords`／`carrier` 直取记录字段。
  * 装配后描述符与记录零漂移，渲染层只经 `agents:list` 读取这份投影。
  */
 function withDescriptorProjection(preset: AgentPreset, record: AgentIdentityRecord): AgentPreset {
@@ -1008,7 +939,9 @@ function withDescriptorProjection(preset: AgentPreset, record: AgentIdentityReco
       ...preset.descriptor,
       sessionShape: record.sessionShape,
       routingKeywords: record.routingKeywords,
+      carrier: record.carrier,
       ...(record.payloadRequired === true ? { payloadRequired: true } : {}),
+      ...(record.longTask ? { longTask: record.longTask } : {}),
     },
   }
 }

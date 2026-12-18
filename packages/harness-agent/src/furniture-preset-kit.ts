@@ -120,7 +120,7 @@ export interface FurniturePresetSpec {
   /** 结构化信息字段词表（顺序即界面展示顺序） */
   infoFields: readonly FieldSpec[]
   heroPromptFallback: string
-  /** 输入位文案（预设自带，不走六语词条） */
+  /** 输入位文案（预设自带，不走三语词条） */
   inputHints: {
     createLabel: string
     instructionPlaceholder: string

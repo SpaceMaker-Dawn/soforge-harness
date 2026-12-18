@@ -1,23 +1,23 @@
-import type { AppLocale } from '@desktop/shared/ipc'
-import { isAppLocale } from '@desktop/shared/ipc'
 import type { Translator } from '@core'
 import { prefsService } from './prefs'
 import { platformService } from './platform'
 import { createStore, useStore } from '../store'
 import zhCNDesktop from '../../locales/zh-CN/desktop.json'
 import zhCNWorkspace from '../../locales/zh-CN/workspace.json'
-import zhTWDesktop from '../../locales/zh-TW/desktop.json'
-import zhTWWorkspace from '../../locales/zh-TW/workspace.json'
 import enUSDesktop from '../../locales/en-US/desktop.json'
 import enUSWorkspace from '../../locales/en-US/workspace.json'
-import jaJPDesktop from '../../locales/ja-JP/desktop.json'
-import jaJPWorkspace from '../../locales/ja-JP/workspace.json'
 import koKRDesktop from '../../locales/ko-KR/desktop.json'
 import koKRWorkspace from '../../locales/ko-KR/workspace.json'
-import deDEDesktop from '../../locales/de-DE/desktop.json'
-import deDEWorkspace from '../../locales/de-DE/workspace.json'
 
-export type DesktopLocale = AppLocale
+/**
+ * 1118 · 语言适配面由六语收敛为三语（zh-CN / en-US / ko-KR），其余档位后续需要时再补。
+ *
+ * 协议侧 `AppLocale` 仍是六值闭集（`packages/harness-protocol/**` 不在本批射程），故这里
+ * **不再取别名**，而是显式收窄成本表：`isDesktopLocale` 随之按三语判定，读回历史档位
+ * （老存档里的 `ja-JP` / `de-DE` / `zh-TW`）会落回 `zh-CN`，而不是拿到一枚没有词条的档位。
+ */
+export const desktopLocales = ['zh-CN', 'en-US', 'ko-KR'] as const
+export type DesktopLocale = (typeof desktopLocales)[number]
 
 export interface DesktopLocaleOption {
   id: DesktopLocale
@@ -26,22 +26,16 @@ export interface DesktopLocaleOption {
 
 export const desktopLocaleOptions: readonly DesktopLocaleOption[] = [
   { id: 'zh-CN', label: '简体中文' },
-  { id: 'zh-TW', label: '繁體中文' },
   { id: 'en-US', label: 'English' },
-  { id: 'ja-JP', label: '日本語' },
   { id: 'ko-KR', label: '한국어' },
-  { id: 'de-DE', label: 'Deutsch' },
 ]
 
 export const desktopLocaleStorageKey = 'locale'
 
 const htmlLang: Record<DesktopLocale, string> = {
   'zh-CN': 'zh-CN',
-  'zh-TW': 'zh-Hant',
   'en-US': 'en',
-  'ja-JP': 'ja',
   'ko-KR': 'ko',
-  'de-DE': 'de',
 }
 
 type LocaleMessages = Record<string, unknown>
@@ -61,11 +55,8 @@ function buildLocaleMessages(
 
 const messages: Record<DesktopLocale, LocaleMessages> = {
   'zh-CN': buildLocaleMessages(zhCNWorkspace, zhCNDesktop),
-  'zh-TW': buildLocaleMessages(zhTWWorkspace, zhTWDesktop),
   'en-US': buildLocaleMessages(enUSWorkspace, enUSDesktop),
-  'ja-JP': buildLocaleMessages(jaJPWorkspace, jaJPDesktop),
   'ko-KR': buildLocaleMessages(koKRWorkspace, koKRDesktop),
-  'de-DE': buildLocaleMessages(deDEWorkspace, deDEDesktop),
 }
 
 export const localeStore = createStore<DesktopLocale>('zh-CN')
@@ -146,8 +137,9 @@ export function translate(
   return key
 }
 
+/** 刻意不走协议的 `isAppLocale`（那份闭集仍认六值）：否则历史存档档位会被判合法却取不到词条 */
 export function isDesktopLocale(value: string | null | undefined): value is DesktopLocale {
-  return isAppLocale(value)
+  return typeof value === 'string' && (desktopLocales as readonly string[]).includes(value)
 }
 
 export function readDesktopLocale(): DesktopLocale {

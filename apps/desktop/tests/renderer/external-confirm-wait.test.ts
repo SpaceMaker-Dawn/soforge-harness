@@ -17,15 +17,15 @@ import {
  * 本批工作树先改成固定 2 分钟，两者都不该由我们单方面定 ⇒ 开三档 `never` / `5m`（默认）/ `2m`
  * 交给用户在设置页选。运行侧的行为差异由
  * `host/tests/main/confirm-external-wait.test.ts` 钉（三档预算、`never` 不结算、非法回落默认档）；
- * 本文件钉的是**六语词条**与**接线链**——这条链有七枚落点（protocol → app-ipc → preload →
- * platform → services/desktop → SettingsGeneralPanel → 六语 desktop.json），
+ * 本文件钉的是**三语词条**与**接线链**——这条链有七枚落点（protocol → app-ipc → preload →
+ * platform → services/desktop → SettingsGeneralPanel → 三语 desktop.json），
  * 少接一环的表现是「设置项改了但弹框预算不变」，肉眼看不出来，故逐枚上源码锁。
  *
  * 断言一律写「全路径 + 符号名 + 原文串」，不钉行号：写入面当时做过行中性设计
  * （`SettingsGeneralPanel.tsx` 的确认偏好区、`desktop-ipc.ts` 的字面量末尾、`services/desktop.ts` 一带曾被文档行锚钉住）。
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE'] as const
+const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 /** 与 `EXTERNAL_CONFIRM_WAITS` 同序：新增一档必须同时补 `wait<档>` 词条；1106 AUTH-1 起再加只读徽标五键（`policy*`） */
 const COPY_KEYS = [
   'title',
@@ -45,11 +45,8 @@ const COPY_KEYS = [
 /** 各语种的「永等会占住宿主队列」定稿短语（红：文案必须让用户知情选择，不许只说「一直等待」） */
 const RISK_MARK: Record<string, string> = {
   'zh-CN': '宿主队列',
-  'zh-TW': '宿主佇列',
   'en-US': 'host queue',
-  'ja-JP': 'ホストのキュー',
   'ko-KR': '호스트 대기열',
-  'de-DE': 'Host-Warteschlange',
 }
 
 /** zh-CN 母本定稿句（与工单同址：改文案要回到 1097 那一节，不许就地润色） */
@@ -94,7 +91,7 @@ const DESKTOP_SVC = read('apps/desktop/src/renderer/src/services/desktop.ts')
 const PREFS = read('host/src/main/confirm-prefs.ts')
 const NATIVE = read('host/src/main/bindings/confirm-native.ts')
 
-describe('1097 第 14 轮 · externalConfirm 六语词条', () => {
+describe('1097 第 14 轮 · externalConfirm 三语词条', () => {
   test('档位枚值与词条键一一对应：三档、默认 `5m`，且枚值表恰三枚', () => {
     expect(EXTERNAL_CONFIRM_WAITS).toEqual(['never', '5m', '2m'])
     expect(DEFAULT_EXTERNAL_CONFIRM_WAIT).toBe('5m')
@@ -107,7 +104,7 @@ describe('1097 第 14 轮 · externalConfirm 六语词条', () => {
     }
   })
 
-  test('六语种键集逐字相同、恰 COPY_KEYS 十二枚，且无空串（漏一门语言当场红，不靠肉眼比对）', () => {
+  test('三语种键集逐字相同、恰 COPY_KEYS 十二枚，且无空串（漏一门语言当场红，不靠肉眼比对）', () => {
     const reference = [...COPY_KEYS].sort()
     for (const locale of LOCALES) {
       expect(Object.keys(GROUPS[locale]).sort(), locale).toEqual(reference)
@@ -128,7 +125,7 @@ describe('1097 第 14 轮 · externalConfirm 六语词条', () => {
     }
   })
 
-  test('永等档的风险知情说明六语齐备（红：占住宿主队列必须写出来）', () => {
+  test('永等档的风险知情说明三语齐备（红：占住宿主队列必须写出来）', () => {
     for (const locale of LOCALES) {
       expect(GROUPS[locale].waitDesc, `${locale} 的 waitDesc 缺风险说明`).toContain(RISK_MARK[locale])
     }

@@ -887,6 +887,58 @@ body[data-view='signin'] .engine-status i {
   color: #fff;
 }
 
+/* 1115 R-01/D-03：内容区被故障替换后的留场错误卡；正常态不渲染这些类。
+   颜色全部取既有语义令牌，栏高沿用 --window-bar-h（K-4：兜底面不得自带一套皮）。 */
+.render-failure {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  margin: auto;
+  max-width: 560px;
+  padding: 18px 20px;
+  border: 1px solid rgba(var(--line-3-rgb), 0.5);
+  border-left: 2px solid var(--warning-5, #d48806);
+  border-radius: 10px;
+  background: rgba(var(--panel-rgb), 0.72);
+  color: var(--fg);
+}
+
+.render-failure-title {
+  margin: 0;
+  font-size: 14px;
+}
+
+.render-failure-detail {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.render-failure-hint,
+.render-failure-fallback {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-2);
+  overflow-wrap: anywhere;
+}
+
+.render-failure-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* 1115 R-09：连挂载节点都没有时（React 无从渲染）由 main.tsx 直接写入的静态说明 */
+.boot-failure {
+  margin: var(--window-bar-h) auto 0;
+  padding: 12px 16px;
+  font-size: 12px;
+  color: var(--fg);
+}
+
 .window-body {
   position: relative;
   display: flex;
@@ -4986,59 +5038,6 @@ html[data-theme-style='daylight'] .sf-site .login-qr-mask {
   font-size: 10px;
 }
 
-/* 1106 遗留缺陷（1109 补）：「智能体管理」页的可调子智能体段类名此前零规则
-   ——1106 落码时只有类名没有样式，验收报为「零间距连排」。此处补齐：容器换行留距、
-   条目做成细边胶囊、id 与未知标记走等宽小字，配色只用既有 token（--muted / --muted-2 / --line-soft）。 */
-.settings-agents-callable {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin-top: 4px;
-  color: var(--muted-2);
-  font-size: 10.5px;
-}
-
-.settings-agents-callable-title {
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-
-.settings-agents-callable-list {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-}
-
-.settings-agents-callable-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border: 1px solid var(--line-soft);
-  border-radius: 999px;
-  color: var(--muted);
-}
-
-.settings-agents-callable-id,
-.settings-agents-callable-unknown {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--muted-2);
-}
-
-.settings-agents-callable-empty {
-  font-size: 10px;
-  color: var(--muted-2);
-}
-
-.settings-agents-callable-hint {
-  font-size: 10px;
-  color: var(--muted-2);
-}
-
 .settings-agents-toggle {
   display: inline-flex;
   align-items: center;
@@ -5694,7 +5693,7 @@ body:has(.so-modal-overlay) .so-select__menu {
   }
 }
 
-/* D-16-01（第 16 轮实拍）：三档 desc 六语 18 行原样继承 `.composer-add-item small` 的
+/* D-16-01（第 16 轮实拍，档位集当时为六语；1118 收敛后为三语）：三档 desc 原样继承 `.composer-add-item small` 的
  * nowrap + ellipsis ⇒ 全部截成半句。这里只覆写档位弹层（不动 1094「+」菜单的单行形制）：
  * 说明行允许折到两行、超两行才截断（全文另有 `title` 兜底），并把弹层宽度钉成上限而非定值，
  * 使 1024×700 既不溢出也不把菜单撑成段落面板（紧凑取向）。 */
@@ -6139,7 +6138,7 @@ button.agent-preset-set-default:disabled {
 
 /* ── 1111 型号候选区 / 手填位 / 卡尾说明 ────────────────────────────────────────
  * 抽屉带 `className="sf-site"`，portal 后仍在 `.sf-site button{background:none;border:0}`
- * （website.css，0,1,1）子树内：单类写法会被裸化（与 `.model-kind-card`、`.settings-agents-callable*`
+ * （website.css，0,1,1）子树内：单类写法会被裸化（与 `.model-kind-card`
  * 同一陷阱）。本块每条都抬到 `.model-form .X`（0,2,0）或更深，勾选框/胶囊/说明行都靠它拿回边框。
  * 零新增颜色：只用现成 token（--fg/--muted-2/--line/--line-soft/--cyan/--cyan-rgb/--accent-ink
  * /--surface/--radius-sm/--font-mono），因此三档皮肤都跟得住。 */

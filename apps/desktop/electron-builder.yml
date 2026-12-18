@@ -11,6 +11,12 @@ files:
 extraResources:
   - from: ../../config/config.yaml
     to: config.yaml
+  # 1117 I-13：预设／技能目录包的运行期装载根随包携带，落安装目录 `resources/skills`，
+  # 由 `host/src/main/index.ts` 在打包态按 `process.resourcesPath` 解析（不再取 `process.cwd()`）。
+  # 另一面 `packages/harness-agent/agents`（AGENT.md 声明面）随依赖包自身 `files` 进 app.asar，
+  # 不在此重复携带——两面各一次，读侧分别对应"运行期三根"与"包内代码同源目录"。
+  - from: ../../packages/harness-skill/skills
+    to: skills
 asar: true
 win:
   icon: resources/tray.ico

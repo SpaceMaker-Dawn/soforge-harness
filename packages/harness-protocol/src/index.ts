@@ -252,18 +252,6 @@ export interface AgentPresetDescriptor {
    */
   skillBindings?: readonly AgentSkillBinding[]
   /**
-   * 1098 R-04 只增：该预设**声明**的可点名调起子智能体集合（成员是预设 id）。
-   *
-   * 只表达「可以点名调起谁」，不构成授权。执行面已随 1098 I-06…I-10 落码：模型可见工具
-   * `dispatch_agent`（`packages/harness-agent/src/tools/dispatch-tools.ts`）仅在集合非空时并入能力面，
-   * 宿主调度支按**本字段回读**复算集合／深度／可用性拒止；父子运行关系自 1106 DISPATCH-P 起随快照
-   * `parentRunId` 落库到 `agent_runs.parent_run_id`（不再只进审计与宿主内存链）。
-   * 缺省或空数组 ⇒ 该角色没有任何调起能力（fail closed）。渲染层自 1106 AUTH-3 起在设置页智能体行
-   * 只读展示该集合（`SettingsAgentsPanel.tsx` 的 `callableSummaryOf()`），不提供编辑入口；运行期能力面与
-   * 编译期判据仍按本字段执行。
-   */
-  callablePresets?: readonly string[]
-  /**
    * 1106 AUTH-2 只增：该预设运行前是否必须有非空用户输入载荷。
    * 缺省／`false` 表示不额外拦截；`true` 时执行器 `validateInput()` 对空串／纯空白输入按
    * `invalid_arguments` 拒绝（角色 2／3 声明该值，其余预设缺省）；渲染层按同一字段并入空值判据。
@@ -273,11 +261,43 @@ export interface AgentPresetDescriptor {
   sessionShape?: AgentPresetSessionShape
   /** 1102（1099 D-19）只增：自动分派词投影；渲染层只读词面，权重规则仍留在渲染层。 */
   routingKeywords?: AgentPresetRoutingKeywords
+  /**
+   * 1117 第三批只增：该预设的承载形态归属（见 `AgentPresetCarrier`），设置中心据此把
+   * 「Agent 预设」页与「技能管理」页分列两类条目。缺省按 `dedicated` 读（旧目录未带该位时的回落）。
+   * 真值源只有身份记录表一份，渲染层不得再写第二份清单。
+   */
+  carrier?: AgentPresetCarrier
+  /**
+   * 2026-12-18 只增：Agent Long Task 规划与执行策略（预设级覆写位）。
+   * 缺省＝内置默认（maxTurns 24／unitChars 1200／readScope 空集［不可读］／progressMode `unit`）。
+   * 缺省时不写键；单字段非法在装载/门禁侧拒绝，运行期解析按字段回落默认值（fail closed）。
+   */
+  longTask?: AgentLongTaskPolicy
+}
+
+/** Agent Long Task 进度回喂档位（三值闭集，只增不改义）。 */
+export type AgentLongTaskProgressMode = 'off' | 'step' | 'unit'
+
+/**
+ * 2026-12-18：预设级长任务规划与执行策略（`DESIGN-LONG-TASK-SPEC`）。
+ *
+ * - `maxTurns`：本预设单次运行的回合上限（正整数；与循环上界/超限文案同源）；
+ * - `unitChars`：单个交付单元的目标字符体量，用于拆分建议与预算联算；
+ * - `readScope`：工作区只读白名单（相对路径目录或文件；空集＝不可读，`read_workspace` 不暴露）；
+ * - `progressMode`：进度回喂档位（`off`／`step`／`unit`）。
+ *
+ * 所有键都可选：声明在预设身份记录/目录包描述符上，模型与门禁读同一份；手写派生量无效。
+ */
+export interface AgentLongTaskPolicy {
+  maxTurns?: number
+  unitChars?: number
+  readScope?: readonly string[]
+  progressMode?: AgentLongTaskProgressMode
 }
 
 /**
  * 1084：智能体运行输入位文案。提示词与预设内容本就是预设自带的中文常量，
- * 因此这里不做六语词条，界面仅在缺省时回退到 i18n。
+ * 因此这里不做三语词条（1118 收敛后档位集为 zh-CN／en-US／ko-KR），界面仅在缺省时回退到 i18n。
  *
  * 1114 D-01：形态轴退场后，输入位只剩一枚，`analyzeLabel`／`analyzePlaceholder`／
  * `analyzeEmptyError` 三枚字段随之删除（不留别名回退链，与历史 `extract*` 三枚同处置）。
@@ -292,6 +312,15 @@ export interface AgentInputHints {
  * 其余身份一律 `plan`（计划事件链）。本类型与形态轴无关，随 1114 退场保留。
  */
 export type AgentPresetSessionShape = 'plan' | 'free-create'
+
+/**
+ * 1117 第三批：预设的承载形态归属，两值闭集。
+ *
+ * `dedicated` ＝专项能力预设（由专属预设进程长期承载）；`asset` ＝资产预设
+ * （后续 I-06…I-16 改由目录技能承载）。设置中心按该位把「Agent 预设」页与「技能管理」页分列，
+ * 两页互斥且并集＝目录全量。本字段与 1114 退场的运行形态轴、以及退场的可调集轴均无关。
+ */
+export type AgentPresetCarrier = 'dedicated' | 'asset'
 
 /**
  * 1102（1099 D-19）：分派词投影。`object` 是对象／产出物词（权重 2），`context` 是世界观／风格／
@@ -403,7 +432,11 @@ export interface AgentRunSnapshot {
   error?: RunError
   /** 2026-12-02 只增：排队位次（1 起，仅 status=queued 时有值） */
   queuePosition?: number
-  /** 1106 DISPATCH-P 只增：由哪一枚父运行点名调起（取自 `dispatchedByRunId`；缺省不出现键） */
+  /**
+   * 1106 DISPATCH-P 只增：由哪一枚父运行点名调起（取自 `dispatchedByRunId`；缺省不出现键）。
+   * 1117 I-02 拔掉可调集轴后，本字段与 `dispatchedByRunId` 是父子运行关系仅剩的声明面，
+   * 其存储与读写腿退场归实施方案 I-05。
+   */
   parentRunId?: string
 }
 
@@ -657,9 +690,10 @@ export interface ComfyEvent {
  * 1097 L2-②（已授权 2026-12-09）：**运行启动载荷的策略面**。
  *
  * 这里是 `AgentRunParams` 的第二次同名声明（interface declaration merging），形状等价于把两枚
- * 可选字段写在 :350 那一处——之所以开在文件末尾：闸文档把 `index.ts:514-534` 钉成锚段，字段插在
- * 该处会把整段往下推（「不搬红锚」优先）。这两枚行锚已按 1098 实现批现读校正：本文件上方的
- * `callablePresets` 只增使原 `:341`／`:505-525` 一致下移 9 行。字段 append-only，既有字段语义一字未动。
+ * 可选字段写在文件上方 `AgentRunParams` 的首次声明处——之所以开在文件末尾：闸文档把 `index.ts:514-534`
+ * 钉成锚段，字段插在该处会把整段往下推（「不搬红锚」优先）。这两枚行锚已按 1098 实现批现读校正：
+ * 本文件上方 1098 R-04 的只增字段使原 `:341`／`:505-525` 一致下移 9 行（该字段已随 1117 I-02 减项，
+ * 减项又把 :514-534 往上推 12 行，落点以现读为准）。字段 append-only，既有字段语义一字未动。
  *
  * 传**已解析出的策略值**而不是档位名：档位词表只活在渲染层注册表 `workspace/authTiers.ts`，
  * 协议包出现档名即越界（串锁用例 `tests/renderer/protocol-auth-tier-terms.test.ts`）。

@@ -19,6 +19,52 @@ export {
   type ParsedAgentReply,
 } from './loop.ts'
 export {
+  AGENT_LONG_TASK_PROGRESS_MODES,
+  DEFAULT_LONG_TASK_MAX_TURNS,
+  DEFAULT_LONG_TASK_PROGRESS_MODE,
+  DEFAULT_LONG_TASK_UNIT_CHARS,
+  MAX_LONG_TASK_TURNS,
+  MAX_LONG_TASK_UNIT_CHARS,
+  isAgentLongTaskProgressMode,
+  longTaskBudgetProblem,
+  longTaskPolicyProblems,
+  longTaskRulesOf,
+  resolveLongTaskPolicy,
+  type ResolvedAgentLongTask,
+} from './long-task.ts'
+export {
+  PRESET_FRONTMATTER_KEYS,
+  PRESET_ROOT_NAMES,
+  PRESET_SESSION_SHAPES,
+  PresetFsError,
+  PresetPackageProvider,
+  parsePresetMarkdown,
+  scanPresetRoot,
+  type ParsedPresetMarkdown,
+  type PresetFrontmatter,
+  type PresetFrontmatterKey,
+  type PresetFsErrorCode,
+  type PresetPackageAuditEntry,
+  type PresetPackageProviderOptions,
+  type PresetPackageRecord,
+  type PresetPackageRootInfo,
+  type PresetPackageRoots,
+  type PresetPackageSource,
+  type PresetPackageView,
+  type PresetRootName,
+  type PresetSessionShapeValue,
+} from './preset-fs.ts'
+export {
+  LONG_TASK_GATE_ARTIFACT_TOOL_IDS,
+  LONG_TASK_GATE_BOUNDARIES,
+  classifyLongTaskGate,
+  longTaskGatePlanProblems,
+  type LongTaskGateBoundary,
+  type LongTaskGateCallInput,
+  type LongTaskGateCallVerdict,
+  type LongTaskGateMark,
+} from './long-task-gates.ts'
+export {
   ENTER_PLAN_TOOL,
   EXIT_PLAN_TOOL,
   PLAN_ENTER_TOOL_ID,
@@ -32,15 +78,14 @@ export {
   type PlanToolId,
 } from './tools/plan-tools.ts'
 export {
-  AGENT_DISPATCH_TOOL_ID,
-  DISPATCH_AGENT_TOOL,
-  DISPATCH_TOOL_IDS,
-  DISPATCH_TOOLS,
-  dispatchRunInputOf,
-  isDispatchToolId,
-  type DispatchAgentInput,
-  type DispatchToolId,
-} from './tools/dispatch-tools.ts'
+  LONG_TASK_UNIT_STATUSES,
+  REPORT_LONG_TASK_UNIT_TOOL,
+  REPORT_LONG_TASK_UNIT_TOOL_ID,
+  isLongTaskUnitStatus,
+  isReportLongTaskUnitInput,
+  type LongTaskUnitStatus,
+  type ReportLongTaskUnitInput,
+} from './tools/long-task-tools.ts'
 export {
   createVisualPreset,
   type FieldSpec,
@@ -86,10 +131,8 @@ export {
   createArtistPreset,
   type ArtistPresetSpec,
 } from './artist-preset-kit.ts'
-export { CALLABLE_PRESET_BANS, VISUAL_FAMILY_PRESET_IDS } from './identity.ts'
 export {
   AgentError,
-  callablePresetProblem,
   composePreset,
   planSummaries,
   skillBindingsOf,

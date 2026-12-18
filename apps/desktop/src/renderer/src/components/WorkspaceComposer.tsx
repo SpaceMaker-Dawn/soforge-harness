@@ -349,7 +349,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
      * - 每行都是「档名 + 说明」两行结构，说明取 `descriptor.description` 现文
      *   （1107 第二批 WP-UI = 方案 A：说明由身份记录单源给出，界面不再写「手动」）——
      *   `unavailableReason` 在协议描述符里有键无生产者（15 员 `description` 实测全非空），
-     *   上面那枚 `??` 只是跨包预留；六语长度不齐 ⇒ 两行截断 + 悬停全文。
+     *   上面那枚 `??` 只是跨包预留；三语长度不齐 ⇒ 两行截断 + 悬停全文。
      */
     const seatSelectOptions: SoSelectOption[] = useMemo(() => {
       const options: SoSelectOption[] = seatAgents.map((agent) => ({

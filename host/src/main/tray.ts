@@ -10,6 +10,7 @@ import type {
 import { DEFAULT_TRAY_PREFS, IPC } from '@soforge/harness-protocol'
 import type { AppCommand, TrayPrefs } from '@soforge/harness-protocol'
 import { tNative } from './locale'
+import { isDegraded } from './renderer-recovery'
 import {
   isTrayCloseBehavior,
   normalizeTaskCount,
@@ -129,7 +130,15 @@ export class TrayController {
   }
 
   handleWindowClose(event: Event) {
-    const action = resolveCloseAction(this.prefs, this.quitting, Boolean(this.tray), this.runningTasks)
+    // 1115 `R-06`：后备页态（degraded）直接判 `quit`——渲染层已不可信，隐藏到托盘等于
+    // 把窗口藏进一个再也打不开的界面里。判定本体仍是 `resolveCloseAction` 的纯函数入参。
+    const action = resolveCloseAction(
+      this.prefs,
+      this.quitting,
+      Boolean(this.tray),
+      this.runningTasks,
+      isDegraded(),
+    )
     if (action === 'hide') {
       event.preventDefault()
       this.hide()

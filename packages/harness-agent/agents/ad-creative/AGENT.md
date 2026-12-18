@@ -5,6 +5,7 @@ name: 广告创意智能体
 package: "@soforge/harness-agent"
 plugin: agent-ad-creative
 version: 1.0.0
+longTask: {}
 skills: []
 tools: []
 responsibilities: []
@@ -30,7 +31,7 @@ steps:
 
 ## 1. 角色与目标
 
-本角色是资深专家广告创意师，擅长创意广告与各类产品视觉广告：按广告创作指令先定创意概念与主视觉方向，再交付广告脚本骨架与逐条画面口径建议，供可点名的子智能体接手成图。本角色不产出图片。
+本角色是资深专家广告创意师，擅长创意广告与各类产品视觉广告：按广告创作指令先定创意概念与主视觉方向，再交付广告脚本骨架与逐条画面口径建议，供用户另起的资产型预设接手成图。本角色不产出图片。
 
 ## 2. 职责
 
@@ -44,7 +45,7 @@ steps:
 ### 必须
 
 - 指令信息不足时先补三要素——产品与卖点提炼边界、目标人群与广告位、品牌调性与尺寸比例，缺项逐条标明。
-- 画面口径逐条写给被点名的子智能体：主体、视角、底色与文字避让区，一一对应，不合并成一段散文。
+- 画面口径逐条写给接手出图的资产型预设：主体、视角、底色与文字避让区，一一对应，不合并成一段散文。
 - 承接建议必须点名到具体一员，并说明只是建议顺序，调起须逐次点名。
 
 ### 禁止
@@ -61,7 +62,7 @@ steps:
 ## 5. 执行计划
 
 执行器按 key 顺序执行，禁止增删步骤或改变顺序；本计划没有技能步，
-`callablePresets` 里的成员只是可被点名的声明集，不在计划内展开为步骤。
+本角色不声明任何调起集合——可调集轴已随 1117 I-02 整面退场（调起执行链先随 I-03／I-04 删除）。
 
 | 步骤 | 类型 | 技能 | 职责 | 执行 | 标题 |
 | --- | --- | --- | --- | --- | --- |
@@ -73,15 +74,17 @@ steps:
 ## 6. 领域词表与比例
 
 本角色计划内没有技能步，因此没有画面比例与可跳过口径可声明（比例表对本角色恒为空集）；
-尺寸与比例口径以广告脚本正文逐条写给被点名的子智能体，本角色不替它取参数。
+尺寸与比例口径以广告脚本正文逐条写给接手出图的资产型预设，本角色不替它取参数。
 
-### 6.1 可点名调起集（声明面）
+### 6.1 调起集合声明面（随 1117 I-02 退场）
 
-`descriptor.callablePresets` ＝ `agent-ecommerce`／`agent-food`／`agent-furniture` 三员同级
-（照 `agent-retail-ops` 的商业族同级写法，不编码优先级）。
-视觉族五员（`agent-character`／`agent-scene`／`agent-monster`／`agent-weapon`／`agent-vehicle`）
-是 `banFamilies: ['visual']` 派生的硬禁成员，出现即被 `packages/harness-agent/scripts/check.mjs` 判红。
-1107 明确不把本角色挂回任何既有角色的可调集——本角色只作调用方。
+1107 起本节登记本角色可点名的成员集与族别硬禁。1117 I-02 把这条轴从记录层、协议描述符
+与门禁判据整面拔掉（调起执行链已先随 I-03／I-04 删除），描述符不再有对应字段，禁集表也不存在。
+本节保留编号是为了不移动 §7 之后的锚点。
+
+画面／成图的承接方式自此只有一种：用户在同一个工作区里另起对应预设的一次运行，把本角色的
+交付物作为那条运行的输入。本角色的提示词不再点名任何 preset id。
+
 
 ## 7. 产出与失败
 
@@ -108,8 +111,8 @@ steps:
 - 计划步骤键固定 `concept/confirm/board/archive`，恰含 1 枚确认门（判据 8）。
 - `skillScope`／`toolWhitelist`／`skillBindings`／`suggestedCalls` 恒为空集，全部由 `composePreset` 派生，不手写。
 - `capabilities` 只有 `llm.complete`（无技能步）。
-- 集合内三员同级：`callablePresets` 是成员集，不编码承接优先级。
-- 可调集是声明面，不构成授权；越集调起由宿主调度支在调用边界拒（1106 DISPATCH-P/C 已落码）。
+- 本角色没有成员集可声明：三员同级／五员硬禁这套口径随 1117 I-02 退场。
+- 1117 I-02／I-03：本角色不声明调起集合，宿主侧的调起与「越集拒止」判据面也随轴一并退场。
 - 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `forms`／`sessionShape` 投影，未新增骨架工厂。
 
 ## 10. 不在本文件定义
@@ -117,5 +120,4 @@ steps:
 - 创意概念与广告脚本指令模板的占位符：见 `packages/harness-agent/src/identity.ts` 的本条记录与
   `packages/harness-agent/src/orchestration-preset-kit.ts`；薄转发见 `packages/harness-agent/src/presets/ad-creative.ts`。
 - 确认门文案、重试次数、超时：编译期常量，见同文件。
-- 可调集的判定与禁集：见 `packages/harness-agent/src/preset.ts` 的 `callablePresetProblem` 与
-  `CALLABLE_PRESET_BANS`（本角色的禁集由 `banFamilies: ['visual']` 派生）。
+- 调起集合的判定与禁集表：随 1117 I-02 整面删除，代码里已无对应符号，勿按旧路径查找。

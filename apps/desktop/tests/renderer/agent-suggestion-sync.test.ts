@@ -36,8 +36,6 @@ const ARTIST = {
   version: '1',
   capabilities: ['image'],
   available: true,
-  // 行为修正批：可调集非空才是「预设智能体」，缺这一位进不了座位名单
-  callablePresets: ['agent-character'],
   forms: ['create'],
   sessionShape: 'free-create',
   routingKeywords: { object: ['立绘'], context: [] },

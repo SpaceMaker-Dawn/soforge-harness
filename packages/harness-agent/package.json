@@ -19,7 +19,8 @@
   },
   "files": [
     "src",
-    "test"
+    "test",
+    "agents"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",

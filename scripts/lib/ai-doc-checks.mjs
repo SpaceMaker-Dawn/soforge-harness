@@ -148,6 +148,13 @@ export function same(checker, file, label, actual, expected) {
   if (a !== b) checker.fail(file, `${label} 与代码不一致：文档=${a} 代码=${b}`)
 }
 
+/** `longTask` 双侧比对前规范化：缺省按 `{}`，对象顶层键排序（YAML 键序不固定）。 */
+function normalizeLongTask(value) {
+  if (value === undefined || value === null) return {}
+  if (typeof value !== 'object' || Array.isArray(value)) return value
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]))
+}
+
 /** 智能体职责词表（协议 `AgentSkillResponsibility` 的枚举值） */
 const RESPONSIBILITIES = ['main-visual', 'detail', 'scene', 'variant', 'proof']
 /**
@@ -247,6 +254,8 @@ export function checkAgentPackage(options) {
   if ('inputModes' in descriptor) checker.fail(rel, 'descriptor 不应再声明 inputModes（1095 A1 方案 ②：按预设的形态白名单已退场）')
   same(checker, rel, 'skills', data.skills, descriptor.skillScope)
   same(checker, rel, 'tools', data.tools, descriptor.toolWhitelist)
+  // 1126：longTask 双侧比对（缺省按 {}；YAML 键序不固定，按顶层键排序规范化后 deepEqual）。
+  same(checker, rel, 'longTask', normalizeLongTask(data.longTask), normalizeLongTask(descriptor.longTask))
 
   const bindings = descriptor.skillBindings ?? []
   const roles = [...new Set(bindings.flatMap((item) => item.responsibilities))].sort()

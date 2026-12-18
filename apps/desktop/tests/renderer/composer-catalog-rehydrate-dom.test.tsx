@@ -31,8 +31,6 @@ const CATALOG = [
     version: '1',
     capabilities: ['image.t2i'],
     available: true,
-    // 行为修正批：可调集非空才是「预设智能体」，夹具行过这道门槛才落得了座
-    callablePresets: ['agent-asset-probe'],
     routingKeywords: { object: ['立绘'], context: [] },
   },
 ]

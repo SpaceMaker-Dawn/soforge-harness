@@ -214,39 +214,6 @@ export function toolWhitelistOf(steps: readonly AgentPlanStep[]): string[] {
 }
 
 /**
- * 1098 I-02：可调子智能体集自检——返回「首个问题串」，无问题返回 `undefined`。
- *
- * 形制照既有自检纯函数：返回「首个问题串」、不抛错，供判据脚本与单测调用。
- * 三类问题即 DESIGN §5.16 的编译期判据：集合内成员必须在册、不得含自身、不得命中本角色禁集。
- * 「声明可调用性 ≠ 授权」（DESIGN §6 禁止项 4）：本函数只判集合形状合法，拒一次真实调起
- * 属已落码的调度执行面（实施方案 I-06…I-10，宿主 `callTool` 的调度支）。
- * 已知边界：宿主调度支按描述符**声明集**判越集，不复核 `identity.ts` 的族别禁集——
- * `VISUAL_FAMILY_PRESET_IDS`／`CALLABLE_PRESET_BANS` 在本仓**没有运行期消费者**，
- * 把某角色的声明集手工放宽到含视觉族成员即可绕过 P-1 硬禁（编译期 `check.mjs` 仍会红）。
- */
-export function callablePresetProblem(input: {
-  /** 本条预设身份（自引用判定的基准） */
-  presetId: string
-  /** 本条声明的可调集；缺省或空集＝该角色无调起能力，直接判无问题 */
-  callablePresets?: readonly string[]
-  /** 在册预设 id 集（`AGENT_PRESET_MANIFEST` 的 `presetId`） */
-  knownPresetIds: readonly string[]
-  /** 本角色的族别禁集（`CALLABLE_PRESET_BANS` 的对应行，表外传空集） */
-  bannedPresetIds?: readonly string[]
-}): string | undefined {
-  const { presetId, callablePresets, knownPresetIds, bannedPresetIds = [] } = input
-  if (!callablePresets?.length) return undefined
-  const known = new Set(knownPresetIds)
-  const banned = new Set(bannedPresetIds)
-  for (const id of callablePresets) {
-    if (!known.has(id)) return `可调集含不在册的预设: ${id}`
-    if (id === presetId) return `可调集含自身: ${id}`
-    if (banned.has(id)) return `可调集含本角色禁调的预设: ${id}`
-  }
-  return undefined
-}
-
-/**
  * 预设装配（各骨架的唯一出口）：从单一计划派生描述符的展示面与能力面。
  *
  * `skillScope` / `skillBindings` / `toolWhitelist` / `plan` 全部由 `steps` 派生，
@@ -356,8 +323,9 @@ export interface AgentRunRecord {
   /** 1097 L2-②：本次运行的策略覆盖（宿主 IPC 白名单收口后的值；缺省＝不注入） */
   policy?: AgentRunPolicy
   /**
-   * 1098 I-08：本运行由哪一枚父运行点名调起（宿主内存链），同时是子运行再调起时的深度判据来源。
-   * 1106 DISPATCH-P：父子关系改随快照 `parentRunId` 落库（`agent_runs.parent_run_id`）；本字段保留作内存判据。
+   * 1098 I-08：本运行由哪一枚父运行点名调起（宿主内存链）。原「子运行再调起的深度判据」随 1117 I-03／I-04
+   * 退场；1106 DISPATCH-P 的落库腿（快照 `parentRunId` → `agent_runs.parent_run_id`）仍在，
+   * 其读写腿退场归实施方案 I-05。
    */
   dispatchedByRunId?: string
   controller: AbortController
@@ -483,7 +451,8 @@ export interface AgentStepImage {
 
 /** 1093 I-02b：`callTool` 的管道上下文；会话/运行归因沿用现有运行上下文，不新增 IPC 形状。
  * 1097 L2-② 只增两枚可选项：授权档位解析出的策略覆盖与其机器码来源，宿主原样并入 `invokeRuntime` 既有 options。
- * 1098 I-08 再只增两枚可选项：调用方的预设身份（宿主按它回读可调集，不信自报）与父运行 id（子运行深度判据）。 */
+ * 1098 I-08 再只增两枚可选项：调用方的预设身份与父运行 id（子运行归因）。1117 I-02 起可调集轴退场，
+ * 前者已无读者（宿主不再按它回读任何集合），其读写腿一并归实施方案 I-05。 */
 export interface AgentToolCallToken {
   signal: AbortSignal
   sessionId?: string
@@ -492,6 +461,21 @@ export interface AgentToolCallToken {
   policyReason?: string
   /** 1098 I-08：发起本次调用的预设 id——`loop.ts` 由 `preset.descriptor.presetId` 无条件写入 */
   callerPresetId?: string
-  /** 1098 I-08：本运行是被谁调起的子运行（缺省＝顶层运行）；只用于深度拒止，不落库 */
+  /**
+   * 1098 I-08：本运行是被谁调起的子运行（缺省＝顶层运行）。原述「只用于深度拒止」已过期——深度拒止腿随
+   * 1117 I-04 与宿主调度支同批退场；本 token 键在 `host/src` 现读 0 读者（宿主落库读快照 `parentRunId`，
+   * 不读 token），故它当前只剩「随每次 `callTool` 带出、无人消费」的透传形制，读写腿退场归实施方案 I-05。
+   */
   dispatchedByRunId?: string
+  /**
+   * Agent Long Task：本预设声明的工作区只读白名单（相对路径）。
+   * `loop.ts` 从 `longTask.readScope` 解析后随每次 `callTool` 带出；宿主转交 runtime 做
+   * 调用边界的路径归一与前缀断言。缺省不写键＝不可读（fail closed）。
+   */
+  readScope?: readonly string[]
+  /** Agent Long Task：本运行声明了 `longTask` 并启用交付单元跟踪（宿主据此写 `unit`/`progress` 事件）。 */
+  unitTracking?: boolean
+  /** Agent Long Task：本运行解析后的回合预算与单元体量（宿主在提交计划时做预算预检，不写入任何持久面）。 */
+  longTaskMaxTurns?: number
+  longTaskUnitChars?: number
 }
