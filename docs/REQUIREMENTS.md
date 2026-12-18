@@ -2,8 +2,8 @@
 
 | 项 | 值 |
 | --- | --- |
-| 文档版本 | **v7.0**（2026-12-18，1127 目标态重塑：AI Harness 应用＋全预设长任务＋桌面端落地） |
-| 状态 | 现行需求台账。当前版本实现范围＝1119 B1＋B2＋B3（1127 落码与验收见[1127 方案验收](02-需求/1127-AI-Harness目标态重塑与桌面落地/1127-AI-Harness目标态重塑与桌面落地-方案验收.md)） |
+| 文档版本 | **v7.2**（2026-12-18，1128 十项裁定回写：Q-01…Q-10 全部拍板、无待决项，红线本身仍未落码；上一版 v7.1＝1128 ComfyUI 产出工作区边界红线立项只落文档；再前 v7.0＝1127 目标态重塑） |
+| 状态 | 现行需求台账。当前版本实现范围＝1119 B1＋B2＋B3（1127 落码与验收见[1127 方案验收](02-需求/1127-AI-Harness目标态重塑与桌面落地/1127-AI-Harness目标态重塑与桌面落地-方案验收.md)）；1128 产出边界红线**已拍板、待落码**——`REQ-P-02` 与 §5 对应行均为待实施（非待拍板），判据见[1128 需求清单](02-需求/1128-ComfyUI产出工作区边界与越界例外/1128-ComfyUI产出工作区边界与越界例外-需求清单.md) |
 | 关联 | [ARCHITECTURE.md](ARCHITECTURE.md) · [CONTRACTS.md](CONTRACTS.md) · [DESIGN-LONG-TASK-SPEC.md](DESIGN-LONG-TASK-SPEC.md) · [DESIGN-PRESET-SPEC.md](DESIGN-PRESET-SPEC.md) · [VERSION-NEXT-BACKLOG.md](VERSION-NEXT-BACKLOG.md) · [ARCHIVE-REGISTER.md](ARCHIVE-REGISTER.md) |
 | 口径 | 只写当前目标与当前要求；旧版台账 v6.9（152 KB 历史过程叙述，含已退场的 15 预设／六语／schema 7／子智能体等口径）已被本版取代，原文按 `git show bd1ab89:docs/REQUIREMENTS.md` 与仓外归档 `D:/code/_docs-archive-2026-12-18/docs/REQUIREMENTS-v6.9-bd1ab89.md` 回溯 |
 
@@ -83,6 +83,7 @@
 | 需求 | 内容 | 状态 | 落点／判据 |
 | --- | --- | --- | --- |
 | REQ-P-01 | 凭据不进执行面／协议／日志／审计／任务快照；工具执行一律走 `policy → approval → guard → exec`；含可执行内容目录包须显式信任并写审计（`skills.trust`／`presets.trust`） | 已实现 | `harness-runtime/src/tool-pipeline.ts`、`harness-skill`、`preset-fs.ts`、`preset-ipc.ts`；安全/隔离用例 |
+| REQ-P-02 | ComfyUI 产出只写当前工作区目录内的 `outputs/images/<会话段>/`；目标位置按**解析后路径**判定包含性（含符号链接复判），不靠输入字符归一；工作区目录外禁止新建／覆盖／移动／删除，唯一例外＝用户显式自担风险且经原生对话框指认绝对路径（默认取消的**逐次**确认＋审计只记 `basename` 与路径哈希），删除类一律不走例外 | **已拍板、未实施**（1128 只落文档；Q-01…Q-10 已于 2026-12-18 全部裁定，无待决项） | 靶面＝`host/src/main/workspace-output.ts` 与 `host/src/main/bindings/media-protocol.ts`（两处现读各自硬编码 `'outputs'` 字面，加上返回值模板串共三处，须同批改取常量）；拟新增 `host/src/main/workspace-containment.ts`；判据见 1128 方案验收 AC-01…AC-10 与 AC-13…AC-15 |
 | REQ-L-01 | 运行时配置收口 `config/`（内置默认 → `config.yaml` → `config.local.yaml` → 环境变量）；schema 字段只增不改；无新增依赖（1127 零新依赖） | 已实现 | `apps/desktop/src/shared/config.ts`、`config/` |
 | REQ-U-07 | 界面与协议统一三语 `zh-CN`／`en-US`／`ko-KR`；退场档位不在词条目录；老存档越界值读时归一并启动首轮写回 | 已实现（1127 B3） | `packages/harness-protocol/src/desktop-ipc.ts` 的 `APP_LOCALES`；`apps/desktop/src/renderer/src/locales/`；`locale-surface-retired.test.ts` |
 | REQ-U-14 | 长任务终态摘要区与逐单元结论（`long-task-summary`／`long-task-unit-conclusion`）；只读 `SessionProjection.longTask`；`compact`／非终态／无结论不占位 | 已实现（1127 B2） | `SessionLongTaskCard.tsx`、三语 `workspace.json`；`long-task-card-dom.test.tsx` |
@@ -103,6 +104,7 @@
 | 凭据不进执行面／协议／日志／审计／快照；`store` 只读白名单 | `tool-pipeline.ts`、`AgentGateway` 隔离用例 |
 | 契约快照与 MCP 四工具不变；无旧字段别名/双读 | `contract-snapshot --check`；`check-package-boundaries` |
 | 文档现态与计数可复算；归档可追溯 | `check:docs` 四段、`ARCHIVE-REGISTER.md` |
+| ComfyUI 产出解析后仍在工作区根内（读写共用同一产出目录常量）；工作区外零删改；例外＝用户指认的绝对路径且逐次确认＋审计，删除类恒拒 | **未落码**（1128 已拍板）：拟由 `host/src/main/workspace-containment.ts` 保证；现盘只靠 `workspace-output.ts` 的 `safeSegment` 字符归一，`media-protocol.ts` 的读取前缀只判 `startsWith`、无 realpath 复判，且目录名仍是散落的硬编码字面而非共用常量（同源判据＝1128 AC-13，落码后除常量定义文件外不该再有该字面）；判据 1128 方案验收 AC-01…AC-10 与 AC-13…AC-15 |
 
 ## 6. 缺口与未执行（现行）
 
@@ -114,8 +116,9 @@
 | GAP-04 | 真实 ComfyUI 在线出图、安装态（打包后签名／升级）与全量既有设置页视觉走查 | **未执行**；不把 DOM 用例或预置投影当通过 |
 | GAP-05 | 打包态 `resources/presets` 目录内容随包分发未在本批验证；管理 UI 与 IPC 已落 | 后继打包批 |
 | GAP-06 | 自动产物识别、跨运行共键显式映射、独立终态摘要之外的扩展（如 `artifactPath` 进摘要） | backlog；未授权 |
+| GAP-07 | 1128 产出边界红线：helper、拒绝码穿信封、三语文案、读取侧同源断言、作用域分类机检、例外通道全部**未落码**；在线出图与安装态臂本机不可取（现盘 `dist/` 六枚产物都只有 Electron 外壳、无 `app.asar`，历史「打包成功」读数不成立） | **决策面已清空**（Q-01…Q-10 全裁定，含「删除不走例外」「无档位」两条作废候选）；等 C 档收口提交后按 [1128 实施方案](02-需求/1128-ComfyUI产出工作区边界与越界例外/1128-ComfyUI产出工作区边界与越界例外-实施方案.md) 直接派落码棒 |
 
-**无阻塞当前版本的待拍板项**；B4a/B4b/B5 与新增依赖按用户当次授权另行取号。
+**当前版本无阻塞性待拍板项**；1128 的 Q-01…Q-10 已于 2026-12-18 全部裁定（终态与该批文档 §5 同读），其剩余工作只是落码与取证，不阻塞当前版本收口；B4a/B4b/B5 与新增依赖按用户当次授权另行取号。
 
 ## 7. 验收基线
 
@@ -138,6 +141,7 @@ node scripts/check-package-boundaries.mjs
 ## 8. 历史与归档
 
 - 1119 目标态蓝图／细化设计／实施方案：`docs/design-preview/1119-*`（3 份，现行目标态设计依据）。
-- 近批有效五件套：1114（对话链与章节落盘）、1115（桌面骨架与崩溃兜底）、1117（子智能体维度退场与预设目录化）、1118（三语适配收敛）、1126（目标定位修订与全预设长任务对齐）、1127（本批）。
+- 近批有效五件套：1114（对话链与章节落盘）、1115（桌面骨架与崩溃兜底）、1117（子智能体维度退场与预设目录化）、1118（三语适配收敛）、1126（目标定位修订与全预设长任务对齐）、1127（目标态重塑，已入库 `25b572c`／`eddd900`）、1128（产出边界红线，**已拍板、只落文档、未落码**）。
 - 2026-12-18 清理归档：旧 design-preview 11 份、`docs/news` 10 份、旧五件套 13 目录、移动端 202 件、旧桌面设计稿 17 件、旧根级文档 4 件、退场门禁脚本 1 件；共 310 个已跟踪文件，见 [ARCHIVE-REGISTER.md](ARCHIVE-REGISTER.md)。
-- 旧五件套（1098–1113）、旧 `DESIGN-AGENTS-SKILLS.md`、`docs/news`、`docs/ARCHITECTURE.drawio`、`design/mobile*` 与 `apps/phone` 不再在仓；按归档根或 `git show bd1ab89:<path>` 回溯。
+- 旧五件套（1098–1113）、旧 `DESIGN-AGENTS-SKILLS.md`、`docs/news`、`docs/ARCHITECTURE.drawio`、`design/mobile*` 与 `design/desktop` 不再在仓（逐项实测 `git ls-files <path>` = 0）；按归档根或 `git show bd1ab89:<path>` 回溯。
+- **`apps/phone` 仍在仓**：本轮实测 `git ls-tree -r HEAD --name-only apps/phone` = 184 件、目录在盘，且无任何删除它的提交（`git log --diff-filter=D -- apps/phone` 为空）；此前「`apps/phone` 已归档出仓」的表述与现盘不符，已在 1128 收口轮按实测翻正，`ARCHIVE-REGISTER.md` 的「移动端 202 件」行仍留旧读数待其所有者处理。

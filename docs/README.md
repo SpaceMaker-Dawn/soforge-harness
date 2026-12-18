@@ -2,7 +2,7 @@
 
 > 本页是当前盘面的文档索引（2026-12-18 重建）：只列**现存**文档，不复述历史轮次与旧计数。
 > 旧设计稿、1098–1113 旧五件套、`docs/news` 对外营销稿、移动端代码与旧桌面设计稿已归档到仓外，登记见 [ARCHIVE-REGISTER.md](ARCHIVE-REGISTER.md)。
-> 当前 `docs/` 下 Markdown 共 **46** 份：根级 10（含本页与归档登记）＋ `design-preview/` 4 ＋ `02-需求/` 6 个目录 × 5 份＝30 ＋ `test-evidence/` 2。复算：`find docs -name '*.md' | wc -l`（Git Bash）或 `(Get-ChildItem docs -Recurse -Filter *.md).Count`。
+> 当前 `docs/` 下 Markdown 共 **51** 份：根级 10（含本页与归档登记）＋ `design-preview/` 4 ＋ `02-需求/` 7 个目录 × 5 份＝35 ＋ `test-evidence/` 2。复算：`find docs -name '*.md' | wc -l`（Git Bash）或 `(Get-ChildItem docs -Recurse -Filter *.md).Count`。
 > 文档与代码冲突时以代码与 [CONTRACTS.md](CONTRACTS.md) 为准；更新文档时同批复算计数与链接。
 
 ## 1. 阅读顺序
@@ -41,7 +41,7 @@
 | [design-preview/1119-Agent-Harness-垂类DSH-AI应用目标态重塑-实施方案.md](design-preview/1119-Agent-Harness-垂类DSH-AI应用目标态重塑-实施方案.md) | 1119 实施方案：WBS、依赖、验收矩阵与待拍板映射 | 目标态施工与验收 |
 | [design-preview/1076b-enabled-可选池与每会话模型-语义裁定.md](design-preview/1076b-enabled-可选池与每会话模型-语义裁定.md) | 1076b 模型可选池与每会话模型语义裁定（历史裁定；`CONTRACTS.md` 仍引用其条款） | 改模型可选池／会话模型轴前 |
 
-## 4. 近批需求五件套（`02-需求/` 6 目录 × 5 份＝30）
+## 4. 近批需求五件套（`02-需求/` 7 目录 × 5 份＝35）
 
 每目录固定 5 份：需求清单、方案评估、实施方案、方案验收、前端对接文档；本表只链**需求清单**，其余四件从需求清单内互链进入。这些是**当批过程与验收记录**，现态口径以现行规范与 `REQUIREMENTS.md` 为准。
 
@@ -52,7 +52,8 @@
 | 1117 | [1117-子智能体维度退场与预设目录化-需求清单.md](02-需求/1117-子智能体维度退场与预设目录化/1117-子智能体维度退场与预设目录化-需求清单.md) | 子智能体维度退场、预设目录化与资产→Skill 归类 |
 | 1118 | [1118-三语适配收敛-需求清单.md](02-需求/1118-三语适配收敛/1118-三语适配收敛-需求清单.md) | 界面词条六语→中英韩三语 |
 | 1126 | [1126-目标定位修订与全预设长任务对齐-需求清单.md](02-需求/1126-目标定位修订与全预设长任务对齐/1126-目标定位修订与全预设长任务对齐-需求清单.md) | 目标定位修订与全预设长任务对齐（15/15） |
-| 1127 | [1127-AI-Harness目标态重塑与桌面落地-需求清单.md](02-需求/1127-AI-Harness目标态重塑与桌面落地/1127-AI-Harness目标态重塑与桌面落地-需求清单.md) | AI-Harness 目标态重塑与桌面落地（当前实施批） |
+| 1127 | [1127-AI-Harness目标态重塑与桌面落地-需求清单.md](02-需求/1127-AI-Harness目标态重塑与桌面落地/1127-AI-Harness目标态重塑与桌面落地-需求清单.md) | AI-Harness 目标态重塑与桌面落地（代码＋文档已入库 `25b572c`／`eddd900`） |
+| 1128 | [1128-ComfyUI产出工作区边界与越界例外-需求清单.md](02-需求/1128-ComfyUI产出工作区边界与越界例外/1128-ComfyUI产出工作区边界与越界例外-需求清单.md) | ComfyUI 产出工作区边界与越界例外（**已拍板待落码**：Q-01…Q-10 全裁定、无待决项，红线本身未落码） |
 
 ## 5. 验收证据（`test-evidence/` 2 份 Markdown）
 
@@ -64,7 +65,8 @@
 ## 6. 归档与门禁
 
 - **仓外归档**：`D:/code/_docs-archive-2026-12-18/`；清单 `MANIFEST.tsv` 记 310 个已跟踪文件的 `relpath | reason | bytes | sha256 | md5 | last commit`，`MANIFEST.sha256` 为 sha256 复核清单。逐组数量、原因、恢复命令见 [ARCHIVE-REGISTER.md](ARCHIVE-REGISTER.md)。
-- **已归档出仓的现行面**：`docs/news/**`、旧 `docs/design-preview/`（1094／1097／1099／1101／1103／1110／1111）、1098–1113 旧五件套（13 目录）、`apps/phone` 与 `design/mobile*`、`design/desktop`、`docs/UI-UPSTREAM-BACKLOG.md`、`docs/DESIGN-AGENTS-SKILLS.md`、`docs/ARCHITECTURE.drawio`、旧版 `docs/README.md`。它们不再作为现行文档链接目标。
+- **已归档出仓的现行面**：`docs/news/**`、旧 `docs/design-preview/`（1094／1097／1099／1101／1103／1110／1111）、1098–1113 旧五件套（13 目录）、`design/mobile*`、`design/desktop`、`docs/UI-UPSTREAM-BACKLOG.md`、`docs/DESIGN-AGENTS-SKILLS.md`、`docs/ARCHITECTURE.drawio`、旧版 `docs/README.md`。它们不再作为现行文档链接目标（逐项实测 `git ls-files <path>` = 0）。
+- **`apps/phone` 未归档出仓**：本轮实测 `git ls-tree -r HEAD --name-only apps/phone` = **184 件**、目录在盘且工作树有改动，`git log --diff-filter=D -- apps/phone` 无删除提交（`1f7ca90` 还向其补入 Gradle wrapper）。被删除的是 `design/*`（`git ls-files design` = 0，见 `eddd900`／`174b75d`）。归档登记 `ARCHIVE-REGISTER.md` 的「移动端 202 件（含 `apps/phone/` 180 已跟踪）」行与此冲突，属该文件面，本轮未改，留其所有者按现盘翻正。
 - **门禁（`npm run check:docs`，当前 4 段）**：`check-five-piece`（`02-需求/**` 五件套形式、互链、编号闭环、索引断链）→ `check-doc-refs`（`REQUIREMENTS.md` ＋ `02-需求/**` 引用对齐与路径存在）→ `check-package-boundaries`（包边界）→ `check-agent-keywords`（智能体分派词表）。
 - 对外稿禁语门禁 `check-news-copy` 随 `docs/news` 归档退场；脚本快照在归档清单 `scripts/check-news-copy.mjs`，`docs/news` 不再在扫描面内。
 - 新需求仍按 [.agents/skills/new-requirement-five-piece/SKILL.md](../.agents/skills/new-requirement-five-piece/SKILL.md) 走五件套，收口后按归档纪律清理。
