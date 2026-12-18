@@ -503,7 +503,7 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
     `apps/desktop/tests/renderer/skeleton-survivability.test.tsx`、
     `apps/desktop/tests/renderer/window-bar-failure-dom.test.tsx`；MCP 四工具以
     `node scripts/contract-snapshot.mjs --check` 反证未受影响。
-- 1128 产出工作区边界与越界例外（2026-12-18 落码批登记；状态＝已落码待收口，验收棒复算前不作验收结论）：
+- 1128 产出工作区边界与越界例外（2026-12-18 落码批登记；状态＝**已落码已入库、第二轮独立验收＝部分验收**——15 条 AC＝通过 4／部分通过 9／未执行 2，未执行面实名＝在线出图／真机两跳例外／装机态（现盘无含 `app.asar` 的包件）／文件级真符号链接臂（目录级 `junction` 已取真证据）；判定与取证面见[1128 方案验收](02-需求/1128-ComfyUI产出工作区边界与越界例外/1128-ComfyUI产出工作区边界与越界例外-方案验收.md)。〔原句「已落码待收口，验收棒复算前不作验收结论」属落码批登记口径，其现在时于 2026-12-19 两轮复算后失效，保留供对照〕）：
   - **产出目录字面单源**：`WORKSPACE_OUTPUTS_DIRNAME`（值 `'outputs'`）、`WORKSPACE_IMAGES_SUBDIR`（值 `'images'`）、
     `workspaceOutputRelDir()`、`workspaceOutputDir()` 只在 `host/src/main/workspace-containment.ts` 定义；写侧
     （落盘目录与返回的 `relPath`）与读侧（`host/src/main/bindings/media-protocol.ts` 的可服务前缀）同取该模块。

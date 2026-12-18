@@ -3,7 +3,7 @@
 | 项 | 值 |
 | --- | --- |
 | 需求号 | 1128 |
-| 状态 | **已落码待收口（本文件即对接契约）** — 新增 `workspace:save-external` 通道与桥方法，`workspace:save-output` 的 DTO 只增可选位 `extensionFallback`，既有出参形状不变；Q-01…Q-10 已由用户 2026-12-18 全部裁定（终态见[需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) §5），FE-02 的拒绝分派已落码（`apps/desktop/src/renderer/src/workspace/data/outputGuard.ts` 三态＋按码分派），FE-03 的**通道**已落码但**界面入口未落码**——服务函数 `saveWorkspaceOutputExternal()` 与词条 `outputExternalSaved`／`outputExternalCanceled` 三语齐备、暂无消费方，接 UI 属另批（落码偏差统一登记在实施方案 §7） |
+| 状态 | **已落码已入库、第二轮独立验收＝部分验收（本文件即对接契约）** — 新增 `workspace:save-external` 通道与桥方法，`workspace:save-output` 的 DTO 只增可选位 `extensionFallback`，既有出参形状不变；Q-01…Q-10 已由用户 2026-12-18 全部裁定（终态见[需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) §5），FE-02 的拒绝分派已落码（`apps/desktop/src/renderer/src/workspace/data/outputGuard.ts` 三态＋按码分派），FE-03 的**通道**已落码但**界面入口未落码**——服务函数 `saveWorkspaceOutputExternal()` 与词条 `outputExternalSaved`／`outputExternalCanceled` 三语齐备、暂无消费方，接 UI 属另批（落码偏差统一登记在实施方案 §7）；对接方注意——本契约相关的真机臂在两轮复算后仍记未执行（在线出图 AC-01、真机两跳例外 AC-08、装机态 AC-15＝现盘无含 `app.asar` 的包件），文件级真符号链接臂待环内授权（目录级 `junction` 已取真证据），判定面见[方案验收](1128-ComfyUI产出工作区边界与越界例外-方案验收.md)。〔原句「已落码待收口」属 2026-12-18 落码轮口径，其现在时于 2026-12-19 两轮独立复算后失效，保留供对照〕 |
 | 关联文档 | [需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) · [方案评估](1128-ComfyUI产出工作区边界与越界例外-方案评估.md) · [实施方案](1128-ComfyUI产出工作区边界与越界例外-实施方案.md) · [方案验收](1128-ComfyUI产出工作区边界与越界例外-方案验收.md) |
 | 适用消费者 | `apps/desktop` 渲染层（唯一注册客户端）；`apps/desktop/src/preload` 桥面；MCP 传输面不受影响（产出保存只走桌面 IPC） |
 
