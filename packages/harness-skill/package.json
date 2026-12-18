@@ -23,6 +23,7 @@
     "check:ai": "node ./scripts/check.mjs"
   },
   "dependencies": {
+    "@soforge/harness-protocol": "*",
     "@soforge/harness-tool": "*"
   },
   "engines": {

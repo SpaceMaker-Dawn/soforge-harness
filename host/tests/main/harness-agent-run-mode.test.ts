@@ -22,13 +22,14 @@ type Handler = (event: unknown, ...args: unknown[]) => unknown
 
 const runs: Array<{ presetId: string; input: Record<string, unknown> }> = []
 
-/** 只挂 agents 面：db/authStore 等按需懒解析，注册期不触碰 */
+/** 只挂 agents（目录/不可用预拒）与 runs（提交）两面：db/authStore 等按需懒解析，注册期不触碰 */
 function mount() {
   const handlers = new Map<string, Handler>()
   const services = {
     db: {},
-    agents: () => ({
-      run: (params: { presetId: string; input: Record<string, unknown> }) => {
+    agents: () => ({ list: () => ({ agents: [] }) }),
+    runs: () => ({
+      submit: (params: { presetId: string; input: Record<string, unknown> }) => {
         runs.push({ presetId: params.presetId, input: { ...params.input } })
         return { agentRunId: 'run-1', status: 'queued' }
       },

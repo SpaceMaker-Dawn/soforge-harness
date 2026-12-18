@@ -33,7 +33,7 @@ import {
 import {
   SkillFsError,
   type LoadedSkillPackage,
-  type SkillPackageProvider,
+  type HarnessPackagesService,
 } from '@soforge/harness-skill'
 import {
   ToolExecutionPipeline,
@@ -153,8 +153,8 @@ interface HarnessRuntimeOptions {
   confirm(request: HarnessConfirmationRequest): Promise<ToolApprovalOutcome>
   /** `tool/call`、审批、`tool/result` 与 `skill/load` 的落账入口；宿主映射到 session_events */
   events?: ToolEventSink
-  /** 1093 I-03：磁盘技能包；缺失时 `skill_load` 以环境不可用拒绝 */
-  skillPackages?: SkillPackageProvider
+  /** 1127（1119 B1）：统一目录包服务 `ctx.packages`；缺失时 `skill_load` 以环境不可用拒绝 */
+  packages?: HarnessPackagesService
   /** 1114 I-09：章节写盘面；缺失时 `write_article` 以环境不可用拒绝（不静默放行） */
   workspaceArticles?: WorkspaceArticlePort
   /** Agent Long Task：工作区只读面；缺失时 `read_workspace` 以环境不可用拒绝（不静默放行） */
@@ -193,7 +193,7 @@ export class HarnessRuntime {
   private readonly endpoint: () => string
   private readonly confirm: (request: HarnessConfirmationRequest) => Promise<ToolApprovalOutcome>
   private readonly events: ToolEventSink | undefined
-  private readonly skillPackages: SkillPackageProvider | undefined
+  private readonly packages: HarnessPackagesService | undefined
   private readonly workspaceArticles: WorkspaceArticlePort | undefined
   private readonly workspaceRead: WorkspaceReadPort | undefined
   private readonly pipeline = new ToolExecutionPipeline()
@@ -210,7 +210,7 @@ export class HarnessRuntime {
     this.endpoint = options.endpoint
     this.confirm = options.confirm
     this.events = options.events
-    this.skillPackages = options.skillPackages
+    this.packages = options.packages
     this.workspaceArticles = options.workspaceArticles
     this.workspaceRead = options.workspaceRead
   }
@@ -227,8 +227,8 @@ export class HarnessRuntime {
   async loadSkill(input: unknown, context: HarnessRuntimeContext): Promise<LoadedSkillPackage> {
     this.assertAccepting()
     this.catalog.currentUser()
-    const skillPackages = this.skillPackages
-    if (!skillPackages) {
+    const packages = this.packages
+    if (!packages) {
       throw new HarnessToolError('TOOL_ENVIRONMENT_UNAVAILABLE', '当前装配没有技能包目录')
     }
     if (!isSkillLoadInput(input)) {
@@ -270,7 +270,7 @@ export class HarnessRuntime {
         }), context.signal),
         prepare: () => {
           try {
-            return skillPackages.load(name)
+            return packages.loadSkill(name)
           } catch (error) {
             if (error instanceof SkillFsError) {
               if (error.code === 'SKILL_NOT_FOUND' || error.code === 'SKILL_BODY_TOO_LARGE') {

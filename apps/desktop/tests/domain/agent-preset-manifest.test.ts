@@ -37,18 +37,9 @@ const kindCount = (steps: readonly { kind: string }[], kind: string) => steps.fi
 const knownSkills = new Set(BUILTIN_SKILL_SPECS.map((spec) => spec.skillId))
 
 describe('1093 I-06 内置智能体清单：单计划', () => {
-  test('清单恰 15 条，表键与 descriptor.presetId 同值同序（Q-11=A + 1098 R-11 + 1107 尾序）', () => {
-    // 1098 R-11（DESIGN §5.17 唯一裁定）与 1107：新预设追加在尾部，既有 12 员位置逐字不动。
-    expect(AGENT_PRESET_MANIFEST).toHaveLength(15)
+  test('清单恰 7 条，表键与 descriptor.presetId 同值同序（1098 四员 + 1107 三员；资产 8 枚已塌为角色技能）', () => {
+    expect(AGENT_PRESET_MANIFEST).toHaveLength(7)
     expect(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).toEqual([
-      'agent-character',
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-      'agent-ecommerce',
-      'agent-food',
-      'agent-furniture',
       'agent-script',
       'agent-storyboard',
       'agent-artist',
@@ -60,7 +51,7 @@ describe('1093 I-06 内置智能体清单：单计划', () => {
     for (const entry of AGENT_PRESET_MANIFEST) {
       expect(entry.preset.descriptor.presetId).toBe(entry.pluginId)
     }
-    expect(new Set(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).size).toBe(15)
+    expect(new Set(AGENT_PRESET_MANIFEST.map((entry) => entry.pluginId)).size).toBe(7)
   })
 
   test('每条预设的计划非空且步骤键唯一——控制流唯一真值是一份 steps', () => {
@@ -121,23 +112,11 @@ describe('1093 I-06 能力面由 composePreset 派生（不手写第二份）', 
     }
   })
 
-  test('技能步分布按 1098／1107 裁定收口：9 员有技能步、6 员编排型无技能步', () => {
-    // 推导：既有 8 员全带 t2i+edit（1078／1084／1085／1086）+ 原画角色走五步骨架也带两枚技能步 = 9；
-    // 剧本统筹（分析／创作）与网店运营三员是编排型（DESIGN §5.12／§5.13／§5.15 均写「4 步，无技能步」），
-    // 1107 的三员（视频博主／广告创意／小说创作）同取 `createOrchestrationPreset` 四步骨架、零技能步
-    // ⇒ 无技能步侧 3 → 6（`host/tests/main/harness-agent-catalog.test.ts` 的 PLAN_LENGTH 同批改钉为 4／4／4）。
+  test('技能步分布按 1098／1107 裁定收口：仅原画 1 员有技能步、6 员编排型无技能步（1127 资产 8 枚退场后）', () => {
+    // 1127：原 8 员资产智能体塌为角色技能，带技能步的只剩原画角色（五步骨架，含 t2i 与 edit 两枚技能步）；
+    // 其余 6 枚专项预设（剧本／分镜／网店运营／视频博主／广告创意／小说创作）为编排型四步骨架、零技能步。
     const withSkills = AGENT_PRESET_MANIFEST.filter((entry) => kindCount(entry.preset.steps, 'skill') > 0)
-    expect(withSkills.map((entry) => entry.pluginId)).toEqual([
-      'agent-character',
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-      'agent-ecommerce',
-      'agent-food',
-      'agent-furniture',
-      'agent-artist',
-    ])
+    expect(withSkills.map((entry) => entry.pluginId)).toEqual(['agent-artist'])
     expect(AGENT_PRESET_MANIFEST.length - withSkills.length).toBe(6)
   })
 

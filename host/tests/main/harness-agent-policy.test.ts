@@ -18,16 +18,20 @@ describe('智能体宿主策略', () => {
      */
     const complete = vi.fn()
     const completeStreaming = vi.fn()
-    let executor: {
-      run(params: unknown): Promise<unknown>
-      list(): { agents: Array<{ presetId: string }> }
-    } | undefined
+    let executor: { list(): { agents: Array<{ presetId: string }> } } | undefined
+    let runs: { submit(params: unknown, client: string, policy?: unknown): unknown } | undefined
     const context = {
       harness: { invokeSkill },
       llm: { complete, completeStreaming },
       auth: { currentUserId: () => 'user-1' },
       audit: { write: vi.fn() },
-      provide(_name: string, value: typeof executor) { executor = value },
+      // 1127（1119 B1）：agent-runtime inject 声明了 packages；本文件不证目录包面，给空实现。
+      packages: { attach: () => () => {}, reconcileAll: () => [] },
+      // 1127（1119 B2-T1）：两缝按 name 分别记录——`agents` 是 runner（目录），`runs` 是调度器（提交）。
+      provide(name: string, value: never) {
+        if (name === 'runs') runs = value as typeof runs
+        else if (name === 'agents') executor = value as typeof executor
+      },
       on() {},
       effect: (fn: () => () => void) => { fn() },
     }
@@ -38,14 +42,14 @@ describe('智能体宿主策略', () => {
       broadcastToken: vi.fn(),
     })
     plugins['agent-runtime']!.component.apply(context as never)
-    plugins['agent-character']!.component.apply(context as never)
+    plugins['agent-script']!.component.apply(context as never)
     const preset = executor!.list().agents[0]!
 
-    expect(() => executor!.run({
-      userId: 'user-1',
+    expect(runs, 'ctx.runs 必须随 agent-runtime 提供').toBeDefined()
+    expect(() => runs!.submit({
       presetId: preset.presetId,
       input: { instruction: 'test' },
-    })).toThrow(expect.objectContaining({ code: 'access_denied', message: '工作台许可无效' }))
+    }, 'desktop')).toThrow(expect.objectContaining({ code: 'access_denied', message: '工作台许可无效' }))
     expect(invokeSkill).not.toHaveBeenCalled()
     expect(complete).not.toHaveBeenCalled()
     expect(completeStreaming).not.toHaveBeenCalled()

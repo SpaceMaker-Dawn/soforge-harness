@@ -21,7 +21,7 @@ import { AgentError } from '../src/preset.ts'
  *
  * 判据对象是「描述符字段」而非角色 id 名单：1098 的 `agent-storyboard`（角色 2）与 `agent-artist`
  * （角色 3）、1107 的 `agent-ad-creative`／`agent-novelist` 四份记录声明 `payloadRequired: true`，
- * 其余 11 条缺省；执行器对声明该字段的预设
+ * 其余 3 条缺省；执行器对声明该字段的预设
  * 在空串／纯空白输入上抛 `invalid_arguments` 并点名原因，不传描述符或未声明该字段的预设
  * （8 资产从零创作）行为不变。1114 D-01 起形态声明表已随形态轴整件退场，判空只看两枚载荷位
  * （`instruction` 优先、`chapterText` 兜底），本文件末尾的符号锁即钉这一条。
@@ -45,7 +45,7 @@ function assertInvalidArguments(input: AgentRunInput, descriptor: AgentPresetDes
   )
 }
 
-test('四员记录与描述符声明 payloadRequired === true（1098 两员 + 1107 两员），其余 11 条缺省', () => {
+test('四员记录与描述符声明 payloadRequired === true（1098 两员 + 1107 两员），其余 3 条缺省', () => {
   const flagged = AGENT_IDENTITY_RECORDS.filter(
     (record) => (record as { payloadRequired?: boolean }).payloadRequired === true,
   ).map((record) => record.id)
@@ -87,7 +87,7 @@ test('1098 角色 2／3 与 1107 广告创意／小说创作：空串／纯空�
   assert.equal(agentPresetById('agent-novelist').descriptor.payloadRequired, true)
 })
 
-test('不传描述符与未声明 payloadRequired 的 create（含 8 资产）空输入不被新规则拦', () => {
+test('不传描述符与未声明 payloadRequired 的预设（7 枚专项预设）空输入不被新规则拦', () => {
   const emptyInputs: AgentRunInput[] = [{}, { instruction: '' }, { instruction: '  \n' }]
   for (const input of emptyInputs) {
     assert.doesNotThrow(() => validateInput(input))
@@ -101,8 +101,8 @@ test('不传描述符与未声明 payloadRequired 的 create（含 8 资产）�
       `${id} create 空输入不应被 AUTH-2 规则拦截`,
     )
   }
-  // 逐字具名一枚 8 资产预设（角色形象）为空输入直调仍通过
-  assert.doesNotThrow(() => validateInput({}, agentPresetById('agent-character').descriptor))
+  // 逐字具名一枚未声明 payloadRequired 的预设为空输入直调仍通过
+  assert.doesNotThrow(() => validateInput({}, agentPresetById('agent-script').descriptor))
 })
 
 test('1114 D-01：形态轴退场——包内无声明表符号，载荷位判据只认 instruction 优先、chapterText 兜底', () => {

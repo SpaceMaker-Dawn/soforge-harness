@@ -9,10 +9,10 @@ import type {
   SaveDialogReturnValue,
 } from 'electron'
 import type { AuthService, HarnessContext } from '@soforge/harness-core'
-import type { AgentExecutor } from '@soforge/harness-agent'
+import type { AgentExecutor, RunSchedulerService } from '@soforge/harness-agent'
 import { AgentError } from '@soforge/harness-agent'
 import { HarnessToolError, type HarnessComfyGateway, type HarnessRuntime } from '@soforge/harness-runtime'
-import type { SkillPackageProvider } from '@soforge/harness-skill'
+import type { HarnessPackagesService } from '@soforge/harness-skill'
 import { LlmError, type LlmService } from '@soforge/harness-llm'
 import type { AuthStore } from '../../auth-store'
 import type { HarnessEngineService } from '../../harness-plugins'
@@ -72,10 +72,12 @@ export interface IpcServices extends IpcHostBindings {
   engine(): HarnessEngineService
   /** 1070：智能体执行器（内核服务，调用期解析） */
   agents(): AgentExecutor
+  /** 1127（1119 B2-T1）：运行调度服务（内核服务，调用期解析） */
+  runs(): RunSchedulerService
   /** 1076：模型连接（内核服务，调用期解析） */
   models(): ModelConnectionService
-  /** 1093 I-03：磁盘技能包（内核服务，调用期解析） */
-  skillPackages(): SkillPackageProvider
+  /** 1127（1119 B1）：统一目录包服务（内核服务，调用期解析） */
+  packages(): HarnessPackagesService
 }
 
 /** workspace/session/skill/data 的归属与许可门禁（与原 index.ts 语义逐字一致）。 */
@@ -134,8 +136,9 @@ export function createIpcTransportPlugin(bindings: IpcHostBindings, modules: rea
           comfy: () => requireService<HarnessComfyGateway>('comfy', 'ComfyUI 网关'),
           engine: () => requireService<HarnessEngineService>('engine', '引擎服务'),
           agents: () => requireService<AgentExecutor>('agents', '智能体服务'),
+          runs: () => requireService<RunSchedulerService>('runs', '运行调度服务'),
           models: () => requireService<ModelConnectionService>('models', '模型连接服务'),
-          skillPackages: () => requireService<SkillPackageProvider>('skillPackages', '技能包服务'),
+          packages: () => requireService<HarnessPackagesService>('packages', '目录包服务'),
         }
         const channels: string[] = []
         const removeRegistered = (channel: string) => {

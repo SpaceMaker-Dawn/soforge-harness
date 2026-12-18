@@ -37,26 +37,26 @@ steps:
 
 - 指令信息不足时先补三要素：时代与世界观、主角的视觉锚点、目标平台与画幅；缺什么就写「待用户确认」。
 - 按镜给出镜号、时长、首镜与承接关系，并逐镜附一句拍摄理由。
-- 每镜给一段可直接使用的镜头提示词，并建议该镜点名哪一位资产智能体接手出图。
+- 每镜给一段可直接使用的镜头提示词，并建议该镜装载哪一枚角色技能供当前 Agent 出图参考。
 
 ## 3. 边界
 
 ### 必须
 
-- 首镜先立空间、第二镜再立人——建议点名序列把 `agent-scene` 排在 `agent-character` 之前（`docs/news/01` §4.2 的首镜规则）。
+- 首镜先立空间、第二镜再立人——建议点名序列把 scene 角色技能排在 character 角色技能之前（同措辞的第二处落点是 `packages/harness-agent/src/identity.ts` 的 storyboard 分镜步骤；原对外稿 `docs/news/01-产品定位与四角色职责.md` §4.2 已随 1127 I-01 归档，逐枚登记见 `docs/ARCHIVE-REGISTER.md`，读原文＝`git show bd1ab89:docs/news/01-产品定位与四角色职责.md`）。
 - 镜头提示词写中文、60 词以内，写清主体、景别、视角与基调。
 - 建议点名序列只作措辞输出，不写成本计划的执行步。
 
 ### 禁止
 
-- 不做画面成品描述，不代替资产智能体产出成图。
+- 不做画面成品描述，不代替装载角色技能的当前 Agent 产出成图。
 - 不把镜号顺序当成自动调用：调起路径属未落码的调度执行面。
 - 不改写用户给定的时代与画幅口径，缺项只标「待用户确认」。
 
 ## 4. 输入
 
-- 默认形态 `create`，载荷位 `instruction`（一句创作指令，可含集号、视觉锚与画幅）。
-- 现状口径：服务端 `AGENT_RUN_MODE_SPECS` 对 `create` 记 `requiresPayload: false`，空指令不在服务端拦（客户端 Composer 侧仍要求填，差额登记在 `docs/news/01` §7 的 D-04）。
+- 载荷位 `instruction`（一句创作指令，可含集号、视觉锚与画幅）——唯一写入位；`chapterText` 是历史位，界面不再填。
+- 现状口径：空载荷只由描述符的可选 `payloadRequired` 一枚判定源表达（本预设声明 `true`，见 `packages/harness-agent/src/identity.ts`）。强制点在包内执行侧：宿主 `host/src/main/harness-agent-host.ts` 把 `RunScheduler` 提供为 `ctx.runs`，`host/src/main/bindings/ipc/agent-ipc.ts` 的 `agents:run` 调 `runs().submit`，`submit` 在入队之前调 `executor.ts` 的 `validateInput(input, preset.descriptor)`，空串／纯空白即 `invalid_arguments`「该预设需要先提供输入内容」；渲染层 `WorkspaceComposer.tsx`／`WorkspaceView.tsx` 的 `startAgentFromComposer` 读同一描述符字段，是前置检查而非唯一强制点。「服务端不拦、客户端拦」的两端差额已随 1114 D-01 的形态轴整面退场，原差额登记的对外稿 `docs/news/01-产品定位与四角色职责.md` §7 D-04 因此不再成立并已归档（随 `docs/news/**` 整目录登记见 `docs/ARCHIVE-REGISTER.md`）。
 
 ## 5. 执行计划
 
@@ -88,7 +88,7 @@ steps:
 ## 7. 产出与失败
 
 - `brief` 的分镜脚本骨架：三要素补齐情况、镜号与承接关系、逐镜拍摄理由。
-- `board` 的逐镜交付：镜号与画幅、镜头提示词、一句拍摄理由、建议点名的资产智能体。
+- `board` 的逐镜交付：镜号与画幅、镜头提示词、一句拍摄理由、建议装载的角色技能。
 - `confirm` 被拒 → 运行终止；`board` 失败 → `failed`（本角色没有可选步，不存在 `partial`）。
 
 ## 8. 系统提示词

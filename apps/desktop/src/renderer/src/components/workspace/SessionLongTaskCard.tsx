@@ -36,6 +36,8 @@ export function SessionLongTaskCard({ longTask, watermark, compact = false }: Se
     : undefined
   const currentTitle = currentUnit?.title || longTask.currentKey || ''
   const settled = total > 0 && longTask.units.every((unit) => TERMINAL_STATUSES.has(unit.status))
+  /** 1127（1119 D-04）：只有终态才把单元清单呈现为交付摘要；紧凑条永不铺摘要。 */
+  const showSummary = settled && !compact
 
   return (
     <article
@@ -82,21 +84,38 @@ export function SessionLongTaskCard({ longTask, watermark, compact = false }: Se
       </div>
 
       {compact ? null : total > 0 ? (
-        <ul className="ws-long-task-units" aria-label={t('workspace.longTask.unitsAria')}>
-          {longTask.units.map((unit) => (
-            <li
-              key={unit.key}
-              className={`ws-long-task-unit is-${unit.status}`}
-              data-testid="long-task-unit"
-              data-unit-key={unit.key}
-              data-unit-status={unit.status}
-            >
-              <span className="ws-long-task-unit-status">{t(`workspace.longTask.status.${unit.status}`)}</span>
-              <span className="ws-long-task-unit-title">{unit.title || unit.key}</span>
-              <span className="ws-long-task-unit-key">{unit.key}</span>
-            </li>
-          ))}
-        </ul>
+        <section
+          className={showSummary ? 'ws-long-task-summary' : undefined}
+          data-testid={showSummary ? 'long-task-summary' : undefined}
+          aria-label={showSummary ? t('workspace.longTask.summaryTitle') : undefined}
+        >
+          {showSummary ? (
+            <h3 className="ws-long-task-summary-title">{t('workspace.longTask.summaryTitle')}</h3>
+          ) : null}
+          <ul className="ws-long-task-units" aria-label={t('workspace.longTask.unitsAria')}>
+            {longTask.units.map((unit) => (
+              <li
+                key={unit.key}
+                className={`ws-long-task-unit is-${unit.status}`}
+                data-testid="long-task-unit"
+                data-unit-key={unit.key}
+                data-unit-status={unit.status}
+              >
+                <span className="ws-long-task-unit-status">{t(`workspace.longTask.status.${unit.status}`)}</span>
+                <span className="ws-long-task-unit-title">{unit.title || unit.key}</span>
+                <span className="ws-long-task-unit-key">{unit.key}</span>
+                {showSummary && unit.conclusion ? (
+                  <span
+                    className="ws-long-task-unit-conclusion"
+                    data-testid="long-task-unit-conclusion"
+                  >
+                    {unit.conclusion}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : (
         <p className="ws-long-task-empty">{t('workspace.longTask.empty')}</p>
       )}

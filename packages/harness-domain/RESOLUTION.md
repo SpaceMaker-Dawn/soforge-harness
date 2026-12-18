@@ -128,7 +128,7 @@ ratios:
 
 接线范围与残余面（以现盘为准）：
 
-- 已接线：桌面文生图与参考图编辑的直调链、建议卡确认链（`apps/desktop/src/renderer/src/workspace/promptDraft.ts`
+- 已接线：桌面文生图与参考图编辑的直调链、任务草稿整理链（`apps/desktop/src/renderer/src/workspace/promptDraft.ts`
   的 `applyDraftSize`）；产物级证据是 `apps/desktop/tests/workspace/draft-size-chain.test.ts`——编译后的空 Latent
   宽高为数字字面值，而不是连到分辨率选择器的形制。
 - 仍走 1 MP 基准：本轮两条腿都没给结论时的兜底、角色档案（archive）三段、自定义技能。
@@ -151,7 +151,7 @@ ratios:
 - 消息文本 → 尺寸的规则表与优先级链：`packages/harness-workflow/src/instruction-size.ts` 的
   `parseInstructionSize` 与 `resolveSizePlan`（1108 I-01／I-03）。
 - 各智能体步骤的运行期比例：`packages/harness-agent/src/commerce-preset-kit.ts` 等预设里的 `ratioFrom`；
-  会话模式（工作区技能位）的缺省比例：`packages/harness-domain/src/workspace.ts` 的 `defaultRatio`
+  Agent 预设（工作区技能位）的缺省比例：`packages/harness-domain/src/workspace.ts` 的 `defaultRatio`
   （2026-12-16 1108 I-08 更正：原写 `packages/harness-agent-*/AGENT.md` 的目录形制在本 checkout 不存在，
   智能体说明文档现位于 `packages/harness-agent/agents/<id>/AGENT.md`）。
 - 显存与模型上限：由引擎与模型决定，本文件只给档位口径。

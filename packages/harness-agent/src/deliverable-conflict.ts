@@ -1,7 +1,9 @@
 /**
  * 1106 DISPATCH-C：交付物候选冲突裁决（纯函数）。
  *
- * 规则语义来源：`docs/news/02-子智能体身份与调度矩阵.md` §4.3。
+ * 规则语义来源：`docs/news/02-子智能体身份与调度矩阵.md` §4.3——该对外稿层已随 1127 I-01 整目录归档退场
+ * （逐枚登记见 `docs/ARCHIVE-REGISTER.md`），正文只在该文档的 git 历史里，按登记的取回命令读：
+ * `git show bd1ab89:docs/news/02-子智能体身份与调度矩阵.md`。表序即下方 {@link CONFLICT_RULE_ORDER} 的五行优先级。
  * 规则优先级只在 {@link CONFLICT_RULE_ORDER} 一处声明，裁决按数组顺序短路。
  * 不 import 宿主模块，不读写全局状态，不读取时间／随机数，不修改入参。
  */

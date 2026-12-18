@@ -19,15 +19,14 @@ import { createAgentGateway, createAgentHostPlugins } from '@host/main/harness-a
  */
 
 interface HostHarness {
-  executor: {
-    run(params: { presetId: string; input: Record<string, unknown> }, client: string): { agentRunId: string }
-    getRun(agentRunId: string): { status: string }
+  runs: {
+    submit(params: { presetId: string; input: Record<string, unknown> }, client: string): { agentRunId: string }
   }
   complete: ReturnType<typeof vi.fn>
 }
 
 function mountHost(llmModel: string | undefined): HostHarness {
-  let executor: HostHarness['executor'] | undefined
+  let runs: HostHarness['runs'] | undefined
   const complete = vi.fn(async () => ({ text: '{"calls":[]}' }))
   const context = {
     harness: { invokeSkill: vi.fn() },
@@ -54,8 +53,11 @@ function mountHost(llmModel: string | undefined): HostHarness {
     // 本文件不证会话腿：`llmForRun` 只在 options.sessionId 非空时取它，而这里的运行入参没有会话标识。
     // 显式给位（undefined）是为了让下面的声明名守卫真的覆盖到 `models` 这一项。
     models: undefined,
-    provide(_name: string, value: HostHarness['executor']) {
-      executor = value
+    // 1127（1119 B1）：agent-runtime inject 声明了 packages，attach/reconcileAll 在 apply 内调用。
+    packages: { attach: () => () => {}, reconcileAll: () => [] },
+    // 1127（1119 B2-T1）：提交面迁 `ctx.runs`（调度器）；`agents` 只剩目录。
+    provide(name: string, value: HostHarness['runs']) {
+      if (name === 'runs') runs = value
     },
     on() {},
     effect: (fn: () => () => void) => {
@@ -81,8 +83,8 @@ function mountHost(llmModel: string | undefined): HostHarness {
     expect(Object.keys(context), `替身上下文缺注入名 ${name}，请显式给位（值可为 undefined）`).toContain(name)
   }
   plugins['agent-runtime']!.component.apply(context as never)
-  plugins['agent-character']!.component.apply(context as never)
-  return { executor: executor!, complete }
+  plugins['agent-artist']!.component.apply(context as never)
+  return { runs: runs!, complete }
 }
 
 const settle = async (harness: HostHarness): Promise<void> => {
@@ -126,7 +128,7 @@ const MESSAGES = [{ role: 'user' as const, content: '你好' }]
 describe('1093 I-06：自主循环默认不注入槽位，模型走宿主生效链', () => {
   it('内置智能体的 LLM 调用不写 model 覆盖位（即使宿主有生效模型名）', async () => {
     const harness = mountHost('active-connection-model')
-    harness.executor.run({ presetId: 'agent-character', input: { mode: 'create', instruction: '赛博少女' } }, 'desktop')
+    harness.runs.submit({ presetId: 'agent-artist', input: { mode: 'create', instruction: '赛博少女' } }, 'desktop')
     await settle(harness)
     expect(harness.complete).toHaveBeenCalled()
     const args = harness.complete.mock.calls[0]![0] as Record<string, unknown>
@@ -136,7 +138,7 @@ describe('1093 I-06：自主循环默认不注入槽位，模型走宿主生效�
 
   it('宿主没有生效模型名时同样不写 model 覆盖位', async () => {
     const harness = mountHost(undefined)
-    harness.executor.run({ presetId: 'agent-character', input: { mode: 'create', instruction: '赛博少女' } }, 'desktop')
+    harness.runs.submit({ presetId: 'agent-artist', input: { mode: 'create', instruction: '赛博少女' } }, 'desktop')
     await settle(harness)
     expect(harness.complete).toHaveBeenCalled()
     expect('model' in (harness.complete.mock.calls[0]![0] as Record<string, unknown>)).toBe(false)

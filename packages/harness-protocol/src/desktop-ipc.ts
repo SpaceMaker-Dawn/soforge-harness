@@ -50,7 +50,9 @@ export type {
 // Harness 线上类型以 harness-protocol 为唯一定义源（B7 单源接线）；
 // IPC channel 常量与桌面专属类型（IpcResult/LlmProbeResult/ComfyQueueSnapshot）留在本文件。
 import type {
+  AgentBudgetEstimateParams,
   AgentListResult,
+  AgentLongTaskPolicy,
   AgentRunParams,
   AgentRunSnapshot,
   AgentStepSnapshot,
@@ -60,6 +62,8 @@ import type {
   HarnessInvokeArguments,
   HarnessRunSnapshot,
   HarnessSkillDescriptor,
+  LongTaskBudgetEstimate,
+  RunLimits,
 } from './index'
 
 // 1093 I-01：会话事件与三投影的类型单源在 harness-domain，此处只做协议面转发（返回形状对齐
@@ -162,6 +166,45 @@ export interface SkillRootDescriptor {
   exists: boolean
 }
 
+/** 1127（1119 D-02／B2）：目录预设管理通道的线 DTO（与技能面 DTO 同位）。 */
+export type PresetPackageSource = 'builtin' | 'project' | 'custom' | 'user'
+
+export type PresetRootSource = 'project' | 'custom' | 'user'
+
+export interface PresetRootPatch {
+  enabled?: boolean
+  path?: string
+}
+
+/** 15 键：统一 `PackageDescriptor` 去 `kind`，保留 `longTask` 类别扩展键。 */
+export interface PresetPackageDescriptor {
+  id: string
+  name: string
+  description: string
+  version: string
+  source: PresetPackageSource
+  path: string
+  enabled: boolean
+  executable: boolean
+  trusted: boolean
+  hash: string
+  resourceCount: number
+  editable: boolean
+  longTask?: AgentLongTaskPolicy
+  unavailableReason?: string
+  error?: string
+}
+
+/** 6 键：目录预设来源根投影。 */
+export interface PresetRootDescriptor {
+  source: PresetRootSource
+  path: string
+  enabled: boolean
+  editable: boolean
+  exists: boolean
+  packageCount: number
+}
+
 /** 1070：智能体历史运行摘要（产物图引用含预览所需字段） */
 export interface AgentRunRecordSummary {
   agentRunId: string
@@ -172,11 +215,10 @@ export interface AgentRunRecordSummary {
   error?: { code: string; message: string }
   createdAt: number
   updatedAt: number
-  /** 1106 DISPATCH-P 只增：父运行 id（宿主行有值才透出） */
-  parentRunId?: string
 }
 
 export type {
+  AgentBudgetEstimateParams,
   AgentListResult,
   AgentPresetDescriptor,
   AgentRunInput,
@@ -196,6 +238,8 @@ export type {
   HarnessRunStatus,
   HarnessSkillDescriptor,
   HarnessSkillParameter,
+  LongTaskBudgetEstimate,
+  RunLimits,
 } from './index'
 
 export interface LlmProbeResult {
@@ -206,9 +250,10 @@ export interface LlmProbeResult {
   error?: { code: string; message: string }
 }
 
-export type AppLocale = 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR' | 'de-DE'
+/** 1127（1119 Q-07）：协议与桌面界面同收三语；退场档位不再进入闭集。 */
+export type AppLocale = 'zh-CN' | 'en-US' | 'ko-KR'
 
-export const APP_LOCALES: readonly AppLocale[] = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'de-DE']
+export const APP_LOCALES: readonly AppLocale[] = ['zh-CN', 'en-US', 'ko-KR']
 
 export function isAppLocale(value: unknown): value is AppLocale {
   return typeof value === 'string' && (APP_LOCALES as readonly string[]).includes(value)
@@ -765,6 +810,15 @@ export const IPC = {
   // 上方几枚通道键曾被入闸文档行锚钉住（见 AGENTS.md「跨需求改码前先评估入闸文档的锚面」），
   // 中间插行会把锚搬红。批量落连接不另开通道：它是 `models:save` 入参的一个可选位（见 desktop-models）。
   modelsListRemote: 'models:list-remote',
+  // 1127（1119 B2）：运行调度上限 / 启动前预算估算 / 目录预设管理（只增；MCP 面不变）。
+  agentsRunLimits: 'agents:run-limits',
+  agentsBudgetEstimate: 'agents:budget-estimate',
+  presetListPackages: 'preset:list-packages',
+  presetRoots: 'preset:roots',
+  presetSetRoot: 'preset:set-root',
+  presetSetPackageEnabled: 'preset:set-package-enabled',
+  presetConfirmTrust: 'preset:trust-confirm',
+  presetRevokeTrust: 'preset:trust-revoke',
 } as const
 
 /**
@@ -852,3 +906,29 @@ export interface DesktopBridge {
   modelsListRemote(request: ModelRemoteListRequest): Promise<IpcResult<ModelRemoteListResult>>
 }
 
+/**
+ * 桥面第四增补块（1127／1119 B2）：运行上限、启动前预算估算与目录预设管理。
+ * 仅桌面 IPC；不扩 MCP 四工具面。首参 `userId` 与既有 `skill:*` 通道同口径。
+ */
+export interface DesktopBridge {
+  agentsRunLimits(): Promise<IpcResult<RunLimits>>
+  agentsBudgetEstimate(params: AgentBudgetEstimateParams): Promise<IpcResult<LongTaskBudgetEstimate>>
+  presetListPackages(userId: string): Promise<IpcResult<PresetPackageDescriptor[]>>
+  presetRoots(userId: string): Promise<IpcResult<PresetRootDescriptor[]>>
+  presetSetRoot(
+    userId: string,
+    source: PresetRootSource,
+    patch: PresetRootPatch,
+  ): Promise<IpcResult<PresetRootDescriptor[]>>
+  presetSetPackageEnabled(
+    userId: string,
+    id: string,
+    enabled: boolean,
+  ): Promise<IpcResult<PresetPackageDescriptor[]>>
+  presetConfirmTrust(
+    userId: string,
+    id: string,
+    hash: string,
+  ): Promise<IpcResult<PresetPackageDescriptor[]>>
+  presetRevokeTrust(userId: string, id: string): Promise<IpcResult<PresetPackageDescriptor[]>>
+}

@@ -22,6 +22,7 @@ import { resolveAgentSeat, type AgentSeatSource } from '@/workspace/agentRouting
 import { useCustomSkills, useSkillSettings } from '@/services/skills'
 import {
   agentRunInFlight, currentUserId,
+  estimateAgentBudget,
   loadAgentCatalog,
   loadAgentSettings,
   useAgentCatalog,
@@ -32,6 +33,7 @@ import { showToast } from '@/services/toast'
 import { loadPromptPresets, usePromptPresets } from '@/services/prompt-presets'
 import { resolvePromptPresets } from '@desktop/shared/workspace'
 import type { WorkspacePlanPhase } from '@desktop/shared/workspace'
+import type { LongTaskBudgetEstimate } from '@desktop/shared/ipc'
 import { selectableAgentEntries } from '@desktop/shared/agents'
 import { ratioOptionOf } from '@core'
 import { AuthTierAnnounce, AuthTierChip, useAuthTierMenu } from '@/components/workspace/AuthTierChip'
@@ -130,6 +132,8 @@ interface WorkspaceComposerProps {
 
 const MODEL_UNSET_VALUE = '__sf_model_unset__'
 const MODEL_SETTINGS_VALUE = '__sf_model_settings__'
+/** 1127（1119 D-05）：预算估算只在输入停顿后请求，避免每个按键都打一次 IPC。 */
+const BUDGET_ESTIMATE_DEBOUNCE_MS = 200
 
 /** 1108 I-05：张数步进的作用域——上限沿用抽屉里的硬夹，下限固定 1（0 张没有出图语义）。 */
 const MIN_COMPOSER_COUNT = 1
@@ -222,6 +226,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const isArchive = mode === 'archive'
     const [shake, setShake] = useState(false)
     const [composing, setComposing] = useState(false)
+    const [budgetHint, setBudgetHint] = useState<{ key: string; estimate: LongTaskBudgetEstimate | null } | null>(null)
     // 1094：「+」菜单（附件 / 指令 / 归属指针）与座位下拉；1097 L1-3：档位菜单与它互斥开合
     const [addOpen, setAddOpen] = useState(false)
     const tier = useAuthTierMenu(authTierSessionId ?? null)
@@ -304,6 +309,35 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     /** I-06：规划态开关只表达「当前是否有计划事件」，label/动作由相位决定 */
     const planKnown = planPhase != null
     const planToggleActive = planPhase === 'planning' || planPhase === 'review'
+
+    /**
+     * 1127（1119 D-05）：预算估算只服务即将走 `agents:run` 的这一轮；无座位/挂参考图转直调时不请求。
+     * 以 `presetId + 输入` 作请求键，旧请求清理后不可回写，避免切换预设或连续输入时旧结果覆盖新结果。
+     */
+    const budgetPresetId = runsAgent && activeAgent ? activeAgent.presetId : null
+    const budgetKey = budgetPresetId ? `${budgetPresetId}\u0000${value}` : null
+    useEffect(() => {
+      if (!budgetKey || !budgetPresetId) {
+        setBudgetHint(null)
+        return
+      }
+      let alive = true
+      const timer = window.setTimeout(() => {
+        void estimateAgentBudget(budgetPresetId, { instruction: value })
+          .then((estimate) => {
+            if (!alive) return
+            if (estimate === null) setBudgetHint(null)
+            else setBudgetHint({ key: budgetKey, estimate })
+          })
+          .catch(() => {
+            if (alive) setBudgetHint(null)
+          })
+      }, BUDGET_ESTIMATE_DEBOUNCE_MS)
+      return () => {
+        alive = false
+        window.clearTimeout(timer)
+      }
+    }, [budgetKey, budgetPresetId, value])
 
     // 目录就绪后，会话记忆恢复出的智能体可能早于目录加载：补一次拉取，避免芯片显示为空
     useEffect(() => {
@@ -624,6 +658,33 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
         model: modelDisplayName(contextUsage.model) || t('composer.model.unsetShort'),
       },
     )
+    const activeBudget = budgetKey && budgetHint?.key === budgetKey ? budgetHint.estimate : null
+    let budgetState: 'estimate' | 'over' | 'limit' | null = null
+    let budgetLine = ''
+    let budgetProblem = ''
+    if (activeBudget) {
+      const capParams = {
+        turns: activeBudget.maxTurns,
+        unitChars: activeBudget.unitChars,
+        limit: activeBudget.budgetLimitChars,
+      }
+      if (
+        activeBudget.degraded !== null
+        || activeBudget.estimatedTotalChars === null
+        || activeBudget.estimatedUnits === null
+      ) {
+        budgetState = 'limit'
+        budgetLine = t('workspace.longTask.budget.limit', capParams)
+      } else {
+        budgetLine = t('workspace.longTask.budget.estimate', {
+          chars: activeBudget.estimatedTotalChars,
+          units: activeBudget.estimatedUnits,
+          ...capParams,
+        })
+        budgetProblem = activeBudget.problem ?? ''
+        budgetState = budgetProblem ? 'over' : 'estimate'
+      }
+    }
 
     function autoGrow() {
       const area = textarea.current
@@ -995,6 +1056,24 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
             </p>
           ) : null}
 
+          {/* 1127（1119 D-05）：启动前预算提示只读估算结果，不参与 submit/运行门禁（超限仍可发送）。 */}
+          {budgetState ? (
+            <p
+              className={`composer-budget-hint${budgetState === 'over' ? ' is-over' : ''}`}
+              data-testid="composer-budget-hint"
+              data-state={budgetState}
+              data-degraded={activeBudget?.degraded ?? undefined}
+              role="status"
+              aria-live="polite"
+            >
+              <span className="composer-budget-estimate">{budgetLine}</span>
+              {budgetProblem ? (
+                <span className="composer-budget-problem" data-testid="composer-budget-problem">
+                  {budgetProblem}
+                </span>
+              ) : null}
+            </p>
+          ) : null}
 
           {/* 1097 L1-4 / F-05：高危档选中后的一次播报（5s 自动收起，形制对齐上面的可撤销条与
               `ToolApprovalOutcome` 的 `role="status"`）——不叠模态、不常驻横幅。 */}

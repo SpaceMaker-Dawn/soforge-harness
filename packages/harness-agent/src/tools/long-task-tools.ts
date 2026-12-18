@@ -28,11 +28,15 @@ export interface ReportLongTaskUnitInput {
   title?: string
   /** 该单元对应的产物文件（相对工作区路径）；报 `done` 时若携带，宿主先核验产物确实存在（以产物为准，不记假完成） */
   artifactPath?: string
+  /** 该单元交付完成后的一句话结论（可选，≤200 字符；纯空白视为未提供） */
+  conclusion?: string
 }
 
 const MAX_UNIT_KEY_CHARS = 120
 const MAX_UNIT_TITLE_CHARS = 200
 const MAX_ARTIFACT_PATH_CHARS = 240
+/** 交付单元一句话结论的字符上限（含首尾空白 trim 后计长；摘要卡逐单元展示）。 */
+export const MAX_UNIT_CONCLUSION_CHARS = 200
 
 export function isReportLongTaskUnitInput(value: unknown): value is ReportLongTaskUnitInput {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
@@ -51,6 +55,10 @@ export function isReportLongTaskUnitInput(value: unknown): value is ReportLongTa
     const normalized = normalizeWorkspaceRelativePath(path)
     if (!normalized.ok || normalized.relPath !== path) return false
   }
+  if (record.conclusion !== undefined) {
+    if (typeof record.conclusion !== 'string') return false
+    if (record.conclusion.trim().length > MAX_UNIT_CONCLUSION_CHARS) return false
+  }
   return true
 }
 
@@ -61,6 +69,7 @@ export const REPORT_LONG_TASK_UNIT_TOOL: ToolDefinition = {
     '在长任务执行中回报一个交付单元的状态：开始一个单元用 running，完成用 done，跳过用 skipped，失败用 failed。' +
     'key 必须与计划清单里的稳定单元 key 一致（如 item-1，或预设自行约定的稳定 slug），续跑不得换 key；' +
     '若该单元产出落成工作区文件，报 done 时同时给 artifactPath（相对工作区路径），宿主会先核验产物存在再记完成。' +
+    '完成（或失败）时可用 conclusion 给出一句话结论（≤200 字符），摘要卡会逐单元展示。' +
     '系统据此更新进度投影（已完成/总数 + 当前单元）并落盘进度台账。',
   inputSchema: {
     type: 'object',
@@ -73,6 +82,11 @@ export const REPORT_LONG_TASK_UNIT_TOOL: ToolDefinition = {
       },
       title: { type: 'string', description: '单元标题（可选；缺省沿用既有标题）' },
       artifactPath: { type: 'string', description: '该单元产物文件（相对工作区路径，如 outputs/articles/ch1.md；可选）' },
+      conclusion: {
+        type: 'string',
+        maxLength: MAX_UNIT_CONCLUSION_CHARS,
+        description: '该单元交付完成后的一句话结论（可选；≤200 字符，空/纯空白视为未提供）',
+      },
     },
     required: ['key', 'status'],
     additionalProperties: false,

@@ -41,6 +41,11 @@
     "current": "当前单元：{title}",
     "empty": "暂无交付单元",
     "finished": "全部单元已收口",
+    "summaryTitle": "交付清单",
+    "budget": {
+      "estimate": "预计 {chars} 字符 ≈ {units} 个交付单元（本预设预算 {turns} 轮 × {unitChars} 字/单元 = {limit} 字符）",
+      "limit": "本预设预算 {turns} 轮 × {unitChars} 字/单元 = {limit} 字符"
+    },
     "status": {
       "pending": "待执行",
       "running": "进行中",

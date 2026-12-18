@@ -6,38 +6,25 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
 }))
 
+import { IPC } from '@soforge/harness-protocol'
+import { registerAgentIpc } from '@host/main/bindings/ipc/agent-ipc'
 import { createAgentHostPlugins } from '@host/main/harness-agent-host'
 
 const PRESET_PLUGIN_IDS = [
-  'agent-character',
-  'agent-scene',
-  'agent-monster',
-  'agent-weapon',
-  'agent-vehicle',
-  'agent-ecommerce',
-  'agent-food',
-  'agent-furniture',
-  // 1098 R-01：四枚新角色按清单尾序参与装配锁（既有 8 员位置不动）。
+  // 1127：原 8 枚资产智能体已塌为角色技能；在册只余 7 枚专项能力预设。
+  // 1098 R-01：四枚专项角色按清单顺序参与装配锁。
   'agent-script',
   'agent-storyboard',
   'agent-artist',
   'agent-retail-ops',
-  // 1107：三枚新增用户面模式角色按清单尾序参与装配锁（前 12 员位置不动）。
+  // 1107：三枚新增专项角色按清单顺序参与装配锁。
   'agent-video-blogger',
   'agent-ad-creative',
   'agent-novelist',
 ] as const
 
-/** 各预设的计划步数（1086 起家具智能体为七步：多一张成套系列图）。 */
+/** 各预设的计划步数（仅余 7 枚专项能力预设；资产 8 枚已塌为角色技能）。 */
 const PLAN_LENGTH: Readonly<Record<string, number>> = {
-  'agent-character': 6,
-  'agent-scene': 6,
-  'agent-monster': 6,
-  'agent-weapon': 6,
-  'agent-vehicle': 6,
-  'agent-ecommerce': 6,
-  'agent-food': 6,
-  'agent-furniture': 7,
   // 1098：编排型 = 拆解/确认/结论/归档 4 步；原画走五步骨架（含 t2i 与 edit 两枚技能步）。
   // 与 packages/harness-agent/src/presets/index.ts 的清单尾序同形，逐字段一致性仍在包内门禁复算。
   'agent-script': 4,
@@ -60,23 +47,6 @@ const PLAN_LENGTH: Readonly<Record<string, number>> = {
 const ORCHESTRATION_PLUGIN_IDS = [
   'agent-script',
   'agent-storyboard',
-  'agent-retail-ops',
-  'agent-video-blogger',
-  'agent-ad-creative',
-  'agent-novelist',
-]
-
-/**
- * 「描述口径不是小说视觉句式」的 10 员：既有 3 员（1084/1085/1086）+ 1098 的 4 员 + 1107 的 3 员。
- * 用于第三份测试的「同构」校验取集，避免把新角色的交付句式误判成视觉族漂移。
- */
-const NON_VISUAL_PLUGIN_IDS = [
-  'agent-ecommerce',
-  'agent-food',
-  'agent-furniture',
-  'agent-script',
-  'agent-storyboard',
-  'agent-artist',
   'agent-retail-ops',
   'agent-video-blogger',
   'agent-ad-creative',
@@ -112,6 +82,11 @@ function makeContext() {
     llm: { complete: vi.fn() },
     auth: { currentUserId: () => 'user-1' },
     audit: { write: vi.fn() },
+    // 1127（1119 B1）：agent-runtime inject 声明了 packages，attach/reconcileAll 在 apply 内调用。
+    packages: {
+      attach: () => () => {},
+      reconcileAll: () => [],
+    },
     provide(_name: string, value: ExecutorLike) {
       executor = value
     },
@@ -124,7 +99,7 @@ function makeContext() {
 }
 
 describe('1078 智能体目录装配', () => {
-  it('agent-runtime + 15 个预设插件装配后 agents 目录返回 15 个描述符（八员 + 剧本/分镜/原画/网店运营 + 视频博主/广告创意/小说创作）', () => {
+  it('agent-runtime + 7 个预设插件装配后 agents 目录返回 7 个描述符（剧本/分镜/原画/网店运营 + 视频博主/广告创意/小说创作）', () => {
     const { context, executor } = makeContext()
     const plugins = createAgentHostPlugins({
       db: { listAgentSettings: () => [] } as never,
@@ -136,15 +111,7 @@ describe('1078 智能体目录装配', () => {
 
     const agents = executor().list().agents
     expect(agents.map((agent) => agent.presetId)).toEqual([
-      'agent-character',
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-      'agent-ecommerce',
-      'agent-food',
-      'agent-furniture',
-      // 1098 R-01／R-11 与 1107：尾序追加（DESIGN §5.17 唯一裁定），前 8 项与改动前逐字相等。
+      // 1098 R-01／R-11 与 1107：7 枚专项能力预设（原 8 枚资产智能体已塌为角色技能）。
       'agent-script',
       'agent-storyboard',
       'agent-artist',
@@ -154,13 +121,8 @@ describe('1078 智能体目录装配', () => {
       'agent-novelist',
     ])
     for (const agent of agents) {
-      // 2026-12-02：计划插入人工确认门，视觉创作固定 6 步（提取/补全/确认/主体/细节/归档）
-      // 1084：电商智能体同为 6 步（识别/确认/主图/场景/卖点/归档），技能作用域一致
-      // 1085：食品智能体同构（识别/确认/主图/特写/套餐/归档）
-      // 1086：家具智能体 7 步（识别/确认/白底/场景/细节/成套/归档）
       expect(agent.plan).toHaveLength(PLAN_LENGTH[agent.presetId]!)
       if (ORCHESTRATION_PLUGIN_IDS.includes(agent.presetId)) {
-        // 原断言（1095 口径，全员 `['t2i','edit']`）：编排型不声明技能步，派生作用域是空集。
         expect(agent.skillScope, `${agent.presetId} 无技能步却有作用域`).toEqual([])
       } else {
         expect(agent.skillScope).toEqual(['t2i', 'edit'])
@@ -182,53 +144,14 @@ describe('1078 智能体目录装配', () => {
       plugins[id]!.component.apply(context as never)
       presetDisposers.push(effects[effects.length - 1]!)
     }
-    // 15 = 既有 8 员 + 1098 R-01 的 4 员 + 1107 的 3 员（= PRESET_PLUGIN_IDS 的长度；装配数只随清单增长）。
-    expect(executor().list().agents).toHaveLength(15)
+    // 7 = 1098 R-01 的 4 员 + 1107 的 3 员（= PRESET_PLUGIN_IDS 的长度；装配数只随清单增长）。
+    expect(executor().list().agents).toHaveLength(7)
 
     for (const dispose of presetDisposers) dispose()
     expect(executor().list().agents).toHaveLength(0)
 
-    plugins['agent-scene']!.component.apply(context as never)
-    expect(executor().list().agents.map((agent) => agent.presetId)).toEqual(['agent-scene'])
-  })
-
-  it('角色智能体的名称与描述与四个视觉智能体同构', () => {
-    const { context, executor } = makeContext()
-    const plugins = createAgentHostPlugins({
-      db: { listAgentSettings: () => [] } as never,
-      license: { requireAccess: () => ({ userId: 'user-1' }) },
-      broadcastStep: vi.fn(),
-    })
-    plugins['agent-runtime']!.component.apply(context as never)
-    for (const id of PRESET_PLUGIN_IDS) plugins[id]!.component.apply(context as never)
-
-    const [character, ...rest] = executor().list().agents
-    // 1084/1085/1086：电商、食品与家具智能体不是小说视觉智能体，描述口径单独断言，不参与「同构」校验；
-    // 1098 R-01：剧本/分镜/网店运营是编排型、原画是单张交付，四员同理各自断言。
-    const visual = rest.filter((agent) => !NON_VISUAL_PLUGIN_IDS.includes(agent.presetId))
-    expect(rest.at(-1)!.presetId).toBe('agent-novelist')
-    expect(visual.map((agent) => agent.presetId)).toEqual([
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-    ])
-    expect(character!.presetId).toBe('agent-character')
-    // 旧名「IP 角色创作」不再出现在目录里（斜杠面板、运行弹窗、设置页同源展示该字段）。
-    expect(character!.name).toBe('角色智能体')
-    expect(character!.description).toBe(
-      '从小说章节提取或从零创作角色设定，调用文生图生成角色主图，并按需生成细节设定图。',
-    )
-    for (const agent of visual) {
-      expect(agent.description?.startsWith('从小说章节提取或从零创作')).toBe(true)
-      expect(agent.description?.endsWith('，并按需生成细节设定图。')).toBe(true)
-    }
-    const food = rest.find((agent) => agent.presetId === 'agent-food')!
-    expect(food.name).toBe('食品智能体')
-    expect(food.description?.startsWith('为点餐系统生成餐品配图')).toBe(true)
-    const furniture = rest.find((agent) => agent.presetId === 'agent-furniture')!
-    expect(furniture.name).toBe('家具智能体')
-    expect(furniture.description?.startsWith('为家具商品系统生成配图')).toBe(true)
+    plugins['agent-script']!.component.apply(context as never)
+    expect(executor().list().agents.map((agent) => agent.presetId)).toEqual(['agent-script'])
   })
 
   it('1098 四员 + 1107 三员进目录后名称与「不产出图片」口径可见（角色 3 除外）', () => {
@@ -265,7 +188,7 @@ describe('1078 智能体目录装配', () => {
     }
   })
 
-  it('1126 全预设长任务声明穿过目录：15 枚 sessionShape=plan 且 longTask 均在场', () => {
+  it('1126 全预设长任务声明穿过目录：7 枚 sessionShape=plan 且 longTask 均在场', () => {
     const { context, executor } = makeContext()
     const plugins = createAgentHostPlugins({
       db: { listAgentSettings: () => [] } as never,
@@ -276,7 +199,7 @@ describe('1078 智能体目录装配', () => {
     for (const id of PRESET_PLUGIN_IDS) plugins[id]!.component.apply(context as never)
 
     const agents = executor().list().agents
-    expect(agents).toHaveLength(15)
+    expect(agents).toHaveLength(7)
     for (const agent of agents) {
       expect(agent.sessionShape, agent.presetId).toBe('plan')
       expect(agent.longTask, agent.presetId).toBeDefined()
@@ -285,11 +208,10 @@ describe('1078 智能体目录装配', () => {
   })
 
   /**
-   * 1117 第三批：设置中心分区依赖的承载形态位必须穿过 `registry.descriptors()` 到达目录面。
-   * 条数与桶成员一律由目录读数现算（本批不写死 7／8／15）；编排型六员用本文件既有清单复算，
-   * 分区改了装配顺序或漏投字段都会在这里露出来。
+   * 1117 第三批：承载形态位必须穿过 `registry.descriptors()` 到达目录面。
+   * 1127：资产 8 枚塌为角色技能后 asset 桶为空，7 枚全为 dedicated；carrier 字段保留。
    */
-  it('1117 承载形态位穿过目录到达 IPC 面：两桶非空、互斥、并集＝全量', () => {
+  it('1127 承载形态位穿过目录到达 IPC 面：7 枚全 dedicated、asset 桶为空', () => {
     const { context, executor } = makeContext()
     const plugins = createAgentHostPlugins({
       db: { listAgentSettings: () => [] } as never,
@@ -306,12 +228,47 @@ describe('1078 智能体目录装配', () => {
     }
     const asset = agents.filter((agent) => agent.carrier === 'asset').map((agent) => agent.presetId)
     const dedicated = agents.filter((agent) => agent.carrier === 'dedicated').map((agent) => agent.presetId)
-    expect(asset.length, '资产桶为空——两页分区前提不成立').toBeGreaterThan(0)
-    expect(dedicated.length, '专项桶为空——两页分区前提不成立').toBeGreaterThan(0)
+    expect(asset.length, '资产 8 枚已塌为角色技能，asset 桶必须为空').toBe(0)
+    expect(dedicated.length, '专项桶为空——在册预设缺失').toBe(agents.length)
     expect(asset.length + dedicated.length).toBe(agents.length)
     expect([...asset, ...dedicated].sort()).toEqual(agents.map((agent) => agent.presetId).sort())
     for (const presetId of ORCHESTRATION_PLUGIN_IDS) {
       expect(dedicated.includes(presetId), presetId).toBe(true)
     }
+  })
+
+  /**
+   * 1127 I-08 出参锁：`agents:list` 通道回给客户端的那一份必须是 **7 枚且全为 dedicated**。
+   * 上方两枚只锁「相对关系」（asset 桶空 ⇒ dedicated.length === agents.length），目录静默少一枚不会红；
+   * 本条按 IPC 出口取绝对条数＋id 去重，钉住资产 8 枚摘除后的在册闭集。
+   */
+  it('agents:list 出参锁：通道返回 7 枚描述符且 carrier 全为 dedicated（绝对条数）', () => {
+    const { context, executor } = makeContext()
+    const plugins = createAgentHostPlugins({
+      db: { listAgentSettings: () => [] } as never,
+      license: { requireAccess: () => ({ userId: 'user-1' }) },
+      broadcastStep: vi.fn(),
+    })
+    plugins['agent-runtime']!.component.apply(context as never)
+    for (const id of PRESET_PLUGIN_IDS) plugins[id]!.component.apply(context as never)
+
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    registerAgentIpc(
+      ((channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
+        handlers.set(channel, fn)
+      }) as never,
+      {
+        db: {},
+        agents: () => executor(),
+        authStore: { currentUserId: () => 'user-1' },
+        license: { requireAccess: () => ({ userId: 'user-1' }) },
+      } as never,
+    )
+    const listed = handlers.get(IPC.agentsList)!({}) as {
+      agents: Array<{ presetId: string; carrier?: string }>
+    }
+    expect(listed.agents).toHaveLength(7)
+    expect(new Set(listed.agents.map((agent) => agent.presetId)).size, '目录出参 id 重复').toBe(7)
+    expect([...new Set(listed.agents.map((agent) => agent.carrier))]).toEqual(['dedicated'])
   })
 })

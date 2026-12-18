@@ -9,15 +9,14 @@ import { describe, expect, test } from 'vitest'
  * 退场集＝`zh-TW`／`ja-JP`／`de-DE`。本件钉三件事：
  * ① 运行期代码里不再出现退场档**作为对象键或数组元素**；
  * ② 词条面（目录＋JSON 键）不再出现退场档，`account.languages` 恰三枚；
- * ③ 协议闭集 `AppLocale` 仍是本仓唯一合法列退场档的地方（`Q-01` 的可见缺口，另批授权才动）。
+ * ③ 1127 起协议闭集 `AppLocale` 同步收窄三值：退场档在协议面也零命中（`Q-01` 已放行）。
  *
  * 谓词刻意只断**代码形制**，不断裸子串：`host/src/main/locale.ts` 与 `runtime/services/i18n.ts`
  * 的说明注释按字面提到退场档（写明「越界档位在宿主侧归一到 `zh-CN`」这件事必须能说出来），
  * 裸子串谓词对它们恒红——那只会逼后来人去加豁免表（豁免位＝后门）。所以先剥注释再匹配，
  * 且只匹配 `'xx-XX':` 与 `[... 'xx-XX' ...]` 两种形制。
  *
- * 灵敏度自证：③ 那条「协议面命中集」既是 carve-out 也是正对照——谓词若在别处失效（正则写坏、
- * 扫描根为空），`protocolHits` 会先变空而转红；`scanned` 下限同理，防「扫了 0 个文件」的恒绿。
+ * 灵敏度自证：③ 直接读协议定义文件；`scanned` 下限防「扫了 0 个文件」的恒绿。
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -27,8 +26,7 @@ const RETIRED = ['zh-TW', 'ja-JP', 'de-DE'] as const
 const KEPT = ['zh-CN', 'en-US', 'ko-KR'] as const
 
 const CODE_ROOTS = ['apps/desktop/src', 'host/src', 'core', 'scripts']
-const CONTRACT_ROOT = 'packages'
-/** 协议闭集（六值）——`Q-01` 未授权前的唯一允许命中处，路径写死而非目录通配，新增命中即红 */
+/** 协议三值闭集定义源：1127 后同样不得再出现退场档 */
 const CONTRACT_FILE = 'packages/harness-protocol/src/desktop-ipc.ts'
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'coverage', '.vite'])
 
@@ -93,18 +91,10 @@ describe('1118 语言收敛：运行期代码不再以退场档为键或元素',
     expect(hits).toEqual([])
   })
 
-  test('协议闭集是唯一仍列退场档的地方（`Q-01` 未授权前的可见缺口，同时充当谓词正对照）', () => {
-    const contractFiles = walkFiles(join(ROOT, CONTRACT_ROOT), /\.(ts|tsx|mts|mjs|cjs)$/)
-    const hits: string[] = []
-    for (const file of contractFiles) {
-      const code = codeOnly(readFileSync(file, 'utf8'))
-      for (let i = 0; i < RETIRED.length; i++) {
-        if (KEY_FORM.test(code) || QUOTED[i].test(code)) hits.push(rel(file))
-      }
-    }
-    expect(new Set(hits)).toEqual(new Set([CONTRACT_FILE]))
+  test('协议闭集同步三值：协议定义源不再列任何退场档，且三语值齐全', () => {
     const protocol = readFileSync(join(ROOT, CONTRACT_FILE), 'utf8')
-    for (const code of RETIRED) expect(protocol, `${CONTRACT_FILE} 不再列 ${code}`).toContain(`'${code}'`)
+    for (const code of RETIRED) expect(protocol, `${CONTRACT_FILE} 仍列退场档 ${code}`).not.toContain(`'${code}'`)
+    for (const code of KEPT) expect(protocol, `${CONTRACT_FILE} 缺三语档 ${code}`).toContain(`'${code}'`)
   })
 })
 

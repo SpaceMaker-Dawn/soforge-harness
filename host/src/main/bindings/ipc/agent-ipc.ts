@@ -5,6 +5,8 @@ import { createAuthGuards, type IpcHandle, type IpcServices } from './transport'
 export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void {
   const { workspaceUser } = createAuthGuards(services)
   const db = services.db
+  /** 1127（1119 B2-T1）：运行类通道的账号来源与网关 `auth.currentUserId() ?? ''` 同源。 */
+  const currentUserId = (): string => services.authStore.currentUserId() ?? ''
 
   handle(IPC.agentsList, () => services.agents().list())
 
@@ -31,25 +33,36 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
       if (!owner) throw new Error('未登录，无法运行智能体')
       db.selectSessionAgent(owner, sessionId, candidate.presetId)
     }
-    const snapshot = executor.run(
+    // 1127（1119 B2-T1）：提交/排队/占用槽/限流/确认门归 `ctx.runs`（RunScheduler）；目录与不可用预拒仍读 runner。
+    const snapshot = services.runs().submit(
       {
         presetId: candidate.presetId,
         input: input as AgentRunInput,
       },
       'desktop',
-      // 1097 L2-②：档位解析出的策略覆盖随启动载荷进执行器（收口见本文件末尾 `runPolicyOf`）
+      // 1097 L2-②：档位解析出的策略覆盖随启动载荷进调度器（收口见本文件末尾 `runPolicyOf`）
       runPolicyOf(candidate),
     )
     return snapshot
   })
 
-  handle(IPC.agentsRunGet, (_event, agentRunId) => services.agents().getRun(String(agentRunId)))
-  handle(IPC.agentsRunCancel, (_event, agentRunId) => services.agents().cancelRun(String(agentRunId)))
+  handle(IPC.agentsRunGet, (_event, agentRunId) => services.runs().get(currentUserId(), String(agentRunId)))
+  handle(IPC.agentsRunCancel, (_event, agentRunId) => services.runs().cancel(currentUserId(), String(agentRunId)))
   handle(IPC.agentsRunConfirm, (_event, agentRunId, decision) => {
     if (decision !== 'approve' && decision !== 'reject') throw new Error('确认决策不合法')
-    return services.agents().confirmGate(String(agentRunId), decision)
+    return services.runs().confirm(currentUserId(), String(agentRunId), decision)
   })
-  handle(IPC.agentsRunResume, (_event, agentRunId) => services.agents().resumeRun(String(agentRunId)))
+  handle(IPC.agentsRunResume, (_event, agentRunId) => services.runs().resume(currentUserId(), String(agentRunId)))
+  // 1127（1119 B2-T1）：limits 只读投影；通道不迁 agents:runs-list（历史仍走 db.listAgentRuns）。
+  handle(IPC.agentsRunLimits, () => services.runs().limits())
+  handle(IPC.agentsBudgetEstimate, (_event, params) => {
+    const candidate = (params ?? {}) as { presetId?: unknown; input?: unknown } | null
+    const presetId = candidate && typeof candidate.presetId === 'string' ? candidate.presetId : ''
+    const input = (candidate?.input ?? {}) as Partial<AgentRunInput>
+    // 未知 preset 的 AgentError('invalid_arguments') 由调度器原样重抛；其他读取失败由
+    // `estimateBudget` 折成 degraded（见 1119 §4.3），本 handler 不二次猜测。
+    return services.runs().estimateBudget(presetId, input as AgentRunInput)
+  })
 
   handle(IPC.agentSettingsList, (_event, userId) => db.listAgentSettings(workspaceUser(userId)))
   handle(IPC.agentSettingsPut, (_event, userId, agentId, enabled) => {
@@ -63,11 +76,9 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
     const owner = workspaceUser(userId)
     const runs = db.listAgentRuns(owner)
     const filtered = typeof agentId === 'string' && agentId ? runs.filter((run) => run.agentId === agentId) : runs
-    // 1106 DISPATCH-P：父运行 id 只对有值的行透出（无父记录不出键）
-    return filtered.map((run) => ({
-      ...run,
-      ...(typeof run.parentRunId === 'string' && run.parentRunId ? { parentRunId: run.parentRunId } : {}),
-    })) as never
+    // 1127 I-10：父子归因轴整面退场——本通道不再按行补任何键，出参即 `listAgentRuns` 的原样投影
+    //（1106 那枚「有父行才透出」的条件映射已无数据来源）。
+    return filtered as never
   })
 }
 
@@ -80,7 +91,7 @@ function unavailableReasonOf(
     const found = executor.list().agents.find((agent) => agent.presetId === presetId)
     if (found && found.available === false) return found.unavailableReason ?? ''
   } catch {
-    // 测试替身可能只挂 run；无目录面按未知放行，由执行器 run 自行拒绝
+    // 测试替身可能只挂 run；无目录面按未知放行，由调度器 submit 自行拒绝
   }
   return undefined
 }

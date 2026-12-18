@@ -21,14 +21,6 @@ import { AGENT_PRESET_MANIFEST } from '../src/presets/index.ts'
  */
 
 const ORDER = [
-  'agent-character',
-  'agent-scene',
-  'agent-monster',
-  'agent-weapon',
-  'agent-vehicle',
-  'agent-ecommerce',
-  'agent-food',
-  'agent-furniture',
   'agent-script',
   'agent-storyboard',
   'agent-artist',
@@ -76,7 +68,7 @@ test('每条记录字段齐备：骨架只能是六份工厂之一，spec/docAnc
  * 里的那半枚形态轴断言（逐枚 `forms` 首项）已无处可取——记录与描述符都不再声明形态。
  * 1126：`agent-artist` 并链改走 `runAgentLoop`，15 枚 `sessionShape` 全为 `plan`，且 15 枚全部声明 `longTask`。
  */
-test('会话链 15 枚全为 plan（1126 artist 并链）；15 枚均声明 longTask；1107 两员载荷必填、视频博主缺省', () => {
+test('会话链 7 枚全为 plan（1126 artist 并链）；7 枚均声明 longTask；1107 两员载荷必填、视频博主缺省', () => {
   const shapeOf = (id: string) => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!.sessionShape
   // `payloadRequired` 只在声明它的记录上出现（缺省即不写键），先按记录基型收窄再读可选位。
   const recordOf = (id: string): AgentIdentityRecord => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!
@@ -110,45 +102,29 @@ test('描述符投影直取记录（sessionShape / routingKeywords 逐项相等�
 })
 
 /**
- * 1117 第三批：承载形态分区字段（设置中心两页分区的唯一真值源）。
+ * 1117 第三批：承载形态分区字段（原 7/8 两页分区的唯一真值源）；1127 资产 8 枚塌为角色技能后
+ * 只剩 7 枚专项预设，`carrier` 仍保守为 `dedicated`（字段保留、不再有 asset 记录）。
  *
- * 钉四件事：记录逐枚声明且属两值闭集；描述符投影直取记录；两桶皆非空且互斥、并集＝记录全量；
- * 资产桶恰落在四份资产侧骨架工厂上（本批现读的对齐不变量）。
- * 条数一律由记录数组现算——「维持 7/8」是当前读数，不是断言常量。
+ * 钉三件事：记录逐枚声明且属两值闭集；描述符投影直取记录；`asset` 桶已随迁移清空、全部为 `dedicated`。
  */
-test('承载形态字段：记录必填且属闭集、投影直取、两桶互斥并集全覆盖', () => {
+test('承载形态字段：记录必填且属闭集、投影直取、资产桶已清空（7 枚全 dedicated）', () => {
   const CARRIERS = new Set(['dedicated', 'asset'])
-  const ASSET_SKELETONS = new Set([
-    'createVisualPreset',
-    'createCommercePreset',
-    'createMenuPreset',
-    'createFurniturePreset',
-  ])
   const buckets: { dedicated: string[]; asset: string[] } = { dedicated: [], asset: [] }
   for (const record of AGENT_IDENTITY_RECORDS) {
     assert.equal('carrier' in record, true, `${record.id} 记录缺 carrier 声明位`)
     assert.equal(CARRIERS.has(record.carrier), true, `${record.id} 的 carrier 不在两值闭集内: ${String(record.carrier)}`)
     buckets[record.carrier].push(record.id)
-    assert.equal(
-      record.carrier === 'asset',
-      ASSET_SKELETONS.has(record.skeleton),
-      `${record.id} 的承载形态与骨架侧别不对齐（分错页）`,
-    )
     const descriptor = AGENT_IDENTITY_PRESETS[record.id].descriptor
     assert.equal(descriptor.carrier, record.carrier, `${record.id} 描述符未直取记录 carrier`)
   }
   assert.ok(buckets.dedicated.length > 0, '专项桶为空——分区前提不成立')
-  assert.ok(buckets.asset.length > 0, '资产桶为空——分区前提不成立')
+  assert.equal(buckets.asset.length, 0, '资产 8 枚已塌为角色技能，asset 桶必须为空')
   assert.equal(
     buckets.dedicated.length + buckets.asset.length,
     AGENT_IDENTITY_RECORDS.length,
     '两桶之和不等于记录条数',
   )
-  assert.equal(
-    new Set([...buckets.dedicated, ...buckets.asset]).size,
-    AGENT_IDENTITY_RECORDS.length,
-    '两桶出现同一枚 id（不互斥）',
-  )
+  assert.equal(new Set(buckets.dedicated).size, AGENT_IDENTITY_RECORDS.length, 'dedicated 桶出现重复 id')
 })
 
 /**
@@ -183,9 +159,9 @@ test('可调集／族别轴退场：记录、描述符与包出口三处都取�
  *
  * 条数一律由记录数组现算；本用例不读 `routingKeywords`（那是词表闸 C-09a–e 的射程）。
  */
-test('D-19 词形轴：身份正文与 AGENT.md 不再出现「子智能体」，承接句仍只作建议顺序', () => {
+test('D-19 词形轴＋1127：身份正文与 AGENT.md 不再出现「子智能体」「资产智能体」，承接句仍只作建议顺序', () => {
   const quoted = /「[^」]*」/g
-  const retired = /子智能体|sub[\s_-]?agent/i
+  const retired = /子智能体|资产智能体|sub[\s_-]?agent/i
   const ids = new Set<string>(AGENT_IDENTITY_RECORDS.map((record) => record.id))
   const texts: Array<{ where: string; value: string; runtime: boolean }> = []
   const walk = (where: string, node: unknown): void => {
@@ -210,25 +186,21 @@ test('D-19 词形轴：身份正文与 AGENT.md 不再出现「子智能体」�
     const doc = readFileSync(new URL(`../${docRel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
     texts.push({ where: `${record.id}.AGENT.md`, value: doc, runtime: false })
   }
-  assert.ok(texts.length > 100, `运行文本面取样过少（${texts.length}）——切分或遍历失效，本用例不可信`)
+  assert.ok(texts.length > 60, `运行文本面取样过少（${texts.length}）——切分或遍历失效，本用例不可信`)
   for (const face of texts) {
     const scannable = face.value.replace(quoted, '')
     assert.equal(retired.test(scannable), false, `${face.where} 又回流退场词形`)
   }
-  // 正锁一：承接面没有改没（第五腿前的措辞是「供可点名的子智能体接手…」，本批只换指代名词）。
-  const handoff = texts.filter((face) => face.value.replace(quoted, '').includes('资产智能体'))
+  // 正锁一：1127 后承接面改写为「角色技能」/「当前在场的 Agent」；不能把承接语义删没。
+  const handoff = texts.filter((face) => face.value.replace(quoted, '').includes('角色技能'))
   assert.ok(handoff.length >= 5, `承接面只剩 ${handoff.length} 处——改写把指代对象删没了`)
   // 正锁二：运行期承接句里「只是建议顺序／不构成执行步骤」两半须在位（原意不许漂）。
   // 只扫运行文本单值：整篇 AGENT.md 是多句拼面，按句判定会误判，故文档侧不参与此锁。
   let guarded = 0
   for (const face of texts) {
     if (!face.runtime) continue
-    if (!face.value.includes('资产智能体') || !face.value.includes('点名')) continue
+    if (!face.value.includes('只是建议顺序') && !face.value.includes('顺序只是建议')) continue
     guarded += 1
-    assert.ok(
-      face.value.includes('只是建议顺序') || face.value.includes('顺序只是建议'),
-      `${face.where} 的承接句丢了「只是建议顺序」`,
-    )
     assert.ok(
       face.value.includes('不构成执行步骤') || face.value.includes('不是执行步骤'),
       `${face.where} 的承接句丢了「不构成执行步骤」`,

@@ -7,10 +7,8 @@
  * 的放行点行号在三批里从 2789 → 2817 → 2845 漂移。纯靠人肉复算不可靠，故把「引用旁标注的符号
  * 确实在那一行区间内」变成可执行检查。
  *
- * 扫描面（2026-12-11 收口，2026-12-13 扩围，由 targetDocs 定义）：现行需求台账 `docs/REQUIREMENTS.md`，加上 `docs/02-需求/` 下
- * **现存**需求目录的全部 Markdown（新需求按 `.agents/skills/new-requirement-five-piece` 交付后自动入闸），再加上
- * `docs/news/` 下**现存**的全部 Markdown（对外运营与产品身份层；该目录自定「行锚一律路径 + 符号名、不写行号」的规矩，
- * 入闸即由本脚本复算路径存在性与简写锚，不再只靠人工抽查——见 `docs/news/README.md` §4「闸门」行）。
+ * 扫描面（2026-12-11 收口，2026-12-18 对外稿层归档后收窄，由 targetDocs 定义）：现行需求台账 `docs/REQUIREMENTS.md`，加上 `docs/02-需求/` 下
+ * **现存**需求目录的全部 Markdown（新需求按 `.agents/skills/new-requirement-five-piece` 交付后自动入闸）。
  * 此前的 1089 / 1091 五件套、`docs/test-evidence` 的 1091 取证台账、日期 ≥ 2026-12-04 的 `docs/变更说明-*.md`
  * 与 `docs/test-report.md` 已随该批过程文档一并清理出仓（git 历史可回溯），不再入闸。
  * 仍不入闸的现存面：`docs/ARCHITECTURE.md`、`docs/CONTRACTS.md`、`docs/README.md` 与 `AGENTS.md`——
@@ -49,12 +47,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'css', 'md'])
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', 'coverage', 'build', 'release', '.vite', '.cache'])
 
-/** 扫描面（2026-12-11 收口，2026-12-13 扩围）：现行需求台账 `docs/REQUIREMENTS.md` + `docs/02-需求/` 下现存需求目录的全部 Markdown + `docs/news/` 目录内的全部 Markdown */
+/** 扫描面（2026-12-11 收口，2026-12-18 对外稿层归档后收窄）：现行需求台账 `docs/REQUIREMENTS.md` + `docs/02-需求/` 下现存需求目录的全部 Markdown */
 const LIVE_ROOT_DOCS = ['REQUIREMENTS.md']
 /** 需求面（口径未变）：只取 `docs/02-需求/` 现存**子目录**内的 Markdown，目录本身平铺的 md 不算需求件 */
 const REQ_DIRS = ['02-需求']
-/** 平铺文档面（2026-12-13 扩围新增）：目录内直接摆放的 Markdown，不递归子目录 */
-const FLAT_DIRS = ['news']
+/** 平铺文档面：当前为空（2026-12-18 对外稿层已归档出仓）；未来若重新引入平铺文档目录在此登记 */
+const FLAT_DIRS = []
 function reqDocs() {
   return REQ_DIRS.flatMap((relDir) => {
     const absDir = join(ROOT, 'docs', relDir)
@@ -784,7 +782,7 @@ if (problems.length || ratioFailed) {
 }
 
 console.log(
-  `文档引用检查通过：${docsScanned.length} 份文档（docs/REQUIREMENTS.md + docs/02-需求 现存目录 + docs/news），`
+`文档引用检查通过：${docsScanned.length} 份文档（docs/REQUIREMENTS.md + docs/02-需求 现存目录），`
     + `共 ${total} 条 路径:行 / 符号:行 引用——强断言判「区间内可执行文本确现符号名」，`
     + `另校「书写路径在本仓确实存在」与「路径不得只写 basename」（死路径 ${deadFound} 条、简写锚 ${shortFound} 条，未逐条点名豁免即非 0 退出）`,
 )

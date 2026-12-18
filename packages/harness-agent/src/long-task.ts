@@ -1,4 +1,8 @@
-import type { AgentLongTaskPolicy, AgentLongTaskProgressMode } from '@soforge/harness-protocol'
+import type {
+  AgentLongTaskPolicy,
+  AgentLongTaskProgressMode,
+  LongTaskBudgetEstimate,
+} from '@soforge/harness-protocol'
 import { normalizeReadScope } from '@soforge/harness-tool'
 
 /**
@@ -23,6 +27,12 @@ export const MAX_LONG_TASK_TURNS = 500
 export const MAX_LONG_TASK_UNIT_CHARS = 200_000
 
 export const AGENT_LONG_TASK_PROGRESS_MODES: readonly AgentLongTaskProgressMode[] = ['off', 'step', 'unit']
+/** 启动前预算估算的退化原因闭集（与协议 `LongTaskEstimateDegradedReason` 同集，单测锁等值）。 */
+export const LONG_TASK_ESTIMATE_DEGRADED_REASONS = [
+  'no-long-task',
+  'empty-input',
+  'estimate-unavailable',
+] as const
 
 /** 解析后的完整策略（四键皆有值）；运行时只消费这一形状。 */
 export interface ResolvedAgentLongTask {
@@ -99,6 +109,53 @@ export function longTaskBudgetProblem(estimatedTotalChars: number, policy: Resol
 }
 
 /**
+ * 1127（1119 D-05）：启动前预算估算（纯函数，仅提示、不阻断启动）。
+ *
+ * 退化判别顺序固定（先命中先返回）：
+ * 1. `policyReadFailure === true` 或 `inputText === null` → `estimate-unavailable`（优先于未声明 longTask）；
+ * 2. `policy === null` → `no-long-task`；
+ * 3. `inputText.trim()` 为空 → `empty-input`；
+ * 4. 其余正常估算。
+ *
+ * 退化时 `estimatedTotalChars`／`estimatedUnits`／`problem` 一律 `null`；策略上限三字段始终由
+ * `resolveLongTaskPolicy(policy)` 给出（`policy: null` 走默认 24／1200，上限 28800）。
+ * 唯一 fail-closed 仍由 `exit_plan_mode` 的提交前预检承担，本函数的结果只供提示。
+ */
+export function estimateLongTaskBudget(input: {
+  policy: AgentLongTaskPolicy | null
+  inputText: string | null
+  policyReadFailure?: boolean
+}): LongTaskBudgetEstimate {
+  const resolved = resolveLongTaskPolicy(input.policy)
+  const cap = {
+    maxTurns: resolved.maxTurns,
+    unitChars: resolved.unitChars,
+    budgetLimitChars: resolved.maxTurns * resolved.unitChars,
+  }
+  const degradedOf = (
+    degraded: LongTaskBudgetEstimate['degraded'],
+  ): LongTaskBudgetEstimate => ({
+    estimatedTotalChars: null,
+    ...cap,
+    estimatedUnits: null,
+    problem: null,
+    degraded,
+  })
+  if (input.policyReadFailure === true || input.inputText === null) return degradedOf('estimate-unavailable')
+  if (input.policy === null) return degradedOf('no-long-task')
+  const text = input.inputText.trim()
+  if (!text) return degradedOf('empty-input')
+  const estimatedTotalChars = text.length
+  return {
+    estimatedTotalChars,
+    ...cap,
+    estimatedUnits: Math.ceil(estimatedTotalChars / resolved.unitChars),
+    problem: longTaskBudgetProblem(estimatedTotalChars, resolved),
+    degraded: null,
+  }
+}
+
+/**
  * 发给模型的长期任务规划与执行纪律（替代旧 1116 的固定 `LONG_TASK_RULES`）。
  * 保留旧规则里的关键措辞（`长任务分步推进`／`一轮只写一章、只出一张图`／
  * `不要以「超出上限」「一次写不完」为由收口`），再注入本预设的实际预算与读取边界。
@@ -124,19 +181,20 @@ export function longTaskRulesOf(
   } else {
     lines.push('- 本预设未声明工作区读取白名单（readScope 为空），不要尝试调用 read_workspace。')
   }
-  const progressLine = policy.progressMode === 'off'
-    ? '- 进度回喂：本预设关闭进度事件推送，但仍须按上一条在每次交付后给出文件名与一句话摘要。'
-    : policy.progressMode === 'step'
-      ? '- 进度回喂：每个步骤与交付单元边界都回报「已完成／总数 + 当前单元 key」。'
-      : '- 进度回喂：每完成一个交付单元回报一次「已完成／总数 + 当前单元 key」。'
-  lines.push(progressLine)
-  lines.push(
-    '- 确认门纪律：确认只能落在交付单元开始前或完成后，不得在单元执行中插入确认；write_article／图像工具的逐次确认按单元完成边界处理，同一单元完成后最多确认一次，先 report_unit(done) 收口再做下一单元。',
-  )
   if (options.unitReporting) {
+    const progressLine = policy.progressMode === 'off'
+      ? '- 进度回喂：本预设关闭进度事件推送，但仍须按上一条在每次交付后给出文件名与一句话摘要。'
+      : policy.progressMode === 'step'
+        ? '- 进度回喂：每个步骤与交付单元边界都回报「已完成／总数 + 当前单元 key」。'
+        : '- 进度回喂：每完成一个交付单元回报一次「已完成／总数 + 当前单元 key」。'
+    lines.push(progressLine)
+    lines.push(
+      '- 确认门纪律：确认只能落在交付单元开始前或完成后，不得在单元执行中插入确认；write_article／图像工具的逐次确认按单元完成边界处理，同一单元完成后最多确认一次，先 report_unit(done) 收口再做下一单元。',
+    )
     lines.push(
       '- 交付单元回报：每开始一个单元调用 report_unit（status=running）、完成调 done、跳过调 skipped、失败调 failed；' +
       'key 必须与计划清单里的稳定 key 一致（如 item-1），续跑不得换 key；系统据此折叠进度，不在正文里另算计数。' +
+      '完成（或失败）时在 report_unit 中带 conclusion（≤200 字的一句话结论，例如交付要点或失败原因），摘要卡会逐单元展示；' +
       '单元产出落成工作区文件时，报 done 必须同时带 artifactPath（如 outputs/articles/ch1.md），产物不存在则完成会被拒并落盘台账。',
     )
   }

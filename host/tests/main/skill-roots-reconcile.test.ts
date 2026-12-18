@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SkillPackageProvider } from '@soforge/harness-skill'
-import { reconcileSkillRoots } from '@host/main/harness-plugins'
 
 /**
  * 1117 I-13（前置）：目录包的装载根与启动对账日志。
@@ -38,9 +37,9 @@ afterEach(() => {
 })
 
 function logLines(provider: SkillPackageProvider): string[] {
-  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-  reconcileSkillRoots(provider)
-  return log.mock.calls.map((call) => call.join(' ')).filter((line) => line.startsWith('[skill-roots]'))
+  // 1127（1119 B1）：宿主侧的旧根对账函数已退场，根级对账日志由 provider 的 `reconcileLog()` 承载；
+  // 统一服务另经 `reconcileAll()` 给逐包结构化行。
+  return provider.reconcileLog().filter((line) => line.startsWith('[skill-roots]'))
 }
 
 describe('1117 I-13：对账日志区分缺根 / 空根 / 在册 / 断件', () => {

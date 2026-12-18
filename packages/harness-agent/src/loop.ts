@@ -45,15 +45,6 @@ export interface AgentLoopOptions {
   policy?: AgentRunPolicy
   agentRunId: string
   signal: AbortSignal
-  /**
-   * 1098 I-08：本运行是**被点名调起的子运行**时携带父运行 id。原述「执行器内存记录位，不落库」已过期：
-   * 1106 DISPATCH-P 起执行器同时把它写进快照 `parentRunId` 并落 `agent_runs.parent_run_id`（见 `executor.ts`）。
-   * 原述「深度判定在宿主调度支」同样过期：1117 I-04 拔掉宿主调度支后，本文件不再有任何读者按它判深度——
-   * 循环只在调用点把它并进 `callTool` 的 token，宿主侧的 token 读者已归零（现读＝`host/src` 对
-   * `dispatchedByRunId` 0 命中）。第五腿按现态把它留作父子归因的透传位，整轴退场需另批授权
-   * （协议字段＋可空列与索引，见回报 §3.3）。
-   */
-  dispatchedByRunId?: string
   /** 每个轮次/调用记录都经此出口投影（宿主映射为 agentStepEvent） */
   emitStep(step: AgentStepSnapshot): void
   /**
@@ -313,12 +304,9 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
             ...(input.sessionId ? { sessionId: input.sessionId } : {}),
             agentRunId,
             // 1098 I-08：调用方的预设身份随每次调用带出。1117 I-03 起宿主已无调度支按它复算集合，
-            // 1117 I-02 又删掉了集合的声明位，本字段因此只剩「身份出口」（写侧仍在、读侧待实施方案 I-05）。
+            // 1117 I-02 又删掉了集合的声明位，本字段因此只剩「身份出口」（`host/src` 无读者）；
+            // 同批只增的父运行归因键已随 1127 I-10 整面退场（协议字段与透传腿一并删除）。
             callerPresetId: preset.descriptor.presetId,
-            // 1098 I-08：子运行 token 带父运行 id。原述「宿主按它落 `agent_runs.parent_run_id`」是假话——
-            // 宿主落库读的是快照 `parentRunId`（`harness-agent-host.ts` 的 persistRun 映射），token 上这个键
-            // 在 `host/src` 现读 0 读者；「深度上限 1」的拒止腿与调度支同批随 1117 I-04 退场，透传位本身归 I-05。
-            ...(options.dispatchedByRunId ? { dispatchedByRunId: options.dispatchedByRunId } : {}),
             // 1097 L2-②：本轮策略逐调用生效（无 `begin()` 快照），Q-01 已签「只影响后续调用」
             ...(options.policy?.policyOverride ? { policyOverride: options.policy.policyOverride } : {}),
             ...(options.policy?.policyReason ? { policyReason: options.policy.policyReason } : {}),

@@ -45,7 +45,7 @@ steps:
 
 - `analyze` 严格输出 JSON 对象，顶层键固定为 `verdict/hookPoints/appearanceOrder/risks/artTone/cliffhanger/candidates/baseline`。
 - `candidates` 只填候选名与一句话识别点；识别不出来的类别给空数组，不得编造。
-- `baseline` 用八字面 `name/type/appearance/clothing/weapons/abilities/background/worldview`，与 `agent-character` 的字段词表同键，使接手方能直读。
+- `baseline` 用八字面 `name/type/appearance/clothing/weapons/abilities/background/worldview`，与 character 角色技能的字段词表同键，使接手方能直读。
 
 ### 禁止
 
@@ -55,8 +55,8 @@ steps:
 
 ## 4. 输入
 
-- 默认形态 `analyze`，载荷位 `chapterText`（章节／剧本／竞品片段文本）。
-- 载荷为空 → 运行被 `AGENT_RUN_MODE_SPECS` 的空值文案拦住，不进步骤。
+- 载荷位 `instruction`（一句创作指令；章节／剧本／竞品片段文本并进这句或先落工作区文件）。`chapterText` 是历史位：界面不再填它，只剩显式调用方（调度子运行）与历史 `input_json` 读取位。
+- 本预设未声明 `payloadRequired`，空载荷不在执行侧拦（执行侧判据＝`packages/harness-agent/src/executor.ts` 的 `validateInput`，由 `RunScheduler.submit` 调用，只对声明该键的预设生效）；没有资料文本时首步按 `when: input.chapterText` 记 `skipped`，运行照常推进，见 §5。
 
 ## 5. 执行计划
 

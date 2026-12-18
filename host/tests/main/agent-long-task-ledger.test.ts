@@ -162,6 +162,39 @@ describe('Agent Long Task 台账与预算预检（宿主）', () => {
     })
   })
 
+  it('1127 I-06：conclusion 进 unit 事件与折叠投影，但不进台账 v1 字段闭集（§4 红线）', async () => {
+    const root = tempWorkspace()
+    const { gateway, port, ledgerPath, db, events } = gatewayOf(root)
+    await (await submitPlan(gateway)).wait()
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reported = await gateway.callTool(
+      REPORT_LONG_TASK_UNIT_TOOL_ID,
+      { key: 'item-1', status: 'done', conclusion: '第一章正文与配图已交付' },
+      token(),
+    )
+    await expect(reported.wait()).resolves.toMatchObject({ status: 'succeeded' })
+    const warned = warn.mock.calls.map((call) => call.join(' ')).join('\n')
+    warn.mockRestore()
+
+    // 写入腿：事件 payload 与折叠投影都带结论
+    const unitPayloads = events.filter((event) => event.kind === 'unit').map((event) => event.payload)
+    expect(unitPayloads.at(-1)).toMatchObject({ key: 'item-1', status: 'done', conclusion: '第一章正文与配图已交付' })
+    expect(db.projectSession(USER, SESSION).longTask.units.find((unit) => unit.key === 'item-1')?.conclusion)
+      .toBe('第一章正文与配图已交付')
+
+    // 台账只是镜像且 v1 字段闭集：结论既不扩容（逐字段 toEqual 锁），也不把这次镜像写入挤成「未知键」拒绝
+    expect(warned, '结论外溢进台账会让 v1 写入被拒').not.toContain('台账写入跳过')
+    const read = port!.read(USER, { sessionId: SESSION, runId: 'run-long' })
+    expect(read.ok).toBe(true)
+    if (!read.ok) return
+    expect(read.ledger?.units).toEqual([
+      { key: 'item-1', title: '第一章 初见', status: 'done' },
+      { key: 'item-2', title: '第二章 夜行', status: 'pending' },
+    ])
+    expect(readFileSync(ledgerPath!, 'utf8')).not.toContain('conclusion')
+  })
+
   it('提交计划预算预检：清单单元数 > maxTurns 在写任何计划/单元事件前拒绝并给出可读提示；等值通过', async () => {
     const root = tempWorkspace()
     const { gateway, port, events } = gatewayOf(root)

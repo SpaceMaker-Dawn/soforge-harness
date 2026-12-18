@@ -56,7 +56,7 @@ steps:
 
 ## 4. 输入
 
-- 默认形态 `create`，载荷位 `instruction`（广告创作指令：产品、人群、广告位与调性）。
+- 载荷位 `instruction`（广告创作指令：产品、人群、广告位与调性）——唯一写入位；`chapterText` 是历史位，界面不再填。
 - 本记录声明 `payloadRequired: true`（1106 AUTH-2 口径）：载荷为空 → 运行被空值文案拦住，不进步骤。
 
 ## 5. 执行计划

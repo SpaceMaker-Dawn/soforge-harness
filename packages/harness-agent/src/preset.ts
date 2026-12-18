@@ -314,20 +314,12 @@ export interface AgentRunRecord {
     error?: { code: HarnessErrorCode; message: string }
     /** 排队位次（1 起，仅 queued 时赋值） */
     queuePosition?: number
-    /** 1106 DISPATCH-P：父运行 id（取自派发入参 `dispatchedByRunId`；顶层运行缺省不出键） */
-    parentRunId?: string
   }
   userId: string
   client: string
   input: AgentRunInput
   /** 1097 L2-②：本次运行的策略覆盖（宿主 IPC 白名单收口后的值；缺省＝不注入） */
   policy?: AgentRunPolicy
-  /**
-   * 1098 I-08：本运行由哪一枚父运行点名调起（宿主内存链）。原「子运行再调起的深度判据」随 1117 I-03／I-04
-   * 退场；1106 DISPATCH-P 的落库腿（快照 `parentRunId` → `agent_runs.parent_run_id`）仍在，
-   * 其读写腿退场归实施方案 I-05。
-   */
-  dispatchedByRunId?: string
   controller: AbortController
 }
 
@@ -451,8 +443,8 @@ export interface AgentStepImage {
 
 /** 1093 I-02b：`callTool` 的管道上下文；会话/运行归因沿用现有运行上下文，不新增 IPC 形状。
  * 1097 L2-② 只增两枚可选项：授权档位解析出的策略覆盖与其机器码来源，宿主原样并入 `invokeRuntime` 既有 options。
- * 1098 I-08 再只增两枚可选项：调用方的预设身份与父运行 id（子运行归因）。1117 I-02 起可调集轴退场，
- * 前者已无读者（宿主不再按它回读任何集合），其读写腿一并归实施方案 I-05。 */
+ * 1098 I-08 曾只增两枚可选项：调用方的预设身份与父运行 id（子运行归因）；1117 I-02 起可调集轴退场，
+ * `callerPresetId` 只剩身份出口（`host/src` 0 读者），父运行 id 那枚已随 1127 I-10 整面删除。 */
 export interface AgentToolCallToken {
   signal: AbortSignal
   sessionId?: string
@@ -461,12 +453,6 @@ export interface AgentToolCallToken {
   policyReason?: string
   /** 1098 I-08：发起本次调用的预设 id——`loop.ts` 由 `preset.descriptor.presetId` 无条件写入 */
   callerPresetId?: string
-  /**
-   * 1098 I-08：本运行是被谁调起的子运行（缺省＝顶层运行）。原述「只用于深度拒止」已过期——深度拒止腿随
-   * 1117 I-04 与宿主调度支同批退场；本 token 键在 `host/src` 现读 0 读者（宿主落库读快照 `parentRunId`，
-   * 不读 token），故它当前只剩「随每次 `callTool` 带出、无人消费」的透传形制，读写腿退场归实施方案 I-05。
-   */
-  dispatchedByRunId?: string
   /**
    * Agent Long Task：本预设声明的工作区只读白名单（相对路径）。
    * `loop.ts` 从 `longTask.readScope` 解析后随每次 `callTool` 带出；宿主转交 runtime 做

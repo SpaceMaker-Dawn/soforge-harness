@@ -6,6 +6,7 @@ vi.mock('electron', () => ({
 
 import { createAgentGateway } from '@host/main/harness-agent-host'
 import {
+  MAX_UNIT_CONCLUSION_CHARS,
   REPORT_LONG_TASK_UNIT_TOOL_ID,
   capabilitySurfaceOf,
   longTaskRulesOf,
@@ -122,6 +123,47 @@ describe('Agent Long Task 进度写侧（report_unit + 计划清单播种）', (
     expect(db.projectSession(USER, SESSION).longTask).toMatchObject({ currentKey: 'item-3' })
     expect(db.projectSession(USER, SESSION).longTask.units.find((unit) => unit.key === 'item-3')?.title)
       .toBe('第三章 归途（修订）')
+  })
+
+  it('1127 I-06：report_unit 的 conclusion 进 unit 事件 payload；播种腿不造结论、空串不写键、超长在调用边界拒', async () => {
+    const { db, events } = fakeDb()
+    const gateway = gatewayOf(db)
+    await (await gateway.callTool('enter_plan', {}, token())).wait()
+    await (await gateway.callTool('exit_plan_mode', { plan: PLAN }, token())).wait()
+
+    // 播种腿（计划清单）不伪造结论：清单写出的每一枚 unit 事件都无 conclusion 键
+    const unitPayloads = () => events.filter((event) => event.kind === 'unit').map((event) => event.payload)
+    expect(unitPayloads().every((payload) => !('conclusion' in payload))).toBe(true)
+
+    await (await gateway.callTool(
+      REPORT_LONG_TASK_UNIT_TOOL_ID,
+      { key: 'item-1', status: 'running', conclusion: '  正文已起稿，留三处待核  ' },
+      token(),
+    )).wait()
+    expect(unitPayloads().at(-1)).toMatchObject({ key: 'item-1', status: 'running', conclusion: '正文已起稿，留三处待核' })
+    expect(db.projectSession(USER, SESSION).longTask.units.find((unit) => unit.key === 'item-1')?.conclusion)
+      .toBe('正文已起稿，留三处待核')
+
+    // 空串/纯空白在宿主归一为未提供：事件 payload 不写键，既有结论按折叠语义保留
+    await (await gateway.callTool(
+      REPORT_LONG_TASK_UNIT_TOOL_ID,
+      { key: 'item-1', status: 'done', conclusion: '   ' },
+      token(),
+    )).wait()
+    expect('conclusion' in (unitPayloads().at(-1) ?? {})).toBe(false)
+    expect(db.projectSession(USER, SESSION).longTask.units.find((unit) => unit.key === 'item-1')?.conclusion)
+      .toBe('正文已起稿，留三处待核')
+
+    // 上限只在工具层算一道（≤200）：越界在调用边界拒，事件面零增长
+    const beforeOver = events.length
+    await expect(
+      gateway.callTool(
+        REPORT_LONG_TASK_UNIT_TOOL_ID,
+        { key: 'item-2', status: 'done', conclusion: '长'.repeat(MAX_UNIT_CONCLUSION_CHARS + 1) },
+        token(),
+      ),
+    ).rejects.toThrow(/report_unit 需要/)
+    expect(events).toHaveLength(beforeOver)
   })
 
   it('未启用 unitTracking 的运行：计划提交不播种单元，report_unit 被拒（旧计划事件谱逐字不变）', async () => {

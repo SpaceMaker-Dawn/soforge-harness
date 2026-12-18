@@ -1,4 +1,5 @@
 export * from './assembly.ts'
+export * from './plugin-descriptor.ts'
 export * from './kernel.ts'
 export * from './services.ts'
 export * from './tools.ts'

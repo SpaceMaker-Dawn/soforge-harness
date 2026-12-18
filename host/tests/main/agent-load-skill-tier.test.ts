@@ -13,7 +13,7 @@ import {
   type HarnessAuditEntry,
   type ToolApprovalOutcome,
 } from '@soforge/harness-runtime'
-import type { SkillPackageProvider } from '@soforge/harness-skill'
+import type { HarnessPackagesService } from '@soforge/harness-skill'
 
 /**
  * 1097 第 20 轮（R2 修复）：装载支的**档位挂载点**。
@@ -73,7 +73,7 @@ function liveGateway(options: {
     },
     endpoint: () => 'http://127.0.0.1:8188',
     confirm: options.confirm,
-    skillPackages: { load: () => packageBody } as unknown as SkillPackageProvider,
+    packages: { loadSkill: () => packageBody } as unknown as HarnessPackagesService,
     ...(options.kinds ? { events: (event: { kind: string }) => options.kinds?.push(event.kind) } : {}),
   })
   runtimes.push(runtime)

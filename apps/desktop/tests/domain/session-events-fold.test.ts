@@ -457,12 +457,18 @@ describe('1114 I-04 轮次事件：turn/user／turn/assistant 折叠', () => {
  * 判据：按稳定 key 追加与更新、终态不回退、done/total 由 units 现算、乱序与重放幂等。
  */
 describe('Agent Long Task 事件：unit／progress 折叠', () => {
-  const unit = (seq: number, key: unknown, status: unknown, title?: unknown) =>
-    event(seq, 'unit', { key, status, ...(title === undefined ? {} : { title }) })
+  const unit = (seq: number, key: unknown, status: unknown, title?: unknown, conclusion?: unknown) =>
+    event(seq, 'unit', {
+      key,
+      status,
+      ...(title === undefined ? {} : { title }),
+      ...(conclusion === undefined ? {} : { conclusion }),
+    })
 
   test('词表收编两枚 kind；未知态不伪造 units', () => {
     expect(SESSION_EVENT_KINDS).toContain('unit')
     expect(SESSION_EVENT_KINDS).toContain('progress')
+    expect(SESSION_EVENT_KINDS).toHaveLength(14)
     expect(projectSession([]).longTask).toEqual({
       known: false,
       units: [],
@@ -510,5 +516,53 @@ describe('Agent Long Task 事件：unit／progress 折叠', () => {
     ])
     expect(dirty.longTask.units).toEqual([{ key: 'ch-1', title: '', status: 'running' }])
     expect(dirty.longTask.currentKey).toBe('ch-1')
+  })
+
+  test('conclusion 只增不丢：非空写入/更新，缺键与空白保留旧值，不写 undefined 键', () => {
+    const projection = foldSessionEvents([
+      unit(1, 'ch-1', 'running', '第一章', '开始写作'),
+      unit(2, 'ch-1', 'done', '第一章'), // 缺键保留旧值
+      unit(3, 'ch-1', 'done', '第一章', '  第一章完成  '), // 非空更新且 trim
+      unit(4, 'ch-2', 'pending', '第二章', ''), // 空串视为未提供
+      unit(5, 'ch-2', 'pending', '第二章', '未开始'), // 后写非空覆盖
+      unit(6, 'ch-2', 'pending', '第二章', '   '), // 纯空白保留旧值
+    ])
+    expect(projection.longTask.units).toEqual([
+      { key: 'ch-1', title: '第一章', status: 'done', conclusion: '第一章完成' },
+      { key: 'ch-2', title: '第二章', status: 'pending', conclusion: '未开始' },
+    ])
+    expect(Object.hasOwn(projection.longTask.units[0]!, 'conclusion')).toBe(true)
+
+    // 从未提供的单元不得出现 conclusion: undefined 或空键
+    const bare = foldSessionEvents([unit(1, 'ch-1', 'running', '第一章', '')])
+    expect(bare.longTask.units).toEqual([{ key: 'ch-1', title: '第一章', status: 'running' }])
+    expect(Object.hasOwn(bare.longTask.units[0]!, 'conclusion')).toBe(false)
+  })
+
+  test('含 conclusion 的乱序与重放幂等；终态不回退且脏 conclusion 不炸读', () => {
+    const base = [
+      unit(1, 'ch-1', 'running', '第一章', '初稿'),
+      unit(2, 'ch-1', 'done', '第一章', '正式完成'),
+      unit(3, 'ch-1', 'running', '第一章'), // 终态不回退，缺失结论保留
+      unit(4, 'ch-2', 'done', '第二章', '已跳过'),
+    ]
+    const once = foldSessionEvents(base)
+    expect(once.longTask.units).toEqual([
+      { key: 'ch-1', title: '第一章', status: 'done', conclusion: '正式完成' },
+      { key: 'ch-2', title: '第二章', status: 'done', conclusion: '已跳过' },
+    ])
+    expect(foldSessionEvents([...base].reverse())).toEqual(once)
+    expect(foldSessionEvents([...base, ...base.map((item) => ({ ...item }))])).toEqual(once)
+
+    const dirty = foldSessionEvents([
+      unit(1, 'ch-1', 'done', '第一章', 42),
+      unit(2, 'ch-1', 'running', '第一章', { text: 'nope' }),
+      unit(3, 'ch-2', 'done', '第二章', '有效结论'),
+    ])
+    expect(dirty.longTask.units).toEqual([
+      { key: 'ch-1', title: '第一章', status: 'done' },
+      { key: 'ch-2', title: '第二章', status: 'done', conclusion: '有效结论' },
+    ])
+    expect(Object.hasOwn(dirty.longTask.units[0]!, 'conclusion')).toBe(false)
   })
 })

@@ -6,6 +6,7 @@
  * store 的端口类型随消费方走（技能目录见 harness-runtime/skills.ts 的
  * HarnessSkillDatabase；IPC handler 面由宿主在 bindings 侧声明）。
  */
+import type { HarnessPluginCatalog } from './plugin-descriptor.ts'
 
 export interface AuthService {
   currentUserId(): string | null
@@ -75,5 +76,7 @@ declare module 'cordis' {
     auth?: AuthService
     audit?: AuditService
     confirm?: ConfirmService
+    /** 1127（1119 B1）：内核根上下文提供的只读插件描述符目录与 fiber 状态投影。 */
+    plugins?: HarnessPluginCatalog
   }
 }

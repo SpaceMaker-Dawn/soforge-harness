@@ -35,8 +35,9 @@ function mount() {
   const handlers = new Map<string, Handler>()
   const services = {
     db: {},
-    agents: () => ({
-      run: (
+    agents: () => ({ list: () => ({ agents: [] }) }),
+    runs: () => ({
+      submit: (
         params: { presetId: string; input: Record<string, unknown> },
         client: string,
         policy?: unknown,

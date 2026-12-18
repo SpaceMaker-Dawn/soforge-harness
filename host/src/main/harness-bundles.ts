@@ -27,14 +27,6 @@ export const HARNESS_BUNDLES: readonly HarnessBundle[] = [
     id: 'agents',
     plugins: entries([
       'agent-runtime',
-      'agent-character',
-      'agent-scene',
-      'agent-monster',
-      'agent-weapon',
-      'agent-vehicle',
-      'agent-ecommerce',
-      'agent-food',
-      'agent-furniture',
       // 1098 R-01：四枚新角色预设插件（与 `AGENT_PRESET_MANIFEST` 尾序同集）
       'agent-script',
       'agent-storyboard',

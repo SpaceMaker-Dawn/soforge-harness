@@ -1,16 +1,15 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import type { WorkspaceKeyProtector } from '@host/main/workspace-snapshot'
-import { SCHEMA_VERSION, WorkspaceDb } from '@host/main/workspace-db'
+import { WorkspaceDb } from '@host/main/workspace-db'
 
 /**
- * 1106 DISPATCH-P C2：父运行列、索引、读写与旧库隔离重建。
- *
- * 抬版 6→7 后 `agent_runs` 只增可空 `parent_run_id` 与 `idx_agent_runs_parent`；
- * 二次 upsert 保留首次写入的父列；无父记录不出现 `parentRunId` 键；按父查询按账号隔离。
+ * 1127 I-10：父子归因轴退场后的**行为**负向钉。原句（1106 DISPATCH-P C2）：「父运行列、索引、
+ * 读写与旧库隔离重建……二次 upsert 保留首次写入的父列」——父列与按父查询都已删除，该正向断言
+ * 无处成立，本文件因此改负向：历史调用面携带归因键时按忽略处置，出参键集不再含归因位。
+ * 结构面（`SCHEMA_VERSION`／列集／索引集／表数／旧库隔离重建）改由 `workspace-db-schema.test.ts` 承载。
  */
 
 vi.mock('electron', () => ({
@@ -22,6 +21,18 @@ vi.mock('electron', () => ({
 const roots: string[] = []
 const USER = 'user-1'
 const OTHER = 'user-2'
+const LEGACY_PARENT = 'run-legacy-parent'
+/** 1127 I-10 之后 `getAgentRun().run` 的完整键集（八枚，无归因位）。 */
+const RUN_KEYS = [
+  'agentRunId',
+  'agentId',
+  'status',
+  'input',
+  'outputs',
+  'error',
+  'createdAt',
+  'updatedAt',
+]
 
 const sealedProtector: WorkspaceKeyProtector = {
   available: () => true,
@@ -35,183 +46,80 @@ function tempRoot(): string {
   return dir
 }
 
-function seedRun(
-  db: WorkspaceDb,
-  agentRunId: string,
-  overrides: Partial<{ userId: string; status: string; parentRunId: string; updatedAt: number }> = {},
-): void {
-  db.putAgentRun(overrides.userId ?? USER, {
+/** 历史调用面的形状：带归因键的写入载荷（协议与列都已删该位，宿主不信上游、按忽略处置）。 */
+function legacyPayload(agentRunId: string, overrides: Record<string, unknown> = {}) {
+  return {
     agentRunId,
     agentId: 'agent-storyboard',
     status: overrides.status ?? 'queued',
-    inputJson: JSON.stringify({ mode: 'create', instruction: 'x' }),
+    inputJson: JSON.stringify({ instruction: '历史载荷' }),
     createdAt: 10,
     updatedAt: overrides.updatedAt ?? 10,
-    ...(overrides.parentRunId ? { parentRunId: overrides.parentRunId } : {}),
-  })
+    ...(overrides.outputsJson ? { outputsJson: overrides.outputsJson } : {}),
+    parentRunId: LEGACY_PARENT,
+    dispatchedByRunId: LEGACY_PARENT,
+  }
 }
 
 afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
-describe('1106 DISPATCH-P C2：agent_runs 父列与索引（SCHEMA_VERSION 7）', () => {
-  test('版本 7、仍 10 表，agent_runs 含可空 parent_run_id 与 idx_agent_runs_parent 索引', () => {
-    expect(SCHEMA_VERSION).toBe(7)
-    const dataDir = join(tempRoot(), 'data')
-    const db = new WorkspaceDb(dataDir, sealedProtector)
-    const probe = join(tempRoot(), 'probe.db')
-    db.exportSnapshot(probe)
-    db.close()
+describe('1127 I-10：agent_runs 归因轴退场（写入忽略、出参不出键、按父查询入口不存在）', () => {
+  test('带历史归因键的 putAgentRun 不报错；读回键集恰为八键、归因值不落任何字段', () => {
+    const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
+    db.putAgentRun(USER, legacyPayload('run-1') as never)
+    const got = db.getAgentRun(USER, 'run-1')!.run
+    expect(Object.keys(got).sort()).toEqual([...RUN_KEYS].sort())
+    expect(JSON.stringify(got).includes(LEGACY_PARENT)).toBe(false)
+    expect(got.status).toBe('queued')
 
-    const raw = new DatabaseSync(probe, { readOnly: true })
-    const version = Number(
-      (raw.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined)?.user_version ?? 0,
+    // 二次 upsert：仍按剩余列更新，且新携带的归因值依旧不落
+    db.putAgentRun(
+      USER,
+      legacyPayload('run-1', { status: 'succeeded', updatedAt: 30, outputsJson: JSON.stringify({ ok: true }) }) as never,
     )
-    expect(version).toBe(7)
-
-    const tables = (raw
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-      .all() as unknown as { name: string }[]).map((row) => row.name)
-    expect(tables).toHaveLength(10)
-    expect(new Set(tables)).toEqual(
-      new Set([
-        'workspaces',
-        'sessions',
-        'sync_state',
-        'skill_settings',
-        'custom_skills',
-        'assets',
-        'agent_settings',
-        'agent_runs',
-        'agent_steps',
-        'session_events',
-      ]),
-    )
-
-    const columns = raw.prepare('PRAGMA table_info(agent_runs)').all() as unknown as {
-      name: string
-      type: string
-      notnull: number
-    }[]
-    const parent = columns.find((column) => column.name === 'parent_run_id')
-    expect(parent, 'agent_runs 缺 parent_run_id 列').toBeTruthy()
-    expect(parent?.type).toBe('TEXT')
-    expect(parent?.notnull).toBe(0)
-
-    const indexes = (raw.prepare('PRAGMA index_list(agent_runs)').all() as unknown as { name: string }[]).map(
-      (row) => row.name,
-    )
-    expect(indexes).toContain('idx_agent_runs_parent')
-    raw.close()
-  })
-
-  test('带父写入可读回；二次 putAgentRun 改状态不覆盖父列（反向臂：也不被新父值改写）；无父不出键', () => {
-    const dataDir = join(tempRoot(), 'data')
-    const db = new WorkspaceDb(dataDir, sealedProtector)
-    seedRun(db, 'run-child', { parentRunId: 'run-parent', updatedAt: 20 })
-    seedRun(db, 'run-solo', { updatedAt: 10 })
-
-    const child = db.getAgentRun(USER, 'run-child')!.run
-    expect(child.parentRunId).toBe('run-parent')
-    expect(child.status).toBe('queued')
-
-    // 二次 upsert：只更新状态／产物／错误／时间；故意传另一父值，也不得覆盖已写父列
-    db.putAgentRun(USER, {
-      agentRunId: 'run-child',
-      agentId: 'agent-storyboard',
-      status: 'succeeded',
-      inputJson: JSON.stringify({ mode: 'create', instruction: 'x' }),
-      outputsJson: JSON.stringify({ ok: true }),
-      createdAt: 10,
-      updatedAt: 30,
-      parentRunId: 'run-other-parent',
-    })
-    const updated = db.getAgentRun(USER, 'run-child')!.run
+    const updated = db.getAgentRun(USER, 'run-1')!.run
+    expect(Object.keys(updated).sort()).toEqual([...RUN_KEYS].sort())
     expect(updated.status).toBe('succeeded')
     expect(updated.outputs).toEqual({ ok: true })
-    expect(updated.parentRunId).toBe('run-parent')
+    expect(JSON.stringify(updated).includes(LEGACY_PARENT)).toBe(false)
+    db.close()
+  })
 
-    // 无父记录：getAgentRun 与 listAgentRuns 都不含 parentRunId 键
-    const solo = db.getAgentRun(USER, 'run-solo')!.run
-    expect('parentRunId' in solo).toBe(false)
+  test('listAgentRuns 每行键集恰为八键、不含归因值；账号隔离仍成立', () => {
+    const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
+    db.putAgentRun(USER, legacyPayload('run-a', { updatedAt: 100 }) as never)
+    db.putAgentRun(USER, legacyPayload('run-b', { updatedAt: 300 }) as never)
+    db.putAgentRun(OTHER, legacyPayload('run-other', { updatedAt: 500 }) as never)
     const listed = db.listAgentRuns(USER)
-    const listedSolo = listed.find((row) => row.agentRunId === 'run-solo')!
-    expect('parentRunId' in listedSolo).toBe(false)
-    const listedChild = listed.find((row) => row.agentRunId === 'run-child')!
-    expect(listedChild.parentRunId).toBe('run-parent')
-    db.close()
-  })
-
-  test('listAgentRunsByParent 按 updated_at DESC、limit 生效、跨账号隔离（反向臂：别账号同父查 0 条）', () => {
-    const dataDir = join(tempRoot(), 'data')
-    const db = new WorkspaceDb(dataDir, sealedProtector)
-    seedRun(db, 'child-a', { parentRunId: 'parent-1', updatedAt: 100 })
-    seedRun(db, 'child-b', { parentRunId: 'parent-1', updatedAt: 300 })
-    seedRun(db, 'child-c', { parentRunId: 'parent-1', updatedAt: 200 })
-    seedRun(db, 'other-parent-child', { parentRunId: 'parent-2', updatedAt: 400 })
-    seedRun(db, 'other-user-child', { userId: OTHER, parentRunId: 'parent-1', updatedAt: 500 })
-
-    expect(db.listAgentRunsByParent(USER, 'parent-1').map((row) => row.agentRunId)).toEqual([
-      'child-b',
-      'child-c',
-      'child-a',
-    ])
-    expect(db.listAgentRunsByParent(USER, 'parent-1', 2).map((row) => row.agentRunId)).toEqual(['child-b', 'child-c'])
-    expect(db.listAgentRunsByParent(USER, 'parent-1', 1).map((row) => row.agentRunId)).toEqual(['child-b'])
-    // 跨账号同父 id：不得命中
-    expect(db.listAgentRunsByParent(USER, 'nobody-parent')).toEqual([])
-    expect(db.listAgentRunsByParent(OTHER, 'parent-1').map((row) => row.agentRunId)).toEqual(['other-user-child'])
-    expect(db.listAgentRunsByParent(USER, 'parent-2').map((row) => row.agentRunId)).toEqual(['other-parent-child'])
-    // 同形记录：每条都带 parentRunId
-    for (const row of db.listAgentRunsByParent(USER, 'parent-1')) {
-      expect(row.parentRunId).toBe('parent-1')
+    expect(listed.map((row) => row.agentRunId)).toEqual(['run-b', 'run-a'])
+    for (const row of listed) {
+      expect(Object.keys(row).sort()).toEqual([...RUN_KEYS].sort())
+      expect(JSON.stringify(row).includes(LEGACY_PARENT)).toBe(false)
     }
+    expect(listed.some((row) => row.agentRunId === 'run-other')).toBe(false)
     db.close()
   })
 
-  test('旧 v6 夹具打开命中隔离／重建并留告知（from 6、隔离件在场、新库带父列）', () => {
-    const dataDir = join(tempRoot(), 'data')
-    const seed = new WorkspaceDb(dataDir, sealedProtector)
-    seedRun(seed, 'legacy-run', { parentRunId: 'legacy-parent' })
-    seed.exportSnapshot(join(dataDir, 'workspace.db'))
-    seed.close()
-    rmSync(join(dataDir, 'workspace.db.enc'), { force: true })
-    rmSync(join(dataDir, 'workspace.key.bin'), { force: true })
-
-    // 把夹具降成真正的 v6 形状：无父列、无父索引、user_version=6
-    const raw = new DatabaseSync(join(dataDir, 'workspace.db'))
-    raw.exec('DROP INDEX idx_agent_runs_parent')
-    raw.exec('ALTER TABLE agent_runs DROP COLUMN parent_run_id')
-    raw.exec('PRAGMA user_version = 6')
-    raw.close()
-
-    const gateInfo: unknown[] = []
-    const db = new WorkspaceDb(dataDir, sealedProtector, (info) => void gateInfo.push(info))
-    const notice = db.consumeStartupNotice()
-    expect(notice?.kind).toBe('rebuilt')
-    expect(notice?.from).toBe(6)
-    expect(notice?.backup).toBeTruthy()
-    expect(existsSync(join(dataDir, notice!.backup!))).toBe(true)
-    expect(gateInfo.length).toBe(1)
-    expect(readdirSync(dataDir).some((name) => name.startsWith('workspace.db.quarantine-'))).toBe(true)
-
-    // 重建后是新基线：父列和索引都在
-    const probe = join(tempRoot(), 'probe.db')
-    db.exportSnapshot(probe)
+  test('按父查询的方法不在实例上；存储、IPC、协议三面源码无归因字面', () => {
+    const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
+    expect(typeof (db as { listAgentRunsByParent?: unknown }).listAgentRunsByParent).toBe('undefined')
     db.close()
-    const fresh = new DatabaseSync(probe, { readOnly: true })
-    const cols = (fresh.prepare('PRAGMA table_info(agent_runs)').all() as unknown as { name: string }[]).map(
-      (column) => column.name,
-    )
-    expect(cols).toContain('parent_run_id')
-    const indexes = (fresh.prepare('PRAGMA index_list(agent_runs)').all() as unknown as { name: string }[]).map(
-      (row) => row.name,
-    )
-    expect(indexes).toContain('idx_agent_runs_parent')
-    expect(
-      Number((fresh.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined)?.user_version ?? 0),
-    ).toBe(7)
-    fresh.close()
+
+    const faces = [
+      '../../../host/src/main/workspace-db.ts',
+      '../../../host/src/main/bindings/ipc/agent-ipc.ts',
+      '../../../host/src/main/harness-agent-host.ts',
+      '../../../packages/harness-protocol/src/index.ts',
+      '../../../packages/harness-protocol/src/desktop-ipc.ts',
+    ]
+    const words = ['parentRunId', 'dispatchedByRunId', 'listAgentRunsByParent', 'parent_run_id', 'idx_agent_runs_parent']
+    for (const relative of faces) {
+      // 读不到文件即抛：正向对照臂，锁不会因路径写错而恒真
+      const source = readFileSync(new URL(relative, import.meta.url), 'utf8')
+      expect(source.length > 0, `${relative} 读取为空`).toBe(true)
+      expect(words.filter((word) => source.includes(word)), `${relative} 残留归因字面`).toEqual([])
+    }
   })
 })

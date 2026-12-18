@@ -43,7 +43,7 @@ steps:
 
 ### 必须
 
-- 换位结论必须写明依据：食品走 `agent-food`、家具走 `agent-furniture`、其余走 `agent-ecommerce`，三员同级。
+- 换位结论必须写明依据：食品走 food 角色技能、家具走 furniture 角色技能、其余走 ecommerce 角色技能，三类技能同级。
 - 交付清单要给出张数、每张用途与比例口径，供接手出图的资产型预设接手。
 - 资料缺口逐条列出（尺寸、用料口述、赠品与配件），缺口未补时结论标「待用户确认」。
 
@@ -55,8 +55,8 @@ steps:
 
 ## 4. 输入
 
-- 默认形态 `analyze`，载荷位 `chapterText`（商品资料文本：标题、卖点、规格与目标渠道）。
-- 载荷为空 → 运行被 `AGENT_RUN_MODE_SPECS` 的空值文案拦住，不进步骤。
+- 载荷位 `instruction`（一句投放需求；商品资料文本——标题、卖点、规格与目标渠道——并进这句或先落工作区文件）。`chapterText` 是历史位：界面不再填它，只剩显式调用方（调度子运行）与历史 `input_json` 读取位。
+- 本预设未声明 `payloadRequired`，空载荷不在执行侧拦（执行侧判据＝`packages/harness-agent/src/executor.ts` 的 `validateInput`，由 `RunScheduler.submit` 调用，只对声明该键的预设生效）；没有资料文本时首步按 `when: input.chapterText` 记 `skipped`，运行照常推进，见 §5。
 
 ## 5. 执行计划
 

@@ -31,6 +31,7 @@ import { registerWorkspaceIpc } from './bindings/ipc/workspace-ipc'
 import { registerSessionIpc } from './bindings/ipc/session-ipc'
 import { registerDataIpc } from './bindings/ipc/data-ipc'
 import { registerSkillIpc } from './bindings/ipc/skill-ipc'
+import { registerPresetIpc } from './bindings/ipc/preset-ipc'
 import { registerAgentIpc } from './bindings/ipc/agent-ipc'
 import { createToolApprovalBridge, registerToolIpc } from './bindings/ipc/tool-ipc'
 import { registerPluginsIpc } from './bindings/ipc/plugins-ipc'
@@ -830,6 +831,7 @@ if (!singleInstance) {
       registerSessionIpc,
       registerDataIpc,
       registerSkillIpc,
+      registerPresetIpc,
       registerAgentIpc,
       registerToolIpc,
       registerPluginsIpc,

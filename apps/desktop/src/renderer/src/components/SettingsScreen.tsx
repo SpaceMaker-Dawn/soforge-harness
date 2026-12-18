@@ -66,7 +66,7 @@ export function SettingsScreen({
           icon: 'i-sparkles',
           label: t('settings.nav.agents'),
           keywords:
-            'agents 智能体管理 智能体 agent 角色智能体 场景 怪物 武器 载具 电商 食品 家具 视频博主 广告创意 小说创作 启用 停用',
+            'agents 智能体管理 智能体 agent 剧本统筹 分镜统筹 原画 网店运营 视频博主 广告创意 小说创作 启用 停用',
         },
         {
           // 1105 落地、更名批：只读「Agent 预设」页（原称「会话模式」；条目由预设目录派生，不写死条数；启停仍在「智能体管理」）
@@ -77,7 +77,7 @@ export function SettingsScreen({
           id: 'agent-presets',
           icon: 'i-sparkles',
           label: t('settings.nav.agentPresets'),
-          keywords: 'agent presets 预设 Agent 预设 会话模式 session modes 模式 角色 专家 专项能力 会话链 形态 子智能体 subagent',
+          keywords: 'agent presets 预设 Agent 预设 会话模式 session modes 模式 专家 专项能力 会话链 形态',
         },
         {
           // 1109：本槽导航名与词条不变（移动非复制），内容当时是「子智能体只读页」。
@@ -88,7 +88,7 @@ export function SettingsScreen({
           id: 'skills',
           icon: 'i-sparkles',
           label: t('settings.nav.skills'),
-          keywords: 'skills subagents 技能管理 子智能体 资产预设 asset presets 预设目录 只读',
+          keywords: 'skills 技能管理 角色技能 目录技能 技能包 技能目录 内置技能 预设目录',
         },
         {
           id: 'tools',
@@ -255,8 +255,8 @@ export function SettingsScreen({
 
       <SettingsPromptPresetsPanel style={visibility('prompts')} />
 
-      {/* 1109（用户裁定）：技能页整页内容并入「工具管理」——`tools` 槽仍挂 `SettingsToolsPanel`，
-          该组件现转挂 `SettingsSkillsPanel`；腾空后的 `skills` 槽（导航名不变）现承载资产预设只读页（1117 第三批起列 `carrier: 'asset'` 的成员）。 */}
+      {/* 1127：「工具管理」槽仍挂 `SettingsToolsPanel`（转挂 `SettingsSkillsPanel`，只列内置/自定义技能与默认参数）；
+          `skills` 槽承载目录技能包（含 8 枚角色技能，经 `SkillPackagesSection` 取 `skill:list-packages`）。 */}
       <SettingsSubagentsPanel style={visibility('skills')} />
 
       <SettingsAgentsPanel style={visibility('agents')} />

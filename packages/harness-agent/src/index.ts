@@ -1,6 +1,29 @@
 export { AgentRegistry } from './registry.ts'
 export type { ModelSlot } from '@soforge/harness-protocol'
-export { AgentExecutor, isActive, renderTemplate, resolvePath, type GateDecision } from './executor.ts'
+export {
+  AgentExecutor,
+  buildOutputs,
+  isActive,
+  isLive,
+  payloadTextOf,
+  renderTemplate,
+  resolvePath,
+  snapshotOf,
+  validateInput,
+  type GateDecision,
+} from './executor.ts'
+export {
+  AGENT_QUEUE_LIMIT,
+  DEFAULT_RUN_LIMITS,
+  RUN_LIMIT_RANGES,
+  RUN_OCCUPIED_STATUSES,
+  RunScheduler,
+  type RunExecutionHooks,
+  type RunExecutionRunner,
+  type RunOccupiedStatus,
+  type RunSchedulerDeps,
+  type RunSchedulerService,
+} from './run-scheduler.ts'
 export {
   parseFreeCreateSuggestion,
   runFreeCreateChain,
@@ -23,8 +46,10 @@ export {
   DEFAULT_LONG_TASK_MAX_TURNS,
   DEFAULT_LONG_TASK_PROGRESS_MODE,
   DEFAULT_LONG_TASK_UNIT_CHARS,
+  LONG_TASK_ESTIMATE_DEGRADED_REASONS,
   MAX_LONG_TASK_TURNS,
   MAX_LONG_TASK_UNIT_CHARS,
+  estimateLongTaskBudget,
   isAgentLongTaskProgressMode,
   longTaskBudgetProblem,
   longTaskPolicyProblems,
@@ -79,6 +104,7 @@ export {
 } from './tools/plan-tools.ts'
 export {
   LONG_TASK_UNIT_STATUSES,
+  MAX_UNIT_CONCLUSION_CHARS,
   REPORT_LONG_TASK_UNIT_TOOL,
   REPORT_LONG_TASK_UNIT_TOOL_ID,
   isLongTaskUnitStatus,

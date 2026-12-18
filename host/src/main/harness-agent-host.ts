@@ -9,6 +9,7 @@ import {
   PLAN_EXIT_TOOL_ID,
   REPORT_LONG_TASK_UNIT_TOOL_ID,
   PresetPackageProvider,
+  RunScheduler,
   isReportLongTaskUnitInput,
   longTaskBudgetProblem,
   parsePlanMarkdown,
@@ -146,9 +147,28 @@ const PLAN_READ_ONLY_REASON = '规划态只读：只允许读取技能与改写/
 
 /**
  * 1117 I-04：1098 I-10 的调起子运行支已整件退场——网关参数表回到六枚（无晚绑定句柄位），
- * 本文件不再有「第三层拒止」，也不再有执行器未就绪的调度串。父子运行关系的**存储腿**仍在
- * （`agent_runs.parent_run_id` 与快照 `parentRunId`），其读写腿退场归实施方案 I-05。
+ * 本文件不再有「第三层拒止」，也不再有执行器未就绪的调度串。父子运行关系的**存储腿**随后也随
+ * 1127 I-10 退场（快照字段与落库列／索引同批删除，`persistRun` 不再映射任何归因键）：
+ * 在册形制是「一次长任务＝一个 Agent 预设的一次运行」，无子运行维度。
  */
+/**
+ * 1127（1119 B2-T2）：工作区台账端口解析。
+ *
+ * - 显式注入（`deps.longTaskLedger`）优先；
+ * - 真库（同时具备 `sessionWorkspaceId` + `workspacePath`）按会话绑定工作区落盘；
+ * - 假库缺任一枚时不挂、不 provide（既有事件谱逐字不变）。
+ *
+ * `agent-runtime` 在装配时算一次并把结果同时交给 `createAgentGateway`（同一实例）与 `ctx.checkpoints`。
+ */
+function resolveLongTaskCheckpointStore(deps: AgentHostDeps): WorkspaceLongTaskPort | undefined {
+  return deps.longTaskLedger
+    ?? (deps.db
+      && typeof (deps.db as { sessionWorkspaceId?: unknown }).sessionWorkspaceId === 'function'
+      && typeof (deps.db as { workspacePath?: unknown }).workspacePath === 'function'
+      ? createWorkspaceLongTaskPort(deps.db)
+      : undefined)
+}
+
 export function createAgentGateway(
   runtime: HarnessRuntime,
   llm: LlmService,
@@ -162,13 +182,8 @@ export function createAgentGateway(
   const stepsByRun = new Map<string, unknown[]>()
 
   // Agent Long Task：进度台账端口（仅真库/显式注入时启用；假库测试按缺口跳过，事件谱不变）。
-  const ledger: WorkspaceLongTaskPort | undefined =
-    deps.longTaskLedger
-    ?? (deps.db
-      && typeof (deps.db as { sessionWorkspaceId?: unknown }).sessionWorkspaceId === 'function'
-      && typeof (deps.db as { workspacePath?: unknown }).workspacePath === 'function'
-      ? createWorkspaceLongTaskPort(deps.db)
-      : undefined)
+  // 1127（1119 B2-T2）：`agent-runtime` 与网关共用同一个解析结果（`ctx.checkpoints` 即该实例）。
+  const ledger: WorkspaceLongTaskPort | undefined = resolveLongTaskCheckpointStore(deps)
 
   const warnLedger = (message: string): void => {
     console.warn(`[long-task] ${message}`)
@@ -334,6 +349,9 @@ export function createAgentGateway(
         }
         const key = args.key.trim()
         const title = (args.title ?? '').trim()
+        // 1127 I-06：一句话结论只按 `title` 同形制做 trim 归一（空串归一为未提供、不写键）；
+        // ≤200 字／非串拒绝由 `isReportLongTaskUnitInput` 一处把关，宿主不再算第二道长度真值。
+        const conclusion = args.conclusion?.trim() || undefined
         const artifactPath = args.artifactPath?.trim() || undefined
         // Agent Long Task：以产物为准——带 artifactPath 报 done 前先核验文件确实存在于会话工作区；
         // 不存在即拒绝且零写入（先记完成再写文件是红线）。
@@ -357,7 +375,7 @@ export function createAgentGateway(
         if (artifactPath) artifacts.set(key, artifactPath)
         try {
           deps.db.appendSessionEvents(userId, token.sessionId, [
-            { kind: 'unit', payload: { key, status: args.status, ...(title ? { title } : {}) } },
+            { kind: 'unit', payload: { key, status: args.status, ...(title ? { title } : {}), ...(conclusion ? { conclusion } : {}) } },
             { kind: 'progress', payload: args.status === 'running' ? { currentKey: key } : {} },
           ])
           // 事件写入后镜像到本运行台账（同 key 去重、保留既有 artifactPath，原子替换）。
@@ -579,7 +597,6 @@ export function createAgentGateway(
         ...(snapshot.error ? { errorJson: JSON.stringify(snapshot.error) } : {}),
         createdAt: createdAtByRun.get(snapshot.agentRunId)!,
         updatedAt: Date.now(),
-        ...(snapshot.parentRunId ? { parentRunId: snapshot.parentRunId } : {}),
       })
       const steps = stepsByRun.get(snapshot.agentRunId)
       if (steps) deps.db.putAgentSteps(userId, snapshot.agentRunId, steps)
@@ -749,16 +766,18 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
     'agent-runtime': {
       component: {
         name: 'agent-runtime',
-        inject: ['harness', 'llm', 'auth', 'audit', 'models'],
+        inject: ['harness', 'llm', 'auth', 'audit', 'models', 'packages'],
         apply(ctx: HarnessContext) {
           // 1093 I-04：启动对账——本库内在途运行统一落 interrupted（保留 outputs）。
           deps.db.interruptActiveAgentRuns?.()
+          // 1127（1119 B2-T2）：台账端口只解析一次；网关与 `ctx.checkpoints` 共用同一实例。
+          const longTaskLedger = resolveLongTaskCheckpointStore(deps)
           const gateway = createAgentGateway(
             ctx.harness!,
             ctx.llm!,
             ctx.auth!,
             { write: (entry) => ctx.audit!.write(entry) },
-            deps,
+            longTaskLedger ? { ...deps, longTaskLedger } : deps,
             // 1076b：会话模型解析面（与 `ctx.llm` 同源，`llm-gateway` 同一次 apply 里 provide）。
             // 上面的 `inject` 必须声明 `'models'`：cordis 未声明即不注入，漏声明不是「取到 undefined 走全局」，
             // 而是整枚插件 `plugin_failed: agent-runtime` 并连带 16 枚 agent-* PENDING（POOL-1；1107 增 3 员后复算：`HARNESS_BUNDLES.agents` 组 = agent-runtime + 15 份预设）。
@@ -782,32 +801,57 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
             })
             for (const line of provider.reconcileLog()) console.log(line)
             const reserved = new Set(AGENT_PRESET_MANIFEST.map(({ preset }) => preset.descriptor.presetId))
-            const unregisterPackages = registry.registerSource({
-              list: () => provider.catalogPresets().filter((preset) => !reserved.has(preset.descriptor.presetId)),
+            ctx.effect(() => {
+              // 1127（1119 B1）：预设 provider 作为 `agent-preset` 类别 attach 到统一 `ctx.packages`；
+              // 卸载 agent-runtime 时 detach，技能面不受影响。
+              const detach = ctx.packages!.attach(provider)
+              const unregisterPackages = registry.registerSource({
+                list: () => provider.catalogPresets().filter((preset) => !reserved.has(preset.descriptor.presetId)),
+              })
+              return () => {
+                unregisterPackages()
+                detach()
+              }
             })
-            ctx.effect(() => unregisterPackages)
           }
-          const executor = new AgentExecutor({
-            gateway,
-            registry,
-            // 1093 I-06：审批统一在工具管道的 approval 事件内完成，执行器不再有确认门开关。
-            policy: {
-              assertCanRun(userId, preset) {
-                try {
-                  deps.license.requireAccess(userId)
-                } catch (error) {
-                  throw new AgentError('access_denied', error instanceof Error ? error.message : '工作台许可校验失败')
-                }
-                const setting = deps.db.listAgentSettings(userId).find((entry) => entry.agentId === preset.descriptor.presetId)
-                if (setting?.enabled === false) throw new AgentError('forbidden', '智能体已停用')
-              },
+          // 1127：统一对账面逐包一行（技能＋已 attach 的预设）；根级诊断仍由各 provider 打印。
+          for (const line of ctx.packages!.reconcileAll()) {
+            console.log(
+              `[packages] ${line.kind}:${line.id} ${line.status}${line.reason ? `: ${line.reason}` : ''}`,
+            )
+          }
+          // 1127（1119 B2-T1）：执行体（runner）与调度器（RunScheduler）分体装配。
+          // 执行体只剩目录 `list()` 与单 run 执行；队列/占用槽/确认门/取消/预算都在 `ctx.runs`。
+          const executor = new AgentExecutor({ gateway, registry })
+          // 1093 I-06：审批统一在工具管道的 approval 事件内完成，调度器不再有确认门开关。
+          const policy = {
+            assertCanRun(userId: string, preset: AgentPreset) {
+              try {
+                deps.license.requireAccess(userId)
+              } catch (error) {
+                throw new AgentError('access_denied', error instanceof Error ? error.message : '工作台许可校验失败')
+              }
+              const setting = deps.db.listAgentSettings(userId).find((entry) => entry.agentId === preset.descriptor.presetId)
+              if (setting?.enabled === false) throw new AgentError('forbidden', '智能体已停用')
             },
+          }
+          const scheduler = new RunScheduler({
+            runner: executor,
+            currentUser: () => gateway.currentUser(),
+            presetOf: (presetId) => registry.get(presetId),
+            assertCanRun: (userId, preset) => policy.assertCanRun(userId, preset),
+            persistRun: (record) => gateway.persistRun(record),
+            audit: (entry) => gateway.audit(entry),
           })
           ctx.on('auth/account-changed', (previousUserId: string) => {
-            executor.cancelOwner(previousUserId)
+            scheduler.cancelOwner(previousUserId)
           })
+          // 提供顺序：先新缝（runs/checkpoints），再 `agents`——旧测试的「单值捕获 provide」替身
+          // 仍能拿到 runner（目录 `list()`）；新用例按 name 记录并分别断言两缝。
+          ctx.provide('runs', scheduler)
+          if (longTaskLedger) ctx.provide('checkpoints', longTaskLedger)
           ctx.provide('agents', executor)
-          ctx.effect(() => () => void executor.dispose())
+          ctx.effect(() => () => void scheduler.dispose())
         },
       },
     },

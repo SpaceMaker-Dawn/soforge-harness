@@ -296,6 +296,32 @@ export interface AgentLongTaskPolicy {
 }
 
 /**
+ * 1127（1119 D-03）：每账号运行调度上限的线 DTO。
+ * 默认 maxOccupiedPerAccount=1、maxQueuedPerAccount=3；`maxQueuedPerAccount=0` 合法（不允许排队）。
+ */
+export interface RunLimits {
+  maxOccupiedPerAccount: number
+  maxQueuedPerAccount: number
+}
+
+/** 1127（1119 D-05）：启动前预算估算的退化原因（三值闭集）。 */
+export type LongTaskEstimateDegradedReason = 'no-long-task' | 'empty-input' | 'estimate-unavailable'
+
+/**
+ * 1127（1119 D-05）：启动前预算估算结果；仅提示，不阻断启动。
+ * 退化时 estimatedTotalChars／estimatedUnits／problem 为 null，但策略上限三字段仍给出。
+ */
+export interface LongTaskBudgetEstimate {
+  estimatedTotalChars: number | null
+  maxTurns: number
+  unitChars: number
+  budgetLimitChars: number
+  estimatedUnits: number | null
+  problem: string | null
+  degraded: LongTaskEstimateDegradedReason | null
+}
+
+/**
  * 1084：智能体运行输入位文案。提示词与预设内容本就是预设自带的中文常量，
  * 因此这里不做三语词条（1118 收敛后档位集为 zh-CN／en-US／ko-KR），界面仅在缺省时回退到 i18n。
  *
@@ -351,6 +377,12 @@ export interface AgentRunInput {
   promptPresetNegative?: string
   /** 本次命中的预设标识，供运行记录追溯。 */
   promptPresetIds?: readonly string[]
+}
+
+/** 1127（1119 D-05）：预算估算通道入参。 */
+export interface AgentBudgetEstimateParams {
+  presetId: string
+  input: AgentRunInput
 }
 
 /** 1070：计划步骤概要（管理界面展示；执行细节在预设插件内） */
@@ -432,12 +464,6 @@ export interface AgentRunSnapshot {
   error?: RunError
   /** 2026-12-02 只增：排队位次（1 起，仅 status=queued 时有值） */
   queuePosition?: number
-  /**
-   * 1106 DISPATCH-P 只增：由哪一枚父运行点名调起（取自 `dispatchedByRunId`；缺省不出现键）。
-   * 1117 I-02 拔掉可调集轴后，本字段与 `dispatchedByRunId` 是父子运行关系仅剩的声明面，
-   * 其存储与读写腿退场归实施方案 I-05。
-   */
-  parentRunId?: string
 }
 
 export interface SessionListParams {

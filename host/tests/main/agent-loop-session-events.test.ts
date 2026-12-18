@@ -9,7 +9,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
 }))
 
-import { AgentExecutor, AgentRegistry, type AgentPreset } from '@soforge/harness-agent'
+import { AgentRegistry, type AgentPreset, type RunScheduler } from '@soforge/harness-agent'
+import { runHarnessOf } from './agent-run-harness'
 import {
   BuiltinSkillSource,
   CustomSkillSource,
@@ -18,7 +19,7 @@ import {
   type HarnessComfyGateway,
   type ToolPipelineEvent,
 } from '@soforge/harness-runtime'
-import type { SkillPackageProvider } from '@soforge/harness-skill'
+import type { HarnessPackagesService } from '@soforge/harness-skill'
 import type { ComfyEvent } from '@desktop/shared/ipc'
 import type { WorkspaceSessionDoc } from '@desktop/shared/workspace'
 import { createAgentGateway } from '@host/main/harness-agent-host'
@@ -145,9 +146,9 @@ function open() {
   return db
 }
 
-async function settled(executor: AgentExecutor, agentRunId: string) {
+async function settled(executor: RunScheduler, agentRunId: string) {
   for (let attempt = 0; attempt < 300; attempt += 1) {
-    const snapshot = executor.getRun(agentRunId)
+    const snapshot = executor.get(USER, agentRunId)
     if (snapshot.status !== 'queued' && snapshot.status !== 'running') return snapshot
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
@@ -189,9 +190,9 @@ describe('自主循环的宿主落账（1093 I-04）', () => {
     )
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [makePreset()] })
-    const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun() {} } })
+    const executor = runHarnessOf(gateway, registry).scheduler
 
-    const run = executor.run(
+    const run = executor.submit(
       { presetId: 'agent-loop', input: { mode: 'create', instruction: '出两张图', sessionId: SESSION } },
       'desktop',
     )
@@ -235,7 +236,7 @@ describe('自主循环的宿主落账（1093 I-04）', () => {
       store: { audit: () => {}, auditRequired: () => {} },
       endpoint: () => 'http://127.0.0.1:8188',
       confirm: async () => 'allowed-once',
-      skillPackages: { load: () => loaded } as unknown as SkillPackageProvider,
+      packages: { loadSkill: () => loaded } as unknown as HarnessPackagesService,
     })
     runtimes.push(runtime)
     const gateway = createAgentGateway(

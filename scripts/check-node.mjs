@@ -2,7 +2,7 @@
 /**
  * Node 运行时检查（1068 I-01）。
  *
- * `apps/desktop/src/main/workspace-db.ts` 依赖 `node:sqlite` 的 serialize/deserialize，
+ * `host/src/main/workspace-db.ts` 依赖 `node:sqlite` 的 serialize/deserialize，
  * 该 API 在 Node 22.23 上不存在，会让 7 个既有测试以难以理解的方式失败。
  * 这里提前给出可读结论，而不是让 vitest 抛 TypeError。
  */

@@ -76,24 +76,10 @@ export function agentRoutingPresetIds(projection: AgentRoutingProjection): reado
  * 只在一级零命中时按各自的 object/context 权重（R-a）再扫一遍；两处都没登记的跨职责词由
  * `scripts/check-agent-keywords.mjs` 判红（C-09b）。
  *
- * 括号内为实测命中的 preset 语料数（1098 R-01 增员后按 12 份语料复算；1107 增 3 份语料后现读「角色」15 份、「主角」4 份，其余 12 词命中数不变——新三员的语料只在这两词上与既有角色同现）。
+ * 1127（1119 B2）：原 14 条弱词全部属于已塌为角色技能的 8 枚资产侧预设，随记录一并退场；
+ * 现盘 7 枚专项预设各 6 条独占词、互不共享 ⇒ 弱词集为空（仍保留机制与 C-09b 判据）。
  */
-export const AGENT_ROUTING_SHARED_WEAK_WORDS: readonly string[] = [
-  '角色', // 15 份（全员）：每个智能体的数据模型都有「角色」字段，结构上不可能做 character 的判别词
-  '主角', // 4 份
-  '场景', // 6 份
-  '怪物', // 2 份
-  '武器', // 3 份
-  '剑', // 2 份
-  '载具', // 2 份
-  '主图', // 9 份：除六员编排型外每份 AGENT.md 都提及，base 里却独占给了 ecommerce
-  '京东', // 2 份：与 food 渠道词相撞
-  '亚马逊', // 2 份：同上
-  '菜品', // 2 份：与 furniture 语料相撞
-  '家具', // 3 份：ecommerce 的尺度参照散文 + retail-ops 的类目换位词表
-  '沙发', // 2 份：ecommerce 类目表并列品类
-  '床', // 2 份：ecommerce 以类目词「床品」出现
-]
+export const AGENT_ROUTING_SHARED_WEAK_WORDS: readonly string[] = []
 
 /** 属性类共享词黑名单（帧 10 c+ 删 7 条）：描述「图的属性」而不是「谁负责」，不得回表 */
 export const AGENT_ROUTING_FORBIDDEN_WORDS: readonly string[] = [
@@ -339,4 +325,3 @@ export function resolveAgentSeat(input: AgentSeatInput): AgentSeatView {
     catalogReady: true,
   }
 }
-

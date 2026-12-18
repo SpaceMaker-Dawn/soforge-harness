@@ -105,7 +105,7 @@ const EMPTY_ANALYSIS: SkillWorkflowAnalysis = {
   importedAt: 0,
 }
 
-export const SCHEMA_VERSION = 7 // 1106 DISPATCH-P（D-02/D-09）：唯一抬版者在 1106 C2，加 agent_runs.parent_run_id 与 idx_agent_runs_parent；旧库不逐级迁移，命中即隔离重建
+export const SCHEMA_VERSION = 8 // 1127 I-11（1119 Q-08b）：唯一抬版者在 1127 B3，去 1106 加的父运行列与父索引；旧库不逐级迁移，命中即隔离重建
 /** 旧版按语言写入的默认工作区名称；用户自行改名后不再替换 */
 const LEGACY_DEFAULT_NAMES = new Set([
   '云端工作区',
@@ -482,11 +482,9 @@ const BASELINE_SQL = `
     outputs_json TEXT,
     error_json TEXT,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    parent_run_id TEXT
+    updated_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_agent_runs_user ON agent_runs(user_id, updated_at DESC);
-  CREATE INDEX IF NOT EXISTS idx_agent_runs_parent ON agent_runs(parent_run_id);
   CREATE TABLE IF NOT EXISTS agent_steps (
     agent_run_id TEXT NOT NULL,
     user_id TEXT NOT NULL,
@@ -2313,14 +2311,12 @@ export class WorkspaceDb {
       errorJson?: string
       createdAt: number
       updatedAt: number
-      /** 1106 DISPATCH-P：父运行 id（可空；二次 upsert 不覆盖该列） */
-      parentRunId?: string
     },
   ): void {
     this.db
       .prepare(
-        `INSERT INTO agent_runs (agent_run_id, user_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at, parent_run_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO agent_runs (agent_run_id, user_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(agent_run_id) DO UPDATE SET
            status = excluded.status, outputs_json = excluded.outputs_json,
            error_json = excluded.error_json, updated_at = excluded.updated_at`,
@@ -2335,7 +2331,6 @@ export class WorkspaceDb {
         run.errorJson ?? null,
         run.createdAt,
         run.updatedAt,
-        run.parentRunId ?? null,
       )
     this.persist()
   }
@@ -2343,11 +2338,11 @@ export class WorkspaceDb {
   getAgentRun(userId: string, agentRunId: string): { run: Record<string, unknown>; steps: Record<string, unknown>[] } | null {
     const runRow = this.db
       .prepare(
-        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at, parent_run_id
+        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at
          FROM agent_runs WHERE agent_run_id = ? AND user_id = ?`,
       )
       .get(agentRunId, userId) as
-      | { agent_run_id: string; agent_id: string; status: string; input_json: string; outputs_json: string | null; error_json: string | null; created_at: number; updated_at: number; parent_run_id: string | null }
+      | { agent_run_id: string; agent_id: string; status: string; input_json: string; outputs_json: string | null; error_json: string | null; created_at: number; updated_at: number }
       | undefined
     if (!runRow) return null
     const stepRows = this.db
@@ -2363,7 +2358,6 @@ export class WorkspaceDb {
         error: runRow.error_json ? parseJson(runRow.error_json, undefined) : undefined,
         createdAt: runRow.created_at,
         updatedAt: runRow.updated_at,
-        ...(runRow.parent_run_id ? { parentRunId: runRow.parent_run_id } : {}),
       },
       steps: stepRows.map((row) => parseJson<Record<string, unknown>>(row.step_json, {})),
     }
@@ -2402,7 +2396,7 @@ export class WorkspaceDb {
   listAgentRuns(userId: string, limit = 50): Record<string, unknown>[] {
     const rows = this.db
       .prepare(
-        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at, parent_run_id
+        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at
          FROM agent_runs WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?`,
       )
       .all(userId, limit) as unknown as {
@@ -2414,7 +2408,6 @@ export class WorkspaceDb {
       error_json: string | null
       created_at: number
       updated_at: number
-      parent_run_id: string | null
     }[]
     return rows.map((row) => ({
       agentRunId: row.agent_run_id,
@@ -2425,38 +2418,6 @@ export class WorkspaceDb {
       error: row.error_json ? parseJson(row.error_json, undefined) : undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
-      ...(row.parent_run_id ? { parentRunId: row.parent_run_id } : {}),
-    }))
-  }
-
-  /** 1106 DISPATCH-P：按账号与父运行 id 查子运行（与 `listAgentRuns` 同形记录；不递归多级后代） */
-  listAgentRunsByParent(userId: string, parentRunId: string, limit = 50): Record<string, unknown>[] {
-    const rows = this.db
-      .prepare(
-        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at, parent_run_id
-         FROM agent_runs WHERE user_id = ? AND parent_run_id = ? ORDER BY updated_at DESC LIMIT ?`,
-      )
-      .all(userId, parentRunId, limit) as unknown as {
-      agent_run_id: string
-      agent_id: string
-      status: string
-      input_json: string
-      outputs_json: string | null
-      error_json: string | null
-      created_at: number
-      updated_at: number
-      parent_run_id: string | null
-    }[]
-    return rows.map((row) => ({
-      agentRunId: row.agent_run_id,
-      agentId: row.agent_id,
-      status: row.status,
-      input: parseJson(row.input_json, {}),
-      outputs: row.outputs_json ? parseJson(row.outputs_json, undefined) : undefined,
-      error: row.error_json ? parseJson(row.error_json, undefined) : undefined,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      ...(row.parent_run_id ? { parentRunId: row.parent_run_id } : {}),
     }))
   }
 

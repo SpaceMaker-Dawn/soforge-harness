@@ -118,9 +118,9 @@ if (!log.includes('[smoke] llmTest ')) failures.push('未执行 llmTest 探针')
 if (log.includes('[smoke] window did-fail-load')) failures.push('窗口加载失败')
 if (log.includes('[smoke] render-process-gone')) failures.push('渲染进程退出')
 if (log.includes('[console.error]')) failures.push('主进程出现 console.error')
-// 1098 R-01 历史增量：当时 12 条预设 = 8 员 + 4 员，`HARNESS_PLUGIN_IDS` 30→34，活跃数随之 +4（DESIGN §13.4 第 7 条 / V-17）；现读 15 条预设（1107 再增 3 员），现态算式见下两行的 1107 注释与断言失败文案。
-// 1107：15 条预设 = 8 员 + 7 员，`HARNESS_PLUGIN_IDS` 34→37（每枚预设就是一枚宿主插件），活跃数再 +3。
-if (!log.includes('"active":32')) failures.push('内核活跃插件数不是 32（desktop 31 插件 + dev-hmr；原 25 = 24 + dev-hmr，1098 增 4 枚角色预设、1107 再增 3 枚）')
+// 1098 R-01 历史增量：当时 12 条预设 = 8 员 + 4 员，`HARNESS_PLUGIN_IDS` 30→34，活跃数随之 +4（DESIGN §13.4 第 7 条 / V-17）；1107 再增 3 员至 37／活跃 32。
+// 1127（1119 B2）：资产 8 枚塌为角色技能，其插件身份摘除 → 编译期 37→29、in-bundle 32→24、desktop 31→23、dev（含 dev-hmr）32→24。
+if (!log.includes('"active":24')) failures.push('内核活跃插件数不是 24（1127：desktop 23 插件 + dev-hmr；资产 8 枚插件身份已摘除，原 32 = desktop 31 + dev-hmr）')
 for (const service of ['store', 'auth', 'audit', 'confirm', 'skills', 'harness', 'tools', 'llm', 'comfy', 'engine', 'mcp', 'agents']) {
   if (!log.includes(`"${service}":true`)) failures.push(`服务 ${service} 不可用`)
 }

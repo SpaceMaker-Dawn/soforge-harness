@@ -45,7 +45,7 @@ import {
  * 二者不可互替（实施方案 §5 的完成判据按此分层）。
  */
 
-// 1118 语言收敛：宿主原生面只留三语（协议 `AppLocale` 仍六值，越界档位在 `setAppLocale` 归一到 `zh-CN`）
+// 1118 语言收敛 + 1127 协议收口：协议 `AppLocale` 与宿主原生面同为三语；越界档位仍按防御性归一处理
 const NATIVE_LOCALES: readonly AppLocale[] = ['zh-CN', 'en-US', 'ko-KR']
 
 afterEach(() => {

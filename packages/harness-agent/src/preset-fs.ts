@@ -122,6 +122,7 @@ export interface PresetPackageRoots {
 }
 
 export interface PresetPackageRootInfo {
+  kind: 'agent-preset'
   source: PresetRootName
   path: string
   enabled: boolean
@@ -131,6 +132,7 @@ export interface PresetPackageRootInfo {
 }
 
 export interface PresetPackageView {
+  kind: 'agent-preset'
   id: string
   name: string
   description: string
@@ -532,6 +534,7 @@ function presetOfRecord(record: PresetPackageRecord, available: boolean, unavail
  * 内容哈希做一次显式信任确认（`confirmTrust`）并写审计行，内容变化后旧信任失效（fail closed）。
  */
 export class PresetPackageProvider {
+  readonly kind = 'agent-preset' as const
   readonly #roots: PresetPackageRoots
   readonly #statePath: string | undefined
   readonly #builtinPresets: readonly AgentPreset[]
@@ -589,6 +592,7 @@ export class PresetPackageProvider {
     return PRESET_ROOT_NAMES.map((source) => {
       const path = this.#rootPath(source)
       return {
+        kind: 'agent-preset' as const,
         source,
         path,
         enabled: this.#rootEnabled(source),
@@ -743,6 +747,7 @@ export class PresetPackageProvider {
   #builtinView(preset: AgentPreset): PresetPackageView {
     const descriptor = preset.descriptor
     return {
+      kind: 'agent-preset',
       id: descriptor.presetId,
       name: descriptor.name,
       description: descriptor.description ?? '',
@@ -771,6 +776,7 @@ export class PresetPackageProvider {
       unavailableReason = `含可执行内容，启用前需要信任确认（hash ${record.hash.slice(0, 8)}）`
     } else if (state?.enabled !== true) unavailableReason = '预设包未启用'
     return {
+      kind: 'agent-preset',
       id: record.id,
       name: record.name,
       description: record.description,

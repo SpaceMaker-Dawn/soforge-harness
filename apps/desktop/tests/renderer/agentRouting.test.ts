@@ -134,10 +134,9 @@ describe('1102 C-09a/C-09e：投影快照与身份记录/清单对齐', () => {
     expect(manifestSource).not.toMatch(/pluginId:\s*'agent-[a-z-]+'/)
   })
 
-  test('记录恰为 15 条（8 枚既有 + script/storyboard/artist/retail-ops + video-blogger/ad-creative/novelist）', () => {
-    expect(manifestIds).toHaveLength(15)
-    // 尾七枚即专项能力预设（原「会话模式」）角色；1107 的三枚追加在 `agent-retail-ops` 之后。
-    expect(manifestIds.slice(-7)).toEqual([
+  test('记录恰为 7 条（script/storyboard/artist/retail-ops + video-blogger/ad-creative/novelist；资产 8 枚已塌为角色技能）', () => {
+    expect(manifestIds).toHaveLength(7)
+    expect(manifestIds).toEqual([
       'agent-script',
       'agent-storyboard',
       'agent-artist',
@@ -187,15 +186,8 @@ describe('1095 C-09b/C-09c：c+ 的词表登记与溯源下限', () => {
     ),
   )
 
-  test('弱词集 14 条与签字稿一致，且每条都确实在表内（登记≠凭空加词）', () => {
-    expect(AGENT_ROUTING_SHARED_WEAK_WORDS).toEqual([
-      '角色', '主角', '场景', '怪物', '武器', '剑', '载具', '主图', '京东', '亚马逊', '菜品', '家具', '沙发', '床',
-    ])
-    for (const word of AGENT_ROUTING_SHARED_WEAK_WORDS) {
-      const owners = tableWords.filter((item) => item.word === word)
-      expect(owners.length, `${word} 登记为弱词但不在表内`).toBe(1)
-      expect(corpusOwners(word).length, `${word} 实测并非跨职责共享（无需降二级）`).toBeGreaterThan(1)
-    }
+  test('弱词集为空（1127：原 14 条弱词全属资产 8 枚，随其退场）', () => {
+    expect(AGENT_ROUTING_SHARED_WEAK_WORDS).toEqual([])
   })
 
   test('C-09b：表内每词的合并语料命中数 ≤1，或已显式登记进弱词集（未登记共享词 = 0）', () => {
@@ -217,7 +209,7 @@ describe('1095 C-09b/C-09c：c+ 的词表登记与溯源下限', () => {
       expect(counts[presetId], `${presetId} 的可溯源独占词只有 ${counts[presetId]} 条（<3）`).toBeGreaterThanOrEqual(3)
     }
     // 复算：node scripts/check-agent-keywords.mjs 会打印逐档读数
-    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(15 * 3)
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(7 * 3)
   })
 
   test('c+ 黑名单：7 条属性类共享词在表内出现数 = 0（按整词等值，不按子串）', () => {
@@ -228,50 +220,47 @@ describe('1095 C-09b/C-09c：c+ 的词表登记与溯源下限', () => {
     }
   })
 
-  test('入库规模：一级 186 + 二级 14 = 200 条表内词位', () => {
-    // 推导（1107 增员后重算，取代 1098 R-01 的「一级 168 + 二级 14 = 182」，再上溯 1095 c+ 签字稿的 158）：
-    //   表内词位 = Σ(每 preset 的 object + context 条数)。1098 末态 12 员未改一词＝182；
-    //   三枚新角色各 6 条（3 object + 3 context），且都不是 14 条弱词之一 ⇒ 全部计入一级：
-    //   182 + 3 × 6 = 200，其中一级 168 + 18 = 186（≥ 闸门下限 168，见 check-agent-keywords.mjs 的 TIER1_SLOT_FLOOR）、二级仍 14。
-    expect(tableWords.length).toBe(200)
-    expect(tableWords.filter((item) => AGENT_ROUTING_SHARED_WEAK_WORDS.includes(item.word)).length).toBe(14)
+  test('入库规模：7 枚专项预设 × 6 条 = 42 条一级表内词位，弱词 0（下限 42）', () => {
+    expect(tableWords.length).toBe(42)
+    expect(tableWords.filter((item) => AGENT_ROUTING_SHARED_WEAK_WORDS.includes(item.word)).length).toBe(0)
   })
 })
 
-describe('1094 R-a/R-b/R-c：三条匹配规则各自可测', () => {
+describe('1094 R-a/R-b/R-c：三条匹配规则各自可测（合成词表，规则不绑死种子）', () => {
+  /** 只用合成词表验规则，不依赖 7 枚在册预设的种子词。 */
+  const RULE = {
+    'agent-alpha': { object: ['对象词', '女性角色', '角色'], context: ['语境词'] },
+    'agent-beta': { object: ['另一个', '乙'], context: [] },
+  }
+  const resolveRule = (value: string) => resolveRouting(value, RULE)
+
   test('R-a 对象词一枚顶语境词两枚（语境词单独出现也够落位）', () => {
-    expect(resolveAgentRouting('末世')).toMatchObject({ state: 'hit', presetId: 'agent-scene', score: 1, tier: 1 })
-    expect(resolveAgentRouting('定妆图')).toMatchObject({ state: 'hit', presetId: 'agent-character', score: 2, tier: 1 })
-    // 口径③的代价：一枚语境词就能定胜负，「天气」这类日常用语会把纯生成需求拽到场景位——
-    // 词表面由 c+ 收敛（帧 10），规则面仍是「一枚语境词可落位」，本批只记录规则后果。
-    expect(resolveAgentRouting('今天天气怎么样')).toMatchObject({ state: 'hit', presetId: 'agent-scene', score: 1 })
+    expect(resolveRule('语境词')).toMatchObject({ state: 'hit', presetId: 'agent-alpha', score: 1, tier: 1 })
+    expect(resolveRule('对象词')).toMatchObject({ state: 'hit', presetId: 'agent-alpha', score: 2, tier: 1 })
+    expect(resolveRule('另一个')).toMatchObject({ state: 'hit', presetId: 'agent-beta', score: 2, tier: 1 })
   })
 
   test('R-b 最长词优先，命中后扣分母：「女性角色」只计一次', () => {
-    const long = resolveAgentRouting('女性角色')
-    const short = resolveAgentRouting('角色')
-    expect(long).toMatchObject({ state: 'hit', presetId: 'agent-character', score: 2, tier: 1 })
+    const long = resolveRule('女性角色')
+    expect(long).toMatchObject({ state: 'hit', presetId: 'agent-alpha', score: 2, tier: 1 })
     expect(long.words).toEqual(['女性角色'])
-    // 短词（角色）在一级已被排除，二级单独出现才计一次；两种口径下都不会变 4
-    expect(short).toMatchObject({ state: 'hit', presetId: 'agent-character', score: 2, tier: 2 })
-    expect(resolveAgentRouting('女性角色的定妆图')).toMatchObject({ score: 4, words: ['女性角色', '定妆图'] })
-    // R-b 同样管住补齐词的父子串：「服饰纹样」吃掉「纹样」，不重复计分
-    expect(resolveAgentRouting('服饰纹样')).toMatchObject({ score: 1, words: ['服饰纹样'] })
+    expect(resolveRule('女性角色的角色')).toMatchObject({ score: 4, words: ['女性角色', '角色'] })
   })
 
   test('R-b 大小写不敏感（英文词按小写比对）', () => {
-    expect(resolveAgentRouting('BOSS 战的敌兵')).toMatchObject({
+    const projection = { 'agent-case': { object: ['boss'], context: [] } }
+    expect(resolveRouting('BOSS', projection)).toMatchObject({
       state: 'hit',
-      presetId: 'agent-monster',
-      score: 4,
+      presetId: 'agent-case',
+      score: 2,
+      tier: 1,
     })
-    expect(resolveAgentRouting('SKU 上新图')).toMatchObject({ state: 'hit', presetId: 'agent-ecommerce', score: 4 })
   })
 
   test('R-c 零分＝未命中（一级与二级皆零命中才算，帧 6）', () => {
-    for (const text of ['', '   ', '帮我把这张图换个纯色背景', '帮我把底色调浅一点', '这段说明再精简些']) {
-      const result = resolveAgentRouting(text)
-      expect(result.state, `「${text}」不应命中`).toBe('miss')
+    for (const value of ['', '   ', '帮我把这张图换个纯色背景', '帮我把底色调浅一点', '这段说明再精简些']) {
+      const result = resolveAgentRouting(value)
+      expect(result.state, `「${value}」不应命中`).toBe('miss')
       expect(result.presetId).toBeNull()
       expect(result.score).toBe(0)
       expect(result.tier).toBe(0)
@@ -281,121 +270,47 @@ describe('1094 R-a/R-b/R-c：三条匹配规则各自可测', () => {
   })
 
   test('R-c 同分＝待定，候选按词表声明序给出，胜者字段留空', () => {
-    // 帧 7 原句（设计稿订正后的口径）：c+ 下是**二级**并列，机制变了、结论没变
-    const tie = resolveAgentRouting('这张沙发的场景怎么搭')
+    const tie = resolveRouting('甲和乙', {
+      'agent-alpha': { object: ['甲'], context: [] },
+      'agent-beta': { object: ['乙'], context: [] },
+    })
     expect(tie.state).toBe('ambiguous')
     expect(tie.presetId).toBeNull()
-    expect(tie.tier).toBe(2)
+    expect(tie.tier).toBe(1)
     expect(tie.score).toBe(2)
-    expect(tie.candidates).toEqual(['agent-scene', 'agent-furniture'])
+    expect(tie.candidates).toEqual(['agent-alpha', 'agent-beta'])
     // 待定态不产出命中词（提示条只列候选，不假装解释胜负）
     expect(tie.words).toEqual([])
   })
 
   test('R-c 唯一胜者带得上命中词，供提示条解释「为什么是它」', () => {
-    const hit = resolveAgentRouting('给末世世界观下的女性角色出定妆图')
-    expect(hit).toMatchObject({ state: 'hit', presetId: 'agent-character', score: 4, tier: 1 })
-    expect(hit.words).toEqual(['女性角色', '定妆图'])
-    // 被压住的候选仍在 hits 里可查（帧 5 的可解释性，不当作胜者）。
-    // c+ 下「世界观」已随属性类黑名单退场，场景侧只剩「末世」——与帧 5 的 c+ 读数一致。
-    expect(hit.hits.filter((item) => item.presetId === 'agent-scene').map((item) => item.word)).toEqual(['末世'])
-  })
-})
-
-describe('1095 C-16：两级匹配（一级独占词优先，二级弱词只在一级零命中时参与）', () => {
-  test('一级有命中时，共享弱词完全不进分母（原 KNOWN-GAP 句现在判得准）', () => {
-    // base 下「主图」把这句拖成 character 2 = ecommerce 2 的假并列
-    expect(resolveAgentRouting('定妆图和主图一起出')).toMatchObject({
-      state: 'hit',
-      presetId: 'agent-character',
-      score: 2,
-      tier: 1,
-    })
-    expect(resolveAgentRouting('定妆图和主图一起出').hits.map((item) => item.word)).toEqual(['定妆图'])
-    // 帧 10 的 M3：详情页（独占）定胜，角色（共享）不再拖后腿
-    expect(resolveAgentRouting('给这个角色做一张详情页')).toMatchObject({
-      state: 'hit',
-      presetId: 'agent-ecommerce',
-      score: 2,
-      tier: 1,
-    })
-  })
-
-  test('一级零命中时二级才投票：唯一弱线索落位并标 tier=2', () => {
-    expect(resolveAgentRouting('给这个商品出一张主图')).toMatchObject({
-      state: 'hit',
-      presetId: 'agent-ecommerce',
-      score: 2,
-      tier: 2,
-      words: ['主图'],
-    })
-    expect(resolveAgentRouting('角色')).toMatchObject({ tier: 2, presetId: 'agent-character' })
-  })
-
-  test('二级并列仍不猜：两句皆弱词时落待定，候选给全（帧 7）', () => {
-    expect(resolveAgentRouting('给这个角色出一张主图')).toMatchObject({
-      state: 'ambiguous',
-      tier: 2,
-      score: 2,
-      candidates: ['agent-character', 'agent-ecommerce'],
-    })
-  })
-
-  test('帧 10 的 M1/M2 型误派不再成立：属性类词已退表，弱词也不再压过独占词', () => {
-    // base 下这两句都被「环境 2 + 氛围 1 = 3」静默派给场景，会直接出错图类型
-    expect(resolveAgentRouting('给这个菜单加环境氛围')).toMatchObject({
-      state: 'hit',
-      presetId: 'agent-food',
-      tier: 1,
-      score: 2,
-    })
-    expect(resolveAgentRouting('给这张床加环境氛围')).toMatchObject({
-      state: 'hit',
-      presetId: 'agent-furniture',
-      tier: 2,
-      score: 2,
-    })
-  })
-
-  test('分派结果的 tier 只活在算法侧：座位视图不吃它，也不再有「弱线索」措辞', () => {
-    const result = resolveAgentRouting('给这个商品出一张主图')
-    expect(result.tier, '二级命中仍由算法报出').toBe(2)
-    const seat = resolveAgentSeat({ source: 'auto', presetId: null, locked: false })
-    for (const dead of ['tier', 'words', 'candidates', 'badge', 'showToolSlot']) {
-      expect(seat, `座位视图不该再携带 ${dead}`).not.toHaveProperty(dead)
-    }
+    const hit = resolveAgentRouting('把这一章做爆款拆解并给出候选清单')
+    expect(hit).toMatchObject({ state: 'hit', presetId: 'agent-script', score: 4, tier: 1 })
+    expect(hit.words).toEqual(['爆款拆解', '候选清单'])
   })
 })
 
 /**
- * 帧 10 的 18 句夹具表（判据 C-16②）：14 句应命中（含 4 句误派探针 M1–M4）+ 2 句应回落 + 2 句应待定。
- * `want` 是签字稿的期望归属；`expect` 是 c+ 的实测读数（落码后实测，非计划值）。
- * S9 与 M4 两句本身即跨域双意图，落「待定 → 请选」属设计内产物（不计误派、不计误回落）。
+ * 1127 夹具表（C-16②）：4 句 = 2 命中（各走一级独占词）+ 2 应回落（与出图/修图无关的日常句子）。
+ * 原帧 10 的 18 句里 14 句 want 指向已退场的资产 8 枚，随记录一并退场；强正例另见 `positive`（7 条）。
  */
 const FIXTURES = FIXTURE_FILE.fixtures
 
-describe('1095 C-16②：帧 10 的 18 句夹具逐句对账', () => {
-  test.each(FIXTURES)('$id「$text」', ({ text, expect: want }) => {
-    const result = resolveAgentRouting(text)
+describe('1127 C-16②：4 句夹具逐句对账（2 命中 + 2 回落）', () => {
+  test.each(FIXTURES)('$id「$text」', ({ text: value, expect: want }) => {
+    const result = resolveAgentRouting(value)
     expect(result.state).toBe(want.state)
     expect(result.presetId).toBe(want.presetId)
     expect(result.tier).toBe(want.tier)
     expect(result.score).toBe(want.score)
   })
 
-  /**
-   * C-16③ 的汇总读数（与帧 10 的 c+ 行逐项相等）：
-   * 正确命中 12/14、假并列 2（S9/M4，设计内）、误派 0、误回落 0、应待定 2/2、应回落 2/2。
-   * 用户口径里的「一级正确命中 = 12」是帧 10「正确命中/14」那一列，其中一级 10、二级 2（S14/M2），
-   * 这里把两档分别钉死，避免把「12」误读成全是一级。
-   */
-  test('汇总：误派 = 0、误回落 = 0、正确命中 = 12（一级 10 / 二级 2）', () => {
+  test('汇总：误派 = 0、误回落 = 0、正确命中 = 2（一级 2 / 二级 0）', () => {
     let correct = 0
     let tier1 = 0
     let tier2 = 0
     let misroute = 0
     let misfall = 0
-    let designedTie = 0
     for (const fixture of FIXTURES) {
       const result = resolveAgentRouting(fixture.text)
       const shouldHit = fixture.want !== 'miss' && fixture.want !== 'tie'
@@ -406,24 +321,14 @@ describe('1095 C-16②：帧 10 的 18 句夹具逐句对账', () => {
       if (shouldHit && result.state === 'miss') misfall += 1
       if (shouldHit && result.state === 'hit' && result.presetId === fixture.want) correct += 1
       if (shouldHit && result.state === 'hit' && result.presetId !== fixture.want) misroute += 1
-      if (fixture.want === 'tie' && result.state === 'ambiguous') designedTie += 1
     }
-    expect({ correct, tier1, tier2, misroute, misfall }).toEqual({ correct: 12, tier1: 10, tier2: 2, misroute: 0, misfall: 0 })
-    expect(misroute, '误派必须为 0（帧 10 的主指标）').toBe(0)
-    expect(misfall, '误回落必须为 0（帧 10 的主指标）').toBe(0)
-    expect(FIXTURES.filter((f) => f.want === 'tie').length).toBe(2)
-    expect(designedTie).toBe(2)
-    expect(FIXTURES.filter((f) => f.want === 'miss').every((f) => resolveAgentRouting(f.text).state === 'miss')).toBe(true)
-    // S9/M4：期望有胜者但设计内落待定，两者都不得被记成误派或误回落
-    for (const id of ['S9', 'M4']) {
-      const fixture = FIXTURES.find((item) => item.id === id)!
-      const result = resolveAgentRouting(fixture.text)
-      expect([result.state, result.tier], `${id} 应为二级待定`).toEqual(['ambiguous', 2])
-    }
+    expect({ correct, tier1, tier2, misroute, misfall }).toEqual({ correct: 2, tier1: 2, tier2: 0, misroute: 0, misfall: 0 })
+    expect(FIXTURES).toHaveLength(4)
+    expect(FIXTURES.filter((f) => f.want === 'miss').length).toBe(2)
   })
 })
 
-describe('1094 C-12：十二个 preset 各有正例与反例', () => {
+describe('1094 C-12：7 个专项 preset 各有正例与反例', () => {
   const POSITIVE = FIXTURE_FILE.positive
 
   test('正例：每个 preset 至少一句能唯一命中，且走一级独占词', () => {
@@ -437,7 +342,7 @@ describe('1094 C-12：十二个 preset 各有正例与反例', () => {
     }
   })
 
-  test('反例：任一 preset 的正例句都不会误命中其它 11 个 preset', () => {
+  test('反例：任一 preset 的正例句都不会误命中其它 6 个 preset', () => {
     for (const [owner, text] of Object.entries(POSITIVE)) {
       const result = resolveAgentRouting(text)
       for (const other of AGENT_ROUTING_PRESET_IDS) {
@@ -471,11 +376,11 @@ describe('行为修正批：座位视图只折三态，提交链路由 runsAgent
   })
 
   test('手选值压过名单兜底；受控值与落位值同枚', () => {
-    const manual = resolveAgentSeat({ source: 'manual', presetId: 'agent-food', locked: false })
+    const manual = resolveAgentSeat({ source: 'manual', presetId: 'agent-script', locked: false })
     expect(manual).toMatchObject({
       state: 'preset',
-      value: 'agent-food',
-      presetId: 'agent-food',
+      value: 'agent-script',
+      presetId: 'agent-script',
       source: 'manual',
       runsAgent: true,
     })
@@ -525,7 +430,7 @@ describe('行为修正批：座位视图只折三态，提交链路由 runsAgent
 
 describe('1102 水合门禁：首帧空投影不猜、不退化直调，手选等目录到货', () => {
   test('空投影：任何文本都 miss（没有词表就没有分派依据）', () => {
-    expect(resolveRouting('给这位女性角色出一张定妆图', {})).toMatchObject({ state: 'miss', presetId: null, tier: 0 })
+    expect(resolveRouting('把这一章做爆款拆解并给出候选清单', {})).toMatchObject({ state: 'miss', presetId: null, tier: 0 })
     expect(agentRoutingProjectionOf([])).toEqual({})
   })
 
@@ -549,7 +454,7 @@ describe('1102 水合门禁：首帧空投影不猜、不退化直调，手选�
   })
 
   test('手选座位在目录到货前不可发起运行；到货后恢复', () => {
-    const input = { source: 'manual' as const, presetId: 'agent-food', locked: false, selectableIds: SEAT_IDS }
+    const input = { source: 'manual' as const, presetId: 'agent-script', locked: false, selectableIds: SEAT_IDS }
     expect(resolveSeatView({ ...input, catalogReady: false })).toMatchObject({ state: 'loading', runsAgent: false })
     expect(resolveSeatView({ ...input, catalogReady: true })).toMatchObject({ state: 'preset', runsAgent: true })
   })
@@ -557,11 +462,11 @@ describe('1102 水合门禁：首帧空投影不猜、不退化直调，手选�
   test('就绪后同一枚手选恢复落位，证明门禁只卡水合而非取值', () => {
     const seat = resolveSeatView({
       source: 'auto',
-      presetId: 'agent-character',
+      presetId: 'agent-artist',
       locked: false,
       catalogReady: true,
       selectableIds: SEAT_IDS,
     })
-    expect(seat).toMatchObject({ state: 'preset', presetId: 'agent-character', runsAgent: true })
+    expect(seat).toMatchObject({ state: 'preset', presetId: 'agent-artist', runsAgent: true })
   })
 })

@@ -16,6 +16,7 @@ import {
   useAgentCatalogStatus,
   useAgentSettings,
 } from '@/services/agents'
+import { PresetPackagesSection } from './PresetPackagesSection'
 
 export interface SettingsAgentPresetsPanelProps {
   style?: CSSProperties
@@ -202,6 +203,9 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
           </div>
         </div>
       )}
+
+      {/* 1127（1119 B2-T7）：目录预设管理（非内置包；来源根／启停／信任／不可用原因）。 */}
+      <PresetPackagesSection userId={currentUserId()} />
 
       <p className="settings-agents-note" data-testid="agent-presets-note">
         {t('settings.agentPresets.note')}

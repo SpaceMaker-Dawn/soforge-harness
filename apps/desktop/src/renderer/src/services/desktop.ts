@@ -22,6 +22,10 @@ import type {
   ModelState,
   PromptOrganizeInput,
   PromptOrganizeResult,
+  PresetPackageDescriptor,
+  PresetRootDescriptor,
+  PresetRootPatch,
+  PresetRootSource,
   SaveImageEntry,
   SaveImagesResult, SkillPackageDescriptor, SkillRootDescriptor, SkillRootSource,
   SystemNotificationPayload,
@@ -254,6 +258,38 @@ export function confirmSkillTrust(
 }
 export function revokeSkillTrust(userId: string, id: string): Promise<SkillPackageDescriptor[]> {
   return callBridge((bridge) => bridge.skillRevokeTrust(userId, id))
+}
+
+/** 1127（1119 B2-T7）：目录预设管理（统一 `ctx.packages` 的 agent-preset 类别）。 */
+export function listPresetPackages(userId: string): Promise<PresetPackageDescriptor[]> {
+  return callBridge((bridge) => bridge.presetListPackages(userId))
+}
+export function listPresetRoots(userId: string): Promise<PresetRootDescriptor[]> {
+  return callBridge((bridge) => bridge.presetRoots(userId))
+}
+export function setPresetRoot(
+  userId: string,
+  source: PresetRootSource,
+  patch: PresetRootPatch,
+): Promise<PresetRootDescriptor[]> {
+  return callBridge((bridge) => bridge.presetSetRoot(userId, source, patch))
+}
+export function setPresetPackageEnabled(
+  userId: string,
+  id: string,
+  enabled: boolean,
+): Promise<PresetPackageDescriptor[]> {
+  return callBridge((bridge) => bridge.presetSetPackageEnabled(userId, id, enabled))
+}
+export function confirmPresetTrust(
+  userId: string,
+  id: string,
+  hash: string,
+): Promise<PresetPackageDescriptor[]> {
+  return callBridge((bridge) => bridge.presetConfirmTrust(userId, id, hash))
+}
+export function revokePresetTrust(userId: string, id: string): Promise<PresetPackageDescriptor[]> {
+  return callBridge((bridge) => bridge.presetRevokeTrust(userId, id))
 }
 
 

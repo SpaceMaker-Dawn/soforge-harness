@@ -8,6 +8,7 @@ import type {
   AgentSettingEntry,
   AgentStepSnapshot,
   AgentTokenDelta,
+  LongTaskBudgetEstimate,
 } from '@desktop/shared/ipc'
 import { authService, authStore } from '@/services/auth'
 import { authTierRunPolicy } from '@/services/auth-tier-prefs'
@@ -114,6 +115,54 @@ export function unwrap<T>(result: {
 }): T {
   if (!result.ok) throw new AgentRequestError(result.error?.code ?? 'execution_failed', result.error?.message ?? '操作失败')
   return result.data as T
+}
+
+const BUDGET_DEGRADED_REASONS = ['no-long-task', 'empty-input', 'estimate-unavailable'] as const
+
+function isNullableFiniteNumber(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+}
+
+/** 预算估算回包的运行期形状校验：桌面桥/测试 Proxy 可能回空数组，绝不把畸形值送进 Composer。 */
+function isLongTaskBudgetEstimate(value: unknown): value is LongTaskBudgetEstimate {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  if (typeof record.maxTurns !== 'number' || !Number.isFinite(record.maxTurns) || record.maxTurns <= 0) return false
+  if (typeof record.unitChars !== 'number' || !Number.isFinite(record.unitChars) || record.unitChars <= 0) return false
+  if (typeof record.budgetLimitChars !== 'number' || !Number.isFinite(record.budgetLimitChars) || record.budgetLimitChars < 0) return false
+  if (!isNullableFiniteNumber(record.estimatedTotalChars) || !isNullableFiniteNumber(record.estimatedUnits)) return false
+  if (record.problem !== null && typeof record.problem !== 'string') return false
+  if (
+    record.degraded !== null
+    && !(BUDGET_DEGRADED_REASONS as readonly unknown[]).includes(record.degraded)
+  ) return false
+  return true
+}
+
+/**
+ * 1127（1119 D-05）：读取当前预设的启动前预算估算（只提示，不阻断启动）。
+ *
+ * 无桌面桥、桥方法缺席、IPC 失败或回包形状不符（如测试 Proxy 的 `data: []`）一律返回 `null`，
+ * 由 Composer 静默隐藏提示；不得把估算失败升级成运行/提交失败。
+ */
+export async function estimateAgentBudget(
+  presetId: string,
+  input: AgentRunInput,
+): Promise<LongTaskBudgetEstimate | null> {
+  const b = bridge()
+  if (!b) return null
+  const call = b.agentsBudgetEstimate
+  if (typeof call !== 'function') return null
+  const scope = accountScope()
+  try {
+    const raw: unknown = await call.call(b, { presetId, input })
+    assertCurrent(scope)
+    const envelope = raw && typeof raw === 'object' ? raw as { ok?: unknown; data?: unknown } : null
+    if (!envelope || envelope.ok !== true) return null
+    return isLongTaskBudgetEstimate(envelope.data) ? envelope.data : null
+  } catch {
+    return null
+  }
 }
 
 export async function loadAgentCatalog(): Promise<AgentPresetDescriptor[]> {

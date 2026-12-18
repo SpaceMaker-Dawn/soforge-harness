@@ -9,7 +9,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
 }))
 
-import { AgentExecutor, AgentRegistry, type AgentGateway } from '@soforge/harness-agent'
+import { AgentRegistry, type AgentGateway, type RunScheduler } from '@soforge/harness-agent'
 import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
 import { IPC, type AgentRunSnapshot } from '@soforge/harness-protocol'
 import type { HarnessAuditEntry } from '@soforge/harness-runtime'
@@ -17,14 +17,14 @@ import { createAgentGateway } from '@host/main/harness-agent-host'
 import { registerAgentIpc } from '@host/main/bindings/ipc/agent-ipc'
 import type { WorkspaceKeyProtector } from '@host/main/workspace-snapshot'
 import { WorkspaceDb } from '@host/main/workspace-db'
+import { runHarnessOf } from './agent-run-harness'
 
 /**
  * 1117 I-03／I-04：原 1098 I-09／I-10 的**调起执行链**（包内调起工具、能力面并入腿、宿主调起支与
- * `AgentDispatchDeps` 端口）已整件退场，本文件因此只剩**父子运行的存储腿**——1106 DISPATCH-P C3 两臂。
+ * `AgentDispatchDeps` 端口）已整件退场，本文件当时只剩**父子运行的存储腿**——1106 DISPATCH-P C3 两臂。
+ * 1127 I-10 把那条存储腿也删了（协议字段、落库列／索引、按父查询方法、通道映射四面同批退场），
+ * 本文件因此改负向：整链跑完两次运行，快照／落盘行／`agents:runs-list` 出参都不再出现归因键。
  *
- * 保留理由：`executor.run(params)` 的 `dispatchedByRunId` 入参与 `agent_runs.parent_run_id` 的读写腿
- * 要到实施方案 I-05 才退场，这两枚用例是那一腿的**改前锁**（删了它，I-05 就没有可对照的现网形制）。
- * 改法：子运行不再由模型发起的调起产生，直接以带父 id 的 `run()` 驱动——断言集与落盘读数逐字保留。
  * 分层仍照同目录 `agent-load-skill-tier.test.ts`：假 runtime（只给 LLM 与记账），真 `WorkspaceDb`。
  */
 
@@ -75,17 +75,34 @@ function makeGateway(options: {
   return { auditSink, gateway }
 }
 
-/** 同账号串行：子运行排在父运行之后，故终态要轮询等而不是固定睡 */
-async function settle(executor: AgentExecutor, agentRunId: string): Promise<AgentRunSnapshot['status']> {
+/** 同账号串行：后提交的运行排在前面那条之后，故终态要轮询等而不是固定睡 */
+async function settle(executor: RunScheduler, agentRunId: string): Promise<AgentRunSnapshot['status']> {
   for (let i = 0; i < 80; i++) {
-    const status = executor.getRun(agentRunId).status
+    const status = executor.get(USER, agentRunId).status
     if (status === 'succeeded' || status === 'failed' || status === 'cancelled') return status
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
-  return executor.getRun(agentRunId).status
+  return executor.get(USER, agentRunId).status
 }
 
-describe('1106 DISPATCH-P C3：父子运行落盘与列表透出', () => {
+/** 只挂 `agents:runs-list` 所需依赖的 IPC 注册面，返回按通道取 handler 的表。 */
+function ipcOf(db: WorkspaceDb, runner: ReturnType<typeof runHarnessOf>['runner']) {
+  const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+  registerAgentIpc(
+    ((channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
+      handlers.set(channel, fn)
+    }) as never,
+    {
+      db,
+      authStore: { currentUserId: () => USER },
+      license: { requireAccess: () => ({ userId: USER }) },
+      agents: () => runner,
+    } as never,
+  )
+  return handlers
+}
+
+describe('1127 I-10：父子归因轴退场后，运行链／落盘／列表通道三处都不出归因键', () => {
   const roots: string[] = []
   const tempRoot = () => {
     const dir = mkdtempSync(join(tmpdir(), 'sf-dispatch-parent-'))
@@ -98,80 +115,68 @@ describe('1106 DISPATCH-P C3：父子运行落盘与列表透出', () => {
     open: (value) => Buffer.from(value, 'base64').toString('utf8'),
   }
   afterEach(() => {
-    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   })
 
-  it('带父 id 起子运行：落盘后 getAgentRun／agentRunsList 读到 parentRunId；父运行与顶层行不出键', async () => {
+  it('历史归因键随提交载荷带进来：两次运行各自成功，快照与落盘行与通道出参都不出该键', async () => {
     const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
     const { gateway } = makeGateway({ db })
-    const executor = new AgentExecutor({ gateway, registry: productionRegistry(), policy: { assertCanRun: () => {} } })
-    const parent = executor.run({ presetId: 'agent-retail-ops', input: { instruction: '整理今日上新' } }, 'desktop')
-    const child = executor.run(
-      { presetId: 'agent-ecommerce', input: { instruction: '给新品做主图' }, dispatchedByRunId: parent.agentRunId },
+    const { runner, scheduler: executor } = runHarnessOf(gateway, productionRegistry())
+    const first = executor.submit({ presetId: 'agent-retail-ops', input: { instruction: '整理今日上新' } }, 'desktop')
+    const second = executor.submit(
+      {
+        presetId: 'agent-artist',
+        input: { instruction: '给新品做主图' },
+        parentRunId: first.agentRunId,
+        dispatchedByRunId: first.agentRunId,
+      } as never,
       'desktop',
     )
-    expect(await settle(executor, parent.agentRunId)).toBe('succeeded')
-    expect(await settle(executor, child.agentRunId)).toBe('succeeded')
+    expect(await settle(executor, first.agentRunId)).toBe('succeeded')
+    expect(await settle(executor, second.agentRunId)).toBe('succeeded')
     await new Promise((resolve) => setTimeout(resolve, 60))
 
-    // 执行器对外快照带父键；父运行快照不带
-    expect(executor.getRun(child.agentRunId).parentRunId).toBe(parent.agentRunId)
-    expect('parentRunId' in executor.getRun(parent.agentRunId)).toBe(false)
+    // 快照出参：两行都不出归因键（原句：子行 `parentRunId` 等于父 id）
+    expect('parentRunId' in executor.get(USER, second.agentRunId)).toBe(false)
+    expect('dispatchedByRunId' in executor.get(USER, second.agentRunId)).toBe(false)
+    expect('parentRunId' in executor.get(USER, first.agentRunId)).toBe(false)
 
-    // 落盘读回：getAgentRun 与 listAgentRunsByParent 均按账号读到父键
-    const childRow = db.getAgentRun(USER, child.agentRunId)!.run as Record<string, unknown>
-    expect(childRow.parentRunId).toBe(parent.agentRunId)
-    const parentRow = db.getAgentRun(USER, parent.agentRunId)!.run as Record<string, unknown>
-    expect('parentRunId' in parentRow).toBe(false)
-    expect(db.listAgentRunsByParent(USER, parent.agentRunId).map((row) => row.agentRunId)).toEqual([child.agentRunId])
+    // 落盘读回：列已删，携带的键值不落任何字段
+    const secondRow = db.getAgentRun(USER, second.agentRunId)!.run as Record<string, unknown>
+    expect('parentRunId' in secondRow).toBe(false)
+    expect(JSON.stringify(secondRow).includes(first.agentRunId)).toBe(false)
+    const firstRow = db.getAgentRun(USER, first.agentRunId)!.run as Record<string, unknown>
+    expect('parentRunId' in firstRow).toBe(false)
+    expect(typeof (db as { listAgentRunsByParent?: unknown }).listAgentRunsByParent).toBe('undefined')
 
-    // agents:runs-list 映射：有父行透出 parentRunId，无父行不出键
-    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
-    registerAgentIpc(
-      ((channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
-        handlers.set(channel, fn)
-      }) as never,
-      {
-        db,
-        authStore: { currentUserId: () => USER },
-        license: { requireAccess: () => ({ userId: USER }) },
-        agents: () => executor,
-      } as never,
-    )
+    // agents:runs-list 原样透传：既不补键也不因删键而少行
+    const handlers = ipcOf(db, runner)
     const listAll = handlers.get(IPC.agentRunsList)!({} as never, USER, undefined) as Array<Record<string, unknown>>
-    const listedChild = listAll.find((row) => row.agentRunId === child.agentRunId)!
-    const listedParent = listAll.find((row) => row.agentRunId === parent.agentRunId)!
-    expect(listedChild.parentRunId).toBe(parent.agentRunId)
-    expect('parentRunId' in listedParent).toBe(false)
-    const listByAgent = handlers.get(IPC.agentRunsList)!({} as never, USER, 'agent-ecommerce') as Array<Record<string, unknown>>
+    const listedSecond = listAll.find((row) => row.agentRunId === second.agentRunId)!
+    const listedFirst = listAll.find((row) => row.agentRunId === first.agentRunId)!
+    expect(listedSecond).toBeTruthy()
+    expect(listedFirst).toBeTruthy()
+    expect('parentRunId' in listedSecond).toBe(false)
+    expect('parentRunId' in listedFirst).toBe(false)
+    const listByAgent = handlers.get(IPC.agentRunsList)!({} as never, USER, 'agent-artist') as Array<
+      Record<string, unknown>
+    >
     expect(listByAgent).toHaveLength(1)
-    expect(listByAgent[0]!.parentRunId).toBe(parent.agentRunId)
+    expect('parentRunId' in listByAgent[0]!).toBe(false)
     await executor.dispose()
     db.close()
   })
 
-  it('不派发子运行的顶层运行落盘与 agentRunsList 都不出现 parentRunId 键', async () => {
+  it('不带归因键的顶层运行：落盘与 agentRunsList 同样不出该键（退场前后的共同形状）', async () => {
     const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
     const { gateway } = makeGateway({ db })
-    const executor = new AgentExecutor({ gateway, registry: productionRegistry(), policy: { assertCanRun: () => {} } })
-    const top = executor.run({ presetId: 'agent-retail-ops', input: { instruction: '只跑顶层' } }, 'desktop')
+    const { runner, scheduler: executor } = runHarnessOf(gateway, productionRegistry())
+    const top = executor.submit({ presetId: 'agent-retail-ops', input: { instruction: '只跑顶层' } }, 'desktop')
     await new Promise((resolve) => setTimeout(resolve, 60))
-    expect(executor.getRun(top.agentRunId).status).toBe('succeeded')
+    expect(executor.get(USER, top.agentRunId).status).toBe('succeeded')
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect('parentRunId' in (db.getAgentRun(USER, top.agentRunId)!.run as Record<string, unknown>)).toBe(false)
-    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
-    registerAgentIpc(
-      ((channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
-        handlers.set(channel, fn)
-      }) as never,
-      {
-        db,
-        authStore: { currentUserId: () => USER },
-        license: { requireAccess: () => ({ userId: USER }) },
-        agents: () => executor,
-      } as never,
-    )
-    const rows = handlers.get(IPC.agentRunsList)!({} as never, USER) as Array<Record<string, unknown>>
+    const rows = ipcOf(db, runner).get(IPC.agentRunsList)!({} as never, USER) as Array<Record<string, unknown>>
     expect(rows).toHaveLength(1)
     expect('parentRunId' in rows[0]!).toBe(false)
     await executor.dispose()

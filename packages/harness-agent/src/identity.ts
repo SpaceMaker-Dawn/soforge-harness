@@ -13,33 +13,6 @@ import { createMenuPreset, type MenuPresetSpec } from './menu-preset-kit.ts'
 import type { AgentPreset } from './preset.ts'
 import { createOrchestrationPreset, type OrchestrationPresetSpec } from './orchestration-preset-kit.ts'
 import { createVisualPreset, type FieldSpec, type VisualPresetSpec } from './preset-kit.ts'
-import { ECOMMERCE_CATEGORIES } from './presets/data/ecommerce/taxonomy.ts'
-import { ECOMMERCE_PLATFORMS } from './presets/data/ecommerce/platforms.ts'
-import {
-  FOOD_INGREDIENTS,
-  FOOD_METHODS,
-  FOOD_PORTIONS,
-  FOOD_SERVING_TEMPS,
-  FOOD_TASTES,
-  FOOD_VESSELS,
-} from './presets/data/food/attributes.ts'
-import { FOOD_CHANNELS } from './presets/data/food/channels.ts'
-import { FOOD_FLAVORS } from './presets/data/food/flavors.ts'
-import { FOOD_FORMS } from './presets/data/food/forms.ts'
-import {
-  FURNITURE_AUDIENCES,
-  FURNITURE_COMPOSITIONS,
-  FURNITURE_HARDWARES,
-  FURNITURE_INFO_FIELDS,
-  FURNITURE_INSTALLS,
-  FURNITURE_PALETTES,
-  FURNITURE_SIZES,
-} from './presets/data/furniture/attributes.ts'
-import { FURNITURE_CHANNELS } from './presets/data/furniture/channels.ts'
-import { FURNITURE_FORMS } from './presets/data/furniture/forms.ts'
-import { FURNITURE_MATERIALS } from './presets/data/furniture/materials.ts'
-import { FURNITURE_ROOMS } from './presets/data/furniture/rooms.ts'
-import { FURNITURE_STYLES } from './presets/data/furniture/styles.ts'
 
 /**
  * 1102（1099 D-19）：内置智能体身份的**唯一声明点**。
@@ -49,11 +22,11 @@ import { FURNITURE_STYLES } from './presets/data/furniture/styles.ts'
  * `AGENT.md` 镜像锚。1117 I-02 起本文件不再声明可调集与族别禁集；`AGENT_PRESET_MANIFEST`
  * 与 `AGENT_IDENTITY_PRESETS` 等派生集全部由本数组派生；`presets/*.ts` 只保留语料出处注释与指向本文件的薄转发。
  *
- * 顺序即清单顺序即界面顺序（前 8 枚 `carrier: 'asset'` 的资产智能体、尾 7 枚用户面模式角色：1098 的 4 枚 + 1107 的 3 枚）。
- * D-19 词形轴（1117 第六腿）：本文件的描述正文与发给模型的指令不再写「子智能体」，承接方一律称「资产智能体」，
- * 指代对象就是本文件 `carrier: 'asset'` 的那 8 枚（1117 后它们塌成角色技能，在「技能管理」槽逐条列示）。
- * `sessionShape` 现读 15 枚全为 `plan`（1126：`agent-artist` 并链改走 `runAgentLoop`；free-create 链保留休眠）；
- * 15 枚全部声明 `longTask`（14 枚 `{}`，`agent-novelist` 四键值）；1114 D-01：`forms` 随形态轴退场，记录不再声明形态。
+ * 顺序即清单顺序即界面顺序（7 枚专项能力预设：1098 的 4 枚 + 1107 的 3 枚；原 8 枚资产智能体已塌为角色技能，不再在册）。
+ * D-19 词形轴（1117 第六腿）：本文件的描述正文与发给模型的指令不再写「子智能体」；原 8 枚资产智能体已塌为角色技能，
+ * 原 8 枚资产智能体已塌成 `packages/harness-skill/skills/<short>/SKILL.md` 角色技能，在「技能管理」槽列示。
+ * `sessionShape` 现读 7 枚全为 `plan`（1126：`agent-artist` 并链改走 `runAgentLoop`；free-create 链保留休眠）；
+ * 7 枚全部声明 `longTask`（6 枚 `{}`，`agent-novelist` 四键值）；1114 D-01：`forms` 随形态轴退场，记录不再声明形态。
  * `routingKeywords` 的 `object`／`context` 两档权重由渲染层规则常量持有（2／1），这里只承载词面。
  */
 
@@ -135,6 +108,18 @@ export const FOOD_INFO_FIELDS: readonly FieldSpec[] = [
   ['complianceNotes', '合规项：过敏原、生食标注、份量真实性、文字避让区'],
 ]
 
+export const FURNITURE_INFO_FIELDS: readonly FieldSpec[] = [
+  ['productName', '产品名（系列 + 形态 + 关键材质，不含促销词与型号后缀）'],
+  ['category', '形态类目 / 空间 / 风格'],
+  ['structureList', '结构清单：座位数、门数、抽屉数、格数、腿数、扶手、五金（四段提示词的唯一结构来源，不得增删）'],
+  ['dimensions', '尺寸与比例：总长×总宽×总高、座高、座深、台面厚、柜体进深、床垫厚度'],
+  ['materialFinish', '材质与饰面：主材、辅材、木色/皮色/布色、哑光或高光、封边与拼板方式'],
+  ['styleNote', '风格一致性要点：腿型、拉手、分缝、线条、金属色（四图共用）'],
+  ['channel', '发布渠道与图片用途（电商主图/画册/样板间/灯箱/工程/社媒）'],
+  ['setRelation', '成套关系：同系列包含哪些品类、各件尺度关系、可选配色'],
+  ['complianceNotes', '合规项：无字无标、尺度真实、儿童安全结构、材质不得替换、样板间不得出现真实商标'],
+]
+
 export const ARTIST_REFINE_FIELDS: readonly FieldSpec[] = [
   ['keepPoints', '画面主体与必须保留的用户原话要点'],
   ['changes', '改写说明：动了哪几处，每处一句话'],
@@ -206,297 +191,14 @@ export type AgentIdentityRecord =
       readonly spec: SpecBody<ArtistPresetSpec>
     })
 
-// ---------------------------------------------------------------- 15 条身份记录
+// ---------------------------------------------------------------- 7 条身份记录（8 枚资产智能体已塌为角色技能）
 
 export const AGENT_IDENTITY_RECORDS = [
-  {
-    id: 'agent-character',
-    name: '角色智能体',
-    description: '从小说章节提取或从零创作角色设定，调用文生图生成角色主图，并按需生成细节设定图。',
-    sessionShape: 'plan',
-    carrier: 'asset',
-    longTask: {},
-    skeleton: 'createVisualPreset',
-    spec: {
-      topic: '角色',
-      ratio: '3:4',
-      extractSystem: '你是资深的角色概念设计师与人物设定师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      createSystem: '你是资深的角色概念设计师与 AI 绘画提示词工程师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      fields: CHARACTER_FIELDS,
-      mainPromptHint: '角色完整形象、五官与发型、服饰与气质、持握武器、构图视角、风格与光线',
-      detailPromptHint: '在角色主图上强化的局部细节：面部特写、服饰纹样、配饰或武器结构',
-      promptFallback: '高质量角色概念立绘，完整人物形象，清晰五官与服饰细节，纯色背景，概念设计光影',
-    },
-    // 角色立绘即主体主图，细节设定图按 detailPrompt 局部细化（服饰纹样、配饰、武器结构）。
-    /**
-     * 可溯源（character 独占）：立绘 / 肖像 / 身份 / 发型 / 纹样 / 角色设定 / 人物设定 / 五官 / 服饰纹样
-     *   出处：packages/harness-agent/src/presets/character.ts、agents/character/AGENT.md
-     *   （纹样原挂 weapon，帧 10 实测只在 character 语料出现 → 迁到这里）
-     * 口语别名：定妆图 / 头像 / 反派 / 女性角色 / 男性角色 / NPC / 人设 / 性格 / 服装 / 年龄
-     * 二级（弱线索）：角色 / 主角
-     */
-    routingKeywords: {
-      object: ['角色', '主角', '定妆图', '立绘', '肖像', '头像', '反派', '女性角色', '男性角色', 'NPC', '角色设定', '人物设定'],
-      context: ['人设', '性格', '服装', '身份', '年龄', '发型', '五官', '服饰纹样', '纹样'],
-    },
-    docAnchor: 'packages/harness-agent/agents/character/AGENT.md',
-  },
-  {
-    id: 'agent-scene',
-    name: '场景智能体',
-    description: '从小说章节提取或从零创作场景设定，调用文生图生成场景主图，并按需生成细节设定图。',
-    sessionShape: 'plan',
-    carrier: 'asset',
-    longTask: {},
-    skeleton: 'createVisualPreset',
-    spec: {
-      topic: '场景',
-      ratio: '16:9',
-      extractSystem: '你是资深的场景概念设计师与世界观设定师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      createSystem: '你是资深的场景概念设计师与 AI 绘画提示词工程师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      fields: SCENE_FIELDS,
-      mainPromptHint: '主体景物、环境氛围、建筑陈设、构图视角、风格与光线',
-      detailPromptHint: '在场景主图上强化的局部材质、建筑结构或氛围细节',
-      promptFallback: '高质量场景概念设定图，恢弘环境与标志性建筑，电影感构图，体积光与丰富材质细节',
-    },
-    /**
-     * 可溯源（scene 独占，全靠 c+ 补齐的 4 条）：陈设 / 标志性元素 / 世界观设定 / 组图
-     *   出处：packages/harness-agent/agents/scene/AGENT.md、src/presets/scene.ts
-     *   （世界观设定是复合词，替掉被删的属性类共享词 世界观）
-     * 口语别名：废墟 / 内景 / 外景 / 背景图 / 概念图 / 地图 / 末世 / 末日 / 赛博 / 古风 / 光照 / 天气
-     * 二级（弱线索）：场景
-     */
-    routingKeywords: {
-      object: ['场景', '废墟', '内景', '外景', '背景图', '概念图', '地图', '世界观设定', '组图'],
-      context: ['末世', '末日', '赛博', '古风', '光照', '天气', '陈设', '标志性元素'],
-    },
-    docAnchor: 'packages/harness-agent/agents/scene/AGENT.md',
-  },
-  {
-    id: 'agent-monster',
-    name: '怪物智能体',
-    description: '从小说章节提取或从零创作怪物设定，调用文生图生成怪物主图，并按需生成细节设定图。',
-    sessionShape: 'plan',
-    carrier: 'asset',
-    longTask: {},
-    skeleton: 'createVisualPreset',
-    spec: {
-      topic: '怪物',
-      ratio: '3:4',
-      extractSystem: '你是资深的怪物概念设计师与生物设定师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      createSystem: '你是资深的怪物概念设计师与 AI 绘画提示词工程师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      fields: MONSTER_FIELDS,
-      mainPromptHint: '怪物完整形态、体型比例、能力表现、姿态与背景、风格与光线',
-      detailPromptHint: '怪物局部细节：头部、爪牙、体表纹理或能力特效',
-      promptFallback: '高质量怪物概念设定图，完整生物形态，体型与辨识特征清晰，中立纯色背景，概念设计光影',
-    },
-    /**
-     * 可溯源（monster 独占）：亡灵 / 妖兽 / 辨识特征 / 习性 / 物种 / 体表 / 体型比例
-     *   出处：packages/harness-agent/agents/monster/AGENT.md、src/presets/monster.ts
-     *   （体型实测 character+monster 共享 → 按帧 10 改记独占复合词 体型比例）
-     * 口语别名：异兽 / 巨兽 / 虫族 / Boss / 敌兵 / 狂暴 / 毒性 / 獠牙
-     * 二级（弱线索）：怪物
-     */
-    routingKeywords: {
-      object: ['怪物', '异兽', '妖兽', '巨兽', '虫族', '亡灵', 'Boss', '敌兵'],
-      context: ['狂暴', '毒性', '獠牙', '辨识特征', '习性', '物种', '体表', '体型比例'],
-    },
-    docAnchor: 'packages/harness-agent/agents/monster/AGENT.md',
-  },
-  {
-    id: 'agent-weapon',
-    name: '武器智能体',
-    description: '从小说章节提取或从零创作武器设定，调用文生图生成武器主图，并按需生成细节设定图。',
-    sessionShape: 'plan',
-    carrier: 'asset',
-    longTask: {},
-    skeleton: 'createVisualPreset',
-    spec: {
-      topic: '武器',
-      ratio: '4:3',
-      extractSystem: '你是资深的武器概念设计师与道具设定师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      createSystem: '你是资深的武器概念设计师与 AI 绘画提示词工程师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      fields: WEAPON_FIELDS,
-      mainPromptHint: '武器完整结构、材质表现、纹饰特效、展示角度、风格与光线',
-      detailPromptHint: '武器局部细节：刃面纹理、握柄、机括、铭文或发光特效',
-      promptFallback: '高质量武器概念设定图，完整武器结构与材质表现，三分之四视角，纯净背景，棚拍光线，细节丰富',
-    },
-    /**
-     * 可溯源（weapon 独占）：弓 / 枪械 / 道具设定 / 机括 / 刃面 / 握柄 / 铭文
-     *   出处：packages/harness-agent/agents/weapon/AGENT.md、src/presets/weapon.ts
-     * 口语别名：刀 / 长枪 / 法杖 / 冷兵器 / 品阶 / 附魔（刀在 food 语料里以「刀削面」类词出现，不算 weapon 出处）
-     * 二级（弱线索）：武器 / 剑
-     */
-    routingKeywords: {
-      object: ['武器', '剑', '刀', '长枪', '法杖', '弓', '枪械', '冷兵器', '道具设定'],
-      context: ['品阶', '附魔', '机括', '刃面', '握柄', '铭文'],
-    },
-    docAnchor: 'packages/harness-agent/agents/weapon/AGENT.md',
-  },
-  {
-    id: 'agent-vehicle',
-    name: '载具智能体',
-    description: '从小说章节提取或从零创作载具设定，调用文生图生成载具主图，并按需生成细节设定图。',
-    sessionShape: 'plan',
-    carrier: 'asset',
-    longTask: {},
-    skeleton: 'createVisualPreset',
-    spec: {
-      topic: '载具',
-      ratio: '16:9',
-      extractSystem: '你是资深的载具概念设计师与工业设定师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      createSystem: '你是资深的载具概念设计师与 AI 绘画提示词工程师。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-      fields: VEHICLE_FIELDS,
-      mainPromptHint: '载具完整结构、工业设计细节、动力与武装表现、动态构图、风格与光线',
-      detailPromptHint: '载具局部细节：驾驶舱、引擎、装甲、武器挂载或涂装标识',
-      promptFallback: '高质量载具概念设定图，完整载具结构与工业设计细节，三分之四视角，纯净背景，棚拍光线，细节丰富',
-    },
-    /**
-     * 可溯源（vehicle 独占）：飞船 / 涂装 / 引擎 / 驾驶舱 / 挂载 / 武装 / 机甲 / 装甲 / 工业设计
-     *   出处：packages/harness-agent/agents/vehicle/AGENT.md、src/presets/vehicle.ts
-     *   （涂装 / 引擎此前登记为「查不到」是只扫 AGENT.md 所致，帧 10 复核为 vehicle 独占）
-     * 口语别名：跑车 / 越野车 / 飞行器 / 坦克 / 摩托 / 舰船 / 轮毂 / 驱动
-     * 二级（弱线索）：载具
-     */
-    routingKeywords: {
-      object: ['载具', '跑车', '越野车', '飞行器', '飞船', '坦克', '摩托', '舰船', '机甲', '装甲', '驾驶舱'],
-      context: ['涂装', '引擎', '轮毂', '驱动', '挂载', '武装', '工业设计'],
-    },
-    docAnchor: 'packages/harness-agent/agents/vehicle/AGENT.md',
-  },
-  {
-    id: 'agent-ecommerce',
-    name: '电商智能体',
-    description:
-      '按平台规范与商品类目生成商品详情页配图：识别投放平台与类目，输出白底主图、场景图与卖点图（无字底图，文案后期添加）。',
-    sessionShape: 'plan',
-    carrier: 'asset',
-    longTask: {},
-    skeleton: 'createCommercePreset',
-    spec: {
-      categories: ECOMMERCE_CATEGORIES,
-      platforms: ECOMMERCE_PLATFORMS,
-      heroRatio: '1:1',
-      sceneRatio: '3:4',
-      featureRatio: '1:1',
-      infoFields: ECOMMERCE_INFO_FIELDS,
-      heroPromptFallback: '高质量商品主图，商品居中占幅，材质与结构清晰，纯白背景，均匀柔和棚拍光，商业摄影质感',
-      inputHints: {
-        createLabel: '描述商品需求',
-        instructionPlaceholder: '需求：平台 京东；类目 蓝牙耳机；人群 通勤白领；卖点 降噪与续航',
-      },
-    },
-    /**
-     * 可溯源（ecommerce 独占）：详情页 / SKU / 天猫 / 淘宝 / 拼多多 / 卖点图 / 投放 / 平台档案 / 竖屏 / 连衣裙 / 智能手表 / 空气炸锅
-     *   出处：packages/harness-agent/agents/ecommerce/AGENT.md、src/presets/ecommerce.ts、
-     *   src/presets/data/ecommerce/taxonomy.ts、src/presets/data/ecommerce/platforms.ts
-     *   （详情页独占是 M3 由并列转命中的依据；类目 因三库同现按帧 10 不入库）
-     * 口语别名：白底图 / 上新图 / 活动图 / 直通车 / 转化
-     * 二级（弱线索）：主图（object）/ 京东 / 亚马逊（context）
-     */
-    routingKeywords: {
-      object: ['主图', '详情页', '白底图', 'SKU', '上新图', '活动图', '直通车', '卖点图', '平台档案', '连衣裙', '智能手表', '空气炸锅'],
-      context: ['天猫', '淘宝', '京东', '拼多多', '亚马逊', '转化', '投放', '竖屏'],
-    },
-    docAnchor: 'packages/harness-agent/agents/ecommerce/AGENT.md',
-  },
-  {
-    id: 'agent-food',
-    name: '食品智能体',
-    description:
-      '为点餐系统生成餐品配图：识别菜品形态、风味区与点餐渠道，输出菜品主图、质感特写与套餐场景图（无字底图，菜名价格后期添加）。',
-    sessionShape: 'plan',
-    carrier: 'asset',
-    longTask: {},
-    skeleton: 'createMenuPreset',
-    spec: {
-      forms: FOOD_FORMS,
-      flavors: FOOD_FLAVORS,
-      channels: FOOD_CHANNELS,
-      vessels: FOOD_VESSELS,
-      ingredients: FOOD_INGREDIENTS,
-      methods: FOOD_METHODS,
-      tastes: FOOD_TASTES,
-      servingTemps: FOOD_SERVING_TEMPS,
-      portions: FOOD_PORTIONS,
-      heroRatio: '1:1',
-      textureRatio: '1:1',
-      comboRatio: '16:9',
-      infoFields: FOOD_INFO_FIELDS,
-      heroPromptFallback:
-        '高质量餐饮菜品摄影，白瓷盘盛装，主体居中占幅，食材质感清晰，柔和侧光，浅景深，商业美食摄影质感',
-      inputHints: {
-        createLabel: '描述菜品需求',
-        instructionPlaceholder: '需求：菜名 水煮鱼；渠道 外卖平台；口味 中辣；份量 分享装（大盆）；器皿 深盘',
-      },
-    },
-    /**
-     * 可溯源（food 独占，词库最厚）：菜单 / 餐品 / 点餐 / 饮品 / 甜点 / 风味 / 食材 / 火候 / 摆盘 / 菜系
-     *   + 套餐 / 器皿 / 菜名 / 断面 / 份量 / 质感特写 / 小碟 / 汤碗 / 竹笼蒸屉 / 小程序点餐 / 团购海报
-     *   出处：packages/harness-agent/agents/food/AGENT.md、src/presets/food.ts、
-     *   src/presets/data/food/{attributes,channels,flavors,forms}.ts
-     * 口语别名：外卖图
-     * 二级（弱线索）：菜品
-     */
-    routingKeywords: {
-      object: ['菜品', '餐品', '菜单', '点餐', '饮品', '甜点', '外卖图', '套餐', '菜名', '断面', '质感特写', '小程序点餐', '团购海报'],
-      context: ['风味', '食材', '火候', '摆盘', '菜系', '器皿', '份量', '小碟', '汤碗', '竹笼蒸屉'],
-    },
-    docAnchor: 'packages/harness-agent/agents/food/AGENT.md',
-  },
-  {
-    id: 'agent-furniture',
-    name: '家具智能体',
-    description:
-      '为家具商品系统生成配图：识别家具形态、空间、风格与材质，输出白底主图、空间场景图、材质细节与成套系列图（无字底图，尺寸与文案后期添加）。',
-    sessionShape: 'plan',
-    carrier: 'asset',
-    longTask: {},
-    skeleton: 'createFurniturePreset',
-    spec: {
-      forms: FURNITURE_FORMS,
-      rooms: FURNITURE_ROOMS,
-      styles: FURNITURE_STYLES,
-      materials: FURNITURE_MATERIALS,
-      channels: FURNITURE_CHANNELS,
-      sizes: FURNITURE_SIZES,
-      compositions: FURNITURE_COMPOSITIONS,
-      installs: FURNITURE_INSTALLS,
-      audiences: FURNITURE_AUDIENCES,
-      palettes: FURNITURE_PALETTES,
-      hardwares: FURNITURE_HARDWARES,
-      heroRatio: '1:1',
-      sceneRatio: '4:3',
-      detailRatio: '1:1',
-      setRatio: '1:1',
-      infoFields: FURNITURE_INFO_FIELDS,
-      heroPromptFallback:
-        '高端家具产品摄影，纯白背景，正 3/4 视角，结构清晰完整，材质纹理真实，柔和主光与极淡接触投影，商业产品图质感',
-      inputHints: {
-        createLabel: '描述配图需求',
-        instructionPlaceholder: '需求：L 型转角真皮沙发；空间 客厅；风格 意式极简；材质 头层牛皮+黑钛；渠道 电商主图',
-      },
-    },
-    /**
-     * 可溯源（furniture 独占）：桌椅 / 柜 / 软装 / 户型 / 北欧 / 原木
-     *   + 床垫 / 衣柜 / 抽屉 / 拉手 / 布艺 / 胡桃 / 藤编 / 封边 / 岩板 / 软包 / 硬装 / 纱帘 / 高低床 / 吧凳 / 适老 / 社媒种草图 / 主卧 / 奶油风
-     *   出处：packages/harness-agent/agents/furniture/AGENT.md、src/presets/furniture.ts、
-     *   src/presets/data/furniture/{attributes,channels,forms,materials,rooms,styles}.ts
-     *   （床垫独占 7 处、ecommerce 0，是 M2 由误派场景转二级命中家具的一级备选路）
-     * 口语别名：单品图
-     * 二级（弱线索）：家具 / 沙发 / 床
-     */
-    routingKeywords: {
-      object: ['家具', '沙发', '床', '桌椅', '柜', '软装', '单品图', '床垫', '衣柜', '抽屉', '高低床', '吧凳', '岩板', '社媒种草图'],
-      context: ['户型', '北欧', '原木', '拉手', '布艺', '胡桃', '藤编', '封边', '软包', '硬装', '纱帘', '适老', '主卧', '奶油风'],
-    },
-    docAnchor: 'packages/harness-agent/agents/furniture/AGENT.md',
-  },
   {
     id: 'agent-script',
     name: '剧本统筹智能体',
     description:
-      '拆解小说章节或既有剧本，给出爆款拆解结论、设定基线与候选清单，供接手画面的资产智能体逐条取用；不产出图片。',
+      '拆解小说章节或既有剧本，给出爆款拆解结论、设定基线与候选清单，供当前在场的 Agent 装载角色技能后逐条取用；不产出图片。',
     sessionShape: 'plan',
     carrier: 'dedicated',
     longTask: {},
@@ -561,7 +263,7 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     id: 'agent-storyboard',
     name: '分镜统筹智能体',
     description:
-      '按创作指令给出设定要点与分镜表，逐镜产出镜头提示词与拍摄理由，供接手成图的资产智能体按镜取用；不产出图片。',
+      '按创作指令给出设定要点与分镜表，逐镜产出镜头提示词与拍摄理由，供当前在场的 Agent 装载角色技能后按镜取用；不产出图片。',
     payloadRequired: true,
     sessionShape: 'plan',
     carrier: 'dedicated',
@@ -590,7 +292,7 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
 - 镜号与画幅；
 - 镜头提示词（中文，60词以内，写清主体、景别、视角与基调）；
 - 一句拍摄理由；
-- 该镜建议点名哪一位资产智能体接手出图——只是建议顺序，不构成执行步骤。
+- 该镜建议装载哪一枚角色技能供当前 Agent 出图参考——只是建议顺序，不构成执行步骤。
 
 分镜脚本骨架：
 {{steps.brief.text}}`,
@@ -705,7 +407,7 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     id: 'agent-video-blogger',
     name: '视频博主智能体',
     description:
-      '读账号现状与热点素材，给出起号路线、选题排期、开场抓手与更新节奏，并把封面与画面口径交给接手出图的资产智能体；不产出图片。',
+      '读账号现状与热点素材，给出起号路线、选题排期、开场抓手与更新节奏，并把封面与画面口径交给角色技能供当前 Agent 参考；不产出图片。',
     sessionShape: 'plan',
     carrier: 'dedicated',
     longTask: {},
@@ -770,7 +472,7 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     id: 'agent-ad-creative',
     name: '广告创意智能体',
     description:
-      '按广告创作指令先定创意概念与主视觉方向，给出广告脚本骨架与逐条画面口径建议，供接手成图的资产智能体逐条取用；不产出图片。',
+      '按广告创作指令先定创意概念与主视觉方向，给出广告脚本骨架与逐条画面口径建议，供当前在场的 Agent 装载角色技能后逐条取用；不产出图片。',
     payloadRequired: true,
     sessionShape: 'plan',
     carrier: 'dedicated',
@@ -799,7 +501,7 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
 - 广告脚本条目与时长或尺寸口径；
 - 该条的画面口径建议（主体、视角、底色与文字避让区）；
 - 一句创意理由；
-- 该条建议点名哪一位资产智能体接手出图——只是建议顺序，不构成执行步骤。
+- 该条建议装载哪一枚角色技能供当前 Agent 出图参考——只是建议顺序，不构成执行步骤。
 
 创意概念：
 {{steps.concept.text}}`,
@@ -828,7 +530,7 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     id: 'agent-novelist',
     name: '小说创作智能体',
     description:
-      '按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，给出开篇样章与设定要点清单，供接手设定图的资产智能体逐条取用；不产出图片。',
+      '按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，给出开篇样章与设定要点清单，供当前在场的 Agent 装载角色技能后逐条取用；不产出图片。',
     payloadRequired: true,
     sessionShape: 'plan',
     carrier: 'dedicated',
@@ -861,7 +563,7 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
         system: '你是资深的网文开篇作者与设定要点整理者。给样章与要点清单，逐条建议点名接手方。',
         instruction: `请按故事骨架产出两份内容：
 一、开篇样章：第一章正文片段（800 字以内），结尾留追更位；
-二、设定要点清单：世界观要点、人物弧线落点、地点与器物条目，逐条建议点名哪一位资产智能体出设定图——只是建议顺序，不构成执行步骤。
+二、设定要点清单：世界观要点、人物弧线落点、地点与器物条目，逐条建议装载哪一枚角色技能供当前 Agent 出图参考——只是建议顺序，不构成执行步骤。
 
 需要交付整章正文时（用户点名要某一章，或确认骨架后要求成稿），按章节结构逐章调用 write_article：path 取章节标题、content 为该章正文，一次一章；写完在回答里只报文件名与一句话摘要，不把整章正文回贴在对话里。
 
@@ -955,15 +657,7 @@ export function agentPresetById(id: AgentIdentityId): AgentPreset {
   return AGENT_IDENTITY_PRESETS[id]
 }
 
-// 15 份具名预设（薄转发文件的唯一去向；顺序与记录一致，实例与清单条目同一份）。
-export const characterPreset = agentPresetById('agent-character')
-export const scenePreset = agentPresetById('agent-scene')
-export const monsterPreset = agentPresetById('agent-monster')
-export const weaponPreset = agentPresetById('agent-weapon')
-export const vehiclePreset = agentPresetById('agent-vehicle')
-export const ecommercePreset = agentPresetById('agent-ecommerce')
-export const foodPreset = agentPresetById('agent-food')
-export const furniturePreset = agentPresetById('agent-furniture')
+// 7 份具名预设（薄转发文件的唯一去向；顺序与记录一致，实例与清单条目同一份）。
 export const scriptPreset = agentPresetById('agent-script')
 export const storyboardPreset = agentPresetById('agent-storyboard')
 export const artistPreset = agentPresetById('agent-artist')

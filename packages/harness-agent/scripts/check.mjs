@@ -6,7 +6,7 @@
  * 1. 校验 `AGENT_PRESET_MANIFEST` 的编译期数据不变量——**单计划 + 能力面派生**（档位轴已退场）：
  *    `pluginId` 与预设身份同源、计划非空且键唯一、`descriptor.plan/skillScope/toolWhitelist/
  *    skillBindings/suggestedCalls` 与 `composePreset` 的派生结果逐项相等、长任务计划恰含 1 个确认门；
- * 2. 校验 15 份 `agents/<short>/AGENT.md` 与各自 preset 一致，并断言清单与目录一一配对。
+ * 2. 校验 7 份 `agents/<short>/AGENT.md` 与各自 preset 一致，并断言清单与目录一一配对。
  *
  * 根门禁 `scripts/check-ai-constraints.mjs` 只做聚合与覆盖检查，不 import 产品包；
  * 本入口按清单顺序逐份调用 `checkAgentPackage`，任一失败即非 0 退出。
@@ -23,13 +23,7 @@ import { ratioOptions } from '../../harness-workflow/src/config.ts'
 import { planSummaries, skillBindingsOf, skillScopeOf, suggestedCallsFromSteps, toolWhitelistOf } from '../src/preset.ts'
 import { longTaskPolicyProblems } from '../src/long-task.ts'
 // 1095 A1（方案 ②）：此处的 run-modes.ts 导入随按预设的形态白名单一起退场——表与元组的同集性由 test/run-modes.test.ts 复算。
-import {
-  AGENT_PRESET_MANIFEST,
-  ECOMMERCE_CATEGORIES,
-  ECOMMERCE_PLATFORMS,
-  FOOD_CHANNELS,
-  FURNITURE_CHANNELS,
-} from '../src/presets/index.ts'
+import { AGENT_PRESET_MANIFEST } from '../src/presets/index.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const agentsDir = join(root, 'packages', 'harness-agent', 'agents')
@@ -38,69 +32,6 @@ const problems = []
 const fail = (subject, text) => problems.push(`${subject}: ${text}`)
 const kindCount = (steps, kind) => steps.filter((step) => step.kind === kind).length
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-
-/** 各智能体的领域词表（1092 I-07 自原垂直包 check.mjs 吸收；其余智能体无领域表）。 */
-const DOMAIN_TABLES = {
-  ecommerce: [
-    {
-      title: '平台适配',
-      label: '平台适配表',
-      rows: ECOMMERCE_PLATFORMS.map((platform) => [
-        platform.name,
-        platform.id,
-        platform.heroRatio,
-        platform.sceneRatio,
-        platform.tone,
-        platform.hardRules,
-        platform.copySpace,
-      ]),
-    },
-    {
-      title: '类目范式',
-      label: '类目范式表',
-      rows: ECOMMERCE_CATEGORIES.map((category) => [
-        category.name,
-        category.id,
-        category.archetype,
-        category.subcategories.join('、'),
-        category.guidance,
-      ]),
-    },
-  ],
-  food: [
-    {
-      title: '点餐渠道',
-      label: '点餐渠道表',
-      rows: FOOD_CHANNELS.map((channel) => [
-        channel.name,
-        channel.id,
-        channel.heroRatio,
-        channel.textureRatio,
-        channel.comboRatio,
-        channel.background,
-        channel.composition,
-        channel.copySpace,
-      ]),
-    },
-  ],
-  furniture: [
-    {
-      title: '发布渠道',
-      label: '发布渠道表',
-      rows: FURNITURE_CHANNELS.map((channel) => [
-        channel.name,
-        channel.id,
-        channel.heroRatio,
-        channel.sceneRatio,
-        channel.detailRatio,
-        channel.setRatio,
-        channel.background,
-        channel.composition,
-        channel.copySpace,
-      ]),
-    },
-  ],
-}
 
 const knownSkills = new Set(BUILTIN_SKILL_SPECS.map((spec) => spec.skillId))
 // 1114 I-10：能力工具词表除图像工具外含章节写盘工具（`write_article` 不是技能派生工具，
@@ -180,12 +111,12 @@ for (const { pluginId, preset } of AGENT_PRESET_MANIFEST) {
 
   // 判据 12（Agent Long Task）：预设级 longTask 必须声明且四键闭集与取值域合法——
   // 非法回合上限/单元体量/进度档位或越出相对路径形制的 readScope 都在声明面拒绝（fail closed）。
-  // 1126：所有在册预设必须声明 longTask，且在册预设不得声明 sessionShape=free-create（15/15 并链 runAgentLoop）。
+  // 1126：所有在册预设必须声明 longTask，且在册预设不得声明 sessionShape=free-create（7/7 并链 runAgentLoop）。
   if (descriptor.longTask === undefined) {
     fail(pluginId, '未声明 longTask：所有在册预设必须声明')
   }
   if (descriptor.sessionShape === 'free-create') {
-    fail(pluginId, '在册预设不得声明 sessionShape=free-create（1126：15/15 并链 runAgentLoop）')
+    fail(pluginId, '在册预设不得声明 sessionShape=free-create（1126：7/7 并链 runAgentLoop）')
   }
   for (const problem of longTaskPolicyProblems(descriptor.longTask)) {
     fail(pluginId, `descriptor.longTask 不合法：${problem}`)
@@ -244,7 +175,7 @@ for (const { pluginId, preset } of AGENT_PRESET_MANIFEST) {
     knownTools,
     allowedRatios,
     toolIdOf: skillToolId,
-    domainTables: DOMAIN_TABLES[short] ?? [],
+    domainTables: [],
   })
   if (status !== 0) failed.push(short)
 }

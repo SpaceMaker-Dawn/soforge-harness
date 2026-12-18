@@ -4,7 +4,7 @@ import { imageTool } from '@soforge/harness-tool'
 import { BuiltinSkillSource, CustomSkillSource, HarnessSkillCatalog } from '@soforge/harness-runtime'
 import { HarnessToolError, type HarnessAuditEntry, type HarnessRunSnapshot } from '@soforge/harness-runtime'
 import type { ToolApprovalOutcome, ToolEventSink } from '@soforge/harness-runtime'
-import type { SkillPackageProvider } from '@soforge/harness-skill'
+import type { HarnessPackagesService } from '@soforge/harness-skill'
 import type { ComfyEvent } from '@desktop/shared/ipc'
 
 class FakeComfy implements HarnessComfyGateway {
@@ -69,7 +69,7 @@ function setup(options: {
   comfy?: FakeComfy
   auditFailure?: boolean
   events?: ToolEventSink
-  skillPackages?: SkillPackageProvider
+  packages?: HarnessPackagesService
 } = {}) {
   let userId: string | null = 'user-1'
   let access = true
@@ -98,7 +98,7 @@ function setup(options: {
     endpoint: () => 'http://127.0.0.1:8188',
     confirm: options.confirm ?? (async () => 'allowed-once'),
     ...(options.events ? { events: options.events } : {}),
-    ...(options.skillPackages ? { skillPackages: options.skillPackages } : {}),
+    ...(options.packages ? { packages: options.packages } : {}),
   })
   runtimes.push(runtime)
   return {
@@ -199,9 +199,9 @@ describe('HarnessRuntime', () => {
       hash: 'h1',
       content: 'body',
     }
-    const skillPackages = { load: () => loaded } as unknown as SkillPackageProvider
+    const packages = { loadSkill: () => loaded } as unknown as HarnessPackagesService
     const { runtime, audit } = setup({
-      skillPackages,
+      packages,
       events: (event) => seen.push({ kind: event.kind, payload: event.payload }),
     })
     const result = await runtime.loadSkill({ name: 'demo' }, { ...context(), sessionId: 'session-1' })
@@ -751,13 +751,13 @@ describe('技能包装载的档位覆盖接线（1097 第 18b 轮）', () => {
     hash: 'h1',
     content: 'body',
   }
-  const packages = () => ({ load: () => packageBody }) as unknown as SkillPackageProvider
+  const packages = () => ({ loadSkill: () => packageBody }) as unknown as HarnessPackagesService
 
   it('已签口径：档位把覆盖注入成 ask 时每次装载都要应答；缺省档零注入则照旧不问', async () => {
     const kinds: string[] = []
     const confirm = vi.fn(async () => 'allowed-once' as ToolApprovalOutcome)
     const { runtime } = setup({
-      skillPackages: packages(),
+      packages: packages(),
       confirm,
       events: (event) => kinds.push(event.kind),
     })
@@ -772,7 +772,7 @@ describe('技能包装载的档位覆盖接线（1097 第 18b 轮）', () => {
     const quietKinds: string[] = []
     const quietConfirm = vi.fn(async () => 'allowed-once' as ToolApprovalOutcome)
     const quiet = setup({
-      skillPackages: packages(),
+      packages: packages(),
       confirm: quietConfirm,
       events: (event) => quietKinds.push(event.kind),
     })
@@ -783,7 +783,7 @@ describe('技能包装载的档位覆盖接线（1097 第 18b 轮）', () => {
 
   it('拒绝装载留痕：写 skills.load 的 denied 行，且不再硬编那条 allowed', async () => {
     const { runtime, audit } = setup({
-      skillPackages: packages(),
+      packages: packages(),
       confirm: async () => 'rejected' as ToolApprovalOutcome,
     })
     await expectCode(

@@ -76,6 +76,8 @@ const bridge: DesktopBridge = {
   agentsRunCancel: (agentRunId) => ipcRenderer.invoke(IPC.agentsRunCancel, agentRunId),
   agentsRunConfirm: (agentRunId, decision) => ipcRenderer.invoke(IPC.agentsRunConfirm, agentRunId, decision),
   agentsRunResume: (agentRunId) => ipcRenderer.invoke(IPC.agentsRunResume, agentRunId),
+  agentsRunLimits: () => ipcRenderer.invoke(IPC.agentsRunLimits),
+  agentsBudgetEstimate: (params) => ipcRenderer.invoke(IPC.agentsBudgetEstimate, params),
   agentSettingsList: (userId) => ipcRenderer.invoke(IPC.agentSettingsList, userId),
   agentSettingsPut: (userId, agentId, enabled) => ipcRenderer.invoke(IPC.agentSettingsPut, userId, agentId, enabled),
   agentRunsList: (userId, agentId) => ipcRenderer.invoke(IPC.agentRunsList, userId, agentId),
@@ -144,6 +146,13 @@ const bridge: DesktopBridge = {
   skillConfirmTrust: (userId, id, hash) =>
     ipcRenderer.invoke(IPC.skillConfirmTrust, userId, id, hash),
   skillRevokeTrust: (userId, id) => ipcRenderer.invoke(IPC.skillRevokeTrust, userId, id),
+  presetListPackages: (userId) => ipcRenderer.invoke(IPC.presetListPackages, userId),
+  presetRoots: (userId) => ipcRenderer.invoke(IPC.presetRoots, userId),
+  presetSetRoot: (userId, source, patch) => ipcRenderer.invoke(IPC.presetSetRoot, userId, source, patch),
+  presetSetPackageEnabled: (userId, id, enabled) =>
+    ipcRenderer.invoke(IPC.presetSetPackageEnabled, userId, id, enabled),
+  presetConfirmTrust: (userId, id, hash) => ipcRenderer.invoke(IPC.presetConfirmTrust, userId, id, hash),
+  presetRevokeTrust: (userId, id) => ipcRenderer.invoke(IPC.presetRevokeTrust, userId, id),
   onSkillChanged: (listener) => {
     const handler = () => listener()
     ipcRenderer.on(IPC.skillChangedEvent, handler)

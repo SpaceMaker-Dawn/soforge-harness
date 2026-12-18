@@ -152,7 +152,10 @@ test('规则优先级单处常量：顺序与 02 §4.3 表序一致，且源码�
   ])
   const declarations = source.match(/CONFLICT_RULE_ORDER[^=\n]*=\s*\[/g) ?? []
   assert.equal(declarations.length, 1)
+  // 1127 D-4：来源文档随 I-01 归档退场 ⇒ 出处锁改成「点名旧路径 + 指向现行归档登记」，
+  // 只留裸 `docs/news/...` 就是死引用（工作树里该目录已不存在）。
   assert.ok(source.includes('docs/news/02-子智能体身份与调度矩阵.md'))
+  assert.ok(source.includes('docs/ARCHIVE-REGISTER.md'))
   assert.ok(source.includes('§4.3'))
 })
 

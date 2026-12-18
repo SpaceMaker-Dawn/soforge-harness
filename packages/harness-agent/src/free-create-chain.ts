@@ -46,7 +46,6 @@ export interface FreeCreateChainOptions {
   policy?: AgentRunPolicy
   agentRunId: string
   signal: AbortSignal
-  dispatchedByRunId?: string
   emitStep(step: AgentStepSnapshot): void
   /** 1114 D-13：与循环链同一枚增量出口（只推送、不落盘）；本链的文本腿只有分析步一处 */
   emitToken?(chunk: { stepId: string; channel: AgentTokenChannel; text: string }): void
@@ -182,13 +181,12 @@ function throwIfAborted(signal: AbortSignal): void {
 }
 
 function toolTokenOf(options: FreeCreateChainOptions): AgentToolCallToken {
-  const { preset, input, policy, agentRunId, signal, dispatchedByRunId } = options
+  const { preset, input, policy, agentRunId, signal } = options
   return {
     signal,
     ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     agentRunId,
     callerPresetId: preset.descriptor.presetId,
-    ...(dispatchedByRunId ? { dispatchedByRunId } : {}),
     ...(policy?.policyOverride ? { policyOverride: policy.policyOverride } : {}),
     ...(policy?.policyReason ? { policyReason: policy.policyReason } : {}),
   }

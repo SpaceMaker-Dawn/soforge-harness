@@ -34,6 +34,12 @@ export interface KernelHostStatus {
     mcp: boolean
     /** 1070：智能体执行器 */
     agents: boolean
+    /** 1127（1119 B1）：内核插件描述符目录（ctx.plugins） */
+    plugins: boolean
+    /** 1127（1119 B1）：统一目录包服务（ctx.packages） */
+    packages: boolean
+    /** 1127（1119 B2-T1）：运行调度服务（ctx.runs） */
+    runs: boolean
   }
   issues: readonly AssemblyIssue[]
 }
@@ -68,6 +74,9 @@ const IDLE: KernelHostStatus = {
     engine: false,
     mcp: false,
     agents: false,
+    plugins: false,
+    packages: false,
+    runs: false,
   },
   issues: [],
 }
@@ -121,6 +130,9 @@ export function createHarnessKernelHost(
         engine: Boolean(current.context.engine),
         mcp: Boolean(current.context.mcp),
         agents: Boolean(current.context.agents),
+        plugins: Boolean(current.context.plugins),
+        packages: Boolean(current.context.packages),
+        runs: Boolean(current.context.runs),
       },
       issues,
     }

@@ -1,9 +1,11 @@
 import type { HarnessContext, HarnessPluginTable } from '@soforge/harness-core'
 import { ToolRegistry } from '@soforge/harness-core'
-import type { AgentExecutor, PresetPackageRoots } from '@soforge/harness-agent'
+import type { AgentExecutor, PresetPackageRoots, RunSchedulerService } from '@soforge/harness-agent'
 import type { LlmService } from '@soforge/harness-llm'
 import {
   SkillPackageProvider,
+  createHarnessPackagesService,
+  type HarnessPackagesService,
   type SkillPackageRoots,
 } from '@soforge/harness-skill'
 import {
@@ -25,6 +27,7 @@ import type { WorkspaceDb } from './workspace-db'
 import { createWorkspaceArticlePort } from './workspace-article'
 // Agent Long Task 规范：工作区只读端口（同一形制；路径白名单与符号链接断言在端口内再复核）
 import { createWorkspaceReadPort } from './workspace-read'
+import type { LongTaskCheckpointStore } from './workspace-long-task'
 import type { EngineManager } from './engine-manager'
 import { createModelRouter, type ModelConnectionService } from './model-connection-service'
 import { effectiveComfyEndpoint } from '@soforge/harness-protocol'
@@ -81,8 +84,8 @@ export interface HarnessEngineService {
 declare module 'cordis' {
   interface Context {
     skills?: HarnessSkillCatalog
-    /** 1093 I-03：磁盘技能包（内置声明 + project/custom/user 三类根） */
-    skillPackages?: SkillPackageProvider
+    /** 1127（1119 B1）：统一目录包服务（技能面 + attach 的预设面） */
+    packages?: HarnessPackagesService
     harness?: HarnessRuntime
     llm?: LlmService
     /** 1076：模型连接的 CRUD/激活/探测与公共状态 */
@@ -92,6 +95,10 @@ declare module 'cordis' {
     engine?: HarnessEngineService
     /** 1070：智能体执行器（注册表 + 计划执行） */
     agents?: AgentExecutor
+    /** 1127（1119 B2-T1）：运行调度服务（队列/占用槽/limits/取消/确认/预算估算） */
+    runs?: RunSchedulerService
+    /** 1127（1119 B2-T2）：长任务台账服务（与 `createAgentGateway` 同一实例；假库不挂） */
+    checkpoints?: LongTaskCheckpointStore
   }
 }
 
@@ -213,10 +220,11 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
             audit: (entry) => deps.auditStore.audit(entry),
             onChange: () => deps.broadcastSkillChanged?.(),
           })
-          // 1117 I-13：装载完即落一条启动对账日志，把「缺根」「根在但空」「断件」三种形态分开点名
-          //（判据 AC-28／R-16：安装态扫到几枚必须读得出来，缺资源不得表现为静默空）。
-          reconcileSkillRoots(provider)
-          ctx.provide('skillPackages', provider)
+          const packages = createHarnessPackagesService(provider)
+          // 1117 I-13：根级对账日志保留（缺根／停用／在册／断件分开点名）；
+          // 1127：统一服务再以 `reconcileAll()` 输出逐包结构化行（见 agent-runtime）。
+          for (const line of provider.reconcileLog()) console.log(line)
+          ctx.provide('packages', packages)
           ctx.effect(() => () => {
             unregister()
             provider.dispose()
@@ -227,11 +235,11 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
     'runtime-core': {
       component: {
         name: 'runtime-core',
-        inject: ['skills', 'audit', 'confirm', 'comfy', 'engine', 'skillPackages'],
+        inject: ['skills', 'audit', 'confirm', 'comfy', 'engine', 'packages'],
         apply(ctx: HarnessContext) {
           const runtime = new HarnessRuntime({
             catalog: ctx.skills!,
-            skillPackages: ctx.skillPackages!,
+            packages: ctx.packages!,
             comfy: ctx.comfy!,
             store: {
               audit: (entry) => ctx.audit!.write(entry),
@@ -434,26 +442,6 @@ function withAllowOverride(
  * 故装配顺序是**前缀在外、策略在内**：审计行与放行作用域看到的都是加了前缀的同一个串。
  */
 export const EXTERNAL_CLIENT_PREFIX = 'mcp:'
-
-/**
- * 1117 I-13：目录包根的启动对账日志——把「缺根」「根在但 0 枚」「断件」三种形态分开点名。
- * 判据 AC-28／R-16 要的是**读得出来的枚数**：打包态资源没随包时，装载器只会表现为「少几枚」，
- * 全测试绿（方案评估 C-5／E-09），所以枚数与根路径必须在装配处落一次现读日志，而不是等界面去猜。
- * 三根各一行；`source` 与 `SkillPackageView.source` 同源，故「在册」计数与界面看到的口径一致。
- */
-export function reconcileSkillRoots(provider: SkillPackageProvider): void {
-  const views = provider.list()
-  for (const root of provider.roots()) {
-    const hits = views.filter((view) => view.source === root.source)
-    const broken = hits.filter((view) => view.error)
-    const state = !root.exists ? '缺根' : !root.enabled ? '停用' : '在册'
-    const ids = hits.map((view) => view.id).join(',') || '无'
-    console.log(
-      `[skill-roots] ${root.source} ${state} ${hits.length} 枚 ${ids} path=${root.path}`
-        + (broken.length > 0 ? ` 断件 ${broken.map((view) => `${view.id}（${view.error}）`).join('；')}` : ''),
-    )
-  }
-}
 
 /**
  * 只重写 `client`，其余键（含 `protocolVersion`）原样透传；四枚读侧方法同形——作用域同源，不改判定

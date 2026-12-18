@@ -41,6 +41,11 @@
     "current": "현재 단위: {title}",
     "empty": "아직 전달 단위가 없습니다",
     "finished": "모든 단위 마무리됨",
+    "summaryTitle": "납품 요약",
+    "budget": {
+      "estimate": "예상 {chars}자 ≈ {units}개 전달 단위 (이 프리셋 예산: {turns}회 × {unitChars}자/단위 = {limit}자)",
+      "limit": "이 프리셋 예산: {turns}회 × {unitChars}자/단위 = {limit}자"
+    },
     "status": {
       "pending": "대기 중",
       "running": "진행 중",

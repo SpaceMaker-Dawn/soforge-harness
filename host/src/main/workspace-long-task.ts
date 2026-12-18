@@ -86,6 +86,13 @@ export interface WorkspaceLongTaskPort {
   checkArtifact(userId: string, input: { sessionId: string; relPath: string }): LongTaskArtifactCheck
 }
 
+/**
+ * 1127（1119 B2-T2）：`ctx.checkpoints` 的服务类型——即本机工作区台账端口的**结构别名**。
+ * 结构零改（read／write／resume／checkArtifact），台账 v1／256 KiB／原子写／符号链接断言全部不变；
+ * `WorkspaceLongTaskPort` 仍是它在本机工作区的实现。
+ */
+export type LongTaskCheckpointStore = WorkspaceLongTaskPort
+
 type LongTaskDb = Pick<WorkspaceDb, 'sessionWorkspaceId' | 'workspacePath'>
 
 const MAX_UNIT_KEY_CHARS = 120

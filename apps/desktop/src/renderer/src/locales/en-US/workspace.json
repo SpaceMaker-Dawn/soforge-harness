@@ -41,6 +41,11 @@
     "current": "Current unit: {title}",
     "empty": "No delivery units yet",
     "finished": "All units settled",
+    "summaryTitle": "Delivery summary",
+    "budget": {
+      "estimate": "Estimated {chars} chars ≈ {units} delivery units (preset budget: {turns} turns × {unitChars} chars/unit = {limit} chars)",
+      "limit": "Preset budget: {turns} turns × {unitChars} chars/unit = {limit} chars"
+    },
     "status": {
       "pending": "Pending",
       "running": "Running",

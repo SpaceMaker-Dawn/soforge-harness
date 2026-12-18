@@ -11,6 +11,7 @@ import {
 } from './skill-fs.ts'
 import { BUILTIN_SKILL_SPECS, type BuiltinSkillSpec } from './skill-specs.ts'
 import { watchSkillRoots, type SkillWatchHandle } from './skill-watch.ts'
+import type { PackageDescriptor, PackageRootInfo } from './package-descriptor.ts'
 
 /**
  * 1093 I-03（D-03/D-15 定案）：技能包 provider。
@@ -36,27 +37,14 @@ export interface SkillPackageAuditEntry {
   confirmation?: 'allowed' | 'denied'
 }
 
-export interface SkillPackageRootInfo {
+export interface SkillPackageRootInfo extends PackageRootInfo {
+  kind: 'skill'
   source: SkillRootName
-  path: string
-  enabled: boolean
-  editable: boolean
-  exists: boolean
 }
 
-export interface SkillPackageView {
-  id: string
-  name: string
-  description: string
+export interface SkillPackageView extends PackageDescriptor {
+  kind: 'skill'
   source: SkillPackageSource
-  path: string
-  enabled: boolean
-  executable: boolean
-  trusted: boolean
-  hash: string
-  resourceCount: number
-  editable: boolean
-  error?: string
 }
 
 export interface LoadedSkillPackage {
@@ -104,6 +92,7 @@ interface SkillPackageState {
 const STATE_VERSION = 1
 
 export class SkillPackageProvider {
+  readonly kind = 'skill' as const
   readonly #roots: SkillPackageRoots
   readonly #statePath: string | undefined
   readonly #audit: ((entry: SkillPackageAuditEntry) => void) | undefined
@@ -157,13 +146,35 @@ export class SkillPackageProvider {
     return (['project', 'custom', 'user'] as const).map((source) => {
       const path = this.#rootPath(source)
       return {
+        kind: 'skill' as const,
         source,
         path,
         enabled: this.#rootEnabled(source),
         editable: source !== 'project',
         exists: existsSync(path),
+        packageCount: this.#scan(source).length,
       }
     })
+  }
+
+  /**
+   * 启动对账日志：三根各一行，缺根／停用／在册／断件分开点名。
+   * 统一服务 `reconcileAll()` 另给逐包结构化行；这里保留根级可读诊断供宿主打印。
+   */
+  reconcileLog(): string[] {
+    const views = this.list()
+    const lines: string[] = []
+    for (const root of this.roots()) {
+      const hits = views.filter((view) => view.source === root.source)
+      const broken = hits.filter((view) => view.error)
+      const state = !root.exists ? '缺根' : !root.enabled ? '停用' : '在册'
+      const ids = hits.map((view) => view.id).join(',') || '无'
+      lines.push(
+        `[skill-roots] ${root.source} ${state} ${hits.length} 枚 ${ids} path=${root.path}`
+          + (broken.length > 0 ? ` 断件 ${broken.map((view) => `${view.id}（${view.error}）`).join('；')}` : ''),
+      )
+    }
+    return lines
   }
 
   /**
@@ -201,6 +212,11 @@ export class SkillPackageProvider {
       hash: record.hash,
       content,
     }
+  }
+
+  /** `ctx.packages.loadSkill` 的统一入口；行为与 `load` 相同。 */
+  loadSkill(id: string): LoadedSkillPackage {
+    return this.load(id)
   }
 
   /** 启用/停用目录包；可执行包未信任时拒绝启用。 */
@@ -301,6 +317,7 @@ export class SkillPackageProvider {
 
   #builtinView(spec: BuiltinSkillSpec): SkillPackageView {
     return {
+      kind: 'skill',
       id: spec.skillId,
       name: spec.name,
       description: spec.description,
@@ -323,10 +340,18 @@ export class SkillPackageProvider {
       && rootEnabled
       && state?.enabled !== false
       && trusted
+    let unavailableReason: string | undefined
+    if (record.error) unavailableReason = record.error
+    else if (!rootEnabled) unavailableReason = `来源根 ${record.source} 未启用`
+    else if (record.executable && !trusted) {
+      unavailableReason = `含可执行内容，启用前需要信任确认（hash ${record.hash.slice(0, 8)}）`
+    } else if (state?.enabled === false) unavailableReason = '技能包未启用'
     return {
+      kind: 'skill',
       id: record.id,
       name: record.name,
       description: record.description,
+      ...(record.frontmatter.version ? { version: record.frontmatter.version } : {}),
       source: record.source,
       path: record.path,
       enabled,
@@ -336,6 +361,7 @@ export class SkillPackageProvider {
       resourceCount: record.resources.length,
       editable: true,
       ...(record.error ? { error: record.error } : {}),
+      ...(unavailableReason ? { unavailableReason } : {}),
     }
   }
 

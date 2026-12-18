@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentRunInput } from '@soforge/harness-protocol'
-import { AgentExecutor, AgentRegistry, type AgentPreset } from '@soforge/harness-agent'
+import { AgentRegistry, type AgentPreset, type RunScheduler } from '@soforge/harness-agent'
+import { runHarnessOf } from './agent-run-harness'
 import { WorkspaceDb } from '@host/main/workspace-db'
 import { createAgentGateway } from '@host/main/harness-agent-host'
 
@@ -183,7 +184,11 @@ describe('1114 I-04：persistRun 的轮次支', () => {
       input: input({ instruction: '   ' }),
     })
     expect(db.listSessionEvents(USER, SESSION)).toEqual([])
-    expect(warn).not.toHaveBeenCalled()
+    // 1127 改签（收窄判据，不是放开）：本断言原写 `expect(warn).not.toHaveBeenCalled()`，
+    // 会把台账端口的既有 fail-soft 告警 `[long-task] 续跑对账跳过：…`（firstPersist 无工作区绑定时必发，
+    // AGENTS.md「台账写失败只告警不打断事件」）也算成轮次面留痕。轮次腿自己的零告警按前缀断，
+    // 下方越界臂仍断 `[turns]` 告警在场 ⇒ 空指令无轮次事件 + 无轮次告警两条锁都在。
+    expect(warn.mock.calls.map((call) => call.join(' ')).join('\n')).not.toContain('[turns]')
     // 越界形制：会话不存在（写侧抛错）→ persistRun 不回抛、只留一条 [turns] 告警
     await gateway.persistRun({
       snapshot: snapshot({ agentRunId: 'run-orphan', status: 'queued' }),
@@ -257,9 +262,9 @@ describe('1114 AC-06：同一会话两轮问答的模型可见面', () => {
     steps: [],
   } as unknown as AgentPreset
 
-  async function settled(executor: AgentExecutor, agentRunId: string): Promise<void> {
+  async function settled(executor: RunScheduler, agentRunId: string): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt += 1) {
-      const snapshot = executor.getRun(agentRunId)
+      const snapshot = executor.get(USER, agentRunId)
       if (snapshot.status !== 'queued' && snapshot.status !== 'running') return
       await new Promise((resolve) => setTimeout(resolve, 10))
     }
@@ -289,14 +294,14 @@ describe('1114 AC-06：同一会话两轮问答的模型可见面', () => {
     })
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [preset] })
-    const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun() {} } })
+    const executor = runHarnessOf(gateway, registry).scheduler
 
-    const first = executor.run(
+    const first = executor.submit(
       { presetId: 'agent-novelist', input: { instruction: '主角是个血族猎手', sessionId: SESSION } },
       'desktop',
     )
     await settled(executor, first.agentRunId)
-    const second = executor.run(
+    const second = executor.submit(
       { presetId: 'agent-novelist', input: { instruction: '按你说的写第一章', sessionId: SESSION } },
       'desktop',
     )
@@ -330,8 +335,8 @@ describe('1114 AC-06：同一会话两轮问答的模型可见面', () => {
     })
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [preset] })
-    const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun() {} } })
-    const inFirst = executor.run(
+    const executor = runHarnessOf(gateway, registry).scheduler
+    const inFirst = executor.submit(
       { presetId: 'agent-novelist', input: { instruction: '第一会话的问', sessionId: SESSION } },
       'desktop',
     )
@@ -353,7 +358,7 @@ describe('1114 AC-06：同一会话两轮问答的模型可见面', () => {
       deletedAt: null,
       sync: { state: 'local', lastSyncedAt: null, remoteRevision: null },
     })
-    const inSecond = executor.run(
+    const inSecond = executor.submit(
       { presetId: 'agent-novelist', input: { instruction: '第二会话的问', sessionId: other } },
       'desktop',
     )

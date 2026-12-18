@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import type {
   SessionLongTaskProjection,
@@ -117,6 +117,8 @@ describe('SessionLongTaskCard 用户可见进度', () => {
       />,
     )
     expect(screen.getByTestId('long-task-finished')).toHaveTextContent('全部单元已收口')
+    expect(screen.getByTestId('long-task-summary')).toBeInTheDocument()
+    expect(screen.queryAllByTestId('long-task-unit-conclusion')).toHaveLength(0)
     expect(screen.queryByTestId('long-task-current')).toBeNull()
     const units = screen.getAllByTestId('long-task-unit')
     expect(units[1]).toHaveAttribute('data-unit-status', 'failed')
@@ -134,6 +136,7 @@ describe('SessionLongTaskCard 用户可见进度', () => {
     )
     expect(screen.getByText('暂无交付单元')).toBeVisible()
     expect(screen.queryAllByTestId('long-task-unit')).toHaveLength(0)
+    expect(screen.queryByTestId('long-task-summary')).toBeNull()
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
     empty.unmount()
 
@@ -157,6 +160,83 @@ describe('SessionLongTaskCard 用户可见进度', () => {
     expect(screen.getByTestId('long-task-count')).toHaveTextContent('1/3 已完成')
     expect(screen.getByTestId('long-task-current')).toHaveTextContent('当前单元：第二章 夜行')
     expect(screen.queryAllByTestId('long-task-unit')).toHaveLength(0)
+  })
+
+  test('终态摘要区：逐单元状态/标题/结论，缺失结论不占位，标题回退 key', () => {
+    render(
+      <SessionLongTaskCard
+        longTask={projection({
+          units: [
+            { key: 'item-1', title: '第一章 初见', status: 'done', conclusion: '开篇与人物关系已落定' },
+            { key: 'item-2', title: '', status: 'failed', conclusion: '资料不足，未能续写' },
+            { key: 'item-3', title: '第三章 归途', status: 'skipped' },
+          ],
+          total: 3,
+          done: 1,
+          currentKey: null,
+          derivedFromSeq: 20,
+        })}
+        watermark={20}
+      />,
+    )
+    const summary = screen.getByTestId('long-task-summary')
+    expect(summary).toHaveClass('ws-long-task-summary')
+    expect(summary).toHaveTextContent('交付清单')
+    const rows = screen.getAllByTestId('long-task-unit')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toHaveTextContent('已完成')
+    expect(rows[0]).toHaveTextContent('第一章 初见')
+    expect(within(rows[0]!).getByTestId('long-task-unit-conclusion')).toHaveTextContent('开篇与人物关系已落定')
+    expect(rows[1]).toHaveTextContent('失败')
+    expect(rows[1]).toHaveTextContent('item-2')
+    expect(within(rows[1]!).getByTestId('long-task-unit-conclusion')).toHaveTextContent('资料不足，未能续写')
+    expect(rows[2]).toHaveTextContent('已跳过')
+    expect(within(rows[2]!).queryByTestId('long-task-unit-conclusion')).toBeNull()
+    expect(screen.getAllByTestId('long-task-unit-conclusion')).toHaveLength(2)
+  })
+
+  test('非终态不渲染摘要与结论（即使投影已带 conclusion）；不泄漏到进度行', () => {
+    render(
+      <SessionLongTaskCard
+        longTask={projection({
+          units: [
+            { key: 'item-1', title: '第一章', status: 'running', conclusion: '运行中结论不展示' },
+            { key: 'item-2', title: '第二章', status: 'pending' },
+          ],
+          total: 2,
+          done: 0,
+          currentKey: 'item-1',
+          derivedFromSeq: 8,
+        })}
+        watermark={8}
+      />,
+    )
+    expect(screen.queryByTestId('long-task-summary')).toBeNull()
+    expect(screen.queryAllByTestId('long-task-unit-conclusion')).toHaveLength(0)
+    expect(screen.getAllByTestId('long-task-unit')).toHaveLength(2)
+  })
+
+  test('终态紧凑形制仍不渲染摘要/结论/单元清单', () => {
+    render(
+      <SessionLongTaskCard
+        longTask={projection({
+          units: [
+            { key: 'item-1', title: '第一章', status: 'done', conclusion: '完成' },
+            { key: 'item-2', title: '第二章', status: 'failed', conclusion: '失败原因' },
+          ],
+          total: 2,
+          done: 1,
+          currentKey: null,
+          derivedFromSeq: 20,
+        })}
+        watermark={20}
+        compact
+      />,
+    )
+    expect(screen.getByTestId('long-task-card')).toHaveClass('is-compact')
+    expect(screen.queryByTestId('long-task-summary')).toBeNull()
+    expect(screen.queryAllByTestId('long-task-unit')).toHaveLength(0)
+    expect(screen.queryAllByTestId('long-task-unit-conclusion')).toHaveLength(0)
   })
 })
 
@@ -240,6 +320,15 @@ describe('长任务词条三语契约', () => {
       expect(count).toContain('{done}')
       expect(count).toContain('{total}')
       expect(count).not.toContain('{{')
+      expect(typeof leaf(files.get(locale), 'longTask.summaryTitle')).toBe('string')
+      const estimate = leaf(files.get(locale), 'longTask.budget.estimate') as string
+      for (const token of ['{chars}', '{units}', '{turns}', '{unitChars}', '{limit}']) {
+        expect(estimate, `${locale} budget.estimate 缺占位符 ${token}`).toContain(token)
+      }
+      const limit = leaf(files.get(locale), 'longTask.budget.limit') as string
+      for (const token of ['{turns}', '{unitChars}', '{limit}']) {
+        expect(limit, `${locale} budget.limit 缺占位符 ${token}`).toContain(token)
+      }
     }
   })
 })

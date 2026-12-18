@@ -147,9 +147,8 @@ type NativeMessages = Record<NativeKey, string>
 /**
  * 1118 · 语言收敛：宿主原生面（托盘、退出/关闭确认、通知、文件对话框）只保留三语。
  *
- * 协议侧 `AppLocale` 仍是六值闭集（`packages/harness-protocol/**` 不在本批射程），所以这里
- * 用自有闭集窄化 `catalogs` 的键集，越界档位一律走 `hostLocaleOf` 显式归 `zh-CN`——
- * 否则 `catalogs['ja-JP']` 取到 undefined 会让 `tNative` 在弹框构造处抛 TypeError。
+ * 1127 起协议 `AppLocale` 同步收窄为三值；这里仍保留 `hostLocaleOf` 的运行时兜底，
+ * 任何越界/历史档位都显式归 `zh-CN`，不让 `catalogs` 取到 undefined 而在弹框构造处抛错。
  */
 const HOST_LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 type HostLocale = (typeof HOST_LOCALES)[number]
@@ -445,7 +444,7 @@ export function systemLocale(appLocale: string): HostLocale {
   return 'en-US'
 }
 
-/** 入口签名保留协议的 `AppLocale`（本批不改协议），体内归一到三语。 */
+/** 入口签名取协议 `AppLocale`（三值），体内仍按三语做防御性归一。 */
 export function setAppLocale(locale: AppLocale) {
   currentLocale = hostLocaleOf(locale)
 }

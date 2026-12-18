@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SKILL_LOAD_TOOL, WORKSPACE_READ_TOOL_ID } from '@soforge/harness-tool'
-import { AgentExecutor } from '../src/executor.ts'
+import type { RunScheduler } from '../src/run-scheduler.ts'
+import { schedulerOf } from './run-runtime.ts'
 import { AgentRegistry } from '../src/registry.ts'
 import { type AgentGateway, type AgentPreset, type AgentToolCallToken } from '../src/preset.ts'
 import { BROKEN_BLOCK_RECOVERIES, capabilitySurfaceOf, parseAgentReply } from '../src/loop.ts'
@@ -133,9 +134,9 @@ function makeGateway(options: {
   return { gateway, calls, emitted, requests, pushed, writes }
 }
 
-async function settled(executor: AgentExecutor, agentRunId: string) {
+async function settled(executor: RunScheduler, agentRunId: string) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const snapshot = executor.getRun(agentRunId)
+    const snapshot = executor.get(USER, agentRunId)
     if (snapshot.status !== 'queued' && snapshot.status !== 'running') return snapshot
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
@@ -196,8 +197,8 @@ test('系统提示词：预设身份与计划 llm 历史说明只作参考，不
       instruction: '从 {{input.chapterText}} 提炼要点；参考 {{steps.extract.race}}。',
     }])],
   })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run(
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit(
     { presetId: 'agent-loop', input: {instruction: '出两张图', chapterText: '章节原文' } },
     'desktop',
   )
@@ -236,8 +237,8 @@ test('空提取兜底：when 守卫不成立时落 ?? 文案，成立时仍按�
     const { gateway, requests } = makeGateway({ replies: ['{"calls":[]}'] })
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [makePreset(steps)] })
-    const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-    const run = executor.run(
+    const executor = schedulerOf(gateway, registry, allowPolicy)
+    const run = executor.submit(
       {
         presetId: 'agent-loop',
         input: {instruction: '出两张图', ...(chapterText ? { chapterText } : {}) },
@@ -264,8 +265,8 @@ test('自主循环：一轮 N 个调用落成 N 条调用记录，零调用完�
   })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: {instruction: '出两张图' } }, 'desktop')
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: {instruction: '出两张图' } }, 'desktop')
   const final = await settled(executor, run.agentRunId)
 
   assert.equal(final.status, 'succeeded')
@@ -295,8 +296,8 @@ test('自主循环：回复没有调用块即完成，不调用任何工具且�
   const { gateway, calls } = makeGateway({ replies: ['任务已完成，没有需要调用的工具。'] })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
   const final = await settled(executor, run.agentRunId)
 
   assert.equal(final.status, 'succeeded')
@@ -312,8 +313,8 @@ test('自主循环：完成轮的 JSON 回复进入 parsed/平铺字段，output
   const { gateway } = makeGateway({ replies: [reply] })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
   const final = await settled(executor, run.agentRunId)
 
   assert.equal(final.status, 'succeeded')
@@ -335,8 +336,8 @@ test('规划工具：enter_plan 不终止循环，exit_plan_mode 成功即收口
   enterRegistry.registerSource({
     list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])],
   })
-  const enterExecutor = new AgentExecutor({ gateway: enter.gateway, registry: enterRegistry, policy: allowPolicy })
-  const enterRun = enterExecutor.run(
+  const enterExecutor = schedulerOf(enter.gateway, enterRegistry, allowPolicy)
+  const enterRun = enterExecutor.submit(
     { presetId: 'agent-loop', input: {instruction: '先规划' } },
     'desktop',
   )
@@ -354,8 +355,8 @@ test('规划工具：enter_plan 不终止循环，exit_plan_mode 成功即收口
   exitRegistry.registerSource({
     list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])],
   })
-  const exitExecutor = new AgentExecutor({ gateway: exit.gateway, registry: exitRegistry, policy: allowPolicy })
-  const exitRun = exitExecutor.run(
+  const exitExecutor = schedulerOf(exit.gateway, exitRegistry, allowPolicy)
+  const exitRun = exitExecutor.submit(
     { presetId: 'agent-loop', input: {instruction: '提交计划' } },
     'desktop',
   )
@@ -371,10 +372,10 @@ test('取消在途运行：运行与进行中的步骤都落到 cancelled', asyn
   const { gateway } = makeGateway({ hang: true })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
   await new Promise((resolve) => setTimeout(resolve, 20))
-  const cancelled = await executor.cancelRun(run.agentRunId)
+  const cancelled = await executor.cancel(USER, run.agentRunId)
 
   assert.equal(cancelled.status, 'cancelled')
   assert.equal(cancelled.steps[0]!.status, 'cancelled')
@@ -384,8 +385,8 @@ test('自主循环拒绝不在能力面里的工具', async () => {
   const { gateway, calls } = makeGateway({ replies: ['{"calls":[{"tool":"image.custom","args":{}}]}'] })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [makePreset([{ kind: 'llm', key: 'unused', title: '不再索引', instruction: 'x' }])] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: {instruction: 'x' } }, 'desktop')
   const final = await settled(executor, run.agentRunId)
 
   assert.equal(final.status, 'failed')
@@ -417,7 +418,7 @@ test('调起工具面退场：模块与包出口退场，声明位删除且旧�
 /**
  * 1114 I-07：循环链的增量腿。
  *
- * 这四条都跑在 `AgentExecutor` 上而不是直调 `runAgentLoop`——判据要的是**装配是否真挂上**
+ * 这四条都跑在 `RunScheduler` + `AgentExecutor` 上而不是直调 `runAgentLoop`——判据要的是**装配是否真挂上**
  * （循环 `emitToken` → 执行器 → `gateway.onToken`）：直调循环只能证明被包装体自己会回调，
  * 1097 第 18b/20 轮那类「写了但没挂上」正是这样躲过全绿闸门的。
  */
@@ -428,13 +429,13 @@ const CHAT_PRESET_STEPS: AgentPreset['steps'] = [
 function chatExecutor(gateway: AgentGateway) {
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [makePreset(CHAT_PRESET_STEPS)] })
-  return new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  return schedulerOf(gateway, registry, allowPolicy)
 }
 
 /** 同一枚网关配一条运行：执行器与 run id 成对返回，避免两个执行器错配同一运行 */
 function chatRun(gateway: AgentGateway) {
   const executor = chatExecutor(gateway)
-  return { executor, agentRunId: executor.run({ presetId: 'agent-loop', input: { instruction: 'x' } }, 'desktop').agentRunId }
+  return { executor, agentRunId: executor.submit({ presetId: 'agent-loop', input: { instruction: 'x' } }, 'desktop').agentRunId }
 }
 
 test('1114 增量腿：一轮多帧按道推送，合并正文等于结算正文，且只产生一次结算写', async () => {
@@ -497,8 +498,8 @@ test('1114 AC-18：取消发生在半截之后，已推送的正文随 cancelled
   })
   const { executor, agentRunId } = chatRun(gateway)
   await new Promise((resolve) => setTimeout(resolve, 20))
-  const turnStepId = executor.getRun(agentRunId).steps[0]!.stepId
-  const cancelled = await executor.cancelRun(agentRunId)
+  const turnStepId = executor.get(USER, agentRunId).steps[0]!.stepId
+  const cancelled = await executor.cancel(USER, agentRunId)
   assert.equal(cancelled.status, 'cancelled')
 
   // `cancelRun` 只发中止信号，运行状态当场即为 cancelled；半截正文是循环 catch 分支里的第二次
@@ -507,7 +508,7 @@ test('1114 AC-18：取消发生在半截之后，已推送的正文随 cancelled
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   assert.equal(writes.get(turnStepId), 2, '取消收尾未把半截正文落盘')
-  const final = executor.getRun(agentRunId)
+  const final = executor.get(USER, agentRunId)
   assert.deepEqual(pushed.map((item) => item.text), ['已经看到的', '已经想到的'])
   assert.equal(final.steps[0]!.status, 'cancelled')
   assert.equal(final.steps[0]!.output?.text, '已经看到的', '取消把半截正文丢了（R-12 要求留住已看到的字）')
@@ -518,7 +519,7 @@ test('1114 AC-18：取消发生在半截之后，已推送的正文随 cancelled
 /**
  * 1114 I-05：历史前缀腿。
  *
- * 同样跑在 `AgentExecutor` 上而不是直调循环——要证的是「执行器真的按会话取了数、
+ * 同样跑在 `RunScheduler` + `AgentExecutor` 上而不是直调循环——要证的是「执行器真的按会话取了数、
  * 循环真的把它排在本次输入之前」这两处接缝；直调 `runAgentLoop(options.history)` 只能
  * 证明被包装体自己会拼消息。
  */
@@ -533,7 +534,7 @@ test('1114 I-05 历史前缀：执行时按会话取数，排在本次输入之�
     ]
   }
   const executor = chatExecutor(gateway)
-  const run = executor.run(
+  const run = executor.submit(
     { presetId: 'agent-loop', input: { instruction: '给我一个开头', sessionId: 'sess-1' } },
     'desktop',
   )
@@ -557,7 +558,7 @@ test('1114 I-05 没挂历史腿／没有会话归属时，消息形状与改动�
   // ① 装配没挂 `sessionHistory`（例如未配历史上限的宿主）：只有 system + 本次输入
   const bare = makeGateway({ replies: ['{"calls":[]}'] })
   const bareExecutor = chatExecutor(bare.gateway)
-  const bareRun = bareExecutor.run(
+  const bareRun = bareExecutor.submit(
     { presetId: 'agent-loop', input: { instruction: 'x', sessionId: 'sess-1' } },
     'desktop',
   )
@@ -575,7 +576,7 @@ test('1114 I-05 没挂历史腿／没有会话归属时，消息形状与改动�
     return []
   }
   const legExecutor = chatExecutor(withLeg.gateway)
-  const legRun = legExecutor.run({ presetId: 'agent-loop', input: { instruction: 'x' } }, 'desktop')
+  const legRun = legExecutor.submit({ presetId: 'agent-loop', input: { instruction: 'x' } }, 'desktop')
   await settled(legExecutor, legRun.agentRunId)
   assert.equal(hits, 0, '无会话归属也去取历史，会把别的会话喂进请求')
   assert.deepEqual(
@@ -595,8 +596,8 @@ test('截断调用块走补救轮：不写终稿正文、补救提示进历史�
   const { gateway, calls, requests } = makeGateway({ replies: [broken, '{"calls":[]}'] })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [makePreset([], { toolWhitelist: ['image.t2i', 'write_article'] })] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '续写十章' } }, USER)
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '续写十章' } }, USER)
   const final = await settled(executor, run.agentRunId)
 
   assert.equal(final.status, 'succeeded')
@@ -623,8 +624,8 @@ test('连续截断超过补救上限按执行失败收口，不把未完成说�
   const { gateway, calls } = makeGateway({ replies })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [makePreset([], { toolWhitelist: ['image.t2i', 'write_article'] })] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '续写十章' } }, USER)
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '续写十章' } }, USER)
   const final = await settled(executor, run.agentRunId)
 
   assert.equal(final.status, 'failed')
@@ -639,8 +640,8 @@ test('系统提示词带交付格式与长任务分步规则，写盘细则按�
     const { gateway, requests } = makeGateway({ replies: ['{"calls":[]}'] })
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [preset] })
-    const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-    const run = executor.run({ presetId: 'agent-loop', input: { instruction: '出两张图' } }, USER)
+    const executor = schedulerOf(gateway, registry, allowPolicy)
+    const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '出两张图' } }, USER)
     await settled(executor, run.agentRunId)
     return requests[0]?.find((message) => message.role === 'system')?.content ?? ''
   }
@@ -680,8 +681,8 @@ test('Agent Long Task：longTask 覆写回合上限、提示词与 readScope tok
   const { gateway, calls, requests } = makeGateway({ replies: [loopingCall, loopingCall, loopingCall] })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [arming] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '写十章' } }, 'desktop')
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '写十章' } }, 'desktop')
   const final = await settled(executor, run.agentRunId)
 
   assert.equal(final.status, 'failed')
@@ -733,8 +734,8 @@ test('Agent Long Task 确认门边界：单元完成后产物确认放行（每�
   const { gateway, calls } = makeGateway({ replies })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [preset] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop')
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop')
   const final = await settled(executor, run.agentRunId)
   assert.equal(final.status, 'succeeded')
   assert.equal(calls.tools.filter((tool) => tool === 'write_article').length, 1)
@@ -749,8 +750,8 @@ test('Agent Long Task 确认门边界：同一活动单元第二次产物 ask �
   const { gateway, calls } = makeGateway({ replies })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [preset] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop')
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop')
   const final = await settled(executor, run.agentRunId)
   assert.equal(final.status, 'failed')
   assert.match(final.error?.message ?? '', /最多在完成后确认一次/)
@@ -766,8 +767,8 @@ test('Agent Long Task 确认门边界：档位覆盖 allow（免应答）时不�
   const { gateway, calls } = makeGateway({ replies })
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [preset] })
-  const executor = new AgentExecutor({ gateway, registry, policy: allowPolicy })
-  const run = executor.run({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop', { policyOverride: 'allow' })
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '写两章' } }, 'desktop', { policyOverride: 'allow' })
   const final = await settled(executor, run.agentRunId)
   assert.equal(final.status, 'succeeded')
   assert.equal(calls.tools.filter((tool) => tool === 'write_article').length, 2)

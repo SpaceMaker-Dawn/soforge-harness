@@ -40,7 +40,7 @@ import {
   WorkflowImportError,
 } from '@/workspace/data/skillWorkflow'
 import { createUlid } from '@/workspace/utils'
-import { SkillStageControls } from './SkillStageControls'; import { SkillPackagesSection } from './SkillPackagesSection'
+import { SkillStageControls } from './SkillStageControls'
 import {
   skillStageDraft,
   skillStagePayload,
@@ -806,7 +806,7 @@ export function SettingsSkillsPanel({ style }: SettingsSkillsPanelProps) {
                 onChange={(event) => setSkillsQuery(event.target.value)}
               />
             </div>
-          </header>{auth.session?.user.id && <SkillPackagesSection userId={auth.session.user.id} query={skillsQuery} />}
+          </header>
 
           <div className="skills-groups">
             {skillGroups.length === 0 && (

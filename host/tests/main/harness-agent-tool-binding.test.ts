@@ -1,26 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  AgentExecutor,
   AgentRegistry,
   capabilitySurfaceOf,
   type AgentGateway,
   type AgentPlanStep,
   type AgentPreset,
 } from '@soforge/harness-agent'
-import {
-  characterPreset,
-  ecommercePreset,
-  foodPreset,
-  furniturePreset,
-  monsterPreset,
-  scenePreset,
-  vehiclePreset,
-  weaponPreset,
-} from '@soforge/harness-agent/presets'
+import { artistPreset } from '@soforge/harness-agent/presets'
 import { BUILTIN_SKILL_SPECS, builtinSkillSpecOf, skillToolId } from '@soforge/harness-skill'
 import { IMAGE_TOOL_IDS, IMAGE_TOOLS, imageTool } from '@soforge/harness-tool'
 import type { AgentSkillResponsibility } from '@soforge/harness-protocol'
 import { imageToolOfSkill } from '@soforge/harness-runtime'
+import { runHarnessOf } from './agent-run-harness'
 
 /**
  * AI 三件套（tool / skill / agent）的接线测试。
@@ -33,25 +24,12 @@ import { imageToolOfSkill } from '@soforge/harness-runtime'
  */
 
 const PRESETS: readonly AgentPreset[] = [
-  characterPreset,
-  scenePreset,
-  monsterPreset,
-  weaponPreset,
-  vehiclePreset,
-  ecommercePreset,
-  foodPreset,
-  furniturePreset,
+  // 1127：资产 8 枚已塌为角色技能；7 枚专项预设中只有原画走带技能步的五步骨架。
+  artistPreset,
 ]
 
 const EXPECTED_RESPONSIBILITY: Record<string, AgentSkillResponsibility[]> = {
-  'agent-character': ['main-visual', 'detail'],
-  'agent-scene': ['main-visual', 'detail'],
-  'agent-monster': ['main-visual', 'detail'],
-  'agent-weapon': ['main-visual', 'detail'],
-  'agent-vehicle': ['main-visual', 'detail'],
-  'agent-ecommerce': ['main-visual', 'scene', 'proof'],
-  'agent-food': ['main-visual', 'detail', 'scene'],
-  'agent-furniture': ['main-visual', 'scene', 'detail', 'variant'],
+  'agent-artist': ['main-visual', 'detail'],
 }
 
 describe('能力工具目录', () => {
@@ -233,13 +211,13 @@ describe('能力面按工具白名单强制（1093 I-06 自主循环）', () => 
     const { gateway, calls } = makeGateway(reply)
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [preset] })
-    const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun() {} } })
-    const snapshot = executor.run({ presetId: 'agent-test', input: { mode: 'create', instruction: 'x' } }, 'desktop')
+    const executor = runHarnessOf(gateway, registry).scheduler
+    const snapshot = executor.submit({ presetId: 'agent-test', input: { mode: 'create', instruction: 'x' } }, 'desktop')
     await vi.waitFor(() => {
-      const status = executor.getRun(snapshot.agentRunId).status
+      const status = executor.get(USER, snapshot.agentRunId).status
       expect(['succeeded', 'failed', 'partial', 'cancelled']).toContain(status)
     })
-    return { snapshot: executor.getRun(snapshot.agentRunId), calls }
+    return { snapshot: executor.get(USER, snapshot.agentRunId), calls }
   }
 
   const CALL_T2I = '{"calls":[{"tool":"image.t2i","args":{"prompt":"p"}}]}'

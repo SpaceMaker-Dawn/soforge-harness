@@ -9,7 +9,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
 }))
 
-import { AgentExecutor, AgentRegistry, type AgentPreset } from '@soforge/harness-agent'
+import { AgentRegistry, type AgentPreset, type RunScheduler } from '@soforge/harness-agent'
+import { runHarnessOf } from './agent-run-harness'
 import type { ConfirmOutcome } from '@soforge/harness-core'
 import {
   BuiltinSkillSource,
@@ -19,7 +20,7 @@ import {
   type HarnessComfyGateway,
   type ToolPipelineEvent,
 } from '@soforge/harness-runtime'
-import type { SkillPackageProvider } from '@soforge/harness-skill'
+import type { HarnessPackagesService } from '@soforge/harness-skill'
 import type { ComfyEvent } from '@desktop/shared/ipc'
 import type { WorkspaceSessionDoc } from '@desktop/shared/workspace'
 import { createAgentGateway } from '@host/main/harness-agent-host'
@@ -173,8 +174,8 @@ function makeRuntime(
     events:
       options.events ??
       ((event: ToolPipelineEvent) => appendToolObservation(db, USER, event, { sessionId: SESSION })),
-    skillPackages: {
-      load: () => ({
+    packages: {
+      loadSkill: () => ({
         id: 'demo',
         name: 'Demo',
         source: 'custom' as const,
@@ -182,7 +183,7 @@ function makeRuntime(
         hash: 'h1',
         content: options.loadedContent ?? '技能正文',
       }),
-    } as unknown as SkillPackageProvider,
+    } as unknown as HarnessPackagesService,
   })
   runtimes.push(runtime)
   return runtime
@@ -198,9 +199,9 @@ function makeGateway(db: WorkspaceDb, runtime: HarnessRuntime, llm: unknown) {
   )
 }
 
-async function settled(executor: AgentExecutor, agentRunId: string) {
+async function settled(executor: RunScheduler, agentRunId: string) {
   for (let attempt = 0; attempt < 300; attempt += 1) {
-    const snapshot = executor.getRun(agentRunId)
+    const snapshot = executor.get(USER, agentRunId)
     if (snapshot.status !== 'queued' && snapshot.status !== 'running') return snapshot
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
@@ -268,9 +269,9 @@ describe('1093 I-05 规划工具与规划态只读', () => {
     const gateway = makeGateway(db, runtime, llm)
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [makePreset()] })
-    const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun() {} } })
+    const executor = runHarnessOf(gateway, registry).scheduler
 
-    const run = executor.run(
+    const run = executor.submit(
       { presetId: 'agent-plan', input: { mode: 'create', instruction: '先做计划', sessionId: SESSION } },
       'desktop',
     )
@@ -472,8 +473,8 @@ describe('1097 V5-05 提交档位经执行器与循环进管道', () => {
     const gateway = makeGateway(db, runtime, llmWith(TWO_CALLS))
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [makePreset()] })
-    const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun() {} } })
-    const run = executor.run(
+    const executor = runHarnessOf(gateway, registry).scheduler
+    const run = executor.submit(
       { presetId: 'agent-plan', input: { mode: 'create', instruction: '出两张图', sessionId: SESSION } },
       'desktop',
       policy,
@@ -549,8 +550,8 @@ describe('1097 V5-05 提交档位经执行器与循环进管道', () => {
     )
     const registry = new AgentRegistry()
     registry.registerSource({ list: () => [makePreset()] })
-    const executor = new AgentExecutor({ gateway, registry, policy: { assertCanRun() {} } })
-    const run = executor.run(
+    const executor = runHarnessOf(gateway, registry).scheduler
+    const run = executor.submit(
       { presetId: 'agent-plan', input: { mode: 'create', instruction: '先做计划', sessionId: SESSION } },
       'desktop',
       { policyOverride: 'allow', policyReason: 'auth.tier.full-access' },

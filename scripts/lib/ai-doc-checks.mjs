@@ -326,14 +326,16 @@ export function checkAgentPackage(options) {
  * @param {ReadonlyArray<string>} [options.toolIds] 能力工具 id 词表
  * @param {ReadonlyArray<string>} [options.frontmatterKeys] `SKILL.md` frontmatter 闭集（1093 I-03；不传则只做类型校验）
  * @param {string} [options.skillsDir] 技能文档目录（相对仓库根；1092 I-03 起可传入，默认 `packages/harness-skill/skills`）
+ * @param {ReadonlyArray<string>} [options.skipDirs] 同一技能根下由其它判据承接的目录（1127：8 枚角色技能，不走内置图像技能六节/tool 判据）
  */
 export function checkSkillDocs(options) {
-  const { root, specs, toolIds = [], frontmatterKeys = [], skillsDir: skillsDirOption } = options
+  const { root, specs, toolIds = [], frontmatterKeys = [], skillsDir: skillsDirOption, skipDirs = [] } = options
   const checker = createChecker()
   const allowedKeys = new Set(frontmatterKeys)
+  const skipped = new Set(skipDirs)
   const skillsDirRel = skillsDirOption ?? 'packages/harness-skill/skills'
   const skillsDir = join(root, skillsDirRel)
-  const dirs = readdirSync(skillsDir)
+  const dirs = readdirSync(skillsDir).filter((dir) => !skipped.has(dir))
   const known = new Set(specs.map((spec) => spec.skillId))
   const knownTools = new Set(toolIds)
   for (const dir of dirs) {

@@ -41,7 +41,9 @@ describe('内核宿主生命周期', () => {
     )
     expect(desktopIds).toContain('transport-ipc')
     expect(desktopIds).toContain('transport-mcp')
-    expect(desktopIds).toContain('agent-character')
+    // 1127 I-08：`agent-character` 等 8 枚资产角色插件已摘出装配（改挂 `kind: skill` 角色 Skill 包），
+    // 桌面 profile 在 agents bundle 里的在册成员改由 `agent-runtime` 钉住。
+    expect(desktopIds).toContain('agent-runtime')
     expect(desktopIds).not.toContain('dev-hmr')
   })
   it('dev 与 mcp-only profile 只选择各自真实 bundle 成员', () => {
@@ -78,6 +80,10 @@ describe('内核宿主生命周期', () => {
       engine: false,
       mcp: false,
       agents: false,
+      plugins: true,
+      packages: false,
+      // 1127 I-01/I-10：`ctx.runs`（RunScheduler）是第 15 枚服务位；只装 infra 四件时不提供。
+      runs: false,
     })
     expect(running.issues).toEqual([])
 
@@ -116,6 +122,9 @@ describe('内核宿主生命周期', () => {
       engine: false,
       mcp: false,
       agents: false,
+      plugins: true,
+      packages: false,
+      runs: false, // 同上：半装配内核不提供 `ctx.runs`
     })
     await host.stop()
   })

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 智能体分派词表防漂移门禁（1095 c+ / 设计预览帧 12 的 C-09a–e；1102 迁到身份记录）。
+ * 智能体分派词表防漂移门禁（C-09a–e；1102 迁到身份记录）。
  *
- * 口径来源：`docs/design-preview/1094-会话输入区交互重构-设计预览.html` 帧 10（c+ 复算表 +
- * 60 条独占词清单）与帧 12 的 C-09/C-16。1102（1099 D-19）起词面的唯一声明点是
+ * 口径来源：`docs/DESIGN-LONG-TASK-SPEC.md` §2／§11（唯一 Agent 类目与 Skill 归类、词表门禁）、
+ * `docs/DESIGN-PRESET-SPEC.md` §18 与 1117 需求清单；词表规则以本脚本现文为准。1102（1099 D-19）起词面的唯一声明点是
  * `packages/harness-agent/src/identity.ts` 的 `AGENT_IDENTITY_RECORDS`，描述符经
  * `routingKeywords` 投影到渲染层；本脚本静态解析记录与投影快照，
  * **不 import 被测实现、不跨层引用、零新依赖**（与 `check-ai-constraints.mjs` 的 A-05 同一条规矩）。
@@ -16,12 +16,12 @@
  *   `AGENT_ROUTING_SHARED_WEAK_WORDS`；反向也校（登记为二级却只命中 1 份语料 = 无据降档；
  *   登记了却不在表里 = 死词条）。帧 10 删掉的 7 条属性类词（`AGENT_ROUTING_FORBIDDEN_WORDS`）不得回表。
  * - **C-09c** 溯源下限：每 preset ≥3 条「在自家语料出现且在其它语料都不出现」的独占词；
- *   帧 10 签字的 **60 条品类补齐候选必须逐条在表且逐条可溯源独占**；
- *   一级词条槽 ≥168（1098 R-01 增员后复算；1102 记录数未变；1117 I-02 可调集／族别退场后现读 186，算式见常量注释）。
+ *   1127（1119 B2）资产 8 枚塌为角色技能后，帧 10 签字的 60 条候选全部随资产侧退场（现读 0）；
+ *   一级词条槽 ≥42（7 枚专项预设 × 6 条独占词；原下限 168 随资产词表退场重定为 42）。
  *   例外登记：某词只命中 1 份语料、但命中的不是声明方（帧 10 把这类记为声明方的口语别名），
  *   本闸**只点数不判红**，交词表维护轮 Q-12 复核。
- * - **C-09d** 实测：18 句夹具（`packages/harness-agent/test/fixtures/agent-routing.json`，单一事实源）
- *   经本脚本自己实现的 R-a/R-b/R-c + 两级判据复算，必须 **误派 = 0、误回落 = 0、正确命中 = 12**，
+ * - **C-09d** 实测：4 句夹具（`packages/harness-agent/test/fixtures/agent-routing.json`，单一事实源）
+ *   经本脚本自己实现的 R-a/R-b/R-c + 两级判据复算，必须 **误派 = 0、误回落 = 0、正确命中 = 2**，
  *   且逐句结论与夹具登记的 `expect` 四元组一致；正例句逐条唯一一级命中（条数 == 身份记录条数）。
  * - **C-09e** 投影：夹具里的 `projection` 必须与身份记录的 `routingKeywords` 逐词/逐序深等；
  *   协议描述符保留 `sessionShape`／`routingKeywords` 两枚可选投影字段（`forms` 随 1114 形态轴退场），
@@ -56,34 +56,21 @@ const AGENT_DOC_DIR = join(ROOT, 'packages/harness-agent/agents')
 const PRESET_SRC_DIR = join(ROOT, 'packages/harness-agent/src/presets')
 const DATA_SRC_DIR = join(PRESET_SRC_DIR, 'data')
 
-/** 帧 10 的签字读数（18 句夹具的汇总指标） */
-const EXPECTED = { correct: 12, misroute: 0, misfall: 0 }
-/** C-09c 的下限（帧 10 的 c+ 签字读数，取「不低于」以免挡住合法补词） */
+/** 1127 重签后的夹具汇总指标（4 句：2 命中 + 2 回落；原帧 10 读数 12/0/0 随资产侧退场） */
+const EXPECTED = { correct: 2, misroute: 0, misfall: 0 }
+/** C-09c 的下限（每枚留守预设 ≥3 条可溯源独占词；7 枚 × 6 条 = 42 槽） */
 const TRACEABLE_FLOOR_PER_PRESET = 3
 /**
- * 1102：一级词条槽 = 表内全部词位 − 14 条二级弱词；1098 增员后实测 168（原下限 144）。
- * 1117 I-02 复算（可调集／族别两轴整面退场）：两轴是身份记录的声明位，不占 `routingKeywords` 词位，
- * 故本闸的取数不变——现读表内词位 200（记录字段 `object` 109 ＋ 字段 `context` 91，15 条记录复算）
- * − 弱词登记 14 = 本闸口径的一级词条槽 186，与开工基线 `04d23d5` 的同一算式读数逐字相同
- * （该盘亦为 200／14）。下限因此维持 168 不收紧：
- * 168→186 的差额来自 1098 之后的合法补词，把它钉进闸门属词表维护轮的口径，不混进本批退场。
+ * 1127（1119 B2）：资产 8 枚（原占 158 词位，含全部 14 条弱词）随记录退场；现盘只有 7 枚专项预设，
+ * 每枚 3 object + 3 context = 6 条独占词，表内词位 42，弱词 0 ⇒ 一级槽 42。
+ * 原下限 168 数学上不可能再满足，按现盘重定为 42（>0，可由 7×6 复算；判定强度下降已登记 E-14）。
  */
-const TIER1_SLOT_FLOOR = 168
+const TIER1_SLOT_FLOOR = 42
 /**
- * 帧 10 签字的 **60 条品类补齐独占词**（签字原文：「品类词补齐候选（60 条，逐词已复核合并语料
- * 命中数 < 2，并给出处路径）」）。这 60 条是 c+ 相对 base 的唯一增量，逐条钉住比钉总数更有用：
- * 总数可以用口语别名凑，逐条清单必须每一条都真在自家语料里。
+ * 帧 10 签字的 **60 条品类补齐独占词**（原 8 个资产 id 各 4～18 条）。1127 随资产 8 枚退场，
+ * 签字候选清零；常量保留为空表，让 C-09c 的逐条校验机制与 `!== 0` 断言仍可复算。
  */
-const SIGNED_CANDIDATES = {
-  'agent-character': '五官,角色设定,人物设定,服饰纹样',
-  'agent-scene': '陈设,标志性元素,世界观设定,组图',
-  'agent-monster': '辨识特征,习性,物种,体表,体型比例',
-  'agent-weapon': '道具设定,机括,刃面,握柄,铭文',
-  'agent-vehicle': '驾驶舱,挂载,武装,机甲,装甲,工业设计',
-  'agent-ecommerce': '卖点图,投放,平台档案,竖屏,连衣裙,智能手表,空气炸锅',
-  'agent-food': '套餐,器皿,菜名,断面,份量,质感特写,小碟,汤碗,竹笼蒸屉,小程序点餐,团购海报',
-  'agent-furniture': '床垫,抽屉,拉手,布艺,胡桃,藤编,封边,岩板,软包,硬装,纱帘,衣柜,高低床,吧凳,适老,社媒种草图,主卧,奶油风',
-}
+const SIGNED_CANDIDATES = {}
 
 const violations = []
 /** C-09c 的例外登记（只命中别家语料 1 份的口语别名），打印但不判红 */
@@ -483,8 +470,8 @@ for (const [presetId, list] of Object.entries(SIGNED_CANDIDATES)) {
     }
   }
 }
-if (signedCandidates !== 60) {
-  fail(shortName(IDENTITY_SRC), 'C-09c', `签字补齐清单本身读到 ${signedCandidates} 条，应为 60 条`)
+if (signedCandidates !== 0) {
+  fail(shortName(IDENTITY_SRC), 'C-09c', `签字补齐清单本身读到 ${signedCandidates} 条，应为 0 条（资产 8 枚已退场）`)
 }
 if (slotTotal - weakSlots < TIER1_SLOT_FLOOR) {
   fail(
@@ -579,8 +566,8 @@ function resolveMirror(text) {
 }
 
 const fixtures = Array.isArray(fixture.fixtures) ? fixture.fixtures : []
-if (fixtures.length !== 18) {
-  fail(shortName(FIXTURE_SRC), 'C-09d', `夹具解析到 ${fixtures.length} 句，应为 18 句（帧 10 的应命中 14 + 应待定 2 + 应回落 2）`)
+if (fixtures.length !== 4) {
+  fail(shortName(FIXTURE_SRC), 'C-09d', `夹具解析到 ${fixtures.length} 句，应为 4 句（1127 重签：2 命中 + 2 回落）`)
 }
 let correct = 0
 let misroute = 0
@@ -645,14 +632,14 @@ for (const [presetId, text] of Object.entries(positive)) {
 if (violations.length > 0) {
   console.error(`智能体词表门禁失败（${violations.length} 项）：`)
   for (const item of violations) console.error(`  - ${item}`)
-  console.error('\n判据出处：docs/design-preview/1094-会话输入区交互重构-设计预览.html 帧 10 / 帧 12（C-09a–e）。')
+  console.error('\n判据出处：docs/DESIGN-LONG-TASK-SPEC.md §2／§11、docs/DESIGN-PRESET-SPEC.md §18 与 1117 需求清单（C-09a–e；词表规则以本脚本现文为准）。')
   process.exit(1)
 }
 
 console.log(
   `智能体词表门禁通过：C-09a 身份记录 ${table.size} 条 / 预设目录包 ${packagePresets.size} 枚 ⇒ 清单派生；`
     + `C-09b 词条槽 ${slotTotal}（一级 ${slotTotal - weakSlots} + 二级 ${weakSlots}，弱词登记 ${weakWords.size} 条），黑名单 ${forbiddenWords.size} 条未回表；`
-    + `C-09c 签字补齐 ${signedCandidates}/60 条逐条可溯源独占；一级词条槽 ${slotTotal - weakSlots}（下限 ${TIER1_SLOT_FLOOR}）；`
+    + `C-09c 签字补齐 ${signedCandidates}/0 条（资产 8 枚退场）；一级词条槽 ${slotTotal - weakSlots}（下限 ${TIER1_SLOT_FLOOR}）；`
     + `严格可溯源独占 ${traceableTotal} 条 / 自家语料命中 ${ownCorpusTotal} 条（${[...traceableByPreset].map(([id, n]) => `${id.replace(/^agent-/, '')} ${n}`).join(' / ')}）；`
     + `C-09d ${fixtures.length} 句夹具正确命中 ${correct}（一级 ${tier1} / 二级 ${tier2}）、误派 ${misroute}、误回落 ${misfall}；${Object.keys(positive).length} 条正例唯一一级命中；`
     + 'C-09e 投影快照 == 身份记录（逐词/逐序），协议两枚投影字段在位、渲染层无本地词表。',

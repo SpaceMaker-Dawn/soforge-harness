@@ -12,9 +12,8 @@ import koKRWorkspace from '../../locales/ko-KR/workspace.json'
 /**
  * 1118 · 语言适配面由六语收敛为三语（zh-CN / en-US / ko-KR），其余档位后续需要时再补。
  *
- * 协议侧 `AppLocale` 仍是六值闭集（`packages/harness-protocol/**` 不在本批射程），故这里
- * **不再取别名**，而是显式收窄成本表：`isDesktopLocale` 随之按三语判定，读回历史档位
- * （老存档里的 `ja-JP` / `de-DE` / `zh-TW`）会落回 `zh-CN`，而不是拿到一枚没有词条的档位。
+ * 1127 起协议 `AppLocale` 也收窄为同三语；渲染层仍保留自有闭集与 `isDesktopLocale` 判定，
+ * 读回历史/越界档位会落回 `zh-CN`，而不是拿到一枚没有词条的档位。
  */
 export const desktopLocales = ['zh-CN', 'en-US', 'ko-KR'] as const
 export type DesktopLocale = (typeof desktopLocales)[number]
@@ -137,7 +136,7 @@ export function translate(
   return key
 }
 
-/** 刻意不走协议的 `isAppLocale`（那份闭集仍认六值）：否则历史存档档位会被判合法却取不到词条 */
+/** 渲染层自有闭集判定；与协议三值同集，但对历史存档/越界值按回落 `zh-CN` 处理。 */
 export function isDesktopLocale(value: string | null | undefined): value is DesktopLocale {
   return typeof value === 'string' && (desktopLocales as readonly string[]).includes(value)
 }

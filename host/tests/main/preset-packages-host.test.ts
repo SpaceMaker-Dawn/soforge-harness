@@ -40,26 +40,37 @@ function makeContext() {
   let executor:
     | {
       list(): { agents: Array<{ presetId: string; name: string; available: boolean; unavailableReason?: string; longTask?: unknown }> }
-      run(params: { presetId: string; input: Record<string, unknown> }, client: string): unknown
     }
     | undefined
+  let runs: { submit(params: { presetId: string; input: Record<string, unknown> }, client: string): unknown } | undefined
   const effects: Array<() => void> = []
   const audit = { write: vi.fn() }
+  const attached = new Map<string, unknown>()
   const context = {
     harness: { listSkills: vi.fn(async () => []), invoke: vi.fn() },
     llm: { complete: vi.fn() },
     auth: { currentUserId: () => 'user-1' },
     audit,
     models: undefined,
-    provide(_name: string, value: typeof executor) {
-      executor = value
+    // 1127（1119 B1）：agent-runtime 经 `ctx.packages.attach` 挂入预设 provider。
+    packages: {
+      attach(provider: { kind: string }) {
+        attached.set(provider.kind, provider)
+        return () => attached.delete(provider.kind)
+      },
+      reconcileAll: () => [],
+    },
+    // 1127（1119 B2-T1）：两缝按 name 分开记——目录读 runner，提交走调度器（ctx.runs）。
+    provide(name: string, value: unknown) {
+      if (name === 'runs') runs = value as typeof runs
+      else if (name === 'agents') executor = value as typeof executor
     },
     on() {},
     effect(fn: () => () => void) {
       effects.push(fn())
     },
   }
-  return { context, effects, audit, executor: () => executor! }
+  return { context, effects, audit, attached, executor: () => executor!, runs: () => runs! }
 }
 
 describe('NX-04 目录化预设包宿主接线', () => {
@@ -108,7 +119,7 @@ describe('NX-04 目录化预设包宿主接线', () => {
       logged.push(args.map(String).join(' '))
     })
 
-    const { context, executor } = makeContext()
+    const { context, effects, attached, executor, runs } = makeContext()
     const plugins = createAgentHostPlugins({
       db: { listAgentSettings: () => [] } as never,
       license: { requireAccess: () => ({ userId: 'user-1' }) },
@@ -118,6 +129,8 @@ describe('NX-04 目录化预设包宿主接线', () => {
     })
     plugins['agent-runtime']!.component.apply(context as never)
     plugins['agent-novelist']!.component.apply(context as never)
+    expect(attached.get('agent-preset'), '预设 provider 已 attach 到统一目录包服务').toBeTruthy()
+    expect(effects.length, 'attach/unregister 与执行器清理均挂在 ctx.effect').toBeGreaterThanOrEqual(3)
 
     const agents = executor().list().agents
     expect(agents.map((agent) => agent.presetId)).toEqual([
@@ -149,7 +162,7 @@ describe('NX-04 目录化预设包宿主接线', () => {
     // 运行入口拒绝不可用预设并带原因（不进入队列/会话锁）
     let rejected: unknown
     try {
-      executor().run({ presetId: 'agent-broken', input: { instruction: '写' } }, 'desktop')
+      runs().submit({ presetId: 'agent-broken', input: { instruction: '写' } }, 'desktop')
     } catch (error) {
       rejected = error
     }
@@ -193,4 +206,92 @@ describe('NX-04 目录化预设包宿主接线', () => {
     expect(selectSessionAgent, '不可用预设不得先写会话锁').not.toHaveBeenCalled()
     expect(run, '不可用预设不得触达执行器运行入口').not.toHaveBeenCalled()
   })
+  it('1127 收口 N-3：确认信任经宿主适配器落 presets.trust 行（归因键不在转写集内＝缺口在案）', () => {
+    const { provider, audit, view } = mountTrustPackage()
+    provider.confirmTrust('agent-exec', view.hash)
+    const rows = trustRows(audit)
+    expect(rows, '确认信任须恰好写一行 presets.trust').toHaveLength(1)
+    expect(rows[0]).toMatchObject({ client: 'desktop', tool: 'presets.trust', confirmation: 'allowed' })
+    expect(typeof rows[0]!.time, '行内须带宿主转写的时间戳').toBe('string')
+    // 归因缺口（验收 D-3／backlog §3）：provider 实发 presetId，宿主适配器只转写 HarnessAuditEntry
+    // 的四个在册键，行内指不回具体包。扩闭键需另行授权，本锁按现态钉住转写键集。
+    expect(Object.keys(rows[0]!).sort(), '宿主适配器只转写四键').toEqual(['client', 'confirmation', 'time', 'tool'])
+  })
+
+  it('1127 收口 N-3：撤销信任同通道写 denied 行，不因确认行在前而静默', () => {
+    const { provider, audit, view } = mountTrustPackage()
+    provider.confirmTrust('agent-exec', view.hash)
+    provider.revokeTrust('agent-exec')
+    const rows = trustRows(audit)
+    expect(rows, '确认与撤销各写一行').toHaveLength(2)
+    expect(rows[1]).toMatchObject({ client: 'desktop', tool: 'presets.trust', confirmation: 'denied' })
+  })
 })
+
+
+/** 1127 收口 N-3：只取 `presets.trust` 审计行（其余审计面不参与本断言）。 */
+function trustRows(audit: { write: ReturnType<typeof vi.fn> }): Array<Record<string, unknown>> {
+  return audit.write.mock.calls
+    .map((call: unknown[]) => call[0] as Record<string, unknown>)
+    .filter((entry) => entry.tool === 'presets.trust')
+}
+
+/**
+ * 1127 收口 N-3：挂一个含可执行内容的目录预设包，返回 provider／宿主审计替身／包视图。
+ * 走真实宿主适配器（`harness-agent-host.ts` 的 `audit` 回调），断的是转写腿而非包层发射腿——
+ * 包层已带 presetId 的断言见 `packages/harness-agent/test/preset-fs.test.ts`。
+ */
+function mountTrustPackage() {
+  const base = tempDir()
+  const project = join(base, 'presets')
+  mkdirSync(project, { recursive: true })
+  const dir = join(project, 'agent-exec')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'AGENT.md'),
+    [
+      '---',
+      'kind: agent',
+      'id: agent-exec',
+      'name: 可执行预设',
+      'description: 含脚本的目录化预设包',
+      'version: 1.0.0',
+      'sessionShape: plan',
+      '---',
+      '',
+      '# agent-exec',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  writeFileSync(join(dir, 'run.py'), 'print("hi")\n', 'utf8')
+  const statePath = join(base, 'preset-packages.json')
+  writeFileSync(
+    statePath,
+    JSON.stringify({
+      version: 1,
+      roots: { project: { enabled: true }, custom: { enabled: false }, user: { enabled: false } },
+      packages: {},
+    }),
+    'utf8',
+  )
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const { context, audit, attached } = makeContext()
+  const plugins = createAgentHostPlugins({
+    db: { listAgentSettings: () => [] } as never,
+    license: { requireAccess: () => ({ userId: 'user-1' }) },
+    broadcastStep: vi.fn(),
+    presetRoots: { project, custom: join(base, 'custom'), user: join(base, 'user') },
+    presetStatePath: statePath,
+  })
+  plugins['agent-runtime']!.component.apply(context as never)
+  const provider = attached.get('agent-preset') as unknown as {
+    list(): Array<{ id: string; hash: string; executable: boolean; trusted: boolean }>
+    confirmTrust(id: string, hash: string): unknown
+    revokeTrust(id: string): unknown
+  }
+  const view = provider.list().find((entry) => entry.id === 'agent-exec')
+  expect(view, '目录包须被扫到').toBeTruthy()
+  expect(view!.executable, '含 run.py 的包按可执行内容对待').toBe(true)
+  return { provider, audit, view: view! }
+}

@@ -94,7 +94,7 @@ export function AuthTierMenu({ state, running }: AuthTierMenuProps) {
                   </svg>
                 )}
                 <b>{t(row.labelKey)}</b>
-                {/* D-16-01：说明行改两行折行后仍可能截断（de-DE 最长句需 4 行）⇒ 全文进 `title`，零新键 */}
+                {/* D-16-01：说明行改两行折行后仍可能截断（在册三语里 en-US 最长句 220 字、需 4 行以上）⇒ 全文进 `title`，零新键 */}
                 <small title={t(row.descKey)}>{t(row.descKey)}</small>
                 {selected && (
                   <svg className="icon auth-tier-check" aria-hidden="true" data-testid="auth-tier-current">

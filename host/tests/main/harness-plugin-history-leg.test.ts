@@ -73,8 +73,24 @@ describe('1114 I-05：装配链三段落点的现文锁', () => {
     const lines = source('host/src/main/index.ts')
     const at = lines.findIndex((entry) => entry.includes('agent: appConfig.agent,'))
     expect(at, '生产装配没传 agent 段：宿主拿到的永远是内置默认').toBeGreaterThan(-1)
-    const block = lines.slice(at - 40, at + 1).join('\n')
-    expect(block).toContain('createHarnessPlugins(')
+    const call = lines.findIndex((entry) => entry.includes('createHarnessPlugins('))
+    expect(call, '生产装配不再调用 createHarnessPlugins：agent 段无处可传').toBeGreaterThan(-1)
+    // 1127 改签：原判据取 `at - 40` 的固定行窗口，装配入参一增（如 presetRoots 三根）就把调用行挤出窗口
+    // ⇒ 换成从调用开括号按括号深度回扫，agent 段必须落在这次调用的实参区间内（不再随行数漂移）。
+    let depth = 0
+    let end = -1
+    for (let i = call; i < lines.length; i += 1) {
+      for (const ch of lines[i]) {
+        if (ch === '(') depth += 1
+        else if (ch === ')') depth -= 1
+      }
+      if (depth <= 0) {
+        end = i
+        break
+      }
+    }
+    expect(end, 'createHarnessPlugins 调用的括号未闭合：现文锁需换锚').toBeGreaterThan(-1)
+    expect(at > call && at <= end, 'agent 段不在 createHarnessPlugins 的实参区间里').toBe(true)
   })
 
   it('harness-plugins.ts 只在配置在场时解析并转发', () => {

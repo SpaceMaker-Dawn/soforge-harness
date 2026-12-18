@@ -280,6 +280,11 @@ export interface SessionLongTaskUnit {
   key: string
   title: string
   status: SessionLongTaskUnitStatus
+  /**
+   * 该单元的一句话结论（只增可选）：`unit` 事件带非空 `conclusion` 时写入，
+   * 后续事件缺键／空串／纯空白时保留旧值；从未提供时不写键（不伪造、不占位）。
+   */
+  conclusion?: string
 }
 
 /**
@@ -598,9 +603,17 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
           ? existing.status
           : incomingStatus
         const title = textOf(payload.title) || existing?.title || ''
+        const incomingConclusion = textOf(payload.conclusion).trim()
+        const conclusion = incomingConclusion || existing?.conclusion
+        const nextUnit: SessionLongTaskUnit = {
+          key,
+          title,
+          status,
+          ...(conclusion ? { conclusion } : {}),
+        }
         const units = existing
-          ? longTask.units.map((unit) => (unit.key === key ? { ...unit, title, status } : unit))
-          : [...longTask.units, { key, title, status }]
+          ? longTask.units.map((unit) => (unit.key === key ? nextUnit : unit))
+          : [...longTask.units, nextUnit]
         longTask = {
           known: true,
           units,

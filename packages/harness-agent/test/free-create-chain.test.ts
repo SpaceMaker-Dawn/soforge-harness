@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AgentRunInput, AgentStepSnapshot } from '@soforge/harness-protocol'
-import { AgentExecutor } from '../src/executor.ts'
+import type { RunScheduler } from '../src/run-scheduler.ts'
+import { schedulerOf } from './run-runtime.ts'
 import { AgentRegistry } from '../src/registry.ts'
 import {
   parseFreeCreateSuggestion,
@@ -25,7 +26,7 @@ import * as barrel from '../src/index.ts'
  * 1126：`agent-artist` 并链改走 `runAgentLoop`，本链不再由在册预设命中——本文件改用自造夹具预设
  * （`sessionShape: 'free-create'`）驱动休眠链，不再 import `artistPreset`；
  * 直接驱动 `runFreeCreateChain` 验证五步协议与建议卡解析；
- * 经 `AgentExecutor` 验证确认门的放行／拒绝／取消／无等待门拒绝与排队拉起。
+ * 经 `RunScheduler`（真 `AgentExecutor` 执行体）验证确认门的放行／拒绝／取消／无等待门拒绝与排队拉起。
  */
 
 const USER = 'user-1'
@@ -208,10 +209,10 @@ function makeChainRun(gateway: AgentGateway, overrides: Partial<FreeCreateChainO
   return { options, emitted, persisted }
 }
 
-function makeExecutor(gateway: AgentGateway): AgentExecutor {
+function makeScheduler(gateway: AgentGateway): RunScheduler {
   const registry = new AgentRegistry()
   registry.registerSource({ list: () => [freeCreateFixture] })
-  return new AgentExecutor({ gateway, registry, policy: allowPolicy })
+  return schedulerOf(gateway, registry, allowPolicy)
 }
 
 async function waitFor(predicate: () => boolean, label: string): Promise<void> {
@@ -542,19 +543,19 @@ test('休眠链夹具五步与包导出：analyze/confirm/generate/revise/archiv
 
 test('执行器确认门：approve 放行后继续到 succeeded，审计含 agents.run.settled', async () => {
   const { gateway, calls } = makeGateway()
-  const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
-  await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
-  const waiting = executor.getRun(run.agentRunId)
+  const executor = makeScheduler(gateway)
+  const run = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
+  await waitFor(() => executor.get(USER, run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
+  const waiting = executor.get(USER, run.agentRunId)
   const gateStep = waiting.steps.find((step) => step.key === 'confirm')
   assert.equal(gateStep?.status, 'running')
   assert.ok(gateStep?.output && (gateStep.output as { suggestion?: unknown }).suggestion)
   assert.equal(calls.tools.length, 0)
 
-  const approved = await executor.confirmGate(run.agentRunId, 'approve')
+  const approved = await executor.confirm(USER, run.agentRunId, 'approve')
   assert.equal(approved.status, 'awaiting-confirmation')
-  await waitFor(() => executor.getRun(run.agentRunId).status === 'succeeded', '运行完成')
-  const final = executor.getRun(run.agentRunId)
+  await waitFor(() => executor.get(USER, run.agentRunId).status === 'succeeded', '运行完成')
+  const final = executor.get(USER, run.agentRunId)
   assert.deepEqual(final.steps.map((step) => step.key), ['analyze', 'confirm', 'generate', 'revise', 'archive'])
   assert.deepEqual(final.steps.map((step) => step.status), ['succeeded', 'succeeded', 'succeeded', 'skipped', 'succeeded'])
   assert.equal(final.steps.some((step) => 'turnIndex' in step || 'callIndex' in step), false)
@@ -567,16 +568,16 @@ test('执行器确认门：approve 放行后继续到 succeeded，审计含 agen
 
 test('执行器确认门：reject 后无 generate 步、状态 cancelled、审计含 agents.run.cancel，confirm 不写 failed', async () => {
   const { gateway, calls } = makeGateway()
-  const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
-  await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
-  const rejected = await executor.confirmGate(run.agentRunId, 'reject')
+  const executor = makeScheduler(gateway)
+  const run = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
+  await waitFor(() => executor.get(USER, run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
+  const rejected = await executor.confirm(USER, run.agentRunId, 'reject')
   assert.equal(rejected.status, 'cancelled')
   await waitFor(
     () => calls.audits.some((entry) => entry.action === 'agents.run.settled' && entry.agentRunId === run.agentRunId),
     '拒绝后收尾审计',
   )
-  const final = executor.getRun(run.agentRunId)
+  const final = executor.get(USER, run.agentRunId)
   assert.equal(final.status, 'cancelled')
   assert.equal(final.error, undefined)
   assert.deepEqual(final.steps.map((step) => step.key), ['analyze', 'confirm'])
@@ -595,16 +596,16 @@ test('执行器确认门：reject 后无 generate 步、状态 cancelled、审�
 
 test('执行器确认门：等待中 cancelRun 同口径（无 generate、cancelled、agents.run.cancel）', async () => {
   const { gateway, calls } = makeGateway()
-  const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
-  await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
-  const cancelled = await executor.cancelRun(run.agentRunId)
+  const executor = makeScheduler(gateway)
+  const run = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
+  await waitFor(() => executor.get(USER, run.agentRunId).status === 'awaiting-confirmation', '进入等待确认')
+  const cancelled = await executor.cancel(USER, run.agentRunId)
   assert.equal(cancelled.status, 'cancelled')
   await waitFor(
     () => calls.audits.some((entry) => entry.action === 'agents.run.settled' && entry.agentRunId === run.agentRunId),
     '取消后收尾审计',
   )
-  const final = executor.getRun(run.agentRunId)
+  const final = executor.get(USER, run.agentRunId)
   assert.equal(final.status, 'cancelled')
   assert.equal(final.error, undefined)
   assert.equal(final.steps.some((step) => step.key === 'generate'), false)
@@ -618,7 +619,7 @@ test('执行器确认门：等待中 cancelRun 同口径（无 generate、cancel
 
 test('执行器确认门竞态：analyze 成功后、进入确认门前 cancelRun → 不写 awaiting-confirmation、无 generate、终态 cancelled', async () => {
   const { gateway, calls } = makeGateway()
-  const executor = makeExecutor(gateway)
+  const executor = makeScheduler(gateway)
   const persisted: { status: string; steps: string[] }[] = []
   gateway.persistRun = async (record) => {
     persisted.push({
@@ -628,14 +629,14 @@ test('执行器确认门竞态：analyze 成功后、进入确认门前 cancelRu
   }
   const baseOnStep = gateway.onStep
   let cancelled: Promise<unknown> | undefined
-  const run = executor.run(
+  const run = executor.submit(
     { presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } },
     'desktop',
   )
   gateway.onStep = (agentRunId, step) => {
     baseOnStep?.(agentRunId, step)
     if (step.key === 'analyze' && step.status === 'succeeded') {
-      cancelled = executor.cancelRun(run.agentRunId)
+      cancelled = executor.cancel(USER, run.agentRunId)
     }
   }
   await waitFor(
@@ -646,7 +647,7 @@ test('执行器确认门竞态：analyze 成功后、进入确认门前 cancelRu
     '取消后收尾审计',
   )
   await cancelled
-  const final = executor.getRun(run.agentRunId)
+  const final = executor.get(USER, run.agentRunId)
   assert.equal(final.status, 'cancelled')
   assert.equal(final.error, undefined)
   assert.equal(final.steps.some((step) => step.key === 'confirm'), false)
@@ -673,7 +674,7 @@ test('执行器确认门竞态：analyze 成功后、进入确认门前 cancelRu
   assert.equal(persisted.some((item) => item.status === 'awaiting-confirmation'), false)
   assert.equal(persisted.at(-1)?.status, 'cancelled')
   await assert.rejects(
-    () => executor.confirmGate(run.agentRunId, 'approve'),
+    () => executor.confirm(USER, run.agentRunId, 'approve'),
     (error: unknown) => error instanceof AgentError && error.code === 'invalid_arguments',
   )
 })
@@ -685,39 +686,39 @@ test('执行器确认门：无等待门 confirmGate 抛 invalid_arguments（消�
         signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true })
       }),
   })
-  const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
-  await waitFor(() => executor.getRun(run.agentRunId).status === 'running', '运行中未到确认门')
+  const executor = makeScheduler(gateway)
+  const run = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
+  await waitFor(() => executor.get(USER, run.agentRunId).status === 'running', '运行中未到确认门')
   await assert.rejects(
-    () => executor.confirmGate(run.agentRunId, 'approve'),
+    () => executor.confirm(USER, run.agentRunId, 'approve'),
     (error: unknown) =>
       error instanceof AgentError &&
       error.code === 'invalid_arguments' &&
       error.message === '自主循环运行没有等待中的确认步骤',
   )
-  await executor.cancelRun(run.agentRunId)
+  await executor.cancel(USER, run.agentRunId)
 })
 
 test('执行器排队：等待确认占用并发槽，放行后同账号排队运行被拉起', async () => {
   const { gateway, calls } = makeGateway()
-  const executor = makeExecutor(gateway)
-  const first = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第一张' } }, 'desktop')
-  await waitFor(() => executor.getRun(first.agentRunId).status === 'awaiting-confirmation', '首个运行进入等待确认')
-  const second = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第二张' } }, 'desktop')
+  const executor = makeScheduler(gateway)
+  const first = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第一张' } }, 'desktop')
+  await waitFor(() => executor.get(USER, first.agentRunId).status === 'awaiting-confirmation', '首个运行进入等待确认')
+  const second = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第二张' } }, 'desktop')
   assert.equal(second.status, 'queued')
-  assert.equal(executor.getRun(second.agentRunId).status, 'queued')
-  assert.equal(executor.getRun(second.agentRunId).queuePosition, 1)
+  assert.equal(executor.get(USER, second.agentRunId).status, 'queued')
+  assert.equal(executor.get(USER, second.agentRunId).queuePosition, 1)
   assert.equal(calls.llm, 1)
 
-  await executor.confirmGate(first.agentRunId, 'approve')
-  await waitFor(() => executor.getRun(first.agentRunId).status === 'succeeded', '首个运行完成')
-  await waitFor(() => executor.getRun(second.agentRunId).status === 'awaiting-confirmation', '第二个运行被拉起')
+  await executor.confirm(USER, first.agentRunId, 'approve')
+  await waitFor(() => executor.get(USER, first.agentRunId).status === 'succeeded', '首个运行完成')
+  await waitFor(() => executor.get(USER, second.agentRunId).status === 'awaiting-confirmation', '第二个运行被拉起')
   assert.equal(calls.llm, 2)
   const t2iForSecond = calls.tools.filter(
     (call) => call.name === T2I_TOOL && call.token.agentRunId === second.agentRunId,
   )
   assert.equal(t2iForSecond.length, 0)
-  await executor.cancelRun(second.agentRunId)
+  await executor.cancel(USER, second.agentRunId)
   await waitFor(
     () => calls.audits.some((entry) => entry.action === 'agents.run.settled' && entry.agentRunId === second.agentRunId),
     '第二个运行取消收尾',
@@ -726,16 +727,16 @@ test('执行器排队：等待确认占用并发槽，放行后同账号排队�
 
 test('执行器排队：等待中取消后同账号排队运行被拉起', async () => {
   const { gateway, calls } = makeGateway()
-  const executor = makeExecutor(gateway)
-  const first = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第一张' } }, 'desktop')
-  await waitFor(() => executor.getRun(first.agentRunId).status === 'awaiting-confirmation', '首个运行进入等待确认')
-  const second = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第二张' } }, 'desktop')
+  const executor = makeScheduler(gateway)
+  const first = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第一张' } }, 'desktop')
+  await waitFor(() => executor.get(USER, first.agentRunId).status === 'awaiting-confirmation', '首个运行进入等待确认')
+  const second = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '第二张' } }, 'desktop')
   assert.equal(second.status, 'queued')
-  const cancelled = await executor.cancelRun(first.agentRunId)
+  const cancelled = await executor.cancel(USER, first.agentRunId)
   assert.equal(cancelled.status, 'cancelled')
-  await waitFor(() => executor.getRun(second.agentRunId).status === 'awaiting-confirmation', '取消后第二个运行被拉起')
+  await waitFor(() => executor.get(USER, second.agentRunId).status === 'awaiting-confirmation', '取消后第二个运行被拉起')
   assert.equal(calls.tools.some((call) => call.name === T2I_TOOL), false)
-  await executor.cancelRun(second.agentRunId)
+  await executor.cancel(USER, second.agentRunId)
   await waitFor(
     () => calls.audits.some((entry) => entry.action === 'agents.run.settled' && entry.agentRunId === first.agentRunId),
     '首个运行取消收尾',
@@ -748,7 +749,7 @@ test('执行器排队：等待中取消后同账号排队运行被拉起', async
 
 /**
  * 1114 D-13：流式射程覆盖**两条执行链**。上面的既有用例只驱动 `runFreeCreateChain` 本身，
- * 不证明这枚出口在生产路径上挂着——`agent-artist` 是经 `AgentExecutor` 起运行的，完整一条腿是
+ * 不证明这枚出口在生产路径上挂着——`agent-artist` 是经 `RunScheduler` 调 `AgentExecutor` 起运行的，完整一条腿是
  * 「链 → 执行器注入的 emitToken → gateway.onToken」，所以下面这组的读数一律从网关的 `onToken`
  * 出口取、运行一律由执行器发起（只测循环链不证 `agent-artist` 挂上）。
  */
@@ -758,16 +759,16 @@ test('1114 D-13：自由创作链的分析步增量经执行器抵达网关出�
   const { gateway, pushed, writes } = makeGateway({
     deltas: chunks.map((text) => ({ channel: 'content' as const, text })),
   })
-  const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
-  await waitFor(() => executor.getRun(run.agentRunId).status === 'awaiting-confirmation', '自由创作链进入确认门')
-  const analyze = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!
+  const executor = makeScheduler(gateway)
+  const run = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
+  await waitFor(() => executor.get(USER, run.agentRunId).status === 'awaiting-confirmation', '自由创作链进入确认门')
+  const analyze = executor.get(USER, run.agentRunId).steps.find((step) => step.key === 'analyze')!
   assert.deepEqual(pushed.map((frame) => frame.channel), ['content', 'content', 'content'])
   assert.equal(new Set(pushed.map((frame) => frame.stepId)).size, 1, '一轮补全的增量只属于一枚步骤')
   assert.equal(pushed[0]!.stepId, analyze.stepId)
   assert.equal(pushed.map((frame) => frame.text).join(''), json)
   assert.equal(writes.get(analyze.stepId), 2, '落库只有开步与结算两次，推送帧不得追加')
-  await executor.cancelRun(run.agentRunId)
+  await executor.cancel(USER, run.agentRunId)
 })
 
 test('1114 D-06：自由创作链的正文道与推理道分开送达，推理帧不并进正文', async () => {
@@ -777,21 +778,21 @@ test('1114 D-06：自由创作链的正文道与推理道分开送达，推理�
       { channel: 'content', text: '{"positive": "雪夜城门' },
     ],
   })
-  const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
+  const executor = makeScheduler(gateway)
+  const run = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => pushed.length === 2, '两帧各按道推送')
   assert.deepEqual(pushed.map((frame) => `${frame.channel}:${frame.text}`), [
     'reasoning:先定机位与冷调',
     'content:{"positive": "雪夜城门',
   ])
-  const analyze = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!
+  const analyze = executor.get(USER, run.agentRunId).steps.find((step) => step.key === 'analyze')!
   // 结算正文取网关的返回体而非推送帧的拼接：半截 content 帧不得污染建议卡
   assert.equal(
     (analyze.output as { suggestion?: { positive?: string } }).suggestion?.positive,
     '雪夜城门高落差俯视图，蓝灰冷调，电影感体积光',
   )
   assert.equal((analyze.output as { reasoning?: string }).reasoning, '先定机位与冷调')
-  await executor.cancelRun(run.agentRunId)
+  await executor.cancel(USER, run.agentRunId)
 })
 
 test('1114 R-05／R-12：自由创作链的推理原文与残缺标记随结算落盘，缺席即不写键', async () => {
@@ -850,15 +851,15 @@ test('1114 AC-18：自由创作链在半截之后取消，已推送的正文随 
       })
     },
   })
-  const executor = makeExecutor(gateway)
-  const run = executor.run({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
+  const executor = makeScheduler(gateway)
+  const run = executor.submit({ presetId: FREE_CREATE_PRESET_ID, input: {instruction: '雪夜城门' } }, 'desktop')
   await waitFor(() => pushed.length > 0, '分析步推送了半截正文')
-  const analyzeStepId = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!.stepId
-  await executor.cancelRun(run.agentRunId)
+  const analyzeStepId = executor.get(USER, run.agentRunId).steps.find((step) => step.key === 'analyze')!.stepId
+  await executor.cancel(USER, run.agentRunId)
   // 取消路径会把在途步骤就地改成 cancelled，「状态已是 cancelled」不证明 catch 分支的补写发生过——
   // 判据取第二次落库（开步 + 半截正文结算写），否则这条用例随时序抖动
   await waitFor(() => writes.get(analyzeStepId) === 2, '分析步随取消补写了半截正文')
-  const analyze = executor.getRun(run.agentRunId).steps.find((step) => step.key === 'analyze')!
+  const analyze = executor.get(USER, run.agentRunId).steps.find((step) => step.key === 'analyze')!
   assert.equal(analyze.status, 'cancelled')
   assert.equal((analyze.output as { text?: string }).text, half)
   assert.equal((analyze.output as { incomplete?: boolean }).incomplete, true)

@@ -205,9 +205,12 @@ describe('1093 I-06 agents:run：带会话归属的运行先绑定，异值不�
     const services = {
       db,
       authStore: { currentUserId: () => USER },
-      agents: () => ({
-        run: (params: { presetId: string }) => {
-          runs.push(params.presetId)
+      // 1127（1119 B2-T1）：`agents:run` 的提交腿已迁到 `ctx.runs`（RunScheduler），目录面仍读 runner。
+      // 夹具只复刻被断的那一跳（记下 presetId、回同形快照）；排队/占槽/限流/确认门归 runs 自己的套件。
+      agents: () => ({}),
+      runs: () => ({
+        submit: (request: { presetId: string }) => {
+          runs.push(request.presetId)
           return { agentRunId: 'run-1', status: 'queued' }
         },
       }),
