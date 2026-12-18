@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,8 @@ vi.mock('electron', () => ({
 }))
 
 import { createAgentHostPlugins } from '@host/main/harness-agent-host'
+import { createInfrastructurePlugins } from '@host/main/harness-bindings'
+import { HarnessAuditStore } from '@host/main/audit-store'
 import { registerAgentIpc } from '@host/main/bindings/ipc/agent-ipc'
 import { IPC } from '@soforge/harness-protocol'
 
@@ -206,25 +208,97 @@ describe('NX-04 目录化预设包宿主接线', () => {
     expect(selectSessionAgent, '不可用预设不得先写会话锁').not.toHaveBeenCalled()
     expect(run, '不可用预设不得触达执行器运行入口').not.toHaveBeenCalled()
   })
-  it('1127 收口 N-3：确认信任经宿主适配器落 presets.trust 行（归因键不在转写集内＝缺口在案）', () => {
+  it('1127 C 档：确认信任经宿主适配器落 presets.trust 行，行内带 `presetId` 归因', () => {
     const { provider, audit, view } = mountTrustPackage()
     provider.confirmTrust('agent-exec', view.hash)
     const rows = trustRows(audit)
     expect(rows, '确认信任须恰好写一行 presets.trust').toHaveLength(1)
-    expect(rows[0]).toMatchObject({ client: 'desktop', tool: 'presets.trust', confirmation: 'allowed' })
+    expect(rows[0]).toMatchObject({ client: 'desktop', tool: 'presets.trust', confirmation: 'allowed', presetId: 'agent-exec' })
     expect(typeof rows[0]!.time, '行内须带宿主转写的时间戳').toBe('string')
-    // 归因缺口（验收 D-3／backlog §3）：provider 实发 presetId，宿主适配器只转写 HarnessAuditEntry
-    // 的四个在册键，行内指不回具体包。扩闭键需另行授权，本锁按现态钉住转写键集。
-    expect(Object.keys(rows[0]!).sort(), '宿主适配器只转写四键').toEqual(['client', 'confirmation', 'time', 'tool'])
+    // 原 N-3 的四键锁（「扩闭键需另行授权」）已随用户拍板 C 档翻正：`HarnessAuditEntry` 现含
+    // 可选 `presetId`，适配器转写五键。键集锁继续留着——自由文本位或多转写键出现即红。
+    expect(Object.keys(rows[0]!).sort(), '宿主适配器转写五键（含归因位）').toEqual(['client', 'confirmation', 'presetId', 'time', 'tool'])
   })
 
-  it('1127 收口 N-3：撤销信任同通道写 denied 行，不因确认行在前而静默', () => {
+  it('1127 C 档：撤销信任同通道写 denied 行，不因确认行在前而静默', () => {
     const { provider, audit, view } = mountTrustPackage()
     provider.confirmTrust('agent-exec', view.hash)
     provider.revokeTrust('agent-exec')
     const rows = trustRows(audit)
     expect(rows, '确认与撤销各写一行').toHaveLength(2)
+    // 归因位只在 case 甲断一次：确认与撤销走适配器里**同一条转写语句**，两处都断会让同一注入
+    // 出两枚红（评审纪律要求「去掉转写那一行⇒恰 1 红」）；包层对两条行的发射面见
+    // `packages/harness-agent/test/preset-fs.test.ts:239`（逐键 `deepEqual`）。
     expect(rows[1]).toMatchObject({ client: 'desktop', tool: 'presets.trust', confirmation: 'denied' })
+  })
+
+  /**
+   * 1127 C 档 · 落盘腿（`host/src/main/audit-store.ts` 的逐键白名单）：
+   * ① 带归因位的条目要真落进 JSONL；② 现网历史行没有该键——缺键既不许报错，也不许被写成空串
+   * （否则旧行与新行在同一个键上形状不同，按键存在性判定的消费方会读假值）。
+   */
+  it('1127 C 档：落盘白名单转写 `presetId`，缺该键的历史行形状不变', () => {
+    const dir = tempDir()
+    const store = new HarnessAuditStore(dir, () => [])
+    store.audit({
+      time: '2026-12-18T00:00:00.000Z',
+      client: 'desktop',
+      tool: 'presets.trust',
+      presetId: 'agent-exec',
+      confirmation: 'allowed',
+    })
+    store.audit({
+      time: '2026-11-27T00:00:00.000Z',
+      client: 'desktop',
+      tool: 'presets.trust',
+      confirmation: 'denied',
+    })
+    const lines = readFileSync(join(dir, 'harness-audit.jsonl'), 'utf8')
+      .trimEnd()
+      .split(/\r?\n/)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(lines, '两条审计行都须可解析（缺键旧行不得炸读侧）').toHaveLength(2)
+    expect(lines[0]!.presetId, '带归因位时逐键白名单须转写该键').toBe('agent-exec')
+    expect(Object.keys(lines[1]!).sort(), '缺键的历史行不得被补成空串键').toEqual(['client', 'confirmation', 'time', 'tool'])
+  })
+
+  /**
+   * 1127 C 档 · 第三腿（`host/src/main/harness-bindings.ts` 的 `toAppEntry`：`audit-jsonl` 插件把
+   * core 条目转成 runtime 条目）。生产写链上的三处逐键转写至此全部列出 `presetId`，真机
+   * `harness-audit.jsonl` 行才真能指回具体包。原「残余缺口锁」随该腿落码翻正为正向五键锁；
+   * 同例继续钉住缺键形状——该腿按 `=== undefined ? {} : {…}` 条件转写，历史行不得被补成空串键。
+   */
+  it('1127 C 档：`audit-jsonl` 插件腿转写 `presetId`，缺该键不补空串键', () => {
+    const rows: Array<Record<string, unknown>> = []
+    const plugins = createInfrastructurePlugins({
+      db: {},
+      authStore: {},
+      license: {},
+      auditStore: { audit: (entry) => rows.push(entry as Record<string, unknown>), auditRequired: (entry) => rows.push(entry as Record<string, unknown>) },
+      confirm: async () => ({}),
+    } as never)
+    let service: { write(entry: Record<string, unknown>): void } | undefined
+    plugins['audit-jsonl']!.component.apply({
+      provide: (_name: string, value: unknown) => {
+        service = value as typeof service
+      },
+    } as never)
+    service!.write({
+      time: '2026-12-18T00:00:00.000Z',
+      client: 'desktop',
+      tool: 'presets.trust',
+      presetId: 'agent-exec',
+      confirmation: 'allowed',
+    })
+    service!.write({
+      time: '2026-11-27T00:00:00.000Z',
+      client: 'desktop',
+      tool: 'presets.trust',
+      confirmation: 'denied',
+    })
+    expect(rows, 'audit 服务写一条即转写一条').toHaveLength(2)
+    expect(Object.keys(rows[0]!).sort(), '该腿须转写 presetId（三腿闭环）').toEqual(['client', 'confirmation', 'presetId', 'time', 'tool'])
+    expect(Object.keys(rows[1]!).sort(), '缺该键的历史行不得被补成空串键').toEqual(['client', 'confirmation', 'time', 'tool'])
   })
 })
 

@@ -96,6 +96,8 @@ function toAppEntry(entry: HarnessAuditEntry): AppAuditEntry {
     client: entry.client,
     tool: entry.tool,
     ...(entry.skillId === undefined ? {} : { skillId: entry.skillId }),
+    // 1127 C 档：预设归因位与其余可选键同形制——缺键不写空串，历史行形状保持不变。
+    ...(entry.presetId === undefined ? {} : { presetId: entry.presetId }),
     ...(entry.runId === undefined ? {} : { runId: entry.runId }),
     ...(entry.confirmation === undefined ? {} : { confirmation: entry.confirmation }),
     ...(entry.status === undefined ? {} : { status: entry.status }),

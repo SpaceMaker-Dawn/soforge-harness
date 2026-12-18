@@ -22,6 +22,8 @@ export interface HarnessAuditEntry {
   client: string
   tool: string
   skillId?: string
+  /** 1127 C 档：目录化预设包的归因位（`presets.trust` 行）；可选——历史审计行没有该键。 */
+  presetId?: string
   runId?: string
   confirmation?: 'allowed' | 'denied'
   status?: HarnessRunStatus

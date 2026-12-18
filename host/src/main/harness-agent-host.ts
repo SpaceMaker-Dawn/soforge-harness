@@ -795,6 +795,7 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
                   time: entry.time,
                   client: entry.client,
                   tool: entry.tool,
+                  presetId: entry.presetId,
                   confirmation: entry.confirmation,
                 })
               },

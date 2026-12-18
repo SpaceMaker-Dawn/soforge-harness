@@ -48,6 +48,7 @@ export class HarnessAuditStore {
       tool: clean(entry.tool),
     }
     if (entry.skillId) record.skillId = clean(entry.skillId)
+    if (entry.presetId) record.presetId = clean(entry.presetId)
     if (entry.runId) record.runId = clean(entry.runId)
     if (entry.confirmation) record.confirmation = clean(entry.confirmation) as HarnessAuditEntry['confirmation']
     if (entry.status) record.status = clean(entry.status) as HarnessAuditEntry['status']
