@@ -132,6 +132,7 @@ const bridge: DesktopBridge = {
   sessionProjection: (userId, sessionId) => ipcRenderer.invoke(IPC.sessionProjection, userId, sessionId),
   sessionPlanSet: (userId, input) => ipcRenderer.invoke(IPC.sessionPlanSet, userId, input),
   workspaceSaveOutput: (args) => ipcRenderer.invoke(IPC.workspaceSaveOutput, args),
+  workspaceSaveExternal: (args) => ipcRenderer.invoke(IPC.workspaceSaveExternal, args),
   skillList: (userId) => ipcRenderer.invoke(IPC.skillList, userId),
   skillPut: (userId, skill) => ipcRenderer.invoke(IPC.skillPut, userId, skill),
   skillListCustom: (userId) => ipcRenderer.invoke(IPC.skillListCustom, userId),

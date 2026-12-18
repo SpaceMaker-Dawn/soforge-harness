@@ -11,6 +11,11 @@ export type DesktopErrorCode =
   | 'skill-missing'
   | 'plugin-invalid'
   | 'plugin-failed'
+  /**
+   * 1128 R-06：工作区边界拒绝。宿主 `WorkspaceBoundaryError.code` 逐字穿过 IPC 信封，
+   * 故这里必须与宿主字面完全一致（snake 族随宿主，不套本表其余成员的 kebab 形制）。
+   */
+  | 'workspace_escape'
   | 'unknown'
 
 export class DesktopError extends Error {

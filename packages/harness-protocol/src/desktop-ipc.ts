@@ -32,6 +32,7 @@ import type {
   SaveImageEntry,
   SaveImagesResult,
   ThumbnailPutResult,
+  WorkspaceExternalSaveResult,
   WorkspaceOutputSaved,
 } from './desktop-types'
 
@@ -44,6 +45,7 @@ export type {
   SaveImageEntry,
   SaveImagesResult,
   ThumbnailPutResult,
+  WorkspaceExternalSaveResult,
   WorkspaceOutputSaved,
 } from './desktop-types'
 
@@ -412,6 +414,11 @@ export type {
   ComfyEngineStatus,
 } from './desktop-engine'
 
+/**
+ * 产出落盘请求（1128）：同一条 DTO 服务两条通道，**位置字段一律缺席**——自动落盘由宿主按
+ * `workspaceId + sessionId` 解析，例外通道的目标只来自宿主原生对话框。加 `absolutePath`／
+ * `targetDir` 一类字段＝把边界判据建在不可信输入上（FE-01／FE-03）。
+ */
 export interface SaveWorkspaceOutputArgs {
   workspaceId: string
   sessionId: string
@@ -645,6 +652,11 @@ export interface DesktopBridge {
   /** 1093 I-05：规划态写入（进入/保存/提交评审/批准/继续规划/退出），返回最新投影。 */
   sessionPlanSet(userId: string, input: SessionPlanSetInput): Promise<IpcResult<SessionProjection>>
   workspaceSaveOutput(args: SaveWorkspaceOutputArgs): Promise<IpcResult<WorkspaceOutputSaved>>
+  /**
+   * 1128 I-09：越界例外通道（仅写类）。目标位置由宿主侧原生对话框指认，请求体与自动落盘同形
+   * （渲染层不回传路径＝FE-01）；未确认／取消返回 `canceled: true`，边界拒绝走 IPC 错误信封。
+   */
+  workspaceSaveExternal(args: SaveWorkspaceOutputArgs): Promise<IpcResult<WorkspaceExternalSaveResult>>
 
   assetPutThumbnail(dataUrl: string): Promise<IpcResult<ThumbnailPutResult>>
   dataExport(): Promise<IpcResult<DataExportResult>>
@@ -773,6 +785,8 @@ export const IPC = {
   // 1093 I-05：规划态写通道（事件唯一权威，返回重折后的投影）
   sessionPlanSet: 'session:plan-set',
   workspaceSaveOutput: 'workspace:save-output',
+  // 1128 I-09：越界例外（写类唯一放行通道，逐次确认＝无可复位档位）
+  workspaceSaveExternal: 'workspace:save-external',
   assetPutThumbnail: 'asset:put-thumbnail',
   dataExport: 'data:export',
   dataImport: 'data:import',

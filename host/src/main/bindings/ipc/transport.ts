@@ -22,6 +22,7 @@ import type { NotificationController } from '../../notifications'
 import type { WorkbenchLicenseManager } from '../../workbench-license'
 import type { WorkspaceDb, WorkspaceStartupNotice } from '../../workspace-db'
 import { localWorkspaceUser, requireLocalWorkspaceSession } from '../../workspace-access'
+import { WorkspaceBoundaryError } from '../../workspace-containment'
 
 export type IpcInvokeEvent = IpcMainInvokeEvent & { signal: AbortSignal }
 
@@ -160,8 +161,12 @@ export function createIpcTransportPlugin(bindings: IpcHostBindings, modules: rea
               const rawCode = error != null && typeof error === 'object' && 'code' in error
                 ? (error as { code?: unknown }).code
                 : undefined
+              // 1128：边界拒绝必须与三类内核错误同列，否则 code 会被压成 desktop_error、渲染层分派恒不生效。
               const structured =
-                error instanceof HarnessToolError || error instanceof AgentError || error instanceof LlmError
+                error instanceof HarnessToolError ||
+                error instanceof AgentError ||
+                error instanceof LlmError ||
+                error instanceof WorkspaceBoundaryError
               return {
                 ok: false,
                 error: {

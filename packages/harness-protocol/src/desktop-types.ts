@@ -56,6 +56,19 @@ export interface SaveImagesResult {
 export interface WorkspaceOutputSaved {
   workspaceId: string
   relPath: string
+  /** 扩展名不在闭集内、已按 `.png` 回落时为 true（D-04 ②）；未回落时该字段缺席＝历史形状不变。 */
+  extensionFallback?: boolean
+}
+
+/**
+ * 越界例外的返回值（1128）：三态 + 目标文件名，**不含任何绝对路径**（R-04）。
+ * 与 `SaveImagesResult` 同形制：只回 basename，界面据此提示，宿主侧审计另记整路径指纹。
+ */
+export interface WorkspaceExternalSaveResult {
+  saved: boolean
+  canceled: boolean
+  name?: string
+  bytes?: number
 }
 
 export interface ThumbnailPutResult {

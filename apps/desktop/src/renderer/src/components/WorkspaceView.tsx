@@ -144,6 +144,7 @@ import { comfyViewUrl } from '@/workspace/data/comfyClient'
 import { comfyEndpointValue, ratioOptions } from '@/workspace/data/config'
 import { runSkillInvocation } from '@core/workspace/data/harnessRun'
 import { thumbnailUrl, workspaceFileUrl } from '@/workspace/data/media'
+import { outputSaveOutcome, outputSaveToastKeys } from '@/workspace/data/outputGuard'
 import type { WorkspaceSessionStore } from '@/workspace/data/sessionStore'
 import {
   draftGenerationRequest,
@@ -2969,18 +2970,21 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           if (disposedRef.current || run.settled) return
           const saved = await Promise.all(
             result.images.map((image, index) =>
-              saveWorkspaceOutput({
-                workspaceId: session.workspaceId,
-                sessionId: session.id,
-                endpoint: request.endpoint || comfyEndpointValue(),
-                image: { filename: image.filename, subfolder: image.subfolder, type: image.type },
-                name: `sf-${result.promptId.slice(0, 8)}-${String(index + 1).padStart(2, '0')}`,
-              }).catch(() => null),
+              outputSaveOutcome(
+                saveWorkspaceOutput({
+                  workspaceId: session.workspaceId,
+                  sessionId: session.id,
+                  endpoint: request.endpoint || comfyEndpointValue(),
+                  image: { filename: image.filename, subfolder: image.subfolder, type: image.type },
+                  name: `sf-${result.promptId.slice(0, 8)}-${String(index + 1).padStart(2, '0')}`,
+                }),
+              ),
             ),
           )
           if (disposedRef.current || run.settled) return
           const images: WorkspaceImage[] = result.images.map((image, index) => {
-            const file = saved[index]
+            const outcome = saved[index]
+            const file = outcome && outcome.status === 'saved' ? outcome.file : null
             return {
               id: `${result.promptId}-${index}`,
               src: file ? workspaceFileUrl(file) : comfyViewUrl(image),
@@ -2997,9 +3001,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
                   },
             }
           })
-          if (saved.some((item) => item === null)) {
-            showToast(t('workspace.toasts.outputSaveFailed'))
-          }
+          // 1128 FE-02：边界拒绝与引擎／网络失败分派（卡片 src 已随落盘态取值，不再合流提示）。
+          for (const key of outputSaveToastKeys(saved)) showToast(t(key))
 
           generation.images = images
           generation.count = images.length

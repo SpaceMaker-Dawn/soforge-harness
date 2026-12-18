@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { AgentError } from '@soforge/harness-agent'
+import { WORKSPACE_ESCAPE_CODE, WorkspaceBoundaryError } from '@host/main/workspace-containment'
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
@@ -47,6 +48,26 @@ describe('IPC 传输不变量', () => {
     }])
     const result = await mocks.handlers.get('test:error')!({ sender: sender() })
     expect(result).toEqual({ ok: false, error: { code: 'forbidden', message: '智能体已停用' } })
+    cleanup()
+  })
+
+  /**
+   * 1128 AC-14：边界拒绝的 `code` 必须逐字穿过信封——这是渲染层分派（FE-02）的唯一依据。
+   * 对照臂＝普通 `Error` 仍压成 `desktop_error`：只加错误类不加判定支时，首条断言必红。
+   */
+  test('工作区边界拒绝保留 code，普通错误仍归 desktop_error', async () => {
+    const cleanup = mount([(handle) => {
+      handle('test:boundary', () => { throw new WorkspaceBoundaryError('escape-before-write', '已拒绝越界写出') })
+      handle('test:plain', () => { throw new Error('boom') })
+    }])
+    expect(await mocks.handlers.get('test:boundary')!({ sender: sender() })).toEqual({
+      ok: false,
+      error: { code: WORKSPACE_ESCAPE_CODE, message: '已拒绝越界写出' },
+    })
+    expect(await mocks.handlers.get('test:plain')!({ sender: sender() })).toEqual({
+      ok: false,
+      error: { code: 'desktop_error', message: 'boom' },
+    })
     cleanup()
   })
 

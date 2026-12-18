@@ -17,6 +17,8 @@ const KNOWN_CODES = new Set<DesktopErrorCode>([
   'skill-missing',
   'plugin-invalid',
   'plugin-failed',
+  // 1128 AC-14：不在集合内的码会被 bridgeErrorCode 压成 bridge-failed，边界拒绝必须点名放行
+  'workspace_escape',
   'unknown',
 ])
 

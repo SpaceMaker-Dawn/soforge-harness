@@ -33,6 +33,7 @@ import type {
   TrayPrefs,
   WindowState,
   WorkspaceEnvInfo,
+  WorkspaceExternalSaveResult,
   WorkspaceOutputSaved,
   WorkbenchLicenseStatus,
 } from '@desktop/shared/ipc'
@@ -207,6 +208,21 @@ export function saveWorkspaceOutput(args: {
   name: string
 }): Promise<WorkspaceOutputSaved> {
   return callBridge((bridge) => bridge.workspaceSaveOutput(args))
+}
+
+/**
+ * 1128 FE-03：越界例外通道（仅写类）。请求体与自动落盘同形——渲染层不拼装也不接收绝对路径，
+ * 目标位置只来自宿主原生对话框。返回三态：`saved`／`canceled`／抛错（失败）；边界拒绝走
+ * `DesktopError`，由 `outputGuard` 按码分派文案。
+ */
+export function saveWorkspaceOutputExternal(args: {
+  workspaceId: string
+  sessionId: string
+  endpoint: string
+  image: ComfyImageRef
+  name: string
+}): Promise<WorkspaceExternalSaveResult> {
+  return callBridge((bridge) => bridge.workspaceSaveExternal(args))
 }
 
 export function listSkills(userId: string): Promise<SkillConfig[]> {

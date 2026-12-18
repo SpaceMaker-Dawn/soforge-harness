@@ -1,11 +1,20 @@
-import { shell } from 'electron'
+import { basename, join } from 'node:path'
+import { app, shell } from 'electron'
 import { tNative } from '../../locale'
 import { IPC } from '@soforge/harness-protocol'
 import type { WorkspaceDoc, WorkspacePatch, WorkspaceRecord } from '@soforge/harness-domain'
-import { saveComfyOutput } from '../../workspace-output'
+import { saveComfyOutput, saveComfyOutputOutside } from '../../workspace-output'
+import { workspaceSegment } from '../../workspace-containment'
 import { workspaceEnvOf } from '../../workspace-env'
-import type { SaveWorkspaceOutputArgs } from '@soforge/harness-protocol'
-import { showOpenDialog, createAuthGuards, type IpcHandle, type IpcServices } from './transport'
+import type { SaveWorkspaceOutputArgs, WorkspaceExternalSaveResult } from '@soforge/harness-protocol'
+import {
+  showMessageBox,
+  showOpenDialog,
+  showSaveDialog,
+  createAuthGuards,
+  type IpcHandle,
+  type IpcServices,
+} from './transport'
 
 export function registerWorkspaceIpc(handle: IpcHandle, services: IpcServices): void {
   const { workspaceUser, currentWorkspaceUser } = createAuthGuards(services)
@@ -76,4 +85,34 @@ export function registerWorkspaceIpc(handle: IpcHandle, services: IpcServices): 
   handle(IPC.workspaceSaveOutput, (_event, args) =>
     saveComfyOutput(db, currentWorkspaceUser(), args as SaveWorkspaceOutputArgs),
   )
+  /**
+   * 1128 I-09：越界例外通道（仅写类）。
+   *
+   * 目标位置只来自原生对话框：渲染层既拿不到也不能回传绝对路径（FE-01／FE-03），请求体沿用
+   * `SaveWorkspaceOutputArgs` 的无路径形状。确认框默认项是取消且无可复位档位（Q-10=A），
+   * 取消／关窗一律零写盘零审计；覆盖既有文件在 `saveComfyOutputOutside` 里恒拒（Q-07=A）。
+   */
+  handle<WorkspaceExternalSaveResult>(IPC.workspaceSaveExternal, async (_event, args) => {
+    const owner = currentWorkspaceUser()
+    const request = args as SaveWorkspaceOutputArgs
+    const picked = await showSaveDialog({
+      title: tNative('dialog.saveImage'),
+      defaultPath: join(app.getPath('downloads'), workspaceSegment(request?.name, 'image')),
+      filters: [{ name: tNative('dialog.imageFilter'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    })
+    const destination = picked.filePath
+    if (picked.canceled || !destination) return { saved: false, canceled: true }
+    const confirm = await showMessageBox({
+      type: 'warning',
+      title: tNative('workspace.externalConfirmTitle'),
+      message: tNative('workspace.externalConfirmTitle'),
+      detail: tNative('workspace.externalConfirmBody', { name: basename(destination) }),
+      buttons: [tNative('workspace.externalConfirmOk'), tNative('quit.cancel')],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    })
+    if (confirm.response !== 0) return { saved: false, canceled: true }
+    return saveComfyOutputOutside(db, owner, request, destination, app.getPath('userData'))
+  })
 }
