@@ -152,7 +152,7 @@ SoForge Harness 是「垂类 Super Agent 的 AI Harness 软件」（垂类版本
 | 策略／审批／配额 | `ctx.confirm`；`policy-approval`／`policy-quota`／`policy-egress` 三枚空槽 | 空槽补齐为真插件，挂管线 policy/approval 段 | **增 `ctx.policy`** | B4a |
 | 宿主绑定 | `host/src/main/bindings/ipc/*`（`docs/ARCHITECTURE.md` 现读 93 个 handler 注册点）、`host/src/main/harness-bindings.ts` | 编译期绑定表保留；只做投影瘦身 | 不增 | — |
 | 运行／长任务 | `ctx.agents`（`AgentExecutor`，`AGENT_QUEUE_LIMIT`＝3 为每账号等待队列上限；`#hasOccupied` 每账号一活跃槽）＋宿主台账/读端口 | 升格 `ctx.runs`（调度/队列/取消/预算；同时适配 `plan` 的 `runAgentLoop` 与 `free-create` 的 `runFreeCreateChain` 两条链）与 `ctx.checkpoints`（台账/续跑） | **增 `ctx.runs`、`ctx.checkpoints`** | B2 |
-| 观测 | `ctx.audit`（`audit-jsonl`，8 键闭集 `HarnessAuditEntry`）、会话事件 | 新增 telemetry（OTel/trace；REQ-O 未实现） | **增 `ctx.telemetry`** | B5 |
+| 观测 | `ctx.audit`（`audit-jsonl`，9 枚字段闭集 `HarnessAuditEntry`；其中可选 `presetId` 是 1127 C 档 2026-12-18 点名授权新增的包归因位）、会话事件 | 新增 telemetry（OTel/trace；REQ-O 未实现） | **增 `ctx.telemetry`** | B5 |
 
 **接缝增删汇总（推荐默认 D-07）**：现读 14 条；确定新增 6 条（`ctx.plugins`／`ctx.packages`／`ctx.runs`／`ctx.checkpoints`／`ctx.policy`／`ctx.telemetry`）＋条件新增 2 条（`ctx.workflows`／`ctx.modelAdapters`，B4a 若开）；`ctx.skillPackages` 1 条并名（B1 同批改名并迁移调用面，不建别名，不净增）→ 最终 **19～21 条**。`KernelHostStatus.services` 现读只有 12 个布尔（未投影 `models`、`skillPackages`）；目标态只增 `plugins`／`packages`／`runs` 三枚布尔，其余新缝不强制投影（`models` 是否补布尔随 B1 决定）。除 `skillPackages` 外的 13 条保留不动。
 

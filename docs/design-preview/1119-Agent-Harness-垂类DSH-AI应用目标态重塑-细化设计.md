@@ -755,7 +755,7 @@ export interface HarnessTelemetryService {        // ctx.telemetry
 ```
 
 - 约束：telemetry 只增观测，不成为强制点；`record`／`end` 失败只记日志、不阻断主流程（fail-open）；attributes 禁含凭据／密钥／文件绝对路径（`AGENTS.md` 密钥红线）；`SESSION_EVENT_KINDS` 不变（trace 不进会话事件）；默认 no-op 实现保证无后端时零副作用。
-- 迁移路径：B5 前只有 `ctx.audit`（`audit-jsonl`，`HarnessAuditEntry` 8 键闭集）与会话事件；B5 增 `ctx.telemetry` 后，执行链／工具管线／长任务可注入 span；REQ-O-01…04 归 B5 验收。
+- 迁移路径：B5 前只有 `ctx.audit`（`audit-jsonl`，`HarnessAuditEntry` 现 9 枚字段闭集：`time`／`client`／`tool`／`skillId`／`presetId`／`runId`／`confirmation`／`status`／`errorCode`；其中 `presetId` 是 1127 C 档 2026-12-18 点名授权新增的可选包归因位，生产写链三处逐键转写均已列出）与会话事件；B5 增 `ctx.telemetry` 后，执行链／工具管线／长任务可注入 span；REQ-O-01…04 归 B5 验收。
 
 ## §10 （i）D-08 边界不变量、分层、IPC 投影面、UI 面与自检判据
 

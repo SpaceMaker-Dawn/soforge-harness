@@ -54,7 +54,6 @@
 | 打包态 `resources/presets` 实装 | 管理 UI／IPC 已落，资源随包分发未验证 | B5／打包批 |
 | 旧归档件的引用清理 | `docs/README.md` 只列现存文档；旧稿不再作为现行链接目标 | 归档见 `docs/ARCHIVE-REGISTER.md` |
 | 「子智能体」词形残留到文件名／符号名 | 1117 已把「子智能体」逐出一级名词，但 `apps/desktop/src/renderer/src/components/settings/SettingsSubagentsPanel.tsx` 的文件名与导出符号 `SettingsSubagentsPanel` 仍是旧词形，`SettingsScreen.tsx` 的 import／挂载与 `SettingsSkillsPanel.tsx` 的注释同面（复算＝`git grep -c ubagent -- "apps/desktop/src" "host/src" "packages/*/src"` 现读 3 件 8 处；testid 已是 `skills-panel`／`skills-signin-required`，不含旧词） | 更名批：改名须同批扫预设装载断言与夹具字面锁并移动被引 `路径:行` 锚（1127 B3 刻意不改名，免抛锚） |
-| 预设信任审计行的包归因缺口 | 1127 收口 N-3（验收 D-3）：`PresetPackageProvider.confirmTrust`／`revokeTrust` 实发 `presetId`（包层断言见 `packages/harness-agent/test/preset-fs.test.ts:239`），但宿主适配器 `host/src/main/harness-agent-host.ts` 只转写 `time`／`client`／`tool`／`confirmation` 四键——`HarnessAuditEntry` 是闭集、无 `presetId`——故 `presets.trust` 行落审计后指不回具体包。现态由 `host/tests/main/preset-packages-host.test.ts` 的转写键集锁钉住 | 扩闭键需用户授权（新增可选 `presetId?` 要同步 `packages/harness-core/src/services.ts` 与 `packages/harness-runtime/src/contracts.ts` 两处声明，并按 `AGENTS.md` §3 红线「审计闭键」口径评估），授权后同批把适配器改成逐键转写并撤该锁；本批不扩 |
 | 「跨子系统告警撞宽断言」无闸防再犯 | 1114／1127 两轮都撞到同一形制：某子系统新增／改窄一条告警或提示，把另一子系统既有的宽断言（如「无告警」总数断言、`toHaveLength(1)`、按 key 前缀计数）挤红，而机检面只在被改子系统里有锁——`check:docs`／`check:ai`／`contract-snapshot --check` 都不响，只有全量 `npm test` 才暴露 | 后批评估专机检：跨面板告警计数改按「桶具名」断言＋全目录 `unexplained=0` 不变量，或加一条扫描宽断言（`toHaveLength(N)`／`length === 0`）与新增告警面的配对检查；先落 `docs/README.md` §4 的纪律条目再写脚本 |
 
 ## 4. 执行约束
