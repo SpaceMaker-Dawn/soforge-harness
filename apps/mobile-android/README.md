@@ -27,7 +27,7 @@
 | 图标 | **70** 枚矢量 drawable（68 枚来自原型 sprite + 2 枚 App 侧自造 `monitor` / `smartphone`，见 §5 行 15）+ 字符串名注册表 | `core/designsystem/icon/SoforgeIcons.kt` `res/drawable/` |
 | 数据 | `SoforgeRepository` 契约（13 订阅 + 命令面）与 `DemoRepository` 唯一实现、`SettingsStore`（三键持久化）、seed | `core/data/` |
 | 派生态 | `SoforgeUiState`(Holder) / `StatsCalculator` / `RunTicker` | `core/state/` |
-| 文案 | 23 条 chrome（zh 默认面）+ `values-en` 空壳 | `res/values/strings.xml` |
+| 文案 | chrome 串全在 `res/values/strings.xml`（枚数现扫 `grep -c "<string name=" app/src/main/res/values/strings.xml`，2026-12-18 第五批后为 24）+ `values-en` 空壳 | `res/values/strings.xml` |
 
 ## 2. 在 Android Studio 里跑起来
 
@@ -123,16 +123,22 @@
 | 14 | 首页**删掉**「快速开始」与「预设专家库」两条横向轨道（原型 `screens.js:154-157` 有），并把端切换分段开关从顶栏品牌组移到右侧动作组首位——右侧顺序＝switch → 铃铛 → 头像。用户 2026-12-18 反馈原话「首页不需要大篇幅的花费板块」+「switch 按钮放到右边」；`HomeTopBar` 的 `middle` 槽因此本屏不再使用，共享件未改 | `feature/home/HomeScreen.kt` 头注 + §8.1 |
 | 15 | 同日第三批（用户反馈「两个分段项改为只显示图标（不要文字）」+ 附截图指「演示沙箱」chip 应贴右）：**a)** 顶栏端切换两项由文本换成语义图标，`HomeCopy.END_PC` / `END_MOBILE` 退为 `contentDescription`——原型 sprite 无显示器 / 手机语义件（现扫 `design/mobile/index.html` 的 68 个 `id`，`monitor` / `phone` / `desktop` **0 命中**），故手绘 `ic_monitor.xml` / `ic_smartphone.xml` 两枚（形制对齐 `ic_server.xml`：24dp / viewport 24 / 描边 1.8 / round cap，点状细节 2.6），注册表因此 **68 → 70** 枚；`SegOption` 加**默认 null** 的第三参 `icon`，发起页两处分段器与收件箱筛选器仍走文本档（未传第三参）。**b)** 问候区 `HomeGreeting` 的标题由 `weight(1f, fill = false)` 改 `weight(1f)` 且去掉 CSS 的 2dp 右内衬，使 chip 右缘与统计条 / 卡片右缘同列——两处都动了 §2.7 名义上禁改的 `core/designsystem`，由用户在本棒工单里显式授权，且都是向后兼容的加法 | `feature/home/HomeScreen.kt` `HomeSections.kt` 头注 + `MiniSegment.kt` + `SoforgeIcons.kt` + §8.2 |
 | 16 | 同日第四批（用户反馈原话「去掉底部 tab bar 激活态的那枚高亮小圆点」）：`TabItem` 末尾那段 `if (active) { Box(align = BottomCenter, padding(bottom = 1.dp), size(TabBarMetrics.dot), clip(shapes.pill), background(tint, shapes.pill)) }` **整块删除**，激活态自此只靠 `colors.accentText` 给图标与文字着色表达；`TabBarMetrics.dot = 4.dp` 一并退场——现扫全模块 `dot` 标识符的其余命中分属 `NotifMetrics.dot`（6dp 未读点）、`StatusPill` 的 `dot` 形参、以及 `.stat-dot` / `.radio-dot` / `.status-dot` / `.unread-dot` 的 CSS 名注释，与该常量无关，故它**只服务被删的那一处**；`shapes.pill` 现扫仍有 **23 处引用 / 10 个文件**（`IconBtn` / `MetaRow` / `SectionHead` / `SheetScaffold` / `StatusPill` / `SwitchRow` / `TierPill` / `HomeSections` / `AccountSheet` / `EnvSheet`），未动。未激活项的图标 / 文字 / 按压缩暗（`alpha 0.65`）保持原样 | `core/designsystem/component/AppScaffold.kt` `KairoTabBar` 头注 + §8.3 |
+| 17 | **F-1 端切换 Toast 落地**（同日第五批，为「真机可验」而补）：原型 `flows2.js:647-657` 在 `select-end` 末尾发 `K.toast(K.endLabel(next) + ' · ' + first.name, 'briefcase')`，此前只落前三步。现 `HomeScreen` 在 `repository.setEnd(next)` 返回后读回该端候选池首项（`repository.workspaces(next).first()`，与 `setEnd` 内部落 `workspaceId` 的是同一枚）并发 `ToastSpec`。**没有新增 `message: String` 通道**：`ToastSpec` 的 `args: List<Any>` 与 `stringResource(res, *args)` 早已就位，缺的只是一枚带 `%1$s · %2$s` 占位的资源，故动态内容走 `R.string.home_end_switch_toast` + `args = listOf(endLabelOf(next), first.name)`——静态面（分隔符）仍落 `strings.xml`，`ToastHost.kt` 与 `SoforgeUiState.kt` 的 `showToast` 都未因此改动，现有 `ToastSpec(messageRes = …)` 调用点零断点（现扫全模块此前 **0 处** `showToast`，本条是首例）。空池不发 Toast（`firstOrNull` 兜住；原型会在 `first.id` 上抛 TypeError） | `feature/home/HomeScreen.kt` 头注 + `res/values/strings.xml` 头注 + §8.4 |
+| 18 | `ToastHost` 的容器由 `fillMaxWidth()` 改 **`fillMaxSize()`**：宿主 `MainActivity` 不传 modifier，而根 `Box` 的默认对齐是 `TopStart` ⇒ 容器高度只等于「内容 + 底部内衬」并贴顶，卡片实际落在**屏幕顶部**（出现帧与基帧在 y0..420 差 5,926 px、在 y1700..2132 差 0 px），CSS `.toast-root { bottom: 88px }` 与 `has-sheet` 的 96px 两档位移从未生效。这是「首例真实调用点才暴露」的位移缺陷，不是本批引入的回归；改后深色 / 浅色两态的卡带都落在 y1805..1900（§8.4）。铺满后容器仍无 `clickable` / `pointerInput`，不吞点击（Compose 只把指针事件路由给声明了输入修饰符的节点） | `core/designsystem/component/ToastHost.kt` 头注 + §8.4 |
 
 ## 6. 已知缺口与未验证面
 
 - **编译面已闭合**（§3.1）：`:app:assembleDebug` 通过，语法 / API 名 / `@OptIn` 覆盖 / material3 `1.3.1`
-  里各组件的参数形制都过了编译器。**运行时面已开四腿**（§8 首腿 + §8.1 首页精简批复测 + §8.2 顶栏图标与
-  chip 右缘复测 + §8.3 tab 激活态圆点退场复测，同为 2026-12-18 模拟器），
+  里各组件的参数形制都过了编译器。**运行时面已开五腿**（§8 首腿 + §8.1 首页精简批复测 + §8.2 顶栏图标与
+  chip 右缘复测 + §8.3 tab 激活态圆点退场复测 + §8.4 端切换 Toast 与五屏滚动 / 空态取证，同为 2026-12-18 模拟器），
   三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验；
   其中「快捷卡叠压」与「首页轨道出血」两读的宿主构件（`HomeRail` / `QuickCard`）已在同日第二批随首页精简删除，读数转历史。
-  **仍未证的运行期面**：12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` 与 `ToastHost` 经宿主可达、
-  导航栏与手势区留白、TalkBack 读屏表现、`create` / `run` / `tasks` / `inbox` / `notifications` 五屏的滚动与空态。
+  第五腿另暴露并修掉一枚**只有真实调用点才会现形**的缺陷：`ToastHost` 容器没铺满整屏，卡片落在屏幕顶部
+  （§5 行 18 与 §8.4）。
+  **仍未证的运行期面**：12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` 经宿主可达、
+  导航栏与手势区留白、TalkBack 读屏表现；五屏滚动与空态已按 §8.4 收口，其中
+  `tasks` / `notifications` / `artifacts` 三屏的空态在演示数据下**不可达**（筛选桶计数恒非空），
+  `run` 屏空态只在 `runId` 未命中时出（界面无该入口），`create` 屏没有空态。
 - **AGP 8.7.3 跑在 Gradle `9.8.2` 上是「实测可用」而非「官方背书」**：构建会打
   「Deprecated Gradle features were used … incompatible with Gradle 10」，即 Gradle 9 已把 AGP 8.7 用到的
   旧 API 标为弃用。要长期跟 Gradle 主线，得抬 AGP（本机缓存里有 `9.4.1` + Kotlin `2.4.21` 一套，
@@ -332,3 +338,65 @@
   （圆点本无 `contentDescription`，理论不影响朗读，未证）；本模块无 `test` / `androidTest` 源集（§6），
   **无可运行的聚焦用例**，判据只剩编译器 + 像素；仓级五闸与 `smoke:desktop` 本棒未跑（改动限
   `apps/mobile-android/` 两文件，该目录无 `package.json`，故 `npm test` / `typecheck --workspaces --if-present` 也不解析它）。
+
+### 8.4 端切换 Toast 与五屏滚动 / 空态取证（同日第五批，装机件 `eb564da83cc9b6b14e20dfe15a47d421` / 11,985,738 字节）
+
+- 构建：`:app:assembleDebug` 两轮 **`GRADLE_RC=0`**（接线后 `35 actionable tasks: 10 executed, 25 up-to-date`
+  含 `mergeDebugResources` ⇒ 新串过了 aapt2；`ToastHost` 修复后 `4 executed, 31 up-to-date`）；
+  `:app:compileDebugKotlin --rerun-tasks` **`RERUN_RC=0`**（两轮），日志 `^e:` / `^w:` **各 0 行**。
+- 冷启动（无 uiautomator 介入，口径同 §8.2）：**`FATAL|AndroidRuntime` 0 行**（`fix/logcat-vr.txt` 132 行
+  ＝ `split('\n')` 口径、`wc -l` 131；`fix/logcat-vr2.txt` 159 行），`focus=com.soforge.mobile/.MainActivity`、进程存活。
+  ⚠ **新增探针口径**：Toast 窗口里若夹跑 `uiautomator dump`，logcat 会多出 **5 行 `AndroidRuntime`**——
+  pid 属 `com.android.commands.uiautomator.Launcher`（`START com.android.internal.os.RuntimeInit`），
+  是 dump 工具自身的 VM 启动、**不是本 App 崩溃**。FATAL 计数只能在无 dump 窗口取；本批两个无 dump
+  窗口的读数是 13 行 / 22 行，FATAL 均 **0**。
+- **先红后绿（§5 行 18 的位移缺陷）**：首版装机件 `f0693079dca214f3141a9b8ff2936e1c` 下，浅色切 PC 的
+  出现帧相对基帧在 **y0..420 差 5,926 px、y1700..2132 差 0 px**，且同帧 dump 里 `端 · ` **0 命中**
+  ⇒ Toast 画在屏幕顶部（容器只 `fillMaxWidth()`，宿主不传 modifier，根 `Box` 默认 `TopStart`）。
+  改 `fillMaxSize()` 后复测三态：卡带 y1780..1940 差 **50,064（浅·PC）/ 45,456（浅·手机）/ 42,812（深·手机）px**，
+  包围盒恒 **y1805..1900**，节点 `[318,1831][724,1875]` / `[342,1831][700,1875]`。
+- **文案逐字对原型**：`PC 端 · ~/projects/dawn-forge` / `手机端 · 「黎锻」IP 设定库`。`endLabelOf` 取的是
+  `core.js:87` 的「PC 端 / 手机端」，**不是**分段按钮上的「PC / 手机」；后半与该端池首项、以及同帧 chip 的
+  无障碍名 `切换工作区（当前 … · … 端）` 三处同源 ⇒ Toast 说的就是实际落点。
+- **自动消失**：出现帧后 2.6–2.9s 再取帧，卡带差 **0**（`44-toast-pc-gone.png` / `47-toast-mobile-gone.png` /
+  `95-toast-dark-gone.png`），`briefcase` 图标随卡一起退场 ⇒ 2400ms 计时器与 `dismissToast` 生效。
+- **同值短路未被破坏**：已选 PC 时再点 PC，卡带差 **0**（`91-toast-dark.png`）⇒ `flows2.js:649` 的短路仍在前面。
+- **五屏滚动**（浅色；`swipe 492,1600 → 492,620 @420ms`，判据＝首帧↔末帧内容带 y300..1860 的像素差，
+  滚动到底的判据是**连续两帧差 < 400**）：
+
+  | 屏 | 入口 | swipes | Δ(300..1860) | 滚动容器 / 最下内容 |
+  | --- | --- | --- | --- | --- |
+  | tasks | tab 任务 | 9 | 653,571 | `ScrollView [47,5][937,1832]`，最下文本底缘 **1800**（在容器内） |
+  | inbox | 首页「收件箱」弱链 `[800,1378][890,1422]` | 2 | 495,359 | `ScrollView [47,199][937,2058]`，底缘 1890 |
+  | notifications | 顶栏铃铛 `desc=通知中心，5 条未读` | 2 | 330,939 | 同上，底缘 1860 |
+  | create | tab 栏 `+`（`desc=发起新任务` `[462,1943][525,2006]`） | 4 | 782,581 | `ScrollView [47,199][937,1751]`，其下是固定策略行（`逐次确认` / `full-access` 底缘 1883） |
+  | run | 首页 hero 卡「续写第 3 章 · 雨夜来客」 | 2 | 591,769 | `View [47,359][937,1721]` + 一枚 `HorizontalScrollView`，其下是固定输入行（底缘 1877） |
+
+  tasks 一屏另有细节：到底后连续 8 次 swipe 的帧间差恒为 **864 / 832**，那是 `StatusPill` 的 `softPulse`
+  在动而列表不动 ⇒ 「帧间有差」不等于「还在滚」，判据要带阈值而非 `Δ>0`。
+- **空态**（逐屏按可触发性分流，未伪造）：
+  - **inbox 已证**：筛选「已处理」计数 **0** → 点进即出 `EmptyState`，节点 `这里还没有记录 [366,639][618,691]`
+    + 正文 `[196,704][789,796]`，特写 `72b-inbox-empty-crop.png` 里 inbox 图标盒 / 标题 / 两行正文 /
+    「+ 发起任务」CTA 齐。
+  - **tasks 不可达**：四桶计数现读为 全部 **7** / 运行中 **2** / 待审批 **3** / 已完成 **2**，无 0 档
+    ⇒ 该屏空态需条件「某筛选桶为空」，演示种子下不成立。
+  - **artifacts 不可达**（同族旁证，非指派屏）：全部 **13** / 图 **5** / 文档 **5** / 数据 **3**，同样无 0 档。
+  - **notifications 不可达**：判据是 `notifications.isEmpty()`，种子有 5 条且界面无清空入口（`markAllRead`
+    只改已读位、不删行）。
+  - **run 不可达**：该屏 `EmptyState` 挂在 `if (arrived)`（`runId` 未命中）分支，界面上没有通往不存在运行的入口。
+  - **create 无空态**：`CreateScreen.kt` 现扫 **0 处** `EmptyState`（表单屏，无列表空态）。
+- **深色补两屏**：tasks 与 create 的 top / bottom 四帧，Δ(300..1860) = **659,247** / **738,430**；
+  末帧 `84-end-dark-home.png` `pageBg=#080b09`（深色＝本批开测前态，已复原）。
+- 证据件（**不入库**，`C:/Users/jsong/.qoder/tmp/1119-emulator/verify-round/`）：
+  Toast 三态 `42/45-toast-{pc,mobile}.png` 与 `43/46-*-crop.png`（修复前首版）、`50/52-toast-{pc,mobile}.png`
+  与 `50b/52b-*-crop.png`（修复后浅色 3× 特写）、`54-toast-gone.png`、`91-toast-dark.png`（同值短路）、
+  `94-toast-dark-mobile.png` + `94b-toast-dark-crop.png`（深色）、`95-toast-dark-gone.png`；
+  五屏 `60-tasks` / `62-inbox` / `64-notif` / `66-create` / `68-run` 各 `-top.png` 与 `-bottom.png`，
+  深色 `80/81-tasks-dark-*.png`、`82/83-create-dark-*.png`，空态 `72-inbox-empty-light.png` + 特写；
+  节点 `ui-*.xml`、日志 `logcat-toast-window-clean.txt` / `logcat-toast-window-dark.txt`，
+  探针 `v1`–`v7.mjs` 与 `d1`–`d4.mjs`。
+- 本腿**未证 / 未执行**：TalkBack 实读（Toast 的 `liveRegion` 与 Sheet 让位仍未验）；`raised = true`
+  的 96dp 上移**未取帧**——顶栏这条路会先 `sheets.close()`，无法让 Sheet 与 Toast 同场；
+  logcat **没有** Toast 记录（本 Toast 是 Compose 自绘，不经 `NotificationManager`），故旁证只剩
+  「无崩溃 + 像素 + 节点」三件；五屏只证「能滚 + 末项不被裁」，未证惯性滚动与回弹；
+  `run/{runId}?focus={stepId}` 的深链定位未测；仓级五闸与 `smoke:desktop` 本棒未跑。

@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import com.soforge.mobile.R
 import com.soforge.mobile.core.data.SoforgeRepository
 import com.soforge.mobile.core.designsystem.component.AppScaffold
 import com.soforge.mobile.core.designsystem.component.HomeTopBar
@@ -21,6 +22,7 @@ import com.soforge.mobile.core.designsystem.component.ScrollRoot
 import com.soforge.mobile.core.designsystem.component.SectionHead
 import com.soforge.mobile.core.designsystem.component.SegOption
 import com.soforge.mobile.core.designsystem.component.ShellGlow
+import com.soforge.mobile.core.designsystem.component.ToastSpec
 import com.soforge.mobile.core.model.EndKind
 import com.soforge.mobile.core.model.RunStatus
 import com.soforge.mobile.core.state.SoforgeUiStateHolder
@@ -33,6 +35,7 @@ import com.soforge.mobile.navigation.Routes
 import com.soforge.mobile.navigation.SoforgeNav
 import com.soforge.mobile.navigation.SoforgeTabBar
 import com.soforge.mobile.navigation.TabRoot
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -45,9 +48,9 @@ import kotlinx.coroutines.launch
  *   分段项在 2026-12-18 第二轮反馈里由文本换成 `monitor` / `smartphone` 两枚图标
  *   （`HomeCopy.END_PC` / `END_MOBILE` 退为 `contentDescription`）——这一档需要动共享件
  *   `MiniSegment` / `SoforgeIcons`，由用户显式授权，且只是向后兼容的加法。
- *   端切换只调 [SoforgeRepository.setEnd]——它按 §5.2 的调用序做完「设 end → 取该端池首项设
- *   workspace → 持久化」，本屏只负责订阅回流。候选池随端变（手机 3 / PC 2），
- *   任务与产物**不联动**（§5.4 的「明确不做」）。
+ *   端切换调 [SoforgeRepository.setEnd]——它按 §5.2 的调用序做完「设 end → 取该端池首项设
+ *   workspace → 持久化」，本屏订阅回流并在成功后补发 :656 那枚 Toast（见下方 F-1 条）。
+ *   候选池随端变（手机 3 / PC 2），任务与产物**不联动**（§5.4 的「明确不做」）。
  * · 「快速开始」与「预设专家库」两条横向轨道已按用户反馈整块删除（首页只留问候 / 统计条 /
  *   正在运行 / 待你处理 / 最近任务）；`HomeRail` 与 `QuickCard` 及其数据源随之退场，
  *   发起创建仍走底部 `+`（[SoforgeNav.openCreate]）与预设页。
@@ -55,11 +58,13 @@ import kotlinx.coroutines.launch
  * · `scroll-root.has-tab` 的底部留白由 [AppScaffold] 的 `tabBar != null` 分支给出，本屏只挂
  *   [ScrollRoot] 并 `weight(1f)`（同其余三屏）。
  *
- * TODO(C 组 / chrome)：`flows2.js:647-657` 在 `select-end` 末尾还有一枚
- * `K.toast(`${endLabel} · ${first.name}`, 'briefcase')`。[SoforgeUiStateHolder.showToast] 要的是
- * `ToastSpec(messageRes = @StringRes …)`（`ToastHost.kt:68-72`），而端切换提示是**带参数的动态串**，
- * 需要新增 `res/values/strings.xml` 条目——那是 A 组文件、本棒被禁止改动（§7 RISK-03 的归属），
- * 故该 Toast **未落**，[uiState] 参数当前未被消费。登记在回报偏差 1。
+ * **F-1 已落（2026-12-18）**：`flows2.js:647-657` 的 `select-end` 末尾那枚
+ * `K.toast(K.endLabel(next) + ' · ' + first.name, 'briefcase')` 现在会发——`setEnd` 成功后读回该端候选池
+ * 首项（`repository.workspaces(next).first()`，与 `setEnd` 内部落 workspaceId 的是同一枚），文案走
+ * `R.string.home_end_switch_toast`（`%1$s · %2$s`）配 [ToastSpec] 的 `args`。因此
+ * `core/designsystem/component/ToastHost.kt` 与 `core/state/SoforgeUiState.kt` **都未改**：`args` 早已就位，
+ * 只是此前全模块 **0 处** `showToast` 调用，这条腿从未被走过。空池时不发 Toast（原型会在 `first.id`
+ * 上抛 TypeError，本处 `firstOrNull` 兜住；实际种子手机 3 / PC 2 恒非空）。[uiState] 参数自此被消费。
  */
 @Composable
 fun HomeScreen(
@@ -113,7 +118,21 @@ fun HomeScreen(
                             val next = EndKind.fromWire(key)
                             // flows2.js:649 的同值短路（点当前端直接 return，不重跑调用序）
                             if (next != settings.end) {
-                                scope.launch { repository.setEnd(next) }
+                                scope.launch {
+                                    repository.setEnd(next)
+                                    // :656 的 toast：endLabel(next) · 新端池首项名，图标 briefcase。
+                                    // setEnd 内部已按 §5.2 把 workspaceId 落到同一枚首项，这里只是把它读回来
+                                    val first = repository.workspaces(next).first().firstOrNull()
+                                    if (first != null) {
+                                        uiState.showToast(
+                                            ToastSpec(
+                                                messageRes = R.string.home_end_switch_toast,
+                                                args = listOf(endLabelOf(next), first.name),
+                                                icon = "briefcase"
+                                            )
+                                        )
+                                    }
+                                }
                                 // :654 的 closeSheet()：顶栏这条路本身不带 Sheet，照抄一次是无害的
                                 // （SoforgeSheetHolder.close 同值即 return）
                                 sheets.close()

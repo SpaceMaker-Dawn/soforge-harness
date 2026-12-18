@@ -11,10 +11,14 @@
   · tab_* / nav_aria / tab_create_aria ← js/screens.js:22-27 的 tabbar（工作台 / 任务 / 产物 / 设置 + 中央「新建」）。
   · sheet_close_aria ← js/sheets.js:23 的 `.sheet-close` aria-label。
 
-  刻意**不**在这里预置各屏正文（首页问候语、Sheet 正文、Toast 文案、端切换的「手机端 / PC 端」标签等）：
+  刻意**不**在这里预置各屏正文（首页问候语、Sheet 正文、端切换的「手机端 / PC 端」标签等）：
   它们属于 B / C 组的文件面，按 §6.1 的「同屏不共享文件」由各自那棒随屏新增，
   避免 A 组替别人猜文案、也避免留下无引用死键。空壳占位两枚（shell_placeholder_body / sheet_close_aria）
   除外——它们由外壳自身（ShellPlaceholder / SoforgeSheetHost）直接引用。
+
+  2026-12-18 起多一类例外：`home_end_switch_toast` 是**带占位的格式化串**，而 `ToastSpec` 只收
+  `@StringRes`（`core/designsystem/component/ToastHost.kt` 的 `messageRes` + `args`），屏侧无法把动态
+  内容做成裸串传下去，故这类 Toast 文案必须落在这里才有出处（F-1 落码时新增，见 README §5 行 17）。
 -->
 <resources>
     <string name="app_name">Soforge</string>
@@ -47,6 +51,11 @@
 
     <!-- Sheet 外壳（`.sheet-close` 的 aria-label，js/sheets.js:23） -->
     <string name="sheet_close_aria">关闭</string>
+
+    <!-- 端切换 Toast（flows2.js:647-657 的 `K.toast(K.endLabel(next) + ' · ' + first.name, 'briefcase')`）。
+         静态部分只有分隔符；两端内容由屏侧传入：arg1 = endLabelOf(end)（「PC 端」/「手机端」），
+         arg2 = 该端候选池首项的工作区名。 -->
+    <string name="home_end_switch_toast">%1$s · %2$s</string>
 
     <!-- 外壳占位屏（B / C 组接入后删除本条） -->
     <string name="shell_placeholder_body">%1$s 屏待 B 组接入，本屏只证明路由已注册。</string>

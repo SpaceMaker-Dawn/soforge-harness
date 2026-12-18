@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -38,9 +39,14 @@ import kotlinx.coroutines.delay
 /**
  * Toast（§3.5 / §6.1；`.toast-root` + `.toast`，styles-pages.css:4-16）。
  *
- * 四条实测口径：
+ * 口径（逐条对 CSS / JS 实测，条数随修复增长故不写死）：
  * · **容器不拦点击**：CSS 侧 `pointer-events: none`（styles-pages.css:5）→ Compose 里整块只是
- *   叠在内容上的 `Box`，不设 `clickable` / `pointerInput`，天然不吞事件。
+ *   叠在内容上的 `Box`，不设 `clickable` / `pointerInput`，天然不吞事件（容器铺满全屏后仍然成立：
+ *   Compose 只把指针事件路由给声明了输入修饰符的节点）。
+ * · **容器必须铺满整屏**，`bottom` 那两档位移才有意义。原实现只写 `fillMaxWidth()`，而宿主
+ *   `MainActivity` 不传 modifier ⇒ 容器按内容包裹并贴在根 `Box` 的 **TopStart**，卡片实际落在
+ *   屏幕**顶部**（2026-12-18 首枚真实 Toast 的真机读数：Toast 出现帧与基帧在 y0..420 差 5,926 px、
+ *   在 y1700..2132 差 0 px）。此前全模块 0 处 `showToast`，该位移缺陷从未被触发；现改 `fillMaxSize()`。
  * · **没有退场动画**：js 直接 `root.innerHTML = ''`（js/core.js:103），故这里只做 `toastIn`
  *   入场（240ms / `--ease-spring`，从 `translateY(10px) scale(0.96)` 起，styles.css:503）+ 到点即消失，
  *   不臆造 fade-out。每条新 Toast 用 [key] 重建节点，入场动画自然重播
@@ -122,7 +128,7 @@ fun ToastHost(
     )
     Box(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(
                 bottom = bottom,
                 start = ToastMetrics.rootHorizontalPadding,
