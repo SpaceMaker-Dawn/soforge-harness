@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { projectSession } from '@soforge/harness-domain'
 import { authStore } from '@/services/auth'
-import { agentCatalogStatusStore, agentCatalogStore } from '@/services/agents'
+import { agentCatalogStatusStore, agentCatalogStore, agentRunStore } from '@/services/agents'
 import { toastStore } from '@/services/toast'
 import { fallbackModelState } from '@/services/models'
 import { writePromptOrganizeEnabled, writeWorkspaceDefaultSeat } from '@/services/agent-context-prefs'
@@ -855,6 +855,13 @@ test('V4-03 工作区名标记：目录名是 36 位 UUID 时显工作区记录�
  */
 test('轻②：排队中的智能体运行占住会话——删除入口即给原因，确认框不弹', async () => {
   await signIn()
+  /**
+   * 1129 A 批（时序脆弱修因，判据一字未弱）：
+   * ① `agentRunStore` 是模块级单例，本文件的 `afterEach` 复位不到它（只有 `authService.onSessionChange`
+   *    会整表清）。上一用例留在 `active`／`queue` 里的快照会让本次提交走 `runAgent` 的另一支
+   *    （入队而非占槽），删除入口读到的在途集合就可能不属于本会话——红与绿随前序用例的收尾时机漂移。
+   */
+  agentRunStore.set({ active: null, history: [], queue: [] })
   stub.agents = [
     {
       presetId: AGENT_ID,
@@ -881,12 +888,27 @@ test('轻②：排队中的智能体运行占住会话——删除入口即给�
   await waitFor(() => expect(document.querySelectorAll('.agent-card')).toHaveLength(1))
   await userEvent.click(document.querySelector('.session-more') as HTMLElement)
   await screen.findByRole('menu')
-  const item = Array.from(document.querySelectorAll('.ws-session-menu-item')).find((el) =>
-    (el.textContent ?? '').includes('删除'),
-  )
-  expect(item, '会话菜单里没有删除项').toBeTruthy()
-  await userEvent.click(item as HTMLElement)
-  await waitFor(() => expect(toastStore.get().message).toContain('仍在运行'))
+  /**
+   * ② `agents.queue.enqueued` 与 `workspace.toasts.deleteRunningBlocked` 共用同一条 `showToast` 槽
+   *    （`notify.ts` 的 `toastStore` 是模块级单例，隐藏定时器只翻 `visible`、把最后一条文案留在 `message`
+   *    上，`afterEach` 的清槽又发生在用例之间）⇒ 触发删除前先把槽清成空串：判据只能由删除这一跳自己写满，
+   *    读到残留不再可能被当成通过。实测本跳的播报与点击同 tick（点完立即读数即「当前会话仍在运行，结束后才能删除」，
+   *    且 `.ws-delete-copy` 为 null），所以旧红项 `expected '已加入队列（第 2 位）' to contain '仍在运行'`
+   *    只能是「处理器压根没被触发」或「在途集合不属于本会话」，而不是删除跳慢了。
+   * ③ 菜单走 portal 渲染，一次重渲染会把按钮整批换新：`querySelectorAll` 抓到的那枚可能在下一次
+   *    await 之前脱离文档，`userEvent.click` 打在孤立项上静默 no-op（负载相关的那一响即此）。
+   *    ⇒ 在册（`isConnected`）才点，并给两跳显式超时，不再让默认 1000 ms 当判官。
+   */
+  toastStore.set({ visible: false, message: '' })
+  const item = await waitFor(() => {
+    const live = Array.from(document.querySelectorAll('.ws-session-menu-item')).find(
+      (el) => (el.textContent ?? '').includes('删除') && el.isConnected,
+    )
+    expect(live, '会话菜单里没有在册的删除项').toBeTruthy()
+    return live as HTMLElement
+  }, { timeout: 4000 })
+  await userEvent.click(item)
+  await waitFor(() => expect(toastStore.get().message).toContain('仍在运行'), { timeout: 4000 })
   expect(document.querySelector('.ws-delete-copy'), '静默 no-op 的源头：确认框不该白弹一次').toBeNull()
 })
 

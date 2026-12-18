@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   LONG_TASK_LEDGER_DIR,
@@ -139,7 +139,7 @@ describe('长任务台账端口（真临时目录）', () => {
     expect(unbound.resume(USER, { sessionId: SESSION, runId: RUN }).ok).toBe(false)
   })
 
-  it('符号链接台账/产物一律拒绝或视为不存在', () => {
+  it('符号链接台账/产物一律拒绝或视为不存在（本机退到真 junction）', () => {
     const root = tempWorkspace()
     const port = portFor(root)
     const record = ledgerOf([])
@@ -149,20 +149,20 @@ describe('长任务台账端口（真临时目录）', () => {
     const outside = tempWorkspace()
     writeFileSync(join(outside, 'target.json'), JSON.stringify(record), 'utf8')
     rmSync(file)
-    try {
-      symlinkSync(join(outside, 'target.json'), file)
-    } catch {
-      return // 无权限创建符号链接的平台不执行该臂
-    }
+    /**
+     * 本机 Windows 未开开发者模式：`symlinkSync` 的 `file`／`dir`／缺省三型实测 EPERM，只有目录级
+     * `junction` 建得成（`lstatSync().isSymbolicLink()===true`）。旧写法 `catch { return }` 让本用例
+     * 在本机一条断言都不执行却计 passed。现改成可见分流：文件级建得成走文件级，建不成就把 junction
+     * 放在**同一个名字位**上——生产代码那两条 `isSymlink(...)`／realpath 复核轴照原样吃到真盘面；
+     * 两种形制都建不成则直接抛错（失败即报错，不再静默通过）。
+     */
+    linkOrJunction(join(outside, 'target.json'), file)
     expect(port.read(USER, { sessionId: SESSION, runId: RUN }).ok).toBe(false)
 
     mkdirSync(join(root, 'outputs'), { recursive: true })
     writeFileSync(join(outside, 'real.md'), '正文', 'utf8')
-    try {
-      symlinkSync(join(outside, 'real.md'), join(root, 'outputs', 'link.md'))
-    } catch {
-      return
-    }
+    const artifact = join(root, 'outputs', 'link.md')
+    linkOrJunction(join(outside, 'real.md'), artifact)
     expect(port.checkArtifact(USER, { sessionId: SESSION, relPath: 'outputs/link.md' })).toEqual({ ok: true, exists: false })
     expect(port.checkArtifact(USER, { sessionId: SESSION, relPath: '../escape.md' }).ok).toBe(false)
   })
@@ -210,3 +210,21 @@ describe('长任务台账端口（真临时目录）', () => {
     })
   })
 })
+
+/**
+ * 1129 B2：在 `link` 这个名字位上放一枚真链接。本机（Windows 未开开发者模式）`symlinkSync` 的
+ * `file`／`dir`／缺省三型实测 EPERM，只有目录级 `junction` 建得成 ⇒ 先试文件级、再退 junction
+ * （junction 只能指向目录，故取 `target` 的所在目录；链接仍占原名位，`lstatSync().isSymbolicLink()`
+ * 与生产代码的 `isSymlink`／realpath 判定轴同形）。两种都建不成直接抛错——不再 `catch { return }`。
+ */
+function linkOrJunction(target: string, link: string): void {
+  try {
+    symlinkSync(target, link)
+  } catch {
+    try {
+      symlinkSync(dirname(target), link, 'junction')
+    } catch (cause) {
+      throw new Error(`本机既建不成符号链接也建不成 junction：${String((cause as NodeJS.ErrnoException).code ?? cause)}`, { cause })
+    }
+  }
+}

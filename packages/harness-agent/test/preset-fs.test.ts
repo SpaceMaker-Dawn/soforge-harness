@@ -161,15 +161,19 @@ test('三根扫描：目录包与扁平包并收；可执行包标记与内容�
   const after = scanPresetRoot('project', root).find((record) => record.id === 'agent-custom')!.hash
   assert.notEqual(after, before, '内容变化后包哈希必须变化（信任失效的依据）')
 
-  // 入口符号链接整包无效（无权限平台跳过）
+  // 入口符号链接整包无效。本机 Windows 未开开发者模式：`symlinkSync` 的 file／dir／缺省三型实测 EPERM，
+  // 只有目录级 junction 建得成 ⇒ 旧写法 `catch { return }`（本臂在本机一条断言都不执行却计 passed）改成
+  // 可见分流：文件级建得成就用文件级，建不成就把 junction 放在同一个入口名位上（`lstat` 仍报链接），
+  // 两种都建不成则抛错——绝不静默通过。
   const outside = tempDir()
   writeFileSync(join(outside, 'AGENT.md'), '---\nkind: agent\nid: agent-link\nname: 链接\ndescription: 外链\n---\n', 'utf8')
   const linkDir = join(root, 'agent-link')
   mkdirSync(linkDir)
+  const entry = join(linkDir, 'AGENT.md')
   try {
-    symlinkSync(join(outside, 'AGENT.md'), join(linkDir, 'AGENT.md'))
+    symlinkSync(join(outside, 'AGENT.md'), entry)
   } catch {
-    return // Windows 无符号链接权限时不执行该臂
+    symlinkSync(outside, entry, 'junction')
   }
   const linked = scanPresetRoot('project', root).find((record) => record.id === 'agent-link')
   assert.ok(linked?.error && /符号链接/.test(linked.error))

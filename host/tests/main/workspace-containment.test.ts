@@ -1,16 +1,24 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 
 /**
  * 1128 I-01／AC-06：工作区包含性判据（宿主唯一判定面）。
  *
- * 本机 Windows 未开开发者模式，`fs.symlinkSync` 实测 EPERM（同 `skill-symlink-escape.test.ts`
- * 的既有结论），因此符号链接臂用可控的 `realpathSync` 模拟「目录落在根外」：生产代码仍走真实的
- * `realpathSync` 判定，没有测试专用分支。前缀替换按目录逐段生效，与真实链接的解析结果同形。
+ * 本机 Windows 未开开发者模式，`fs.symlinkSync` 的 `file`／`dir`／缺省三型实测 EPERM（同
+ * `skill-symlink-escape.test.ts` 的既有结论），因此「目录落在根外」多数臂用可控的 `realpathSync`
+ * 模拟：生产代码仍走真实的 `realpathSync` 判定，没有测试专用分支。前缀替换按目录逐段生效，
+ * 与真实链接的解析结果同形。
+ * 例外是下面那枚 **真 junction 臂**：`symlinkSync(target, link, 'junction')` 在本机可建
+ * （`lstatSync().isSymbolicLink()===true`、`realpathSync` 解到根外），故该臂把 `realpath` 交回内核
+ * （`control.realRealpath`），证据落在真盘面而不是替身表。
  */
-const control = vi.hoisted(() => ({ links: new Map<string, string>(), throwing: new Set<string>() }))
+const control = vi.hoisted(() => ({
+  links: new Map<string, string>(),
+  throwing: new Set<string>(),
+  realRealpath: false,
+}))
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>()
@@ -18,6 +26,8 @@ vi.mock('node:fs', async (importOriginal) => {
     ...actual,
     realpathSync: ((path: Parameters<typeof actual.realpathSync>[0]) => {
       const key = String(path)
+      // 真 junction 臂专用：不经替身表，直接取内核读数（其余臂仍走下面的前缀替换）
+      if (control.realRealpath) return actual.realpathSync(key)
       if (control.throwing.has(key)) throw new Error('EPERM: operation not permitted')
       for (const [from, to] of control.links) {
         if (key === from) return to
@@ -45,6 +55,27 @@ import {
 
 const roots: string[] = []
 
+/**
+ * 本机能否建目录级 junction（模块加载期实测一次，判据是「建得成且 `lstat` 认它是链接」）。
+ * 建不成 ⇒ 真 junction 臂按环境显式 skip，不保留「一条断言都不执行却计 passed」。
+ */
+function probeJunctionSupport(): boolean {
+  const dir = mkdtempSync(join(tmpdir(), 'sf-1128-jn-'))
+  try {
+    const target = join(dir, 'target')
+    const link = join(dir, 'link')
+    mkdirSync(target)
+    symlinkSync(target, link, 'junction')
+    return lstatSync(link).isSymbolicLink()
+  } catch {
+    return false
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const JUNCTION_OK = probeJunctionSupport()
+
 function tempRoot(label: string): string {
   const dir = mkdtempSync(join(tmpdir(), `sf-1128-${label}-`))
   roots.push(dir)
@@ -54,6 +85,7 @@ function tempRoot(label: string): string {
 afterEach(() => {
   control.links.clear()
   control.throwing.clear()
+  control.realRealpath = false
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -177,4 +209,29 @@ describe('1128 AC-06：真实落点复判（符号链接臂）', () => {
     expect(() => assertWorkspaceRealContained(root, root, 'escape-after-realpath', '同一路径不算子项'))
       .toThrow(WorkspaceBoundaryError)
   })
+
+  test.skipIf(!JUNCTION_OK)(
+    '真 junction 臂（本机建不成 junction 时按环境跳过）：outputs/images 指向根外必判出界',
+    () => {
+      const root = tempRoot('jn')
+      const outside = tempRoot('jn-out')
+      mkdirSync(join(root, WORKSPACE_OUTPUTS_DIRNAME), { recursive: true })
+      writeFileSync(join(outside, 'kept.png'), 'outside-bytes')
+      const link = join(root, WORKSPACE_OUTPUTS_DIRNAME, WORKSPACE_IMAGES_SUBDIR)
+      symlinkSync(outside, link, 'junction')
+      // 夹具自证：链接真落住了，且它是本机唯一可建的 reparse 形制（file／dir／缺省型实测 EPERM）
+      expect(lstatSync(link).isSymbolicLink(), '夹具：junction 未落住').toBe(true)
+      control.realRealpath = true
+      const target = join(link, 's-9', 'frame.png')
+      // 字符归那一轴看不出来（路径全在根内）——逃逸只有真实落点这一轴抓得到，两轴缺一不可
+      expect(isWorkspaceContained(root, target)).toBe(true)
+      expect(isWorkspaceRealContained(root, target)).toBe(false)
+      expect(() => assertWorkspaceRealContained(root, target, 'escape-after-realpath', '拒绝'))
+        .toThrow(WorkspaceBoundaryError)
+      // 对照臂：同一根下没挂链接的兄弟目录判在界内 ⇒ 上面那枚 false 来自链接，不是判定整条被关死
+      expect(isWorkspaceRealContained(root, join(root, WORKSPACE_OUTPUTS_DIRNAME, 'plain', 'x.png'))).toBe(true)
+      // 夹具自证②：链接按内核解析确实落到根外（`control.realRealpath` 已把 realpath 交回内核，非前缀替换）
+      expect(isWorkspaceContained(realpathSync(root), realpathSync(link))).toBe(false)
+    },
+  )
 })

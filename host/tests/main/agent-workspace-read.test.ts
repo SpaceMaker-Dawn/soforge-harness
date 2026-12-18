@@ -142,18 +142,32 @@ describe('read_workspace 宿主链（Agent Long Task 规范）', () => {
     ).rejects.toThrow(/没有工作区读取面/)
   })
 
-  it('符号链接与真实落点越界拒绝', async () => {
+  it('符号链接与真实落点越界拒绝（本机建不成文件级链接时走真 junction 目录臂）', async () => {
     const root = tempWorkspace()
     const port = portFor(root)
+    const gateway = liveGateway({ port })
+    let path = 'outputs/articles/link.md'
+    let rejection = /符号链接/
     try {
       symlinkSync(join(root, 'secret.md'), join(root, 'outputs', 'articles', 'link.md'))
     } catch {
-      return // 无权限创建符号链接的平台不执行该臂
+      /**
+       * 本机 Windows 未开开发者模式：`symlinkSync` 的 `file`／`dir`／缺省三型实测全 EPERM，
+       * 只有目录级 `junction` 能建（`lstatSync().isSymbolicLink()===true`、`realpathSync` 解到根外）。
+       * 旧写法在这里 `catch { return }`——本机一条断言都不执行却计 passed。现改成可见分流：
+       * 退到真盘面能覆盖的那条轴（宿主端口的 realpath 复核），仍然必拒。
+       */
+      const outside = tempWorkspace()
+      writeFileSync(join(outside, 'leak.md'), '根外正文', 'utf8')
+      symlinkSync(outside, join(root, 'outputs', 'articles', 'leakdir'), 'junction')
+      path = 'outputs/articles/leakdir/leak.md'
+      rejection = /真实落点越出本会话工作区/
     }
-    const gateway = liveGateway({ port })
     await expect(
-      gateway.callTool(WORKSPACE_READ_TOOL_ID, { path: 'outputs/articles/link.md' }, token(['outputs/articles'])),
-    ).rejects.toThrow(/符号链接|越出 readScope/)
+      gateway.callTool(WORKSPACE_READ_TOOL_ID, { path }, token(['outputs/articles'])),
+    ).rejects.toThrow(rejection)
+    // 对照臂：同一 `readScope` 内的真文件仍可读 ⇒ 拒绝来自链接判定，不是把整条读取通道关死
+    expect(port.read(USER, { sessionId: SESSION, relPath: 'outputs/articles/ch1.md', readScope: ['outputs/articles'] }).ok).toBe(true)
   })
 
   it('宿主端口复核真实路径白名单与体积上限', () => {
