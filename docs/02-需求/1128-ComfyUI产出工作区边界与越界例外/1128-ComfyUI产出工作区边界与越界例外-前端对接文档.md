@@ -3,7 +3,7 @@
 | 项 | 值 |
 | --- | --- |
 | 需求号 | 1128 |
-| 状态 | **已拍板、待落码（本文件即对接契约工单）** — 现状通道不变；Q-01…Q-10 已由用户 2026-12-18 全部裁定（终态见[需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) §5），FE-02 的拒绝分派与 FE-03 的例外通道入口都已定稿，只待 `I-04`…`I-09` 落地 |
+| 状态 | **已落码待收口（本文件即对接契约）** — 新增 `workspace:save-external` 通道与桥方法，`workspace:save-output` 的 DTO 只增可选位 `extensionFallback`，既有出参形状不变；Q-01…Q-10 已由用户 2026-12-18 全部裁定（终态见[需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) §5），FE-02 的拒绝分派已落码（`apps/desktop/src/renderer/src/workspace/data/outputGuard.ts` 三态＋按码分派），FE-03 的**通道**已落码但**界面入口未落码**——服务函数 `saveWorkspaceOutputExternal()` 与词条 `outputExternalSaved`／`outputExternalCanceled` 三语齐备、暂无消费方，接 UI 属另批（落码偏差统一登记在实施方案 §7） |
 | 关联文档 | [需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) · [方案评估](1128-ComfyUI产出工作区边界与越界例外-方案评估.md) · [实施方案](1128-ComfyUI产出工作区边界与越界例外-实施方案.md) · [方案验收](1128-ComfyUI产出工作区边界与越界例外-方案验收.md) |
 | 适用消费者 | `apps/desktop` 渲染层（唯一注册客户端）；`apps/desktop/src/preload` 桥面；MCP 传输面不受影响（产出保存只走桌面 IPC） |
 
@@ -17,7 +17,7 @@
 | 设置页 | 否 | 本批不引入「产出目录」可配置项，也**不出现**「允许越界写入」一类开关或档位（Q-10=A 定稿＝逐次确认、无可复位档位）；要改产出目录属另立需求号 |
 | `apps/phone` | 否（显式排除） | Q-09=A：本批不碰该面并在此登记；移动端若将来复用产出链，需另立批并复述同一红线 |
 | MCP 工具面 | 否 | 产出不属于 MCP 四工具面，无字段增删 |
-| 不变项 | — | `SaveWorkspaceOutputArgs` 五字段、`WorkspaceOutputSaved` 两字段、既有 `IPC.workspaceSaveOutput` 通道名（线名 `workspace:save-output`）全部保持 |
+| 不变项 | — | `SaveWorkspaceOutputArgs` 五字段（落码后仍未增任何位置字段）、既有 `IPC.workspaceSaveOutput` 通道名（线名 `workspace:save-output`）保持；`WorkspaceOutputSaved` 只在原有 `workspaceId`／`relPath` 上**增一枚可选位** `extensionFallback`（D-04 ② 的回落标记，未回落时字段缺席＝历史形状不变） |
 
 ## 2. 用户流程与权限
 

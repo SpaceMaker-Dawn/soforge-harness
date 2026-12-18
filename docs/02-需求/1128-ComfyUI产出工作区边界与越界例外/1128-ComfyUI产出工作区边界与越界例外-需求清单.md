@@ -4,7 +4,7 @@
 | --- | --- |
 | 需求号 | 1128 |
 | 名称 | ComfyUI产出工作区边界与越界例外 |
-| 状态 | **已拍板、待落码**（2026-12-18 立项只交付文档面；同日用户已对 §5 的 Q-01…Q-10 **全部拍板**，本批**无待决项**；`I-01`…`I-09` 未落码，`AC-01`…`AC-15` 除文档面两条外全部未执行，见[方案验收](1128-ComfyUI产出工作区边界与越界例外-方案验收.md)） |
+| 状态 | **已落码待收口**（2026-12-18 立项只交付文档面，同日编码批落码；同日用户已对 §5 的 Q-01…Q-10 **全部拍板**，本批**无待决项**；`I-01`…`I-09` 已落盘（实况见实施方案 §5 末段），`AC-01`…`AC-15` 除文档面两条外全部未执行，见[方案验收](1128-ComfyUI产出工作区边界与越界例外-方案验收.md)） |
 | 关联文档 | [方案评估](1128-ComfyUI产出工作区边界与越界例外-方案评估.md) · [实施方案](1128-ComfyUI产出工作区边界与越界例外-实施方案.md) · [方案验收](1128-ComfyUI产出工作区边界与越界例外-方案验收.md) · [前端对接文档](1128-ComfyUI产出工作区边界与越界例外-前端对接文档.md) |
 | 上游依据 | 用户 2026-12-18 原话（§1.1）· 本需求号取自 `docs/02-需求/` 现扫最大号 1127 之后的下一号 · 红线登记面 `docs/REQUIREMENTS.md` §5 |
 | 在飞冲突 | 另一棒正在改审计与契约面：`packages/harness-core/src/services.ts`、`packages/harness-runtime/src/contracts.ts`、`host/src/main/audit-store.ts`、`host/src/main/harness-bindings.ts`、`host/src/main/harness-agent-host.ts`、`host/tests/main/preset-packages-host.test.ts`、`docs/CONTRACTS.md`、`docs/VERSION-NEXT-BACKLOG.md`（拍板轮 `git status --porcelain` 现读这 8 件均为 `M`）；本批**只引用其机制、不改那些文件**——例外通道的审计条目键名与 `HarnessErrorCode` 是否扩集仍由该棒定稿 |

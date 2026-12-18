@@ -101,6 +101,8 @@
 | 非运行期脚本 | `scripts/smoke-desktop.mjs`、`scripts/contract-snapshot.mjs` | 测试／快照自清，不在产品运行期路径上 | E |
 | 只读命中 | `packages/harness-skill/src/skill-fs.ts`（另 `preset-fs.ts` 内一枚） | 两处 `openSync` 逐字读都是 `openSync(file, 'r')`，无写删语义 | R |
 
+〔2026-12-18 落码批按盘面复算本表：作用域表逐条照抄本清单后（C 组＝首行 13 枚＋下面「引擎目录」那一枚，共 14 枚；B 组 3 枚＝`workspace-output.ts`／`workspace-long-task.ts`／`workspace-article.ts`；D 组 3 枚；R 组 1 枚；E 组 2 枚），`host/tests/main/workspace-write-scope.test.ts` 与 §2.2 的文件数对号成立。**两条根来源措辞按实盘更正**（落码批的机检 needle 取实盘形制）：① 「引擎目录」腿的绝对路径**不来自** `host/src/main/engine-config.ts` 内的对话框——该文件 `dialog` 字面 0 命中，引擎目录由设置页指认后写进配置，同文件的 `requireAbsolute` 现读现拒（`isAbsolute` 不过即抛），`userDataDir` 那 16 处只管宿主自有件；② `host/src/main/workspace-assets.ts` 的图库根不在该文件内自取 `userData`，而是 `workspace-db.ts` 构造时注入（机检用跨文件 needle `new WorkspaceAssets(join(userDataDir, 'thumbnails')` 举证）。另按实盘补一句：C 组里的 `notifications.ts`／`tray.ts` 根来源＝宿主注入的 `prefsFile`（即首行「／宿主注入的 prefsFile」那一形制，两文件内无 `userData` 字面）——登记到「文件＋根来源」而非目录前缀，正是本清单要求机检能吃掉的原因。本批新落的例外写盘腿并入 `workspace-output.ts` 那一枚 B 组登记（同文件同组，不另立文件），其根来源＝宿主 `dialog.showSaveDialog` 返回值且只放行绝对路径。〕
+
 清单纪律：新增腿必须先归类才绿，判据是「未分类命中＝0」这一不变量（不写死行数）；删除类**不因本清单获得例外通道**——Q-07=A 已定稿删除一律不走例外，本清单只说明「应用自身状态内的删除不属违规」，两者不是同一轴。
 
 ### 2.6 打包态的两条实测残留（改写 Q-06 的处置描述）

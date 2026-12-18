@@ -3,7 +3,7 @@
 | 项 | 值 |
 | --- | --- |
 | 需求号 | 1128 |
-| 状态 | **已拍板、待落码（本文件即工单口径）** — `I-01`…`I-09` 全部未落码，但**没有阻塞开工的决策项**（Q-01…Q-10 已由用户 2026-12-18 全部裁定，终态见[需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) §5）。唯一的开工时点前置是排期性的：等 C 档收口棒完成收口提交后再动本批，以免与在飞的 `host/src/main/audit-store.ts`、`docs/CONTRACTS.md`、`packages/harness-core/src/services.ts`、`packages/harness-runtime/src/contracts.ts` 撞同文件（拍板轮现读这四件均为 `M`；本批要改的 `workspace-output.ts`／`media-protocol.ts`／`transport.ts`／`workspace-ipc.ts` 现读均为干净） |
+| 状态 | **已落码待收口（2026-12-18 编码批）** — `I-01`…`I-09` 全部落盘（逐条实况与工单偏差见 §5 末段「落码实况」与 §7），十条裁定原样执行、无重开项；剩余是验收取证与装机态臂。本文件保留的工单口径（§1…§4、§5 的 I 步骤表与 §8 普查脚本）即落码批的实际执行面（Q-01…Q-10 已由用户 2026-12-18 全部裁定，终态见[需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) §5）。唯一的开工时点前置是排期性的：等 C 档收口棒完成收口提交后再动本批，以免与在飞的 `host/src/main/audit-store.ts`、`docs/CONTRACTS.md`、`packages/harness-core/src/services.ts`、`packages/harness-runtime/src/contracts.ts` 撞同文件（拍板轮现读这四件均为 `M`；本批要改的 `workspace-output.ts`／`media-protocol.ts`／`transport.ts`／`workspace-ipc.ts` 现读均为干净）。落码轮核对该前置：`host/src/main/audit-store.ts`、`packages/harness-core/src/services.ts`、`packages/harness-runtime/src/contracts.ts` 三件本批一字未动，`docs/CONTRACTS.md` 只追加本批自己的条目 |
 | 关联文档 | [需求清单](1128-ComfyUI产出工作区边界与越界例外-需求清单.md) · [方案评估](1128-ComfyUI产出工作区边界与越界例外-方案评估.md) · [方案验收](1128-ComfyUI产出工作区边界与越界例外-方案验收.md) · [前端对接文档](1128-ComfyUI产出工作区边界与越界例外-前端对接文档.md) |
 | 决策依据 | 已裁定组合＝D-01 A／D-02 ①／D-03 ③／D-04 ②／D-05 ①／D-06 A／D-07 ①／D-08 ②（用户 2026-12-18 拍板）；目录与作用域终态另见需求清单 §5 的 Q-02／Q-04／Q-05／Q-06／Q-07／Q-08／Q-10 |
 
@@ -61,7 +61,7 @@
 | 相对落点 | **定稿** `outputs/images/<会话段>/<名>-<serial>.<ext>`（Q-02 取用户字面 `outputs/images` ＋ Q-05 保留会话分层） | 返回的 `relPath` 前缀随之变化；历史产出按存量 `relPath` 读取，不迁移、不改名；读侧前缀仍在 `<root>/outputs` 子树内，故 `media-protocol.ts` 的判定形状不变、只是取常量 |
 | 错误类 | `class WorkspaceBoundaryError extends Error`，实例带 `code = 'workspace_escape'` 与 `reason`（`escape-before-write`／`escape-after-realpath`／`output-root-missing`／`extension-rejected`） | 形制对齐仓内既有宿主错误类（`WorkspaceRebuildHaltError`、`WorkbenchLicenseError`、`WorkspaceUnsealableError`） |
 | 错误码 | 建议小写下划线族 `workspace_escape`（与 `permission_denied`／`forbidden` 同族；1093 的 SCREAMING 族是历史增补） | 本批的**需求**只是「存在一个稳定可分派的拒绝码」；字面与是否进 `HarnessErrorCode` 闭集由在飞契约棒定稿（`docs/CONTRACTS.md` 现读为 `M`），落码棒须同批跑 `node scripts/contract-snapshot.mjs --check`。前端按 FE-02 写等值分派，码字面变更只需改一处 |
-| 信封传递 | `host/src/main/bindings/ipc/transport.ts` 的 structured 判定增一支 `|| error instanceof WorkspaceBoundaryError`（现读该判定只认 `HarnessToolError`／`AgentError`／`LlmError` 三类，其余统一落 `code: 'desktop_error'`） | **本批最容易漏的一步**：只新增错误类而不加判定支，渲染层永远拿不到拒绝码，而宿主单测照样全绿。方案验收 AC-14 专断此臂（注入必红） |
+| 信封传递 | `host/src/main/bindings/ipc/transport.ts` 的 structured 判定增一支 `\|\| error instanceof WorkspaceBoundaryError`（现读该判定只认 `HarnessToolError`／`AgentError`／`LlmError` 三类，其余统一落 `code: 'desktop_error'`） | **本批最容易漏的一步**：只新增错误类而不加判定支，渲染层永远拿不到拒绝码，而宿主单测照样全绿。方案验收 AC-14 专断此臂（注入必红） |
 | 请求体 | `SaveWorkspaceOutputArgs` **不新增字段** | 保持「渲染层不回传路径」不变量（`WorkspaceEnvInfo` 注释已声明该意图） |
 | 例外通道（**已定稿要做**，仅写类） | 新增宿主侧 handler：`showOpenDialog`／`showSaveDialog`（`properties: ['openFile']`）指认 → `showMessageBox` 警告确认（`type: 'warning'`、`defaultId`／`cancelId` 均指向取消、`noLink: true`）→ 写盘 → 审计，返回**成功／取消／失败三态**。通道名建议 `workspace:save-external`，桥方法建议 `workspaceSaveExternal` | 形状逐字照抄 `host/src/main/bindings/ipc/data-ipc.ts` 的 `dataImport`（选档→警告确认→默认取消→执行→三态返回）。**删除类一律不走本通道**（Q-07=A 定稿）；**不提供可复位档位**（Q-10=A），故不新增 `confirm:set-external-policy` 一类形制；协议增项由契约棒同批 |
 | 审计 | 每次例外一条，必含：时间、工作区 id、判定为「用户自担风险」、目标位置指纹（`basename` ＋整路径哈希前缀）、结果（成功／写失败） | 条目键名由在飞审计棒定稿（`host/src/main/audit-store.ts` 与 `HarnessAuditEntry` 本批不动，现读均为他棒 `M` 面）；**绝对路径不入库已定稿＝Q-08=A** |
@@ -83,6 +83,24 @@
 
 依赖顺序：I-01 → I-02/I-03 → I-04 → I-05/I-06/I-07 → I-08；I-09 独立。**全表无决策门控**（Q-01…Q-10 已全部裁定）；但 I-01／I-02／I-06 属**同批不可拆**——拆了就是「写到一个目录、从另一个目录读」。唯一的开工时点前置是用户裁定的排期：等 C 档收口棒完成收口提交后再动本批，以免与在飞的 `host/src/main/audit-store.ts`、`docs/CONTRACTS.md`、`packages/harness-core/src/services.ts`、`packages/harness-runtime/src/contracts.ts` 撞同文件（拍板轮现读均为 `M`；本批四个改造面现读均为干净，落码棒开工前须重读一次这两组事实）；那两件定稿后，I-04 的错误码字面与 I-09 的审计条目键名可直接取用。
 
+**落码实况（2026-12-18 编码批，逐条对盘）**：
+
+- **I-01** 新增 `host/src/main/workspace-containment.ts`：三枚目录常量＋`workspaceSegment`／`workspaceOutputRelDir`／`workspaceOutputDir`／`isWorkspaceContained`／`isRelativePathContained`／`isWorkspaceRealContained`／`assertWorkspaceContained`／`assertWorkspaceRealContained`＋`WorkspaceBoundaryError`。符号名与判定形制同本表 I-01 行的两处偏差登记在 §7。
+- **I-02／I-06 与 I-01 同批落**（拆开就是「写到一个目录、从另一个目录读」）：写侧落点与返回 `relPath` 同取 `workspaceOutputRelDir`，读侧 `media-protocol.ts` 的 `outputsRoot` 取 `WORKSPACE_OUTPUTS_DIRNAME`，并补 `realpathSync` 复判（F-2 的关闭臂）。同源实证＝AC-13 双臂：字面普查除该文件外为 0；把「常量值」与「读侧字面」脱钩注入后，读侧 3 例、写侧 3 例、机检 1 例同时红，逐字节还原后全绿。
+- **I-03** 写后复判：`isWorkspaceRealContained` 判出界即回收本轮新建件再抛 `escape-after-realpath`（回收经 `recycleOwn`，必留一条只含 `basename`＋哈希的可见记录，见下一段返工批第二条定档）；用例断「拒绝时工作区外零新增、根内不留临时件」。
+- **I-04** `transport.ts` 的 structured 判定增第四类 `WorkspaceBoundaryError`，码值逐字进 `IpcResult.error.code`；渲染层同批在 `core/errors.ts` 的 `DesktopErrorCode` 与 `runtime/adapters/electron/bridge.ts` 的 `KNOWN_CODES` 登记同一字面（少登记一枚，解包时就被压成 `bridge-failed`）。AC-14 的注入臂＝只加错误类不加判定支 ⇒ `ipc-transport.test.ts` 必红。
+- **I-05** 宿主 `locale.ts` 三张目录各 7 键，渲染层三语 `workspace.json` 各 3 键；其中 `outputExternalSaved`／`outputExternalCanceled` 暂无消费方（见 §7 残余）。三语键对等由 `apps/desktop/tests/renderer/output-guard.test.ts` 的词条锁钉住（宿主兜底＝`zh-CN`）。
+- **I-07** 新增 `apps/desktop/src/renderer/src/workspace/data/outputGuard.ts`（`WORKSPACE_ESCAPE_CODE`／`isWorkspaceBoundaryRejection`／`outputSaveOutcome`／`outputSaveToastKeys`）；`WorkspaceView.tsx` 的 `.catch(() => null)` 换成 `outputSaveOutcome(...)`，卡片 `src` 只在「已落盘」时指工作区文件，toast 由合流一条改为按码分派（拒绝在前、失败在后，同态去重）。
+- **I-08** 新增 `host/tests/main/workspace-write-scope.test.ts`：作用域表逐条抄方案评估 §2.5 并按「文件名＋根来源」登记（含 §7 的三条现读更正），只断三枚不变量——未分类写／删腿＝0 且登记项不得空转、helper 之外独立 `'outputs'` 字面＝0、未登记的 `outputs/` 前缀字面＝0；普查行数不入断言。评审 P1-2 的加固（剥注释取证、C 组具名集合、三枚活探针）见下一段返工批末条。
+- **I-09** 协议增 `IPC.workspaceSaveExternal`（线名 `workspace:save-external`）＋`DesktopBridge.workspaceSaveExternal`＋`WorkspaceExternalSaveResult`；handler 在 `bindings/ipc/workspace-ipc.ts`（`showSaveDialog` → 默认项为取消的 `showMessageBox` 警告 → 执行），写盘与留痕在 `workspace-output.ts` 的 `saveComfyOutputOutside`（**实际写盘点**已存在即恒拒、审计只 `basename`＋整路径哈希前缀）。例外通道**无界面入口**（§7 残余）。
+
+**评审返工批（2026-12-19，逐条对盘；四项都是上一段读数的更正，判定档位不变）**：
+
+- **P0-1＝恒拒判点从「对话框返回串」移到「实际写盘点」**：`saveComfyOutputOutside` 原先在算出补名后的落点之前只判 `existsSync(target)`，于是**无扩展名**的对话框返回值会补上闭集扩展名再落盘，正好绕过恒拒去覆工作区外既有文件（违反 Q-07=A）。现改为先算 `named`，再对 `target` 与 `named` **双判**——`target` 一并拒：它可能已是文件或同名目录，用户指认的位置被占用就既不覆也不写第二份，不给「换个形制就绕过」留缝；两形制共用同码同文案 `outside-overwrite-rejected`。三臂用例在 `host/tests/main/workspace-external-write.test.ts`：无扩展名且补名落点已存在 ⇒ 拒、既有件 md5 逐字节不变（基线在调用前取）、审计零增；无扩展名且落点不存在 ⇒ 正常写并补闭集名（对照臂，证明不是把通道整条关死）；带扩展名已存在 ⇒ 仍拒（回归臂）。
+- **P1-1＝工作区内写失败不再留半成品**：`saveComfyOutput` 的 `writeFileSync` 原先裸调用，中途中止（`EIO`／`EACCES`）会把半截文件留在会话目录里，且后续 `uniqueWithin` 会把残件当已占用名递增。现包 `try/catch`，非 `EEXIST` 失败先回收本轮新建件（带可见记录）再原样抛。
+- **回收腿的三条定档（用户 2026-12-19 裁定，逐条落码）**：`rmSync` 回收保留，但①**不静默**——回收必打一条 `[1128] recycle reason=… workspace=… name=<basename> pathHash=<整路径 sha256 前 12 位>`，绝对路径明文不落日志（同 Q-08=A 口径）；②**只删本轮自己新建的那一枚**——写侧改用 `flag: 'wx'`（内核 O_EXCL）并在写前取一次 `existsSync` 基线，撞 `EEXIST` 即证明该件非本批所建，回收分支整条不进，改抛 `outside-overwrite-rejected` 而非裸 errno；③**红线不变**——仍是「不删工作区外的他人文件」，`escape-after-realpath` 那一腿删的是本轮刚在（被换成链接的）落点上建出的自己那件，属自回收的例外、不是红线的例外。三臂用例＝「写失败不留半成品」「回收必留可见记录且记录内无根路径明文」「竞态下他人件字节与存在性不变、且无回收记录」。
+- **P1-2＝作用域机检不能被注释买到豁免**：`host/tests/main/workspace-write-scope.test.ts` 的根来源 needle 改为只在**剥注释后的代码面**匹配（原按整文件文本，一句注释即判真）；C 组改为「文件＋具名根来源」清单逐条对齐，不信 `rootSource` 的自述文案、不按目录前缀放行；另加三枚活探针——注入清单外未登记的写盘文件必红、撤掉某条登记腿的写盘命中必红、根来源证据只写在注释里必判缺失。反向注入的实跑读数见编码批回报（仓外取证件，不入库，故本行不写其路径以免把闸门绿绑到本机文件）。
+
 ## 6. 发布与恢复
 
 不涉及结构迁移与切流：不改 `SCHEMA_VERSION`、不加迁移脚本、不动 `sessions` 表字段；历史产出不搬迁。回滚＝还原 `host/src/main/workspace-output.ts`、`host/src/main/workspace-containment.ts`，**并同步还原 `host/src/main/bindings/media-protocol.ts` 的前缀取常量改动**（只回滚写侧会让读侧指向新目录、图打不开）；其余步骤是叠加式文案与用例。打包态按 Q-06=A 走同一规则：发布前需在装机态复算一次 AC-01／AC-02，且**先确证包件里真有 `app.asar`**——本轮实测 `dist/` 六枚包件（`1117-pack`／`1117-pack2`／`1117-pack3`／`1127-pack`／`1127-pack2`／`desktop`）的 `resources/` 都只有 `default_app.asar`，历史「打包成功」读数不成立（方案验收 F-7）；同批还须注意装机态预设根缺失（F-8）会让同一验证环境不可用。本批本机无可用安装包，AC-15 标未执行。
@@ -93,6 +111,17 @@
 - 与方案评估的偏差：无（D-01…D-08 全部按裁定档落地为 I 步骤；目录字面额外拆出 `WORKSPACE_IMAGES_SUBDIR` 以覆盖 Q-02＋Q-05 的组合形状）。
 - 责任划分：错误码字面、`HarnessErrorCode` 是否扩集、审计条目键名，均由在飞的契约／审计棒定稿（本轮现读 `docs/CONTRACTS.md`、`host/src/main/audit-store.ts`、`packages/harness-core/src/services.ts`、`packages/harness-runtime/src/contracts.ts` 均为 `M`）；本批只在 §4 写形状与需求，未改那些文件。
 - 已知残留（点名不修）：预设根是自由文本绝对路径入口（D-07 ③ 候选，本批不改行为）；`apps/phone` 按 Q-09=A 显式排除并登记；§2.2 的 C／D／E／R 级腿按方案评估 §2.5 的**显式豁免清单**过关——这是 Q-04 定稿后的要求，不再允许「读代码时自行判断豁免」，也不允许把豁免写成目录前缀匹配。
+
+- **I-01 的符号名与判定形制偏差（不改行为）**：工单列 `resolveWorkspaceWritePath`／`assertInsideWorkspace`，实落 `workspaceOutputDir` ＋ `assertWorkspaceContained`／`assertWorkspaceRealContained`——写侧要「解析 → `mkdir` → 写 → 复判」四步分别取断言，合一签名会把 `mkdir` 前后的两次判定挤进同一枚函数。工单的判定形制含 `startsWith(root + sep)`，实落改成「两侧同过 `resolve` 再比 `relative` 的相对段」：字符串前缀在大小写盘符与尾分隔符上都会走偏，同根比较也不把「目标就是根本身」判出界。
+- **`WorkspaceBoundaryError.reason` 闭集与 §4 表不同**：§4 列的 `extension-rejected` 未落（§3 场景表已按 D-04 ② 定稿「回落 `.png`、不保留拒绝分支」——§3 与 §4 自相矛盾，按定稿档取「无该分支」），改补 `outside-overwrite-rejected` 承载「实际写盘点已被占用」的恒拒（Q-07=A）——初落只覆盖例外通道，返工批把自动落盘腿的 `EEXIST` 竞态也归到同一码（不给渲染层裸 errno）。落码集合＝`output-root-missing | escape-before-write | escape-after-realpath | outside-overwrite-rejected`。
+- **错误码定稿＝本批最小方案（已登记 `docs/CONTRACTS.md`）**：字面 `workspace_escape`（snake 族随宿主，不套桌面码表的 kebab 形制），只进 `DesktopErrorCode` 与 `KNOWN_CODES`；**不扩 `HarnessErrorCode` 闭集**——该枚举属内核面，而边界判定发生在宿主文件层、不经内核，扩集会动 `docs/contract-snapshot.json` 且零内核消费方。`node scripts/contract-snapshot.mjs --check` RC=0 即证 MCP 四工具面未受影响。
+- **审计载体偏差**：§4 写「条目键名由在飞审计棒定稿」，但 `host/src/main/audit-store.ts` 与 `HarnessAuditEntry` 闭集本批不可动（现读均属他批面），故例外留痕另落 `userData/workspace-external-writes.jsonl`（`appendFileSync` 带 `mode 0o600`；键＝`time`／`workspaceId`／`riskAccepted`／`name`／`pathHash`／`outcome`，`outcome ∈ written | write-failed`）。该台账的读回与界面呈现未落码。
+- **方案评估 §2.5 的三条根来源更正（按盘面实读，机检照实盘登记）**：`host/src/main/notifications.ts` 与 `host/src/main/tray.ts` 的根来源是宿主注入的 `prefsFile`（两文件内无 `userData` 字面）；`host/src/main/engine-config.ts` 无 `showOpenDialog`，绝对路径经 `requireAbsolute` 校验；`host/src/main/workspace-assets.ts` 的图库根由 `workspace-db.ts` 构造时注入（表内以跨文件 needle `new WorkspaceAssets(join(userDataDir, 'thumbnails')` 举证）。
+- **两条 `outputs/articles` 字面登记为不同轴**：`packages/harness-tool/src/workspace/article-write.ts` 的 `ARTICLE_OUTPUT_DIR` 与 `packages/harness-agent/src/identity.ts` 的 `readScope` **不并入**图片链的常量单源（包面不得反向 import 宿主 helper），改由机检白名单 `NESTED_OUTPUTS_LEGITIMATE` 逐文件点名，新增即红。
+- **`workspace-output.ts` 的例外写盘腿已入作用域表**（B 组，根来源＝destination 参数仅绝对路径放行）：§2.5 当时把它记为「未落码」，本批落码后按实盘登记；同件的产出链腿与之同文件同组，删腿不撤登记会红（机检第二臂断「登记项必有写盘命中」）。
+- **返工批的偏差定性（评审 P0-1／两项 P1）**：三条都不是方案定档变了，而是落码实现与定档之间的缝——Q-07=A 从一开始就要求「覆盖类恒拒」，但恒拒判点落在了对话框返回串而非实际写盘点；「工作区外零删改」也从未允许把写失败的半成品留在工作区内。`rmSync` 自回收是 I-03 立项就写定的行为，本批按用户裁定补齐三条约束（回收必留可见记录＋`flag: 'wx'` 只删本轮自建件＋红线表述不变），**不撤销回收腿**，逐条落码见 §5「评审返工批」段。
+- **残余（点名不修）：FE-03 的界面入口未落码**——通道、桥方法、服务函数 `saveWorkspaceOutputExternal()` 与两枚例外词条三语齐备，但界面上没有触发入口（零消费方）。接 UI 属另批，本批不为此造假入口，也不删那些位（协议面已入库、词条已三语，删除会让下批重写）。
+- **本批造成的文档行锚副作用**（旧→新映射随取证件给出，本行不写行锚以免落进 `check-doc-refs` 的判定集）：`packages/harness-protocol/src/desktop-ipc.ts` 相对 HEAD 的净增行把 1127 方案验收里指该文件的一枚区间锚推走——这是 `npm run check:docs` 现读 RC=1 的唯一 offender，且与本批自身文档形式无关（1127 面本批禁改，转 Leader 处置）；`apps/desktop/src/renderer/src/components/WorkspaceView.tsx` 净增三行，`docs/design-preview/` 内 1076b 取证件的那枚行锚随之顺延（该目录不在门禁扫描面）；`docs/CONTRACTS.md` 里指向 `DEFAULT_EXTERNAL_CONFIRM_POLICY` 的那枚行锚已按本仓「路径＋符号名」纪律去掉行号。
 
 ## 8. 附录：可复算的普查命令
 
