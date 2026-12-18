@@ -6,7 +6,7 @@
 **SoForge Harness** 是垂类 Super Agent 的 AI Harness 软件（参照 DeepSeek Harness / DSH 范式）：
 终极需求是「做成一套垂类 Super Agent 的 AI Harness 软件——所有预设 Agent 都支持 Agent Long Task Spec」。
 一套核心执行体（`packages/harness-*` + `host/` + `core/`），多形态客户端（桌面已交付、
-`apps/mobile-android` Kotlin/Compose 客户端骨架在场，其余形态按需求立项）即插即用，UI 交互层不影响工程执行——
+`apps/phone` Kotlin/Compose 客户端骨架在场，其余形态按需求立项）即插即用，UI 交互层不影响工程执行——
 判据由 `scripts/check-package-boundaries.mjs` 复算（`packages/*` 零 electron、包间无深路径、core 自包含、host 不引用客户端层）。
 现行长任务执行口径以 **Agent Long Task Spec**（[docs/DESIGN-LONG-TASK-SPEC.md](docs/DESIGN-LONG-TASK-SPEC.md)）为准：
 一次长任务＝一个 **Agent 预设**的一次运行，按稳定交付单元、回合/单元预算、`unit`/`progress` 事件与
@@ -18,14 +18,14 @@
 
 桌面形态：`apps/desktop`（Electron 45.4.1 + React 19 + electron-vite，产品名 `SoForge Harness`，
 主进程入口 `out/main/index.js`，electron-vite 主进程入口指向 `../../host/src/main/index.ts`）；
-移动端骨架：`apps/mobile-android`（Kotlin/Compose，见 [apps/mobile-android/README.md](apps/mobile-android/README.md)）；
+移动端骨架：`apps/phone`（Kotlin/Compose，见 [apps/phone/README.md](apps/phone/README.md)）；
 `scripts/`（开发代理与门禁）；`design/desktop`、`design/mobile`、`design/mobile-android`（静态设计稿）；
 `docs/`（现行文档集：根级专项文档 + `design-preview/` 裁定与签样线框 + `02-需求/` 五件套 + `news/` 对外稿 + `test-evidence/` 当批取证件；
 **逐枚清单、分层归属与在场性只以 [docs/README.md](docs/README.md) §2 为准**，本处不写枚数以免下次漂移。
 历史五件套在 git 历史里；自 2026-12-14 起逐轮取证台账一律不进仓，只留当批验收报告，工作树里的历史台账副本转仓外归档）。
 根 `package.json` 使用 npm workspaces（`apps/*`、`packages/*`；1104 起 `ui/*` 整包删除，渲染层组件
 一律来自公共包 `soforge-design`，本仓不再有待发布包）；`backend/` 与旧 `apps/mobile/` 不在当前 checkout，
-`apps/` 现为 `desktop` 与 `mobile-android`。
+`apps/` 现为 `desktop` 与 `phone`。
 
 【方向】能力已从「Electron 单体 + 附加 MCP 服务」迁到「Cordis 内核 + 能力包 + 宿主 + 瘦客户端」
 （1068 插件化重构，B0–B13 全量交付，历史五件套与 ARC 规划见 git 历史）。
@@ -134,7 +134,7 @@ npx vitest run --config apps/desktop/vitest.config.ts host/tests/main/agent-work
 | 智能体/技能的 AI 约束写法 | [docs/AI-CONSTRAINTS.md](docs/AI-CONSTRAINTS.md)（`npm run check:ai` 复算） |
 | UI 设计规范要点 | [docs/DESIGN.md](docs/DESIGN.md) |
 | 桌面与移动设计稿 | `design/desktop/DESIGN.md`、`design/desktop/index.html`、`design/mobile`、`design/mobile-android` |
-| 移动端客户端骨架 | [apps/mobile-android/README.md](apps/mobile-android/README.md) |
+| 移动端客户端骨架 | [apps/phone/README.md](apps/phone/README.md) |
 | 新需求五件套工作流 | [新需求五件套交付](.agents/skills/new-requirement-five-piece/SKILL.md) |
 | 智能体项目架构行为标准（DSH 范式、能力 seam 三件套、判定表） | [Harness 智能体架构标准](.agents/skills/harness-agent-architecture/SKILL.md) |
 | 五件套逐文档写作规范 | [五件套文档行文规范](.agents/skills/five-piece-writing-standard/SKILL.md) |
