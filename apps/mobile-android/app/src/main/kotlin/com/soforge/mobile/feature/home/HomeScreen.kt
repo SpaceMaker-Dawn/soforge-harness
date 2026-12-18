@@ -42,6 +42,9 @@ import kotlinx.coroutines.launch
  *   （2026-12-18 用户反馈：switch 移到右侧，右侧顺序＝switch → 铃铛 → 头像）。原型 CSS 里
  *   `.mini-seg` 在 `.brand-lockup` 内（`screens.js:126-129`），这一改动是对原型的**刻意偏离**；
  *   `HomeTopBar` 的 `middle` 槽本屏不再使用，共享件未改（§2.7 禁改 `core/designsystem`）。
+ *   分段项在 2026-12-18 第二轮反馈里由文本换成 `monitor` / `smartphone` 两枚图标
+ *   （`HomeCopy.END_PC` / `END_MOBILE` 退为 `contentDescription`）——这一档需要动共享件
+ *   `MiniSegment` / `SoforgeIcons`，由用户显式授权，且只是向后兼容的加法。
  *   端切换只调 [SoforgeRepository.setEnd]——它按 §5.2 的调用序做完「设 end → 取该端池首项设
  *   workspace → 持久化」，本屏只负责订阅回流。候选池随端变（手机 3 / PC 2），
  *   任务与产物**不联动**（§5.4 的「明确不做」）。
@@ -98,9 +101,11 @@ fun HomeScreen(
                     // HomeTopBar 的 actions 本身就在 Row 内（`spacedBy(actionsGap)`），三子项直排即可
                     // 两项的 key 用 wire 值（pc / mobile），与 EndKind.fromWire 同形（screens.js:126-129）
                     MiniSegment(
+                        // 2026-12-18 用户反馈（第二轮）：分段项由文本换成语义图标，label 退为无障碍名。
+                        // monitor / smartphone 是 App 侧自造的两枚 vector（原型 sprite 无此语义），见 SoforgeIcons 头注
                         options = listOf(
-                            SegOption(EndKind.Pc.wire, HomeCopy.END_PC),
-                            SegOption(EndKind.Mobile.wire, HomeCopy.END_MOBILE)
+                            SegOption(EndKind.Pc.wire, HomeCopy.END_PC, icon = "monitor"),
+                            SegOption(EndKind.Mobile.wire, HomeCopy.END_MOBILE, icon = "smartphone")
                         ),
                         selectedKey = settings.end.wire,
                         label = HomeCopy.END_SWITCH_LABEL,

@@ -1,0 +1,22 @@
+<!-- HAND-AUTHORED for the app-side end switch (顶栏 PC / 手机 分段开关) — NOT from the prototype sprite:
+     design/mobile/index.html 的 68 枚 <symbol id="ic-*"> 里没有 monitor / smartphone / desktop / phone 语义图标
+     (§3.5 / RISK-11 的 68 枚对账口径只覆盖原型件，本枚与其姊妹件 ic_smartphone 是第 69 / 70 枚)。
+     Monochrome: stroke/fill baked as black, callers tint via Icon(colorFilter)/Image(colorFilter).
+     形制对齐现有件：24dp / viewport 24 / strokeWidth 1.8 / round cap+join（见 ic_server.xml）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:alpha="1.0">
+        <path android:pathData="M4.5,4.5H19.5A2,2 0 0 1 21.5,6.5V14.5A2,2 0 0 1 19.5,16.5H4.5A2,2 0 0 1 2.5,14.5V6.5A2,2 0 0 1 4.5,4.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+        <path android:pathData="M9,20.5H15M12,16.5V20.5"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

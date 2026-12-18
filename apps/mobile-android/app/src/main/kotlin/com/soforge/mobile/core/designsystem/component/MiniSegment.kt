@@ -19,10 +19,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.soforge.mobile.core.designsystem.icon.SoforgeIcon
 import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
 
-/** 一个分段项。[key] 用原型线值（`pc` / `mobile` / `write` / `auto` / `full-access` / `ask`），不在此翻译。 */
-data class SegOption(val key: String, val label: String)
+/**
+ * 一个分段项。[key] 用原型线值（`pc` / `mobile` / `write` / `auto` / `full-access` / `ask`），不在此翻译。
+ *
+ * · [icon] 非空 ⇒ 该项**只画图标**（[com.soforge.mobile.core.designsystem.icon.SoforgeIcon]，16dp，
+ *   取当前前景色），[label] 退为图标的 `contentDescription`（TalkBack 仍念得出「PC / 手机」）。
+ *   顶栏端切换在 2026-12-18 按用户反馈走这一档（`monitor` / `smartphone` 两枚 App 侧自造图标）。
+ * · 默认 null ⇒ 纯文本档逐字不变：发起页「审批策略」「授权档位」四处 `SegOption(key, label)`
+ *   与收件箱筛选器三档都不传第三参（向后兼容的加法，无调用点改动）。
+ */
+data class SegOption(val key: String, val label: String, val icon: String? = null)
 
 /**
  * `.mini-seg`（styles-create.css:121-127）——三处复用的二/多选分段器：
@@ -34,6 +43,9 @@ data class SegOption(val key: String, val label: String)
  *   `box-shadow: inset 0 0 0 1px var(--border)` → 用 1dp 内描边近似（CSS 是 inset，Compose border 居中，
  *   差 0.5px 量级，登记为观感近似）。
  * · CSS 没有 `.mini-seg button:active`，所以**不加**按压缩放（不是漏做）。
+ * · **图标档是 App 侧加法**（`SegOption.icon` 非空）：原型 `.mini-seg` 只有文本，故图标项的宽度
+ *   由 `16dp 图标 + padding 0 9dp` 决定（约 34dp，比「PC」文本项宽、比「手机」窄），选中态仍只靠
+ *   `--surface-3` 底 + 1dp 内描边表达。文本项（发起页两档分段器、收件箱筛选器）不受影响。
  *
  * @param selectedKey 不在 [options] 内时所有项都不高亮——与原型一致（class 由 `===` 比较决定，无兜底档）。
  * @param label 供无障碍的组名（原型是 `aria-label="切换端工作区"` 等）；骨架暂只作文档，
@@ -73,15 +85,26 @@ fun MiniSegment(
                     .padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = option.label,
-                    color = fg,
-                    style = type.segmented.copy(
-                        fontWeight = if (active) FontWeight.W600 else FontWeight.W500
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (option.icon != null) {
+                    // 图标档：尺寸取 `.btn .ic` 的 16dp（不是 `.ic` 默认 20），选中态靠底 + 内描边表达，
+                    // 图标本身不变色档（fg 已随 active 在 --text / --text-3 之间切）
+                    SoforgeIcon(
+                        name = option.icon,
+                        size = 16.dp,
+                        tint = fg,
+                        contentDescription = option.label
+                    )
+                } else {
+                    Text(
+                        text = option.label,
+                        color = fg,
+                        style = type.segmented.copy(
+                            fontWeight = if (active) FontWeight.W600 else FontWeight.W500
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

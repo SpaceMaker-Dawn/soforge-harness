@@ -215,7 +215,14 @@ private val InlineNoteStyle = TextStyle(fontSize = 12.sp)
  * · 副行两态逐字对 `:143`：`pending > 0` 时首段是 `<strong>`（amber / 600），否则**没有**粗体段
  *   ——两分支的串本身不同，不是隐藏数字。
  * · CSS `.greeting-top h1 { flex: 0 1 auto }` + `.workspace-btn { flex: none; margin-left: auto }`
- *   → 标题取 `weight(1f, fill = false)`（可压缩、不强行撑满），按钮自然贴右。
+ *   → 标题取 `weight(1f)`（吃满剩余宽，可压缩可省略号），chip 因此落到行末。原实现是
+ *   `weight(1f, fill = false)`：项只按量得宽占位、余量不回填，chip 便紧贴标题右缘（2026-12-18
+ *   用户反馈要求推到行末，故改）。
+ * · **右内边距刻意去掉**（对原型的偏离）：CSS `.greeting { padding: 9px 2px 0 }` 的 2px 在左右都成立，
+ *   于是原型里 chip 右缘比统计条 / 卡片的右缘内缩 2dp（420dpi 下约 5px）。用户要求「chip 右缘与
+ *   下方卡片区域右缘对齐」，而 `.stat-strip` 是内容栏整宽（`HomeStatStrip` 只有 `fillMaxWidth`），
+ *   故这里只留 `start`：Row 走整宽、chip 右缘 = 内容栏右缘。代价＝眉标与副行的换行边界宽出 2dp
+ *   （文案短、单行不换行，实测无观感差异）。左侧 2dp 不动（`screenBleed` 是对称出血，不能只出一侧）。
  */
 @Composable
 internal fun HomeGreeting(
@@ -234,7 +241,7 @@ internal fun HomeGreeting(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = HomeMetrics.greetingTop, start = HomeMetrics.greetingSide, end = HomeMetrics.greetingSide)
+            .padding(top = HomeMetrics.greetingTop, start = HomeMetrics.greetingSide)
     ) {
         Text(
             text = eyebrow,
@@ -250,7 +257,7 @@ internal fun HomeGreeting(
         ) {
             Text(
                 text = HomeCopy.GREETING_TITLE,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
                 color = colors.text,
                 style = type.greetingTitle,
                 maxLines = 1,

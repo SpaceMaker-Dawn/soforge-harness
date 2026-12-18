@@ -24,7 +24,7 @@
 | Sheet | `SheetType` 12 枚 + `SheetSpec` 单实例 + `SoforgeSheetHolder` + `SoforgeSheetHost`（`ModalBottomSheet` + `BackHandler`） | `feature/sheet/SheetSpec.kt` `SoforgeSheetHost.kt` |
 | 主题 | 四组 token（colors / shapes / typography / motion）+ `SoforgeInk` + 二态主题装配 | `core/designsystem/theme/` |
 | 组件 | 15 个组件文件，导出 `AppScaffold` / `TopBar` / `HomeTopBar` / `KairoTabBar` / `ScrollRoot` / `Card` / `Btn` / `IconBtn` / `StatusPill` / `TierPill` / `ToolChip` / `AgentBadge` / `SectionHead` / `MetaRow` / `MiniSegment` / `SwitchRow` / `EmptyState` / `SheetScaffold` / `ToastHost` | `core/designsystem/component/` |
-| 图标 | 68 枚矢量 drawable + 字符串名注册表 | `core/designsystem/icon/SoforgeIcons.kt` `res/drawable/` |
+| 图标 | **70** 枚矢量 drawable（68 枚来自原型 sprite + 2 枚 App 侧自造 `monitor` / `smartphone`，见 §5 行 15）+ 字符串名注册表 | `core/designsystem/icon/SoforgeIcons.kt` `res/drawable/` |
 | 数据 | `SoforgeRepository` 契约（13 订阅 + 命令面）与 `DemoRepository` 唯一实现、`SettingsStore`（三键持久化）、seed | `core/data/` |
 | 派生态 | `SoforgeUiState`(Holder) / `StatsCalculator` / `RunTicker` | `core/state/` |
 | 文案 | 23 条 chrome（zh 默认面）+ `values-en` 空壳 | `res/values/strings.xml` |
@@ -121,11 +121,13 @@
 | 12 | 关于 Sheet 的 `VALUE_FONT` 仍念「Space Grotesk / Noto Sans SC / JetBrains Mono」，而按行 7 本包不携带字体 ⇒ 界面在宣称未打包的字族（真机实测落系统默认 + `FontFamily.Monospace`）。2026-12-18 真机腿复核后**按刻意的原型自述串保留**，改法（动态化或换文案）属收口棒 | `feature/sheet/AboutSheet.kt` 文件头 C-23 注 + §8 |
 | 13 | 关于 Sheet 的 `VALUE_VERSION = "v0.9.4 · prototype"` 与 `VALUE_VIEWPORT = "390 × 844 · 移动端"` 对 App 为假（现盘是 `versionName 0.1.0-shell`、真机视口 984×2132），但与原型逐字一致；`BuildConfig` 在本模块源码里 **0 处引用**，故动态化得先开 `buildConfig` 特性 | `app/build.gradle.kts` `versionName` 注 + 状态行 3 |
 | 14 | 首页**删掉**「快速开始」与「预设专家库」两条横向轨道（原型 `screens.js:154-157` 有），并把端切换分段开关从顶栏品牌组移到右侧动作组首位——右侧顺序＝switch → 铃铛 → 头像。用户 2026-12-18 反馈原话「首页不需要大篇幅的花费板块」+「switch 按钮放到右边」；`HomeTopBar` 的 `middle` 槽因此本屏不再使用，共享件未改 | `feature/home/HomeScreen.kt` 头注 + §8.1 |
+| 15 | 同日第三批（用户反馈「两个分段项改为只显示图标（不要文字）」+ 附截图指「演示沙箱」chip 应贴右）：**a)** 顶栏端切换两项由文本换成语义图标，`HomeCopy.END_PC` / `END_MOBILE` 退为 `contentDescription`——原型 sprite 无显示器 / 手机语义件（现扫 `design/mobile/index.html` 的 68 个 `id`，`monitor` / `phone` / `desktop` **0 命中**），故手绘 `ic_monitor.xml` / `ic_smartphone.xml` 两枚（形制对齐 `ic_server.xml`：24dp / viewport 24 / 描边 1.8 / round cap，点状细节 2.6），注册表因此 **68 → 70** 枚；`SegOption` 加**默认 null** 的第三参 `icon`，发起页两处分段器与收件箱筛选器仍走文本档（未传第三参）。**b)** 问候区 `HomeGreeting` 的标题由 `weight(1f, fill = false)` 改 `weight(1f)` 且去掉 CSS 的 2dp 右内衬，使 chip 右缘与统计条 / 卡片右缘同列——两处都动了 §2.7 名义上禁改的 `core/designsystem`，由用户在本棒工单里显式授权，且都是向后兼容的加法 | `feature/home/HomeScreen.kt` `HomeSections.kt` 头注 + `MiniSegment.kt` + `SoforgeIcons.kt` + §8.2 |
 
 ## 6. 已知缺口与未验证面
 
 - **编译面已闭合**（§3.1）：`:app:assembleDebug` 通过，语法 / API 名 / `@OptIn` 覆盖 / material3 `1.3.1`
-  里各组件的参数形制都过了编译器。**运行时面已开两腿**（§8 首腿 + §8.1 首页精简批复测，同为 2026-12-18 模拟器），
+  里各组件的参数形制都过了编译器。**运行时面已开三腿**（§8 首腿 + §8.1 首页精简批复测 + §8.2 顶栏图标与
+  chip 右缘复测，同为 2026-12-18 模拟器），
   三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验；
   其中「快捷卡叠压」与「首页轨道出血」两读的宿主构件（`HomeRail` / `QuickCard`）已在同日第二批随首页精简删除，读数转历史。
   **仍未证的运行期面**：12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` 与 `ToastHost` 经宿主可达、
@@ -209,6 +211,11 @@
 
 ### 8.1 首页精简批复测（同日第二批，装机件 `16485618a658918be7913ffb318e96c2` / 11,701,774 字节）
 
+> ⚠ **时效**：本节的顶栏读数（`PC [522,557]` / `手机 [605,659]` 两枚**文本节点**）与「点 `PC` / 点回 `手机`」
+> 的取样口径属第二批落码时的形态，同日第三批把这两项换成了图标（§5 行 15）⇒ 现盘上 `PC` / `手机` 只以
+> `content-desc` 出现、`text` 形制 0 命中。其余读数（轨道删除 / 主题双向 / 冷启动筛法）构件未动，仍为现态。
+> 现态复测见 §8.2。
+
 - 构建：`:app:assembleDebug` **`GRADLE_RC=0`**（`35 actionable tasks: 4 executed, 31 up-to-date`，重跑的是
   `compileDebugKotlin` / `dexBuilderDebug` / `mergeProjectDexDebug` / `packageDebug`）；随后强制
   `:app:compileDebugKotlin --rerun` **`RERUN_RC=0`**，30 行日志里 `e:` / `w:` **各 0 行**。
@@ -241,3 +248,42 @@
 - 本腿**未证 / 未取**：端切换的动态 Toast（`HomeScreen.kt` 的 `TODO(F-1)` 仍未落，`ToastSpec` 要 `@StringRes`）；
   删除前两轨的「到底前」高度对照（旧装机件已被同路径覆盖，未回装）；`create` / `run` / `tasks` / `inbox` /
   `notifications` 五屏滚动与空态沿用 §8 的未覆盖清单。
+
+### 8.2 顶栏图标档与 chip 右缘复测（同日第三批，装机件 `eb9e18445ed46e1199b11611aa2f5531` / 11,985,326 字节）
+
+- 构建：`:app:assembleDebug` **`GRADLE_RC=0`**（`35 actionable tasks: 10 executed, 25 up-to-date`，本轮重跑含
+  `mergeDebugResources` / `processDebugResources` ⇒ 两枚新 vector 过了 aapt2 校验）；随后
+  `:app:compileDebugKotlin --rerun-tasks` **`RERUN_RC=0`**，日志里 `e:` / `w:` **各 0 行**。
+- 冷启动两次（**无 uiautomator 介入**，`am force-stop` → `logcat -c` → `am start -W` → `logcat -d` 筛
+  `FATAL|AndroidRuntime`）：**0 行**（总行数 164 / 231），`topResumedActivity=com.soforge.mobile/.MainActivity`、进程存活。
+- **改动一（分段项改图标）**：顶栏 `content-desc` 节点 `PC [527,106][569,148]` / `手机 [617,106][659,148]`
+  各 **42×42px = 16dp**，而 `text` 形制的 `PC` / `手机` 在浅色、深色、重启后三次 dump 里都 **0 命中**
+  ⇒ 文案已退为无障碍名。顶栏顺序 `PC.cx=548 → 手机.cx=638 → 铃铛.cx=762 → 头像.cx=885`（屏宽 984）未回退。
+- **图标确有落笔且色档随 active 切**（以该项**自身底色**为数基准、色差 >40 计数，避开「选中底算成墨」）：
+  浅色·手机选中 PC=475px（26.9%，主笔 `#7c877d`＝`--text-3`）/ 手机=498px（28.2%，主笔 `#101711`＝`--text`）；
+  浅色·PC 选中两值互换（478 / 490）；深色同理（主笔 `#708076` ↔ `#f2f5ef`）⇒ 四态两枚图标都画得出。
+  同探针在铃铛盒给 508px（20.3%）⇒ 不是恒真读数。
+- **选中药丸几何**（y=127 颜色游程）：容器盒 `[495,690]`（196px≈74.7dp，描边 `#d6dad0` / `#181c19`），
+  选中档 `#e5e9dd`（浅）/ `#1c2721`（深）在 PC 态占 `[503,592]`、手机态占 `[593,682]` ⇒ 药丸宽 90px≈**34dp**，
+  与 `MiniSegment.kt` 头注「16dp 图标 + 9dp×2 内衬」的推算吻合，且两态各自包住对应图标。
+- **改动二（chip 推到行末）**：chip 节点 `[593,304][937,383]`（宽 344px 与改前同值，只位移）；改前同一节点在
+  上一批的历史 dump（`1119-emulator/ui8-t2-home-tree.xml` 等 15 枚一致）里是 `[451,304][795,383]`
+  ⇒ 右缘 **795 → 937**（+142px＝+54dp）。逐列像素对照（x 925..945）：浅色 chip 行卡面止于 `x=933`、描边
+  `#e7e8e4` 占 `[934,936]`，统计条行同列 `#e7e8e4 [934,935]`；深色两行描边皆 `#222924 [934,936]`，
+  运行 hero 卡 `[934,936] #323a35` ⇒ chip 右缘与卡片区域右缘**同列**（内容栏右界 937，§8 换算）；
+  另在 y=600 / 640 / 660 三行复核统计条右界同值。PC 态（工作区名更长）chip 仍 `r=937`。
+- **文本档未变样（向后兼容）**：`+` 发起页 dump 里分段项仍是文本节点 `逐次确认 [615,1849][707,1883]` /
+  `full-access [747,1852][901,1880]`，该页 `PC` / `手机` 的 `text` 与 `content-desc` 命中都 **0**；
+  源码侧 `CreateScreen.kt:633/634/650/651` 与 `InboxScreen.kt:235-237` 共七处 `SegOption` 全为二参形制。
+- **持久态复原**：末次 `am force-stop` → `am start -W` 重启回读 `pageBg=#080b09`（深色＝`AppSettings.theme`
+  默认档，本次开测首帧即此值）、手机端选中、chip `[593,304][937,383]`。
+- 证据件（**不入库**，`C:/Users/jsong/.qoder/tmp/1119-emulator/home-edit2/`）：`00-home-default-dark.png`
+  冷启动默认整屏、`01-home-light.png` 浅色整屏、`02-light-topbar.png` 与 `11-dark-topbar.png` 顶栏特写
+  （1410×360 / 3×）、`03-light-greeting.png` 与 `12-dark-greeting.png` 问候区特写、
+  `04-light-chip-vs-cards.png` 与 `13-dark-chip-vs-cards.png` 及 `06-light-pc-chip.png` chip↔卡片右缘同列、
+  `05-light-pc-selected.png` / `07-light-mobile-selected.png` / `14-dark-pc-selected.png` 两态、
+  `09-create-textsegment.png` 与 `09b` / `09c` 发起页文本档分段器、`16-final-restore-dark-mobile.png`、
+  `17-restart-persistence.png`；同名 `ui-*.xml` 是节点 dump，`s1`–`s6.mjs` 是探针。
+- 本腿**未证 / 未取**：TalkBack 实读（只核到 `content-desc` 字面进 dump）；端切换动态 Toast 仍未落
+  （§5 行 14 的 `TODO(F-1)`）；两枚自造图标的**造型语义**只做了肉眼核图（`02` / `11` 特写里显示器与
+  手机字形可辨），无设计侧签样。

@@ -24,6 +24,10 @@ import com.soforge.mobile.R
  * · 原型侧 5 枚在 JS 里**找不到任何 `'name'` 字面引用**：`arrow-right` `lock` `mail` `radar` `trash`
  *   （§3.5：其中 `lock` 的 29 处命中全是 `clock` 的子串）。它们仍保留常量与 drawable，
  *   以免 B/C 棒接某个动作面时缺图；这里显式登记，避免被当成"遗漏"复查。
+ * · 另有 **2 枚 App 侧自造**（`monitor` / `smartphone`，2026-12-18 顶栏端切换改图标那批）：原型 sprite
+ *   里没有显示器 / 智能手机语义件（已普查 `index.html` 的 68 个 `id`，无 monitor / phone / desktop 命中），
+ *   故手绘 vector 但形制逐字对齐现有件（24dp / viewport 24 / 描边 1.8 / round cap）。⇒ 上面「68 枚」
+ *   与 §3.5 的对账口径**只覆盖原型件**，本注册表实际 70 枚。
  * · 另有 7 枚只以间接形制出现（`item('home',…)`、`ic(light ? 'moon' : 'sun')`、
  *   [NOTIF_ICON] / [TOOL_ICONS] 映射表），静态扫描会漏，故把映射表本身落成常量（见下）。
  * · 这些 vector 是**单色黑**烘焙的，`currentColor` 语义由 [SoforgeIcon] 的默认 tint
@@ -109,7 +113,10 @@ object SoforgeIcons {
         "grid" to R.drawable.ic_grid,
         "braces" to R.drawable.ic_braces,
         "flask" to R.drawable.ic_flask,
-        "medal" to R.drawable.ic_medal
+        "medal" to R.drawable.ic_medal,
+        // ↓ 两枚是 App 侧自造（顶栏端切换），不在上面那 68 枚原型件里，见头注的对账口径
+        "monitor" to R.drawable.ic_monitor,
+        "smartphone" to R.drawable.ic_smartphone
     )
 
     /** 未被原型任何 `'name'` 字面引用的 5 枚（§3.5 第二轮形制无关普查的结论）。 */
