@@ -143,8 +143,8 @@
 
 | 决策 | 取值 | 理由 |
 | --- | --- | --- |
-| 放置位置 | `apps/mobile-android/` | 与既有 `apps/desktop/` 同级，仓内已有「一个产物一个 app 目录」的形制；原型目录 `design/mobile/` 保持只读蓝本角色，不混源码 |
-| 模块数 | **单模块** `apps/mobile-android/app`（Gradle 路径 `:app`） | 骨架阶段拆 `:core/:feature/:data` 只会放大「无法编译验证」的风险；分层先用包（package）表达，等真接口接入再抽模块 |
+| 放置位置 | `apps/phone/`（本目录 2026-12-18 前名 `apps/mobile-android`，那次只改目录名：包名 `com.soforge.mobile`、Gradle 坐标 `:app`、`rootProject.name = "SoforgeMobile"` 均未动；本文其余旧名同指此处） | 与既有 `apps/desktop/` 同级，仓内已有「一个产物一个 app 目录」的形制；原型目录 `design/mobile/` 保持只读蓝本角色，不混源码 |
+| 模块数 | **单模块** `apps/phone/app`（Gradle 路径 `:app`） | 骨架阶段拆 `:core/:feature/:data` 只会放大「无法编译验证」的风险；分层先用包（package）表达，等真接口接入再抽模块 |
 | 顶层工程文件 | `settings.gradle.kts` + 根 `build.gradle.kts`（只用 `plugins { … apply false }` 声明）+ `gradle/libs.versions.toml` | 版本集中到 catalog，避免散落的字面版本；Kotlin DSL 与本仓现有 JS/TS 工程的「显式声明」风格一致 |
 | 仓库源 | `pluginManagement` + `dependencyResolutionManagement` 里 `google()` / `mavenCentral()` | 骨架无需私有源 |
 | 不做 | 不引入 Hilt / KSP / Retrofit / Room / Compose 编译器插件之外的注解处理器 | 见 §7：本环境不能编译，任何需要代码生成的依赖都是不可验证风险；改用「手写 ViewModelProvider.Factory + CompositionLocal 注入 Repository」 |
@@ -153,7 +153,7 @@
 
 建议 **`com.soforge.mobile`**（`namespace` 与 `applicationId` 同值）。
 
-理由：① 仓内品牌与协议命名统一为 `soforge`（`packages/harness-*`、原型 `window.Soforge*` 四个全局命名空间、关于 Sheet 的 kicker 字面「ABOUT soforge」）；② `mobile` 与目录 `apps/mobile-android` 对齐，且不与 `design/mobile` 冲突语义；③ 备选 `com.soforge.android` 也可，但 `mobile` 与本仓已有「端（end）= mobile / pc」的术语一致，端切换语义（§5）直接复用该词。**注意**：原型里工作区的 `end` 取值是 `'mobile' | 'pc'`，包名用 `mobile` 不会造成歧义，但落码时请区分「端枚举 `EndKind.mobile`」与「包名 `com.soforge.mobile`」两个轴。
+理由：① 仓内品牌与协议命名统一为 `soforge`（`packages/harness-*`、原型 `window.Soforge*` 四个全局命名空间、关于 Sheet 的 kicker 字面「ABOUT soforge」）；② `mobile` 当初与目录 `apps/mobile-android` 对齐（该目录 2026-12-18 改名 `apps/phone/` ⇒ 这层「对齐」自改名起不再成立；包名按那次裁定不动，此处理由按决策原文保留），且不与 `design/mobile` 冲突语义；③ 备选 `com.soforge.android` 也可，但 `mobile` 与本仓已有「端（end）= mobile / pc」的术语一致，端切换语义（§5）直接复用该词。**注意**：原型里工作区的 `end` 取值是 `'mobile' | 'pc'`，包名用 `mobile` 不会造成歧义，但落码时请区分「端枚举 `EndKind.mobile`」与「包名 `com.soforge.mobile`」两个轴。
 
 ### 2.3 SDK 与语言级别
 
@@ -199,7 +199,7 @@
 以下为**目录骨架**，不是代码；每个 `feature/*/` 只放该屏的 Composable + ViewModel，跨屏共享一律下沉 `core/`。
 
 ```text
-apps/mobile-android/
+apps/phone/
 ├─ settings.gradle.kts
 ├─ build.gradle.kts
 ├─ gradle/libs.versions.toml
@@ -757,7 +757,7 @@ Kotlin 建议：`sealed interface RunStep`，5 个 `data class`；`open` 移进 
 | Q-10 | 产物导出 | 骨架先 `ACTION_CREATE_DOCUMENT`(SAF) **或**只 Toast 占位 | 建议先占位（真接口未定），避免把演示数据导出成「看起来像功能」 |
 | Q-11 | `totalSteps` 是否真的三链同 6 | 按字面 6 | 若本意是 ops≠6，需要设计稿补数才能定（D-05） |
 | Q-12 | 环境通知深链是否要实现「定位到该环境」 | 实现为**打开环境 Sheet 并高亮该项**（比丢弃 `focus` 更贴近意图） | 需 D-08 拍板；另一选项是删除该语义 |
-| Q-13 | 工程落点：`apps/mobile-android/` 还是独立仓 | **本仓 `apps/mobile-android/`**（与 `apps/desktop` 同级） | 同仓＝共享文档与门禁；独立仓＝构建耦合归零但协作成本上升 |
+| Q-13 | 工程落点：本仓 `apps/` 下（当时目录名 `mobile-android`）还是独立仓 | **本仓 `apps/phone/`**（与 `apps/desktop` 同级；2026-12-18 由 `apps/mobile-android` 改名，只改目录名） | 同仓＝共享文档与门禁；独立仓＝构建耦合归零但协作成本上升 |
 | Q-14 | 是否需要现在就提交这份文档 | **不提交**（本棒被严禁 git 写） | 若要入库，请 Leader 明确授权并只点名 `design/mobile-android/ARCHITECTURE.md`（`design/mobile` 现已与 HEAD 一致，不会被顺带扫入，§0.2） |
 
 ---
@@ -766,7 +766,7 @@ Kotlin 建议：`sealed interface RunStep`，5 个 `data class`；`open` 移进 
 
 **A. 结构类（可机检）**
 
-1. `apps/mobile-android/` 下 `settings.gradle.kts` + `app/build.gradle.kts` + `gradle/libs.versions.toml` 齐备；全仓 `.kt` 文件数 ≥ `9 屏 + 12 Sheet + 外壳`。
+1. `apps/phone/` 下 `settings.gradle.kts` + `app/build.gradle.kts` + `gradle/libs.versions.toml` 齐备；全仓 `.kt` 文件数 ≥ `9 屏 + 12 Sheet + 外壳`。
 2. `SoforgeRepository` 是 interface，`DemoRepository` 是其唯一实现；`feature/*` 里**无**对 `DemoRepository` 具体类型的直接引用（只经注入点）。
 3. `Color.kt` 里颜色字面量条数 == 53 × 2（§3.2），且逐条能对上本文表格；抽查 6 条：暗 `--border=0x16E2F0E5`、暗 `--backdrop=0xA3000000`、暗 `--nav-bg=0xE00A0E0B`、亮 `--accent-text=0xFF405900`、亮 `--coral=0xFFBB372E`、亮 `--focus-ring=0xFF577400`。
 4. seed 常量计数：预设 15 / 工作区 5（mobile 3 + pc 2）/ 环境 4 / 分组 3 / 流程 3 / 运行 7 / 待办审批 3 / 产物 13 / 通知 8（逐项对得上 §0.4）。

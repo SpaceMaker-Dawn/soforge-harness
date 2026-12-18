@@ -31,17 +31,21 @@
 
 ## 2. 在 Android Studio 里跑起来
 
-1. **打开 `apps/mobile-android/` 目录本身**（不是仓库根）：仓库根是 pnpm monorepo，
+1. **打开 `apps/phone/` 目录本身**（不是仓库根）：仓库根是 pnpm monorepo，
    **没有任何 Gradle 脚本**（实测根目录无 `settings.gradle*`），只能以本目录为 Gradle 工程根打开。
+   （本目录 2026-12-18 前名 `apps/mobile-android`，那次只改**目录名**：包名 `com.soforge.mobile`、
+   Gradle 坐标 `:app` 与 `settings.gradle.kts` 里的 `rootProject.name = "SoforgeMobile"` 均未动；
+   下文各批读数里出现的旧目录名同指此处。）
 2. **本工程不放 `gradlew` / `gradle-wrapper.jar`**（wrapper 的生成与版本对齐见 `gradle/wrapper/README.md`）。
    本机 2026-12-18 的实测跑法是直接用缓存的 Gradle 发行版（无需 wrapper）：
    ```bat
    set "JAVA_HOME=C:\Program Files\Android\Android Studio\jbr"
    set "ANDROID_HOME=C:\Users\jsong\AppData\Local\Android\Sdk"
    "C:\Users\jsong\.gradle\wrapper\dists\gradle-9.8.2-bin\8wepis63pzuhrlfaiy04bagwu\gradle-9.8.2\bin\gradle.bat" ^
-     -p apps\mobile-android :app:assembleDebug --console=plain
+     -p apps\phone :app:assembleDebug --console=plain
    ```
-   `local.properties` 只写 `sdk.dir`（本机已有，**不入库**）；缺它时 AGP 会按 `ANDROID_HOME` 回落。
+   `local.properties` 只写 `sdk.dir`（**不入库**，且它属被忽略的本地产物，2026-12-18 的目录改名没把它搬过来 ⇒
+   本目录现无此件）；缺它时 AGP 会按 `ANDROID_HOME` 回落——改名后首跑即在无 `local.properties` 下 `BUILD SUCCESSFUL`（§8.5）。
 3. 下表已按本机 Sync/构建核验完毕，`gradle/libs.versions.toml` 顶部的「候选」字样已按原指示删除并换成实测记录。
 4. Run `app`。**现盘是 9 枚真屏**（home / tasks / presets / artifacts / settings / create / run / notifications /
    inbox），`ShellPlaceholder` 已随 D 组接线删除；底部 tab 栏由各屏经 `AppScaffold(tabBar = …)` 自挂，
@@ -131,6 +135,7 @@
 - **编译面已闭合**（§3.1）：`:app:assembleDebug` 通过，语法 / API 名 / `@OptIn` 覆盖 / material3 `1.3.1`
   里各组件的参数形制都过了编译器。**运行时面已开五腿**（§8 首腿 + §8.1 首页精简批复测 + §8.2 顶栏图标与
   chip 右缘复测 + §8.3 tab 激活态圆点退场复测 + §8.4 端切换 Toast 与五屏滚动 / 空态取证，同为 2026-12-18 模拟器），
+  §8.5 是目录改名后的**构建**复验（非真机腿，故不计入这五腿），
   三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验；
   其中「快捷卡叠压」与「首页轨道出血」两读的宿主构件（`HomeRail` / `QuickCard`）已在同日第二批随首页精简删除，读数转历史。
   第五腿另暴露并修掉一枚**只有真实调用点才会现形**的缺陷：`ToastHost` 容器没铺满整屏，卡片落在屏幕顶部
@@ -171,7 +176,7 @@
 - **`R.drawable` 对账**：文件 68 ↔ 引用 68，双向缺口 0；`SoforgeIcons.byName` 注册表 68 枚。
 - **EOL / 编码**：135 件全 LF、无 BOM、无 lone CR、无空文件。
 - 括号 / 圆括号平衡粗算：全部成对。
-- 本轮**未执行任何 git 命令**，也未在 `apps/mobile-android/` 之外新建或修改文件
+- 本轮**未执行任何 git 命令**，也未在 `apps/phone/` 之外新建或修改文件
   （自检探针脚本落在 `~/.qoder/tmp`，不入库）。
 
 ## 8. 真机腿读数（2026-12-18，模拟器 `Medium_Phone_API_37.0`）
@@ -337,7 +342,7 @@
 - 本腿**未证 / 未执行**：按压缩暗 `alpha 0.65` 未复测（需按压态取帧，与 §8.2 同口径欠账）；TalkBack 读屏未实读
   （圆点本无 `contentDescription`，理论不影响朗读，未证）；本模块无 `test` / `androidTest` 源集（§6），
   **无可运行的聚焦用例**，判据只剩编译器 + 像素；仓级五闸与 `smoke:desktop` 本棒未跑（改动限
-  `apps/mobile-android/` 两文件，该目录无 `package.json`，故 `npm test` / `typecheck --workspaces --if-present` 也不解析它）。
+  `apps/phone/` 两文件，该目录无 `package.json`，故 `npm test` / `typecheck --workspaces --if-present` 也不解析它）。
 
 ### 8.4 端切换 Toast 与五屏滚动 / 空态取证（同日第五批，装机件 `eb564da83cc9b6b14e20dfe15a47d421` / 11,985,738 字节）
 
@@ -400,3 +405,33 @@
   logcat **没有** Toast 记录（本 Toast 是 Compose 自绘，不经 `NotificationManager`），故旁证只剩
   「无崩溃 + 像素 + 节点」三件；五屏只证「能滚 + 末项不被裁」，未证惯性滚动与回弹；
   `run/{runId}?focus={stepId}` 的深链定位未测；仓级五闸与 `smoke:desktop` 本棒未跑。
+
+### 8.5 目录改名 `apps/mobile-android` → `apps/phone` 后的构建复验（2026-12-18 第六批，本批只改文本）
+
+- 改名是**目录级**：包名 `com.soforge.mobile`、Gradle 坐标 `:app`、`settings.gradle.kts` 里
+  `rootProject.name = "SoforgeMobile"` 均未动，故构建面**理论上无影响**——本节是把这句话变成读数。
+- 命令（均 `-p D:\code\github\soforge-harness\apps\phone`，缓存 Gradle `9.8.2` + JBR OpenJDK 25.0.3 +
+  `ANDROID_HOME` 指本机 SDK，`--offline --console=plain`）：
+  1. `:app:assembleDebug` → **`BUILD SUCCESSFUL in 15s`**，`35 actionable tasks: 16 executed, 19 from cache`，
+     包装器退出码 **0**。产物 `app/build/outputs/apk/debug/app-debug.apk` **11,554,754 字节 /
+     md5 `e40a25a2fb96af172d3dbfbbf2ba0b20`**——比旧目录那枚（§8.4 的 `eb564da83cc9b6b14e20dfe15a47d421` /
+     11,985,738 字节）少 430,984 字节，但**不是内容差**：`unzip -v` 逐条目对照两枚 APK，
+     **198 条目 ↔ 198 条目**，按（条目名、未压缩字节、CRC-32）三元组比对**差异 0**（13 枚 `.dex` 两侧同），
+     压缩后体积差属 deflate 排列。⇒ 改名没改变打包内容，§8.2–§8.4 的真机读数对这枚仍等价成立。
+  2. `:app:compileDebugKotlin --rerun-tasks --no-build-cache` → **`BUILD SUCCESSFUL in 27s`**，
+     `14 actionable tasks: 14 executed`（**全部真跑**，排除「1 里 `compileDebugKotlin FROM-CACHE` 才绿」这种解释），
+     退出码 **0**，日志 `^e:` / `^w:` **各 0 行**。第 1 步的缓存命中本身也说明**构建缓存键不含绝对目录名**。
+- **本目录没有 `local.properties`**（那件属被忽略的本地文件，改名时留在旧目录）⇒ 第 1 步是「缺它时 AGP 按
+  `ANDROID_HOME` 回落」这句话的**直接证据**；日志里无 `sdk.dir` 相关告警。
+- 产物没有污染 git 面：新目录下 `git status --porcelain -uall apps/phone` 现读 **`??` = 0**；不带 `-uall` 的
+  `git status --porcelain --ignored apps/phone` 现读 `!!` = **3** 条（目录级 `.gradle/`、`build/`、`app/build/`）
+  ⇒ 随目录搬走的 `.gitignore` 在新位置生效。
+- ⚠ **旧目录节点仍在盘上，且里面有 16 件现在算「未跟踪」**（`git status --porcelain -uall apps/mobile-android`
+  现读 `??` = 16）：15 件 `.gradle/**`（`.lock` / `.bin` / `gc.properties`）+ 1 件 `local.properties`。
+  成因是**本目录的 `.gitignore` 已随改名移到 `apps/phone/`**，而根 `.gitignore:11` 只有 `build/` 一条挡得住
+  `build` / `app/build`（那两棵确实仍被忽略）。⇒ 收口时**不要** `git add -A` / `git add apps`（会把这 16 件扫进
+  暂存区）；要清理请**点名**这些路径，本批未进入也未删除该目录（外部进程持锁）。
+- 本批**未做 / 未证**：**没有重新装机与真机复验**——本批只改文本（本文件 + `design/mobile-android/ARCHITECTURE.md`
+  的路径名），且上面那组 (名, 字节, CRC-32) 三元组对照已证新旧两枚 APK 打包内容逐条目全等 ⇒ §8.2–§8.4 的
+  真机读数按内容仍成立，但「新目录构建出的那枚 APK 在设备上的表现」这一臂**未实测**；APK 内单条目**正文字节**
+  未逐一比对（判据是 CRC-32，非文件哈希）；仓级五闸与 `smoke:desktop` 未跑（本模块不在其扫描面，§6）。
