@@ -122,12 +122,13 @@
 | 13 | 关于 Sheet 的 `VALUE_VERSION = "v0.9.4 · prototype"` 与 `VALUE_VIEWPORT = "390 × 844 · 移动端"` 对 App 为假（现盘是 `versionName 0.1.0-shell`、真机视口 984×2132），但与原型逐字一致；`BuildConfig` 在本模块源码里 **0 处引用**，故动态化得先开 `buildConfig` 特性 | `app/build.gradle.kts` `versionName` 注 + 状态行 3 |
 | 14 | 首页**删掉**「快速开始」与「预设专家库」两条横向轨道（原型 `screens.js:154-157` 有），并把端切换分段开关从顶栏品牌组移到右侧动作组首位——右侧顺序＝switch → 铃铛 → 头像。用户 2026-12-18 反馈原话「首页不需要大篇幅的花费板块」+「switch 按钮放到右边」；`HomeTopBar` 的 `middle` 槽因此本屏不再使用，共享件未改 | `feature/home/HomeScreen.kt` 头注 + §8.1 |
 | 15 | 同日第三批（用户反馈「两个分段项改为只显示图标（不要文字）」+ 附截图指「演示沙箱」chip 应贴右）：**a)** 顶栏端切换两项由文本换成语义图标，`HomeCopy.END_PC` / `END_MOBILE` 退为 `contentDescription`——原型 sprite 无显示器 / 手机语义件（现扫 `design/mobile/index.html` 的 68 个 `id`，`monitor` / `phone` / `desktop` **0 命中**），故手绘 `ic_monitor.xml` / `ic_smartphone.xml` 两枚（形制对齐 `ic_server.xml`：24dp / viewport 24 / 描边 1.8 / round cap，点状细节 2.6），注册表因此 **68 → 70** 枚；`SegOption` 加**默认 null** 的第三参 `icon`，发起页两处分段器与收件箱筛选器仍走文本档（未传第三参）。**b)** 问候区 `HomeGreeting` 的标题由 `weight(1f, fill = false)` 改 `weight(1f)` 且去掉 CSS 的 2dp 右内衬，使 chip 右缘与统计条 / 卡片右缘同列——两处都动了 §2.7 名义上禁改的 `core/designsystem`，由用户在本棒工单里显式授权，且都是向后兼容的加法 | `feature/home/HomeScreen.kt` `HomeSections.kt` 头注 + `MiniSegment.kt` + `SoforgeIcons.kt` + §8.2 |
+| 16 | 同日第四批（用户反馈原话「去掉底部 tab bar 激活态的那枚高亮小圆点」）：`TabItem` 末尾那段 `if (active) { Box(align = BottomCenter, padding(bottom = 1.dp), size(TabBarMetrics.dot), clip(shapes.pill), background(tint, shapes.pill)) }` **整块删除**，激活态自此只靠 `colors.accentText` 给图标与文字着色表达；`TabBarMetrics.dot = 4.dp` 一并退场——现扫全模块 `dot` 标识符的其余命中分属 `NotifMetrics.dot`（6dp 未读点）、`StatusPill` 的 `dot` 形参、以及 `.stat-dot` / `.radio-dot` / `.status-dot` / `.unread-dot` 的 CSS 名注释，与该常量无关，故它**只服务被删的那一处**；`shapes.pill` 现扫仍有 **23 处引用 / 10 个文件**（`IconBtn` / `MetaRow` / `SectionHead` / `SheetScaffold` / `StatusPill` / `SwitchRow` / `TierPill` / `HomeSections` / `AccountSheet` / `EnvSheet`），未动。未激活项的图标 / 文字 / 按压缩暗（`alpha 0.65`）保持原样 | `core/designsystem/component/AppScaffold.kt` `KairoTabBar` 头注 + §8.3 |
 
 ## 6. 已知缺口与未验证面
 
 - **编译面已闭合**（§3.1）：`:app:assembleDebug` 通过，语法 / API 名 / `@OptIn` 覆盖 / material3 `1.3.1`
-  里各组件的参数形制都过了编译器。**运行时面已开三腿**（§8 首腿 + §8.1 首页精简批复测 + §8.2 顶栏图标与
-  chip 右缘复测，同为 2026-12-18 模拟器），
+  里各组件的参数形制都过了编译器。**运行时面已开四腿**（§8 首腿 + §8.1 首页精简批复测 + §8.2 顶栏图标与
+  chip 右缘复测 + §8.3 tab 激活态圆点退场复测，同为 2026-12-18 模拟器），
   三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验；
   其中「快捷卡叠压」与「首页轨道出血」两读的宿主构件（`HomeRail` / `QuickCard`）已在同日第二批随首页精简删除，读数转历史。
   **仍未证的运行期面**：12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` 与 `ToastHost` 经宿主可达、
@@ -287,3 +288,47 @@
 - 本腿**未证 / 未取**：TalkBack 实读（只核到 `content-desc` 字面进 dump）；端切换动态 Toast 仍未落
   （§5 行 14 的 `TODO(F-1)`）；两枚自造图标的**造型语义**只做了肉眼核图（`02` / `11` 特写里显示器与
   手机字形可辨），无设计侧签样。
+
+### 8.3 tab 激活态圆点退场复测（同日第四批，装机件 `21003a5ed2c66bec45c3d91e3642a935` / 11,985,326 字节）
+
+- 构建：`:app:assembleDebug` **`GRADLE_RC=0`**（`BUILD SUCCESSFUL in 4s`，`35 actionable tasks: 4 executed, 31 up-to-date`）；
+  随后 `:app:compileDebugKotlin --rerun-tasks` **`RERUN_RC=0`**（`BUILD SUCCESSFUL in 12s`），日志里 `^e:` / `^w:`
+  **各 0 行**——删块前已 grep 确认 `Box` / `Alignment` / `padding` / `size` / `clip` / `background` 在同文件他处仍被引用，
+  故不留未用 import，`--rerun-tasks` 的 0 警告是坐实而非 up-to-date 假绿。
+- 包件同源：本批 APK 与 §8.2 那件 **同字节数 11,985,326、md5 不同**（`eb9e1844…` → `21003a5e…`）
+  ⇒ 改动确实进了包，且是纯删除、无体积位移。
+- 冷启动（**无 uiautomator 介入**：`am force-stop` → `logcat -c` → `am start -W` → `logcat -d` 筛
+  `FATAL|AndroidRuntime`）：**0 行**（`fix/logcat-tabdot.txt` 总 237 行＝`wc -l` 口径，按 `split('\n')` 是 238），
+  `focus=com.soforge.mobile/.MainActivity`、进程存活。
+- tab 栏节点几何（`ui-*.xml`，屏 984×2132 @420dpi）：`工作台 [76,2026][156,2063] cx=116` / `任务 cx=305` /
+  `产物 cx=682` / `设置 cx=870`，四枚文字盒与上一批同值 ⇒ 删圆点未动列宽与基线。
+- **圆点退场的决定性判据**（`t4.mjs` / `t5.mjs`，读像素不读节点框）：在列心 ±60px 内取 accent（深 `#D4F65B` /
+  浅 `#405900`，曼哈顿色差 ≤60）的**连续游程**，形制＝宽 6–16px 且游程中心偏离列心 ≤8px，逐行扫 y2054..2068。
+  改前（复用上一批同机件 `home-edit2/01-home-light.png` / `10-home-dark.png` 作对照，同 AVD 同密度同 tab）
+  浅色、深色工作台激活列各 **9 行**命中，游程 `x[111,119]` 宽 9、中心偏移 −1.0；改后五帧（`05-home-light` /
+  `01-home-dark` / `03-tasks-dark` / `07-tasks-light` / `09-final-dark-home`）形制命中**全 0 行**。
+  - 带内总像素同步给出，避免只报一个口径：激活列 y2056..2066 由 **102（浅）/ 104（深）→ 26 / 28**，逐行差
+    `2058:9→0 2059:9→0 2060:11→0 2061:9→0 2062:9→0 2063:9→0 2064:7→0 2065:1→0`；残留的 26 / 28 全在
+    y2056–2057 两行，游程形制是 `x[134,149]`（宽 16、中心偏移 +25.5）与 `x[107,108]` / `x[117,118]`（宽 2）——
+    即「台」字末笔与笔画断口，**改前改后同现**，故被形制判据排除。
+  - 探针修正记录（防后人踩同坑）：首版把「圆点带」写成 y2065..2110，改前只捞到 1 个杂像素＝**假「本来就没有点」**；
+    逐行打印才定位圆点实占 y2056..2064。反过来只看带内总像素也会读错：改后 `任务` 激活帧的 305 列带内有
+    40（深）/ 36（浅）px，那是「务」字末笔而非点，**必须配「居中 + 宽度」的形制谓词**。
+- **激活态本身没被顺手删掉**：图标带 y1968..2024 的 accent 像素数改前→改后**恒等**（浅 781→781、深 784→784）；
+  文字带 y2025..2055 差 1 px（397→396、423→422），量级远小于点体量（8 行 × 9px ≈ 76px）⇒ 掉的是点、不是着色。
+- **非激活列不变且判据不是恒真**：四列（116 / 305 / 682 / 870）× 七帧的矩阵里，带内像素与形制命中**只出现在
+  当帧的激活列**——改前 home 帧只有 116 列非 0（305 / 682 / 870 两读数皆 0），改后 home 帧四列形制全 0；
+  改后 tasks 帧的 116 / 682 / 870 三列带与形制**都 0**（连图标带也 0，即未选中项不着色），激活列换到 305 后
+  其形制仍 0 ⇒ 退场对四枚 tab 一致生效，未误伤他列，也不是「探针只看激活列」的自证。
+- 可见性核读：4 张 tabbar 特写（`02-home-dark-tabbar` / `04-tasks-dark-tabbar` / `06-home-light-tabbar` /
+  `08-tasks-light-tabbar`，源帧裁 `0,1900,984,232` @2）肉眼复核——激活项图标与文字着色、下方无点，
+  `+` FAB 与两侧留白未位移。
+- 持久态复原：末帧 `09-final-dark-home.png` `pageBg=#080b09`（深色＝本批开测前态）、工作台激活。
+- 证据件（**不入库**，`C:/Users/jsong/.qoder/tmp/1119-emulator/tabdot/`）：整屏 `01-home-dark.png` /
+  `03-tasks-dark.png` / `05-home-light.png` / `07-tasks-light.png` / `09-final-dark-home.png`，特写 `02` / `04` /
+  `06` / `08-*-tabbar.png`，节点 `ui-*.xml`，探针 `t1.mjs`（装机 + 冷启动 + 取帧）、`t2.mjs` / `t3.mjs`
+  （带内计数与带界修正）、`t4.mjs`（圆点形制判据）、`t5.mjs`（四列 × 七帧的带 / 形制矩阵）。
+- 本腿**未证 / 未执行**：按压缩暗 `alpha 0.65` 未复测（需按压态取帧，与 §8.2 同口径欠账）；TalkBack 读屏未实读
+  （圆点本无 `contentDescription`，理论不影响朗读，未证）；本模块无 `test` / `androidTest` 源集（§6），
+  **无可运行的聚焦用例**，判据只剩编译器 + 像素；仓级五闸与 `smoke:desktop` 本棒未跑（改动限
+  `apps/mobile-android/` 两文件，该目录无 `package.json`，故 `npm test` / `typecheck --workspaces --if-present` 也不解析它）。

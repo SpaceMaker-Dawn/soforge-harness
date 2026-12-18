@@ -233,7 +233,6 @@ private object TabBarMetrics {
     val fabRise = (-14).dp
     val wrapGap = 2.dp
     val itemGap = 4.dp
-    val dot = 4.dp
 }
 
 /**
@@ -244,8 +243,11 @@ private object TabBarMetrics {
  *   不移植（RISK-07），`--nav-bg` 本身带透明度，所以底是「半透明实色」而非模糊。
  * · 用 [Row] + `weight(1f)` 复刻 5 等分（原型固定 5 列，列数即参数长度，故传 4 条 + FAB 恰 5 列）。
  * · `.tab-item` 48dp / r12 / 列向 gap 4 / 图标 21 / 文本 10px 500 0.01em；
- *   未选 `--text-3`、选中 `--accent-text`（`SoforgeColors.accentText`），
- *   选中另有 `::after` 4×4 圆点（`bottom: 1px`、`background: currentColor` → 同色 [colors.accentText]）。
+ *   未选 `--text-3`、选中 `--accent-text`（`SoforgeColors.accentText`）——**激活态只靠这一档着色表达**。
+ *   原型 CSS 还在选中项底部画一枚 `::after` 4×4 圆点（`bottom: 1px`、`background: currentColor`），
+ *   该圆点已按 2026-12-18 用户反馈（「去掉底部 tab bar 激活态的那枚高亮小圆点」）**整块删除**，
+ *   连同样只服务它的 `TabBarMetrics.dot` 常量一起退场（现扫全模块该常量除被删的那处外 0 引用）；
+ *   这是对本原型的**刻意偏离**，非激活项的图标 / 文字 / 按压缩暗不变。
  * · **`:active` 是 opacity 0.65**（styles.css:466），不是缩放——所以这里用 [rememberPress] 的
  *   布尔态配 `alpha`，与 `.link-btn` 同一处理。
  * · `.tab-fab` 48dp / **r17** / `--lime` 底 + `--lime-ink` 图标 24 / `margin-top: -14px`（上探），
@@ -352,16 +354,6 @@ private fun TabItem(
                 style = type.tabLabel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (active) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 1.dp)
-                    .size(TabBarMetrics.dot)
-                    .clip(shapes.pill)
-                    .background(tint, shapes.pill)
             )
         }
     }
