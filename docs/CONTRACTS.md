@@ -100,7 +100,7 @@ MCP 四工具快照零差异（`node scripts/contract-snapshot.mjs --check` 退�
 MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从弹窗移到底部输入框，`agent/step` 事件与 `agents.run.get`
 轮询由常驻生命周期桥持有。会话文档 `WorkspaceMessageDoc` 联合只增一种 `kind: 'agent'`（字段见已清理的
 1088 前端对接文档 §3.2，按 `git log --oneline -- 'docs/02-需求/1088-*'` 回溯），
-`schemaVersion` 保持 `1`、工作台 `SCHEMA_VERSION` 本条登记时为 `5`（现值 `7`，见 `host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION`：1093 I-01+I-09 单向抬升后于 1106 DISPATCH-P 由 `6` 抬至 `7` 以落 `agent_runs.parent_run_id` 与 `idx_agent_runs_parent`，旧库命中即隔离重建）；产物图存引用不存 URL，因此云端推送的媒体改写与
+`schemaVersion` 保持 `1`、工作台 `SCHEMA_VERSION` 本条登记时为 `5`（现值 `8`，见 `host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION`：1093 I-01+I-09 单向抬升后于 1106 DISPATCH-P 由 `6` 抬至 `7` 以落 `agent_runs.parent_run_id` 与 `idx_agent_runs_parent`，该列与索引又随 1127 B3 整面退场并单向抬到 `8`（表数仍 10、`idx_agent_runs_user` 保留）；旧库不逐级迁移、命中即隔离重建）；产物图存引用不存 URL，因此云端推送的媒体改写与
 缩略图清理不遍历 agent 消息。`agents:runs-list`（账号级历史）通道与 `AgentRunRecordSummary` 保留，UI 不再消费。
 `AgentPresetDescriptor` 的**字段集不受 MCP 快照保护**（2026-12-09 第 4 轮补写，避免把 `--check` 的绿当成描述符兼容闸）：
 `gates/mcp-tools.snapshot.json` 只快照 `skills.list` / `skills.invoke` / `runs.get` / `runs.cancel` 四工具的入参形状，
@@ -129,7 +129,7 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
   （`apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` 的 `roundEdit`，分叉依据＝`apps/desktop/src/renderer/src/workspace/agentRouting.ts` 的 `resolveAgentSeat` 返回的 `runsAgent`），不再由座位选；
   现态口径见 `docs/REQUIREMENTS.md` §10 第 8 条。
 - **1099 当时不抬 `SCHEMA_VERSION`**：`host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION` 当时保持现读值（6）；旧记录遗留形态值查表未命中落默认，
-  不改写盘上值、不迁移（1099 D-09／D-18）。1106 DISPATCH-P 已按用户授权将其抬至 `7`（见「能力工具与技能绑定」节父运行落库条），与形态值无关。
+  不改写盘上值、不迁移（1099 D-09／D-18）。1106 DISPATCH-P 曾按用户授权将其抬至 `7`，1127 B3 又单向抬至 `8`（见「能力工具与技能绑定」节父子归因轴退场条），两跳都与形态值无关。
 
 ## 能力工具与技能绑定（内部契约，2026-12-02；2026-12-03 纠偏；2026-12-07 1093 收敛）
 
@@ -176,20 +176,21 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
   （`host/src/main/harness-agent-host.ts` 的 `isDispatchToolId` 分支与 `AgentDispatchDeps` 端口随 1117 I-04 删；串闭集见
   1098 实施方案 §4.2；调用方身份取 `AgentToolCallToken.callerPresetId`，宿主不信 token 自报的集合）。
   「缺省或空数组 ⇒ 该角色没有任何调起能力」的 fail-closed 语义随字段一并失去承载位，**不再是运行期事实**。
-  父子关系**曾落库（1106 DISPATCH-P 起），2026-12-18 现读是「结构仍在、写入腿已无生产调用方」的中间态**：
-  子运行的 `AgentRunSnapshot` 仍带可选 `parentRunId`（取自派发入参 `dispatchedByRunId`，缺省不出现键），
-  宿主 `persistRun` 仍写 `agent_runs.parent_run_id`（`SCHEMA_VERSION` 7，索引 `idx_agent_runs_parent`；`WorkspaceDb.putAgentRun` 的 `ON CONFLICT` 只更新状态／产物／错误／更新时间，不覆盖父列），
-  `getAgentRun`／`listAgentRuns` 与 `WorkspaceDb.listAgentRunsByParent(userId, parentRunId, limit)` 仍按账号读回（行值非空才带 `parentRunId` 键，无父记录不出键）；
-  `agents:runs-list`（`IPC.agentRunsList`／`DesktopBridge.agentRunsList`）的行 `AgentRunRecordSummary` 同带可选 `parentRunId`，有值才透出。
-  **中间态的成因与射程**：调起工具与宿主调度支删除后，`executor.run(params)` 的 `dispatchedByRunId` 入参在 `host/src/main` 已无调用方（复算＝`git grep -n dispatchedByRunId -- host/src`，本棒现读 0 命中；仅剩测试与 `free-create-chain` 的形参透传），
-  而读写腿本身归 [1117 实施方案](02-需求/1117-子智能体维度退场与预设目录化/1117-子智能体维度退场与预设目录化-实施方案.md) 的 I-05、**尚未执行**（`listAgentRunsByParent` 仍是 `WorkspaceDb` 的在册方法）。
-  列与索引按用户裁定**刻意保留**为两步拆分的中间态、不是兼容层（见同件 §6 与需求清单 §1.2 第 1 条），不得据此条推论其它字段也可保留。
+  父子关系**曾落库（1106 DISPATCH-P 起）；2026-12-18 随 1127 B3（1119 Q-08b／I-10）整面退场**——以下四行是退场前的形状，作史述读：
+  子运行的 `AgentRunSnapshot` 曾带可选 `parentRunId`（取自派发入参 `dispatchedByRunId`，缺省不出现键），
+  宿主 `persistRun` 曾写 `agent_runs.parent_run_id`（当时 `SCHEMA_VERSION` 7，索引 `idx_agent_runs_parent`；`WorkspaceDb.putAgentRun` 的 `ON CONFLICT` 只更新状态／产物／错误／更新时间，不覆盖父列），
+  `getAgentRun`／`listAgentRuns` 与 `WorkspaceDb.listAgentRunsByParent(userId, parentRunId, limit)` 曾按账号读回（行值非空才带 `parentRunId` 键，无父记录不出键）；
+  `agents:runs-list`（`IPC.agentRunsList`／`DesktopBridge.agentRunsList`）的行 `AgentRunRecordSummary` 曾同带可选 `parentRunId`，有值才透出。
+  **退场的五面与复算**：协议字段（`AgentRunSnapshot`／`AgentRunRecordSummary`／`AgentRunRecord`／`AgentToolCallToken`）、调度器与执行器的透传腿、DDL 列与父索引、按父查询方法、通道映射同批删除；
+  复算＝`git grep -n -E "parentRunId|dispatchedByRunId|listAgentRunsByParent" -- "packages/*/src" "host/src" "core/src" "apps/desktop/src"` 取退出码（本棒实跑＝**1**，即生产面 0 命中）。
+  列与索引当初按用户裁定刻意保留为两步拆分的中间态（读写腿原归 [1117 实施方案](02-需求/1117-子智能体维度退场与预设目录化/1117-子智能体维度退场与预设目录化-实施方案.md) 的 I-05），
+  实际收口落在 1127 B3；`idx_agent_runs_user` 不在退场集内，也不得据此条推论其它字段可随意保留。
   父子关系**不写入审计闭集**：`HarnessAuditEntry` 仍是 8 枚字段（`time`／`client`／`tool`／`skillId`／`runId`／`confirmation`／`status`／`errorCode`），没有父 id 位；
-  内存记录位 `AgentRunRecord.dispatchedByRunId` **仍在**（`packages/harness-agent/src/preset.ts` 与协议同名接口，只作出入参透传），
+  内存记录位 `AgentRunRecord.dispatchedByRunId` 曾与协议同名接口并存（只作出入参透传），**已随 1127 B3 与协议字段同批删除**，
   而**调度深度判据已随 1117 I-04 退场**——`host/src/main` 不再有任何按深度拒止的分支（复算＝`git grep -n "深度" -- host/src/main/harness-agent-host.ts`，本棒现读 0 命中；
-  注意 `packages/harness-agent/src/loop.ts` 的头注仍写「深度判定在宿主调度支」，那是**指向已删分支的过期注释**，登记给代码腿改写，不属本棒写面）。
+  同件里 `packages/harness-agent/src/loop.ts` 曾留的过期头注「深度判定在宿主调度支」也已随 1127 B3 改写（复算＝`git grep -n "深度判定在宿主调度支" -- packages/harness-agent/src/loop.ts` 取退出码，本棒实跑＝**1**，即 0 命中）；那条「登记给代码腿改写」的交接就此闭环）。
   原「调度工具 `wait()` 返回的 `succeeded` 是**该调度步自身**的终态（＝调起已受理），不是子运行的终态」一条随调度工具整件退场，**自此无承载对象**（史述保留）。
-  审计行的 `runId` 仍是**子运行** id（补审计父位属待拍板项）。1106 DISPATCH-P 只增可选字段，不改枚举与错误码。
+  审计行的 `runId` 仍是**当次运行** id（1106 在调起链上它取被派发那一跑 id；子运行面已随 1127 B3 退场，「补审计父位」自此无承载对象）。1106 DISPATCH-P 当时只增可选字段，不改枚举与错误码。
   描述符字段集不受 MCP 快照保护（见本节上文「`AgentPresetDescriptor` 的**字段集不受 MCP 快照保护**」一段），
   故 1117 的两项描述符变更——删 `callablePresets`、只增可选 `carrier`（承载形态分区字段，见下条）——都不让 `contract-snapshot --check` 变红。
 - `AgentPresetDescriptor` 只增可选 `carrier`（`'dedicated' | 'asset'`，见 `packages/harness-protocol/src/index.ts` 的 `AgentPresetCarrier`，1117 D-25／I-30）：
@@ -205,10 +206,10 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
   渲染层不静默退化直调链或直接生成。
 - `AgentPresetDescriptor` 只增可选字段 `payloadRequired?: boolean`（1106 AUTH-2／`REQ` 预设粒度空载荷同源；`AgentIdentityRecordBase` 同名可选字段经
   `packages/harness-agent/src/identity.ts` 的 `withDescriptorProjection` 仅在记录声明 `true` 时投影入描述符，其余记录不出现该键）：
-  仅 `agent-storyboard`（角色 2）与 `agent-artist`（角色 3）两份身份记录设 `payloadRequired: true`，其余 10 条缺省；
+  仅 `agent-storyboard`（角色 2）与 `agent-artist`（角色 3）＋ 1107 的 `agent-ad-creative`／`agent-novelist` 四份身份记录设 `payloadRequired: true`，其余 3 条缺省（`AGENT_IDENTITY_RECORDS` 现读 7 条 − 声明 4 条）；
   `packages/harness-agent/src/executor.ts` 的 `validateInput(input, descriptor?)` 在 `descriptor?.payloadRequired === true` 时对主载荷字段空串／纯空白抛
-  `AgentError('invalid_arguments', …)` 并点名「该预设需要先提供输入内容」，`run` 传入 `preset.descriptor`；不传描述符或未声明该字段的
-  `create`（含 8 资产从零创作）行为不变，`AGENT_RUN_MODE_SPECS.create.requiresPayload` 保持 `false`、`analyze` 保持 `true`（`run-modes.ts` 不动）；
+  `AgentError('invalid_arguments', …)` 并点名「该预设需要先提供输入内容」；生产调用点在 `packages/harness-agent/src/run-scheduler.ts` 的 `RunScheduler.submit`（宿主 `harness-agent-host.ts` 把调度器提供为 `ctx.runs`，`agent-ipc.ts` 的 `agents:run` 消费该缝），不传描述符或未声明该字段的
+  预设行为不变（1114 D-01 起形态轴整面退场，`create`／`analyze` 不再是用户可选形态、形态声明表与 `run-modes.ts` 已不在仓）：未声明该字段的三员（`agent-script`／`agent-retail-ops`／`agent-video-blogger`）空载荷照常入队，首步按 `when: 'input.chapterText'` 记 `skipped`；
   渲染层 `WorkspaceComposer.tsx` 与 `WorkspaceView.tsx` 的 `startAgentFromComposer` 提交前读同一描述符字段并入既有空值判据，不写角色 id 名单。
   该字段属描述符字段集，不受 MCP 快照保护；只增可选不改既有枚举与错误码。
 - `AgentPresetDescriptor` 只增可选 `longTask?: AgentLongTaskPolicy`（2026-12-18，现行规范 [DESIGN-LONG-TASK-SPEC.md](DESIGN-LONG-TASK-SPEC.md)）：
