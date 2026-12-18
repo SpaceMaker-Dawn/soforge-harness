@@ -159,7 +159,7 @@ MCP 四工具快照 sha256 无 diff；变化只在消费侧——运行入口从
 - `AgentPresetDescriptor` 曾只增可选 `callablePresets`（`readonly string[]`，1098 R-04／`REQ-G-11`，挂协议面见 OPEN-06 裁定）：
   它当时只表达「可以点名调起谁」（以下三段均为退场前的口径，逐句作史述读），**同样不构成授权**——集合内容的合法判定**当时**在编译期（`packages/harness-agent/src/preset.ts`
   的纯函数 `callablePresetProblem`，**当时**由 `packages/harness-agent/scripts/check.mjs` 的判据 10 消费（判据本身已随同一批删除，见本节末的判据位注）：在册、非自含、
-  不撞 `CALLABLE_PRESET_BANS`）。**［2026-12-18 现态翻正］该字段与整条越集拒止链已随 1117 退场**（工作树未提交，代码腿在飞）：
+  不撞 `CALLABLE_PRESET_BANS`）。**［2026-12-18 现态翻正］该字段与整条越集拒止链已随 1117 退场**（代码腿已入库 `8777131`；〔原括注「工作树未提交，代码腿在飞」属该轮取数口径，其现在时于 2026-12-19 失效，保留供对照。复算＝`git log --oneline -3 -S callablePresets -- packages/harness-protocol/src/index.ts` 首行即 `8777131`，`git merge-base --is-ancestor 8777131 origin/main` 取退出码 0〕）：
   复算＝`git grep -n dispatch_agent -- packages host core scripts apps/desktop/src` 取退出码（本棒实跑＝**1**，即 0 命中），
   `callablePresets` 与 `dispatch_agent` 在生产面同样 0 命中（复算＝`git grep -n "callablePresets" -- "packages/*/src/**" "host/src/**" "core/src/**" "apps/desktop/src/**"` 取退出码，本棒实跑＝**1**；覆盖面＝这四条 glob 下的 323 枚已跟踪件）。
   该字面剩下的在场点只在测试侧，形制是反证锁与退役名清单而非残留声明；枚数随并行代码腿漂移故本行不钉数，判据改写成不变量：
