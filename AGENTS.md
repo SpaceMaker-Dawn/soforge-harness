@@ -5,10 +5,11 @@
 
 **SoForge Harness** 是垂类 Super Agent 的 AI Harness 软件（参照 DeepSeek Harness / DSH 范式）：
 终极需求是「做成一套垂类 Super Agent 的 AI Harness 软件——所有预设 Agent 都支持 Agent Long Task Spec」。
-一套核心执行体（`packages/harness-*` + `host/` + `core/`），**桌面客户端 `apps/desktop` 是本仓唯一在册客户端**
-（Web／CLI／移动端不在本版本路线内；旧移动端与旧设计稿已归档见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md)），
+一套核心执行体（`packages/harness-*` + `host/` + `core/`），**在册客户端两枚：桌面 `apps/desktop` 与移动端 `apps/phone`**
+（Web／CLI 不在本版本路线内；`design/*` 旧设计稿已归档出仓（`git ls-files design`＝0），**`apps/phone` 不属该批归档结果**——`git ls-files apps/phone` 非空、该目录一直在仓被后续批次落码，并自 2026-12-19 起经用户授权**正式在册**（判定收口登记见 [docs/VERSION-NEXT-BACKLOG.md](docs/VERSION-NEXT-BACKLOG.md) 的 `NX-08`；**在册＝路线地位，不等于已验收**：手机侧真机臂与单元层本轮未执行，见 1130 方案验收 §4）。逐项归档清单见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md)），
 UI 交互层不影响工程执行——
 判据由 `scripts/check-package-boundaries.mjs` 复算（`packages/*` 零 electron、包间无深路径、core 自包含、host 不引用客户端层）。
+**该判据的扫描面只有 TS 侧（`packages/*`／`core/`／`host/`／渲染层），不含 `apps/phone`**——手机面的约束落在工程内（依赖面收在 AndroidX/Compose、无测试源集、真机臂未执行），不由这根闸门保证；手机改动要自带编译臂（`./gradlew --offline` 带 `--no-build-cache --rerun-tasks`）与盘上判据。
 现行长任务执行口径以 **Agent Long Task Spec**（[docs/DESIGN-LONG-TASK-SPEC.md](docs/DESIGN-LONG-TASK-SPEC.md)）为准：
 一次长任务＝一个 **Agent 预设**的一次运行，按稳定交付单元、回合/单元预算、`unit`/`progress` 事件与
 `SessionProjection.longTask`、只读 `read_workspace` 白名单、单元边界确认门与工作区进度台账推进；
@@ -24,9 +25,19 @@ UI 交互层不影响工程执行——
 `docs/`（现行文档集：根级专项文档 + `design-preview/` 目标态设计稿 + `02-需求/` 近批五件套 + `test-evidence/` 当批取证件；
 **逐枚清单、分层归属与在场性只以 [docs/README.md](docs/README.md) §2 为准**，本处不写枚数以免下次漂移。
 历史五件套在 git 历史里；自 2026-12-14 起逐轮取证台账一律不进仓，只留当批验收报告，工作树里的历史台账副本转仓外归档）。
+手机形态：`apps/phone`（Android / Kotlin / Jetpack Compose，单模块 `:app`，namespace `com.soforge.mobile`，
+源目录 `src/main/kotlin`；`app/src` 现盘只有 `main` 一枚源集——**无 `test`/`androidTest`，故手机侧没有单元层**，
+判定靠编译臂与盘上判据）；依赖只取 AndroidX/Compose/Material3/Datastore/Navigation/coroutines，
+**明确不引入** Hilt/KSP/Retrofit/OkHttp/Room/Coil/kotlinx-serialization（`app/build.gradle.kts` 尾注是裁定，不是能力缺口）；
+编译臂＝`./gradlew --offline`，要真编译须带 `--no-build-cache --rerun-tasks`（`UP-TO-DATE`/`FROM-CACHE` 是跳过非编译），
+`local.properties`（只写 `sdk.dir`）属机器本地文件、已被 `apps/phone/.gitignore` 排除；该目录没有 `package.json`，
+npm workspaces 的 `apps/*` 匹配不到它——手机工程不经 npm 装配。
+它是核心执行体的第二具宿主投影：**不复用 TS `core/`**，长任务四键/台账/确认门/运行归档在 Kotlin 侧按
+[docs/DESIGN-LONG-TASK-SPEC.md](docs/DESIGN-LONG-TASK-SPEC.md) 同口径独立实现，两侧形制不一致时登记偏差、不擅自单边对齐
+（现记偏差见 1130 实施方案 §8）；MCP 面与桌面 IPC 契约不因手机扩键。
 根 `package.json` 使用 npm workspaces（`apps/*`、`packages/*`；1104 起 `ui/*` 整包删除，渲染层组件
-一律来自公共包 `soforge-design`，本仓不再有待发布包）；`apps/` 现为 `desktop`；旧 `apps/phone`、`design/mobile*`、
-`design/desktop` 与旧架构图已归档（[docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md)）。
+一律来自公共包 `soforge-design`，本仓不再有待发布包）；`design/mobile*`、
+`design/desktop` 与旧架构图已归档出仓，但**`apps/phone` 不在该批归档结果里**：`apps/` 现盘为 `desktop` 与 `phone` 两枚目录，`phone` 是 1130 跨端工作区批的落码面。本文件开头的「在册客户端两枚」即 2026-12-19 经用户授权的拍板结果，判定收口登记在 [docs/VERSION-NEXT-BACKLOG.md](docs/VERSION-NEXT-BACKLOG.md) 的 `NX-08`；归档逐项清单见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md)。
 
 【方向】能力已从「Electron 单体 + 附加 MCP 服务」迁到「Cordis 内核 + 能力包 + 宿主 + 瘦客户端」
 （1068 插件化重构，B0–B13 全量交付，历史五件套与 ARC 规划见 git 历史）。
@@ -133,7 +144,7 @@ npx vitest run --config apps/desktop/vitest.config.ts host/tests/main/agent-work
 | 智能体与技能职责边界/判定（Agent 预设 vs Skill） | [docs/DESIGN-LONG-TASK-SPEC.md](docs/DESIGN-LONG-TASK-SPEC.md) §2 与 [docs/DESIGN-PRESET-SPEC.md](docs/DESIGN-PRESET-SPEC.md) §18（旧 `DESIGN-AGENTS-SKILLS.md` 已归档，见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md)） |
 | 智能体/技能的 AI 约束写法 | [docs/AI-CONSTRAINTS.md](docs/AI-CONSTRAINTS.md)（`npm run check:ai` 复算） |
 | UI 设计规范要点 | [docs/DESIGN.md](docs/DESIGN.md) |
-| 旧设计稿／移动端归档 | 已出仓归档；见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md) 与 `docs/README.md` |
+| 归档登记（现盘仍有在改的目录） | 旧设计稿／`docs/news`／旧五件套已出仓归档；`apps/phone` 未随该批出仓，且自 2026-12-19 起正式在册（`NX-08` 已收口，验收欠账见 `NX-05`／`NX-06`／`NX-07`）；见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md) 与 `docs/README.md` |
 | 新需求五件套工作流 | [新需求五件套交付](.agents/skills/new-requirement-five-piece/SKILL.md) |
 | 智能体项目架构行为标准（DSH 范式、能力 seam 三件套、判定表） | [Harness 智能体架构标准](.agents/skills/harness-agent-architecture/SKILL.md) |
 | 五件套逐文档写作规范 | [五件套文档行文规范](.agents/skills/five-piece-writing-standard/SKILL.md) |

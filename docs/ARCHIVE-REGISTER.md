@@ -39,13 +39,6 @@
 - `apps/phone` 下被 `.gitignore` 忽略的构建产物（`.gradle/`、`app/build/`、`build/`、`local.properties`，共约 1796 个文件）随目录删除；不在 git、不在 manifest；属可重建产物，未归档。
 - 其余归档路径均先复制、校验后才从工作树删除；Git 历史保留原提交。
 
-**后续更正（2026-12-19，用户拍板「正式将移动端注册」）**：上表「移动端」行的 202 件是**归档根里的清单数**（`apps/phone` 180 ＋ `design/mobile*` 22），
-但工作树里实际删除的只有 `design/mobile*`——`apps/phone` 未随该批出仓，仍在仓、仍在被后续批次落码（复算＝`git ls-files apps/phone` 非 0，
-与 `git log --diff-filter=D -- apps/phone` 为空）。同批 §3 第二条「随目录删除」句因此只对 `design/mobile*` 成立：`apps/phone` 的
-`.gradle/`／`app/build/`／`build/`／`local.properties` 从未随任何删除动作消失，它们只是被 `apps/phone/.gitignore` 忽略的本机产物。
-该目录自 2026-12-19 起与 `apps/desktop` 并列**正式在册**（判定行见 [VERSION-NEXT-BACKLOG.md](VERSION-NEXT-BACKLOG.md) 的 `NX-08`；
-仓规面见 `AGENTS.md` 开头段与「手机形态」段），在册只改变路线地位、不改变验收态。本文其余分组不受影响。
-
 ## 4. 恢复
 
 - **从归档恢复**：把 `D:/code/_docs-archive-2026-12-18/<relpath>` 按同名相对路径复制回仓库；用 `MANIFEST.tsv` 的 sha256／md5 复核。
@@ -63,3 +56,14 @@
 - 链接修复：`1114-…-需求清单.md`（2 处）、1117 三份文档（共 5 处）与 `docs/REQUIREMENTS.md`（18 处：11 个旧 02-需求 链接＋7 个 `DESIGN-AGENTS-SKILLS.md` 链接）中指向归档件的 Markdown 链接已转为纯文本；`docs/README.md` 重建时移除全部旧链接。
 - 为让 `check-doc-refs` 的弱断言占比闸门（上限 45%）在旧 02-需求 归档后仍成立：`1115-…-方案验收.md:99` 的日志字面量 `inputPokes:50` 与 `1126-…-方案验收.md:47` 的冒烟输出字面量 `active:32` 原被 `符号:行` 正则误认成两条弱断言（旧文档移除后只剩这两条＝100%）；已在同行补 `<!-- doc-ref:ignore 日志字面量，非行锚 -->` 逐行豁免，正文与日志字面量未改。复跑 `check-doc-refs`：31 份文档、2 条引用均豁免、强 0／弱 0、死路径 0，RC=0。
 - **留给 lead 同批处理的残留 Markdown 链接**（未改这些正文）：`docs/ARCHITECTURE.md:12`、`docs/DESIGN-LONG-TASK-SPEC.md:21`、`docs/DESIGN-PRESET-SPEC.md:5` 各自仍链到已归档的 `DESIGN-AGENTS-SKILLS.md`；`AGENTS.md:21,137` 仍链到已归档的 `apps/phone/README.md`，`AGENTS.md:133` 仍链到 `docs/DESIGN-AGENTS-SKILLS.md`；根 `README.md` 与 `docs/REQUIREMENTS.md` 正文的旧路径引用为纯文本（允许，正文更新由 lead 负责）。
+
+## 6. 后续更正（2026-12-19，用户拍板「正式将移动端注册」）
+
+§2 表「移动端」行的 202 件是**归档根里的清单数**（`apps/phone` 180 ＋ `design/mobile*` 22），
+但工作树里实际删除的只有 `design/mobile*`——`apps/phone` 未随该批出仓，仍在仓、仍在被后续批次落码（复算＝`git ls-files apps/phone` 非 0，
+与 `git log --diff-filter=D -- apps/phone` 为空）。同批 §3 第二条「随目录删除」句因此只对 `design/mobile*` 成立：`apps/phone` 的
+`.gradle/`／`app/build/`／`build/`／`local.properties` 从未随任何删除动作消失，它们只是被 `apps/phone/.gitignore` 忽略的本机产物。
+该目录自 2026-12-19 起与 `apps/desktop` 并列**正式在册**（判定行见 [VERSION-NEXT-BACKLOG.md](VERSION-NEXT-BACKLOG.md) 的 `NX-08`；
+仓规面见 `AGENTS.md` 开头段与「手机形态」段），在册只改变路线地位、不改变验收态。本文其余分组不受影响。
+
+> 本节写在**文末**而不是插在 §3 末尾：插入会把 §4 的行整体下移，让写入时点仍在引用 `docs/ARCHIVE-REGISTER.md:47` 的 `docs/02-需求/1127-…-方案验收.md` 硬锚失配（复算＝`node scripts/check-doc-refs.mjs` 的失败行）；该锚改回符号形制后，本句只作成因记录。
