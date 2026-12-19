@@ -588,10 +588,6 @@ export interface DesktopBridge {
   agentsRun(params: AgentRunParams): Promise<IpcResult<AgentRunSnapshot>>
   agentsRunGet(agentRunId: string): Promise<IpcResult<AgentRunSnapshot>>
   agentsRunCancel(agentRunId: string): Promise<IpcResult<AgentRunSnapshot>>
-  /** 2026-12-02：人工确认门裁决（approve 继续 / reject 终止） */
-  agentsRunConfirm(agentRunId: string, decision: 'approve' | 'reject'): Promise<IpcResult<AgentRunSnapshot>>
-  /** 2026-12-02：失败/中断运行从第一个未成功步骤续跑 */
-  agentsRunResume(agentRunId: string): Promise<IpcResult<AgentRunSnapshot>>
   agentSettingsList(userId: string): Promise<IpcResult<AgentSettingEntry[]>>
   agentSettingsPut(userId: string, agentId: string, enabled: boolean): Promise<IpcResult<null>>
   agentRunsList(userId: string, agentId?: string): Promise<IpcResult<AgentRunRecordSummary[]>>
@@ -746,8 +742,6 @@ export const IPC = {
   agentsRun: 'agents:run',
   agentsRunGet: 'agents:run-get',
   agentsRunCancel: 'agents:run-cancel',
-  agentsRunConfirm: 'agents:run-confirm',
-  agentsRunResume: 'agents:run-resume',
   agentSettingsList: 'agents:settings-list',
   agentSettingsPut: 'agents:settings-put',
   agentRunsList: 'agents:runs-list',

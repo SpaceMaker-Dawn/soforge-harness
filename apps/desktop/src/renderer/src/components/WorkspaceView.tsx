@@ -44,7 +44,6 @@ import {
   restoreWorkspace,
   saveImageUrls,
   saveWorkspaceOutput,
-  showSystemNotification,
   updateWorkspace,
 } from '@/services/desktop'
 import { engineStateStore, probeEngine } from '@/services/engine'
@@ -83,7 +82,7 @@ import {
 import { startAgentRunBridge, stopAgentRunBridge } from '@/services/agent-run-bridge'
 import { readSessionProjection, writeSessionPlan } from '@/services/session-plan'
 import {
-  agentRunSnapshotOf, cancelAgentRun, confirmAgentRun, refreshAgentRun,
+  agentRunSnapshotOf, cancelAgentRun,
   loadAgentCatalog,
   startAgentRun,
   useAgentCatalog,
@@ -93,7 +92,7 @@ import {
 import { loadPromptPresets } from '@/services/prompt-presets'
 import { resolvePromptPresets, sessionProjectionMessages } from '@desktop/shared/workspace'
 import { selectableAgentEntries } from '@desktop/shared/agents'
-import { agentAnswerOf, agentGateSuggestionOf, applyAgentSnapshot, beginAgentMessage, isActiveAgentRun, isTerminalAgentRun } from '@/workspace/agentCard'
+import { agentAnswerOf, applyAgentSnapshot, beginAgentMessage, isTerminalAgentRun } from '@/workspace/agentCard'
 import { lockedAgentOf, useAgentLockGuard } from '@/workspace/agentLock'
 import { type AgentSeatSource } from '@/workspace/agentRouting'
 import {
@@ -141,14 +140,13 @@ import type {
   WorkspaceEnvInfo,
 } from '@desktop/shared/ipc'
 import { comfyViewUrl } from '@/workspace/data/comfyClient'
-import { comfyEndpointValue, ratioOptions } from '@/workspace/data/config'
+import { comfyEndpointValue } from '@/workspace/data/config'
 import { runSkillInvocation } from '@core/workspace/data/harnessRun'
 import { thumbnailUrl, workspaceFileUrl } from '@/workspace/data/media'
 import { outputSaveOutcome, outputSaveToastKeys } from '@/workspace/data/outputGuard'
 import type { WorkspaceSessionStore } from '@/workspace/data/sessionStore'
 import {
   draftGenerationRequest,
-  mergeDraftNegative,
   parsePromptDraftCommand,
   PromptDraftStore,
   splitQuotedPrompt,
@@ -367,7 +365,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
     const draftSubmitRef = useRef<string | null>(null) // 1096 第 5 轮 V4-01：直调链的同刻重入门闸——裸 ref 同步置位（`useLive` 走 state，同 tick 读不到），判据与释放见 `beginPromptDraft`
     const [agentRunStarting, setAgentRunStarting, agentRunStartingRef] = useLive<string | null>(null)
     /** 1089 Q-07：是否用 LLM 整理提示词——全局本机偏好，与按会话记忆的座位分两处存 */
-    const [organizePrompt, setOrganizePrompt, organizePromptRef] = useLive<boolean>(
+    const [organizePrompt, setOrganizePrompt] = useLive<boolean>(
       useMemo(readPromptOrganizeEnabled, []),
     )
     const passThroughArmedValue = usePassThroughArmed(activeSessionId)
@@ -520,55 +518,11 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       if (isTerminalAgentRun(snapshot.status)) void queueSave(claim.sessionId)
     }
 
-    /** 1101a I-04：把自由创作链运行快照收敛到关联草稿（建议卡回填 / 失败与取消兜底） */
-    function syncDraftFromAgentSnapshot(snapshot: AgentRunSnapshot): void {
-      const draft = draftsRef.current.findByAgentRunId(snapshot.agentRunId)
-      if (!draft) return
-      if (isActiveAgentRun(snapshot.status)) {
-        if (draft.status !== 'organizing') return
-        const suggestion = agentGateSuggestionOf(snapshot)
-        if (!suggestion) return
-        const applied = draftsRef.current.succeed(draft.sessionId, draft.seq, {
-          prompt: suggestion.positive,
-          negative: mergeDraftNegative(draft.request.negative, suggestion.negative),
-          ...(suggestion.intent ? { intent: suggestion.intent } : {}),
-          summary: suggestion.summary,
-          model: '',
-          origin: 'llm',
-        })
-        if (!applied) return
-        bump()
-        if (activeSessionIdRef.current === draft.sessionId) scrollThreadToBottom()
-        return
-      }
-      if (draft.status !== 'organizing') {
-        // 1101a 返工：已 ready 的建议卡遇到关联运行被外部取消/终态（agent 卡取消、账号重置等）时
-        // 保留卡面、只脱钩已失效的运行号——「开始生成」改走直调链，不调用宿主确认门。
-        if (draft.status === 'ready' && isTerminalAgentRun(snapshot.status)) {
-          if (draftsRef.current.detachAgentRun(draft.sessionId, draft.seq)) bump()
-        }
-        return
-      }
-      if (snapshot.status === 'failed') {
-        seedDraftByRule(draft, snapshot.error ?? { code: 'execution_failed', message: '' })
-        return
-      }
-      if (snapshot.status === 'cancelled') {
-        draftsRef.current.remove(draft.sessionId)
-        bump()
-        return
-      }
-      if (snapshot.status === 'succeeded') {
-        seedDraftByRule(draft, { code: 'execution_failed', message: '' })
-      }
-    }
-
     /** 1088：从输入框发起智能体运行——用户气泡 + 运行卡片一起进入会话流 */
     async function startAgentFromComposer(
       presetId: string,
       text: string,
       source: AgentSeatSource = 'manual',
-      draftRequest?: GenerationRequest,
     ): Promise<void> {
       if (!authStore.get().session) {
         onLoginRequired()
@@ -656,18 +610,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         messageId: thread[thread.length - 1]!.id,
       })
       syncAgentCard(agentRunSnapshotOf(snapshot.agentRunId) ?? snapshot)
-      if (descriptor.sessionShape === 'free-create' && draftRequest) {
-        if (draftsRef.current.hasOccupiedSlot(session.id)) showToast(t('workspace.draft.replaced'))
-        const chain = resolveComposerDispatch({
-          ownership: FREE_COMPOSER_OWNERSHIP,
-          agentId: null,
-          skillId: draftRequest.mode,
-          confirmed: false,
-        })
-        draftsRef.current.begin(session.id, draftRequest, chain, snapshot.agentRunId)
-        bump()
-        syncDraftFromAgentSnapshot(agentRunSnapshotOf(snapshot.agentRunId) ?? snapshot)
-      }
+      // 1131 R-06：原「free-create 运行顺带起一张关联草稿卡」的腿随链整面退场——会话内起草稿
+      // 的入口只剩 composer 直调生成分支（`beginPromptDraft`），草稿不再记 `agentRunId`。
       touchSession(session)
       setView('thread')
       setStageTitleText(session.title)
@@ -695,39 +639,19 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       for (const snapshot of [agentRunState.active, ...agentRunState.queue]) {
         if (snapshot) {
           syncAgentCard(snapshot)
-          syncDraftFromAgentSnapshot(snapshot)
         }
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [agentRunState])
 
-    const attentionRef = useRef({ title: '', body: '' })
-    attentionRef.current = {
-      title: t('settings.general.permissionRequest'),
-      body: t('settings.general.permissionRequestDesc'),
-    }
-
     // 1088：原先寄生在运行弹窗 effect 里的生命周期改由桥持有，弹窗删除后运行仍能收敛
+    // 1131 R-02／R-06：原 onNeedsAttention（挂起在确认门即发系统通知）随该态整面退场
     useEffect(() => {
       startAgentRunBridge({
-        onNeedsAttention: (snapshot) => {
-          if (draftsRef.current.findByAgentRunId(snapshot.agentRunId)) return
-          const session = sessionMessagesRef.current.get(
-            agentClaimsRef.current.get(snapshot.agentRunId)?.sessionId ?? '',
-          )
-          if (!session) {
-            // 卡片不在当前工作台（会话已被移除），不再打扰用户
-            return
-          }
-          void showSystemNotification({
-            category: 'permission-request', title: attentionRef.current.title,
-            body: attentionRef.current.body,
-          }).catch(() => undefined)
-        },
         // 1093 I-05：智能体的 plan 工具落在事件日志里，步骤事件到达即重读投影。
-        // 1101a I-04：确认门步到达即刷新该运行快照，建议卡才能及时显形。
-        onStep: (agentRunId, step) => {
-          if (step.kind === 'gate') void refreshAgentRun(agentRunId).catch(() => undefined)
+        // 1131 E（评审 J2）：原「确认门步到达即重读运行快照」那条分支随无生产者的消费面退场
+        // （运行期步骤快照只可能出现 `llm`／`skill` 两种 kind），步骤事件到达仍只重读会话投影。
+        onStep: () => {
           const sessionId = activeSessionIdRef.current
           if (sessionId) void refreshProjection(sessionId)
         },
@@ -1202,7 +1126,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             status: doc.status,
             steps: doc.steps.map((step) => ({ ...step })),
             images: doc.images.map((image) => ({ ...image })),
-            ...(doc.gateHint ? { gateHint: doc.gateHint } : {}),
+            // 1131 E：确认门文案已随消费面整面退场，盘上历史残值不回读、不改写、不迁移
             ...(doc.structured ? { structured: { ...doc.structured } } : {}),
             ...(doc.promptPresetIds?.length ? { promptPresetIds: [...doc.promptPresetIds] } : {}),
             ...(doc.error ? { error: doc.error } : {}),
@@ -1956,7 +1880,6 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           status: message.status,
           steps: message.steps.map((step) => ({ ...step })),
           images: message.images.map((image) => ({ ...image })),
-          ...(message.gateHint ? { gateHint: message.gateHint } : {}),
           ...(message.structured ? { structured: { ...message.structured } } : {}),
           ...(message.promptPresetIds?.length ? { promptPresetIds: [...message.promptPresetIds] } : {}),
           ...(message.error ? { error: message.error } : {}),
@@ -3353,27 +3276,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         )
         return
       }
-      if (draft.agentRunId) {
-        if (!canStartDraftGeneration(draft.sessionId)) return
-        const request = draftGenerationRequest(draft, 'organized')
-        const blocked = runStartBlocker(request)
-        if (blocked) {
-          reportRunStartBlock(blocked)
-          return
-        }
-        if (!(await ensureComfyOnline())) return
-        try {
-          await confirmAgentRun(draft.agentRunId, 'approve')
-        } catch (cause) {
-          showToast(describeError(cause))
-          return
-        }
-        if (draftsRef.current.get(draft.sessionId) === draft) {
-          draftsRef.current.remove(draft.sessionId)
-          bump()
-        }
-        return
-      }
+      // 1131 R-02／R-06：原「关联运行号→宿主确认门放行」的腿随链退场——本仓已无处给草稿写 agentRunId，
+      // 「开始生成」统一走 settleDraftGeneration 的直调生成链（同一道守卫、同一条放行）。
       settleDraftGeneration(draft, 'organized')
     }
 
@@ -3382,26 +3286,22 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       const next = draftsRef.current.begin(draft.sessionId, draft.request, draft.chain)
       bump()
       // 1089 / 2026-12-13：重试沿用的若是已关掉的 LLM 整理，改按规则整理重新成型（不再是原文直发），
-      // 保证「重试」后卡片仍走得出确认门，而不是退回旧的失败态语义
+      // 保证「重试」后新卡仍走得出确认门——那道门在 composer 草稿卡上（放行词／「开始生成」按钮），不在运行期步骤里
       if (organizePrompt) void organizeIntoDraft(next)
       else seedDraftByRule(next)
     }
 
-    async function cancelDraft(draft: PendingPromptDraft) {
-      if (draft.agentRunId) {
-        try {
-          await cancelAgentRun(draft.agentRunId)
-        } catch (cause) {
-          showToast(describeError(cause))
-          return
-        }
-      }
+    /**
+     * 1131 E（评审 J2）：原「关联运行在途则先取消宿主运行」那条腿随草稿↔运行号轴整轴退场——
+     * `PendingPromptDraft.agentRunId` 已无生产者（`begin` 收为三参），判据恒假；本函数因此不再异步。
+     */
+    function cancelDraft(draft: PendingPromptDraft) {
       if (!draftsRef.current.remove(draft.sessionId)) return
       bump()
       showToast(t('workspace.draft.discarded'))
     }
 
-    /** 1101a I-05 / D-12：引用草稿——文本回填输入框、布防直通槽、撤卡并提示；关联运行仍在途时顺手取消 */
+    /** 1101a I-05 / D-12：引用草稿——文本回填输入框、布防直通槽、撤卡并提示（1131 E：「顺手取消关联运行」那条腿随轴退场） */
     function quoteDraft(draft: PendingPromptDraft) {
       const negative = draft.negative.trim() || draft.request.negative
       const text = negative
@@ -3412,9 +3312,6 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       draftsRef.current.remove(draft.sessionId)
       bump()
       showToast(t('workspace.draft.quoteToast'))
-      if (draft.agentRunId) {
-        void cancelAgentRun(draft.agentRunId).catch((cause) => showToast(describeError(cause)))
-      }
     }
 
     /** 1101a I-05：输入框清空即失效直通槽；手改非空内容不失效 */
@@ -3880,31 +3777,8 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             onRunAgent={(input) => {
               // Q-08：本轮来源随运行一起记账（行为修正批起座位来源徽章退场，本值只进会话记忆行）
               setSeatSource(input.source)
-              // 1101a I-04：自由创作链 + 用户关闭整理时不起智能体运行，直接落规则整理草稿卡
-              const descriptor = agentCatalog.find((item) => item.presetId === input.presetId)
-              if (descriptor?.sessionShape === 'free-create' && organizePromptRef.current === false) {
-                const request = input.request ?? {
-                  mode,
-                  prompt: input.text,
-                  count: 1,
-                  ratio: ratioOptions[0]!,
-                  negative: '',
-                  seed: '',
-                  steps: '',
-                  cfg: '',
-                  invocation,
-                  endpoint: comfyEndpointValue(),
-                }
-                const chain = resolveComposerDispatch({
-                  ownership: FREE_COMPOSER_OWNERSHIP,
-                  agentId: null,
-                  skillId: request.mode,
-                  confirmed: false,
-                })
-                void beginPromptDraft(request, false, chain)
-                return
-              }
-              void startAgentFromComposer(input.presetId, input.text, input.source, input.request)
+              // 1131 R-06：原「free-create + 关整理 → 落规则草稿卡」的分叉随链退场，入口塌缩为一条
+              void startAgentFromComposer(input.presetId, input.text, input.source)
             }}
             onCancel={cancelGeneration}
             onOpenFolder={() => void openActiveWorkspaceFolder()}

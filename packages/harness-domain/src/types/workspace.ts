@@ -217,7 +217,6 @@ export interface WorkspaceGenerationMessageDoc {
 export type WorkspaceAgentRunStatus =
   | 'queued'
   | 'running'
-  | 'awaiting-confirmation'
   | 'succeeded'
   | 'partial'
   | 'failed'
@@ -285,13 +284,21 @@ export interface WorkspaceAgentMessageDoc {
   status: WorkspaceAgentRunStatus
   steps: WorkspaceAgentStepDoc[]
   images: WorkspaceAgentImageRefDoc[]
-  /** 确认门提示（gate 步骤自带的 confirmText），缺省时界面回落词条 */
-  gateHint?: string
   /** 智能体结构化产物（产品卡/设定卡），按预设各自形状存储 */
   structured?: Record<string, unknown>
   promptPresetIds?: readonly string[]
   error?: string
 }
+
+/**
+ * 1131 E2：本接口曾声明 `gateHint?: string`（1101a 确认门文案位），本批**删除该声明**——
+ * 「字段只增不删」（本文件头）的一处有意例外，理由按 1090 I-07c 的口径实测登记：
+ * 1. **零生产者**：写点 `beginAgentMessage`／`applyAgentSnapshot` 随确认门消费面整面退场，
+ *    存档写点 `WorkspaceView.toMessageDoc` 是逐字段显式取，新归档不再产出该键；
+ * 2. **零读者**：水合腿 `hydrateMessages` 同样逐字段取，盘上残值不回读（不改写、不迁移）；
+ * 3. **兼容性由用例把住**：带残值的旧文档读回来卡片照旧成型，见
+ *    `apps/desktop/tests/renderer/workspace-view-hydrate-send-dom.test.tsx` 的 1131 E2 残值臂。
+ */
 
 export type WorkspaceMessageDoc =
   | WorkspaceUserMessageDoc

@@ -7,7 +7,6 @@ import {
   AGENT_QUEUE_LIMIT,
   DEFAULT_RUN_LIMITS,
   RUN_LIMIT_RANGES,
-  RUN_OCCUPIED_STATUSES,
   RunScheduler,
   type RunSchedulerDeps,
 } from '../src/run-scheduler.ts'
@@ -17,7 +16,8 @@ import { schedulerOf } from './run-runtime.ts'
  * 1127（1119 D-03）：`ctx.runs`（RunScheduler）迁移对照 10 条 + limits/config + estimateBudget。
  *
  * 走真 `RunScheduler` + 真 `AgentExecutor`（`schedulerOf`），不是旧 executor 门面；
- * 队列位次、awaiting-confirmation 占槽、取消级联、账号切换、双链分流与 1119 §4.5 一一对应。
+ * 队列位次、running 占槽、取消级联、账号切换、单链推进与 1119 §4.5 一一对应
+ * （1131 R-02／R-06：awaiting-confirmation 占槽与双链分流两条臂随 free-create 链整面退场）。
  */
 
 const USER = 'user-1'
@@ -97,30 +97,6 @@ function planPreset(id = 'agent-test', patch: Partial<AgentPresetDescriptor> = {
   })
 }
 
-const FREE_CREATE_ID = 'agent-free-create-fixture'
-
-/** 1126 后 free-create 链休眠；本夹具只用于 R9「双链分流」与确认门占槽的回归。 */
-const freeCreatePreset: AgentPreset = composePreset({
-  descriptor: {
-    presetId: FREE_CREATE_ID,
-    name: '休眠链夹具',
-    version: '1.0.0',
-    capabilities: ['skills.invoke', 'llm.complete'],
-    available: true,
-    description: '自造夹具：仅用于驱动保留休眠的 free-create 链',
-    sessionShape: 'free-create',
-  },
-  plan: [
-    { kind: 'llm', key: 'analyze', title: '需求分析', instruction: '分析 {{input.instruction}}' },
-    { kind: 'gate', key: 'confirm', title: '确认门', confirmText: '确认生成' },
-    { kind: 'skill', key: 'generate', title: '文生图', skillId: 't2i', responsibility: 'main-visual' },
-    { kind: 'skill', key: 'revise', title: '参考图编辑', skillId: 'edit', responsibility: 'detail', optional: true },
-    { kind: 'persist', key: 'archive', title: '角色档案' },
-  ],
-})
-
-const SUGGESTION = JSON.stringify({ positive: '雪夜城门', negative: '模糊', summary: '一张雪夜城门成图' })
-
 async function waitFor(predicate: () => boolean, label: string, attempts = 200): Promise<void> {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (predicate()) return
@@ -181,27 +157,18 @@ test('迁移 3：跨账号隔离——A 账号满槽不影响 B 账号立即启�
   await scheduler.dispose()
 })
 
-test('迁移 4：awaiting-confirmation 仍占槽——第二个提交入队而非并行', async () => {
-  const { gateway, calls } = makeGateway({ replies: [SUGGESTION, SUGGESTION] })
-  const { registry } = registryOf([freeCreatePreset])
+test('迁移 4：running 占槽——第二个提交入队而非并行（1131 R-02／R-06：占用槽只剩 running）', async () => {
+  const { gateway, calls } = makeGateway({ hang: true })
+  const { registry } = registryOf([planPreset()])
   const scheduler = schedulerOf(gateway, registry)
-  const first = scheduler.submit({ presetId: FREE_CREATE_ID, input: { instruction: '第一张' } }, 'desktop')
-  await waitFor(
-    () => scheduler.get(USER, first.agentRunId).status === 'awaiting-confirmation',
-    '首个运行进入等待确认',
-  )
-  const second = scheduler.submit({ presetId: FREE_CREATE_ID, input: { instruction: '第二张' } }, 'desktop')
+  const first = scheduler.submit({ presetId: 'agent-test', input: { instruction: '第一张' } }, 'desktop')
+  await waitFor(() => scheduler.get(USER, first.agentRunId).status === 'running', '首个运行进入 running')
+  const second = scheduler.submit({ presetId: 'agent-test', input: { instruction: '第二张' } }, 'desktop')
   assert.equal(second.status, 'queued')
   assert.equal(scheduler.get(USER, second.agentRunId).queuePosition, 1)
   assert.equal(calls.llm, 1)
-
-  await scheduler.confirm(USER, first.agentRunId, 'approve')
-  await waitFor(() => scheduler.get(USER, first.agentRunId).status === 'succeeded', '首个运行完成')
-  await waitFor(
-    () => scheduler.get(USER, second.agentRunId).status === 'awaiting-confirmation',
-    '第二个运行被拉起',
-  )
-  assert.equal(calls.llm, 2)
+  await scheduler.cancel(USER, first.agentRunId)
+  await waitFor(() => scheduler.get(USER, second.agentRunId).status === 'running', '让槽后第二位启动')
   await scheduler.dispose()
 })
 
@@ -223,40 +190,6 @@ test('迁移 5：取消 queued——移出队列、后续位次前移，槽空�
   await scheduler.dispose()
 })
 
-test('迁移 6：取消 running／awaiting——终态 cancelled 并出队拉起下一位', async () => {
-  const running = (() => {
-    const { gateway } = makeGateway({ hang: true })
-    const { registry } = registryOf([planPreset()])
-    return { gateway, registry }
-  })()
-  const runningScheduler = schedulerOf(running.gateway, running.registry)
-  const first = runningScheduler.submit({ presetId: 'agent-test', input: { instruction: 'a' } }, 'desktop')
-  await waitFor(() => runningScheduler.get(USER, first.agentRunId).status === 'running', '首个运行进入 running')
-  const second = runningScheduler.submit({ presetId: 'agent-test', input: { instruction: 'b' } }, 'desktop')
-  const cancelled = await runningScheduler.cancel(USER, first.agentRunId)
-  assert.equal(cancelled.status, 'cancelled')
-  await waitFor(() => runningScheduler.get(USER, second.agentRunId).status === 'running', '取消后下一位被拉起')
-  await runningScheduler.dispose()
-
-  const awaiting = makeGateway({ replies: [SUGGESTION, SUGGESTION] })
-  const { registry } = registryOf([freeCreatePreset])
-  const awaitingScheduler = schedulerOf(awaiting.gateway, registry)
-  const waiting = awaitingScheduler.submit({ presetId: FREE_CREATE_ID, input: { instruction: '第一张' } }, 'desktop')
-  await waitFor(
-    () => awaitingScheduler.get(USER, waiting.agentRunId).status === 'awaiting-confirmation',
-    '首个运行进入等待确认',
-  )
-  const queued = awaitingScheduler.submit({ presetId: FREE_CREATE_ID, input: { instruction: '第二张' } }, 'desktop')
-  const rejected = await awaitingScheduler.confirm(USER, waiting.agentRunId, 'reject')
-  assert.equal(rejected.status, 'cancelled')
-  await waitFor(
-    () => awaitingScheduler.get(USER, queued.agentRunId).status === 'awaiting-confirmation',
-    '取消后下一位被拉起',
-  )
-  const cancelledAwaiting = await awaitingScheduler.cancel(USER, queued.agentRunId)
-  assert.equal(cancelledAwaiting.status, 'cancelled')
-  await awaitingScheduler.dispose()
-})
 
 test('迁移 7：账号切换 cancelOwner——该账号 live runs 全取消、队列清空，action=account.change', async () => {
   const { gateway, calls, switchUser } = makeGateway({ hang: true })
@@ -331,32 +264,20 @@ test('迁移 8：预设不可用——提交时 plugin_unavailable；出队时�
   await scheduler2.dispose()
 })
 
-test('迁移 9：双链分流——plan 走 runAgentLoop，free-create 走 runFreeCreateChain 并挂确认门', async () => {
+test('迁移 9：单一执行链——free-create 链退场后调度器只走 runAgentLoop，且不再暴露确认门面', async () => {
   const plan = makeGateway({ replies: ['{"calls":[]}'] })
   const { registry } = registryOf([planPreset()])
-  const planScheduler = schedulerOf(plan.gateway, registry)
-  const planRun = planScheduler.submit({ presetId: 'agent-test', input: { instruction: '写一个' } }, 'desktop')
-  await waitFor(() => planScheduler.get(USER, planRun.agentRunId).status === 'succeeded', 'plan 运行完成')
+  const scheduler = schedulerOf(plan.gateway, registry)
+  const run = scheduler.submit({ presetId: 'agent-test', input: { instruction: '写一个' } }, 'desktop')
+  await waitFor(() => scheduler.get(USER, run.agentRunId).status === 'succeeded', 'plan 运行完成')
   assert.equal(plan.calls.llm, 1)
-
-  const fc = makeGateway({ replies: [SUGGESTION] })
-  const freeRegistry = registryOf([freeCreatePreset])
-  const freeScheduler = schedulerOf(fc.gateway, freeRegistry.registry)
-  const freeRun = freeScheduler.submit({ presetId: FREE_CREATE_ID, input: { instruction: '雪夜城门' } }, 'desktop')
-  await waitFor(
-    () => freeScheduler.get(USER, freeRun.agentRunId).status === 'awaiting-confirmation',
-    'free-create 运行进入确认门',
-  )
-  assert.ok(freeScheduler.get(USER, freeRun.agentRunId).steps.some((step) => step.key === 'confirm'))
-  assert.equal(fc.calls.llm, 1)
-  await freeScheduler.confirm(USER, freeRun.agentRunId, 'reject')
-  assert.equal(freeScheduler.get(USER, freeRun.agentRunId).status, 'cancelled')
-  await planScheduler.dispose()
-  await freeScheduler.dispose()
+  // 1131 R-02／R-06 退场锁：解挂门面与挂起步都不再存在（挂起态的生产者已整件删除）
+  assert.equal(typeof (scheduler as unknown as { confirm?: unknown }).confirm, 'undefined')
+  assert.equal(scheduler.get(USER, run.agentRunId).steps.some((step) => step.kind === 'gate'), false)
+  await scheduler.dispose()
 })
 
 test('迁移 10：limits 默认 1/3、可配闭集与 0 值语义；越界/非整数/未知键/非对象→invalid_arguments', async () => {
-  assert.deepEqual(RUN_OCCUPIED_STATUSES, ['running', 'awaiting-confirmation'])
   assert.deepEqual(DEFAULT_RUN_LIMITS, { maxOccupiedPerAccount: 1, maxQueuedPerAccount: 3 })
   assert.equal(AGENT_QUEUE_LIMIT, 3)
   assert.deepEqual(RUN_LIMIT_RANGES, { maxOccupiedPerAccount: [1, 4], maxQueuedPerAccount: [0, 16] })
@@ -498,7 +419,7 @@ test('estimateBudget：可估算／越界提示／no-long-task／empty-input／�
   await scheduler.dispose()
 })
 
-test('服务面：liveRuns 只投影 live；get 归属/不存在；resume 次序；dispose 取消全部并 action=app.quit', async () => {
+test('服务面：liveRuns 只投影 live；get 归属/不存在；dispose 取消全部并 action=app.quit', async () => {
   const { gateway, calls } = makeGateway({ hang: true })
   const { registry } = registryOf([planPreset()])
   const scheduler = schedulerOf(gateway, registry)
@@ -536,13 +457,9 @@ test('服务面：liveRuns 只投影 live；get 归属/不存在；resume 次序
     () => scheduler.submit({ presetId: 'agent-test', input: { instruction: 'late' } }, 'desktop'),
     (error: unknown) => error instanceof AgentError && error.code === 'execution_failed' && error.message === '桌面正在退出',
   )
-  await assert.rejects(
-    () => scheduler.resume(USER, first.agentRunId),
-    (error: unknown) => error instanceof AgentError && error.code === 'execution_failed',
-  )
 })
 
-test('服务面：终态记录保留可 get 但不进 liveRuns；resume 对已完成运行抛 invalid_arguments；未登录提交 forbidden', async () => {
+test('服务面：终态记录保留可 get 但不进 liveRuns；没有续跑通道；未登录提交 forbidden', async () => {
   const { gateway, switchUser } = makeGateway()
   const { registry } = registryOf([planPreset()])
   const scheduler = schedulerOf(gateway, registry)
@@ -550,13 +467,8 @@ test('服务面：终态记录保留可 get 但不进 liveRuns；resume 对已�
   await waitFor(() => scheduler.get(USER, run.agentRunId).status === 'succeeded', '运行完成')
   assert.equal(scheduler.liveRuns(USER).length, 0)
   assert.equal(scheduler.get(USER, run.agentRunId).status, 'succeeded')
-  await assert.rejects(
-    () => scheduler.resume(USER, run.agentRunId),
-    (error: unknown) =>
-      error instanceof AgentError &&
-      error.code === 'invalid_arguments' &&
-      error.message === '自主循环运行不支持按静态步骤续跑',
-  )
+  // 1131 R-04：续跑通道整面退场（真续跑是台账对账，见 host/src/main/workspace-long-task.ts :: resumeLedgerForRun）
+  assert.equal(typeof (scheduler as { resume?: unknown }).resume, 'undefined')
 
   switchUser('')
   assert.throws(

@@ -325,7 +325,8 @@ test('自主循环：完成轮的 JSON 回复进入 parsed/平铺字段，output
   assert.deepEqual((final.outputs as { structured?: unknown }).structured, { name: '测试' })
 })
 
-test('规划工具：enter_plan 不终止循环，exit_plan_mode 成功即收口且后续调用不执行', async () => {
+/** 1131 R-03 对照臂：未声明 `longTask` 的运行仍是 1093 I-05 的「提交计划即收口」。 */
+test('规划工具（非长任务对照臂）：enter_plan 不终止循环，exit_plan_mode 成功即收口且后续调用不执行', async () => {
   const enter = makeGateway({
     replies: [
       '{"calls":[{"tool":"enter_plan","args":{}},{"tool":"image.t2i","args":{"prompt":"a"}}]}',
@@ -366,6 +367,32 @@ test('规划工具：enter_plan 不终止循环，exit_plan_mode 成功即收口
   assert.equal(exit.calls.llm, 1)
   // 同一回复里的第二个调用不再执行，也没有第二条调用记录。
   assert.equal(exitFinal.steps.filter((step) => typeof step.callIndex === 'number').length, 1)
+})
+
+/**
+ * 1131 R-03：声明 `longTask` 的运行**不在提交计划处收口**——`exit_plan_mode` 成功后同一回复里的
+ * 后续调用必须照常执行，循环一路走到「零调用的那一轮」才 completed（否则一次运行只交付一份计划，
+ * 与 `docs/DESIGN-LONG-TASK-SPEC.md` §2 的流程图相抵）。对照臂见上一例：两态配对才咬得住这条腿。
+ */
+test('规划工具（长任务臂）：声明 longTask 的运行提交计划后不断链，同轮后续调用继续执行', async () => {
+  const preset = makePreset([], { longTask: { maxTurns: 4 } })
+  const { gateway, calls } = makeGateway({
+    replies: [
+      '{"calls":[{"tool":"enter_plan","args":{}}]}',
+      '{"calls":[{"tool":"exit_plan_mode","args":{"plan":"# 计划\\n- [ ] 第一章"}},{"tool":"image.t2i","args":{"prompt":"提交计划后仍须执行"}}]}',
+      '{"calls":[]}',
+    ],
+  })
+  const registry = new AgentRegistry()
+  registry.registerSource({ list: () => [preset] })
+  const executor = schedulerOf(gateway, registry, allowPolicy)
+  const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '写十章' } }, 'desktop')
+  const final = await settled(executor, run.agentRunId)
+
+  assert.equal(final.status, 'succeeded')
+  assert.deepEqual(calls.tools, ['enter_plan', 'exit_plan_mode', 'image.t2i'], '提交计划后同轮后续调用被跳过＝长任务断链')
+  assert.equal(calls.llm, 3, '提交计划即收口＝这一次运行没有走到交付清单')
+  assert.equal(final.steps.filter((step) => typeof step.callIndex === 'number').length, 3)
 })
 
 test('取消在途运行：运行与进行中的步骤都落到 cancelled', async () => {
@@ -665,7 +692,7 @@ test('系统提示词带交付格式与长任务分步规则，写盘细则按�
  * 读工具只在非空 `readScope` 时进入能力面、readScope 随每次 callTool token 传到调用边界。
  */
 test('Agent Long Task：longTask 覆写回合上限、提示词与 readScope token；读工具按 readScope 暴露', async () => {
-  const longTask = { maxTurns: 2, unitChars: 500, readScope: ['outputs/articles'], progressMode: 'step' }
+  const longTask = { maxTurns: 2, unitChars: 500, readScope: ['outputs/articles'], progressMode: 'unit' }
   const arming = makePreset([], { longTask })
   assert.deepEqual(
     capabilitySurfaceOf(arming).map((tool) => tool.id),
@@ -693,14 +720,41 @@ test('Agent Long Task：longTask 覆写回合上限、提示词与 readScope tok
     assert.equal(token.unitTracking, true, '声明的 longTask 未随 token 启用单元跟踪')
     assert.equal(token.longTaskMaxTurns, 2, '解析后的回合预算未随 token 交宿主做计划预算预检')
     assert.equal(token.longTaskUnitChars, 500, '解析后的单元体量未随 token 交宿主做计划预算预检')
+    assert.equal(token.longTaskProgressMode, 'unit', '解析后的进度档位未随 token 到调用边界（off 档无处生效）')
   }
   const system = requests[0]?.find((message) => message.role === 'system')?.content ?? ''
   assert.match(system, /最多 2 轮/)
   assert.match(system, /约 500 字/)
   assert.match(system, /outputs\/articles/)
-  assert.match(system, /每个步骤与交付单元边界都回报/)
+  assert.match(system, /每完成一个交付单元回报一次/)
   assert.match(system, /每开始一个单元调用 report_unit/)
   assert.match(system, /artifactPath/)
+})
+
+/**
+ * 1131 R-05：`progressMode` 只有随每次 `callTool` 的 token 带到调用边界，宿主才可能按档位真实
+ * 收口事件写入（此前该档位在 `host/src`／渲染层读点为 0，三档只差一句提示词）。
+ * 未声明 `longTask` 的运行不得凭空带上这一键（与 `unitTracking` 同一「声明即投影」口径）。
+ */
+test('Agent Long Task：progressMode 随 callTool token 到边界（off／unit 如实带出，未声明不写键）', async () => {
+  const arms: Array<{ label: string; patch: Record<string, unknown>; expected: 'off' | 'unit' | undefined }> = [
+    { label: 'off', patch: { longTask: { progressMode: 'off' } }, expected: 'off' },
+    { label: 'unit', patch: { longTask: { progressMode: 'unit' } }, expected: 'unit' },
+    { label: '未声明 longTask', patch: {}, expected: undefined },
+  ]
+  for (const arm of arms) {
+    const { gateway, calls } = makeGateway({ replies: ['{"calls":[{"tool":"image.t2i","args":{"prompt":"x"}}]}', '{"calls":[]}'] })
+    const registry = new AgentRegistry()
+    registry.registerSource({ list: () => [makePreset([], arm.patch)] })
+    const executor = schedulerOf(gateway, registry, allowPolicy)
+    const run = executor.submit({ presetId: 'agent-loop', input: { instruction: '一次运行' } }, 'desktop')
+    const final = await settled(executor, run.agentRunId)
+    assert.equal(final.status, 'succeeded', `${arm.label}：运行未正常收口`)
+    assert.ok(calls.tokens.length > 0, `${arm.label}：没有 callTool token 可取读数`)
+    for (const token of calls.tokens) {
+      assert.equal(token.longTaskProgressMode, arm.expected, `${arm.label}：token 档位读数与预设声明不符`)
+    }
+  }
 })
 
 test('Agent Long Task 声明校验：非法字段被门禁拒，运行期解析按字段回落默认', () => {

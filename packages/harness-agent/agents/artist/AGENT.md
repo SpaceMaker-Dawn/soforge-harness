@@ -79,7 +79,7 @@ steps:
 ## 5. 执行计划
 
 步骤表保持五键 `analyze/confirm/generate/revise/archive`，作为派生面与历史任务说明的唯一静态计划；
-运行由执行器按 `sessionShape: 'plan'` 走 `runAgentLoop`，不按步骤顺序强制推进，也不进入自由创作固定链。
+运行由执行器走 `runAgentLoop`，不按步骤顺序强制推进，也不进入自由创作固定链。〔原句在此写作「按 `sessionShape: 'plan'` 走 `runAgentLoop`」：`sessionShape` 轴随 1131 批 `R-06` 整面除名、记录不再声明该键，该链亦随同批整件删除——代码已在工作树落码、**尚未入库**，入库态 `HEAD` 下该键与那条链仍在场；原句于 2026-12-19 失效，保留供对照〕
 
 | 步骤 | 类型 | 技能 | 职责 | 执行 | 标题 |
 | --- | --- | --- | --- | --- | --- |
@@ -126,13 +126,13 @@ steps:
 ## 9. 不变量
 
 - 计划步骤键固定 `analyze/confirm/generate/revise/archive`，恰含 1 枚确认门（判据 8）。
-- `sessionShape: 'plan'`、`longTask: {}`（15/15 并链 `runAgentLoop`）；能力面 = `skill_load`、`enter_plan`、`exit_plan_mode`、`report_unit`、`image.t2i`、`image.edit`（无 `read_workspace`、无 `write_article`）。
+- `longTask: {}`（内置预设并链 `runAgentLoop`；1131 批 `R-06` 起 `sessionShape` 轴整面除名、记录不再声明该键，〔原句此处写作 `sessionShape: 'plan'`，于 2026-12-19 失效、保留供对照；代码在工作树、尚未入库〕；〔原句「15/15」为 1126 时点口径，1127 塌角色后现读 7 枚，复算 `git grep -c "longTask: {" HEAD -- packages/harness-agent/src/identity.ts`〕）；能力面 = `skill_load`、`enter_plan`、`exit_plan_mode`、`report_unit`、`image.t2i`、`image.edit`（无 `read_workspace`、无 `write_article`）。
 - `skillScope` = `t2i/edit`、`toolWhitelist` = `image.t2i/image.edit`，与五枚视觉预设同形，由 `composePreset` 派生。
 - 主图比例固定 3:4；`promptFallback` 是正向提示词为空时的兜底，不是第二份提示词事实源。
-- `agent-artist` 不再命中 `free-create` 链；该链与固定五步驱动保留休眠。
+- `agent-artist` 走 `runAgentLoop`，已无 `free-create` 链可命中：该链与固定五步驱动随 1131 批 `R-06` 整件删除（复算＝现读 `packages/harness-agent/src/free-create-chain.ts` 不在工作树盘上，而 `git ls-files` 仍列它）。〔原句写作「该链与固定五步驱动现盘保留休眠（无在册预设命中），整面退场随 1131 批 `R-06` 落码」——那是落码前的取数，2026-12-19 已执行，作为现态失效、保留供对照；代码尚未入库，入库态 `HEAD` 下该件仍在场休眠。〕
 
 ## 10. 不在本文件定义
 
 - 分析指令模板的字段顺序与占位符：见 `packages/harness-agent/src/artist-preset-kit.ts` 的 `analyzeInstruction`。
 - 确认门文案、重试次数、超时、兜底提示词：编译期常量，见 `packages/harness-agent/src/identity.ts` 的 `agent-artist` 记录。
-- 技能参数与治理（确认、限额、审计）：见 `packages/harness-runtime/skills/t2i/SKILL.md` 与同目录 `edit/SKILL.md`。
+- 技能参数与治理（确认、限额、审计）：见 `packages/harness-skill/skills/t2i/SKILL.md` 与同目录 `edit/SKILL.md`。〔原句写作 `packages/harness-runtime/skills/…`：该路径不在现盘（复算＝`ls packages/harness-skill/skills`），于 2026-12-19 更正，原句保留供对照〕

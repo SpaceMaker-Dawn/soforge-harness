@@ -111,12 +111,10 @@ for (const { pluginId, preset } of AGENT_PRESET_MANIFEST) {
 
   // 判据 12（Agent Long Task）：预设级 longTask 必须声明且四键闭集与取值域合法——
   // 非法回合上限/单元体量/进度档位或越出相对路径形制的 readScope 都在声明面拒绝（fail closed）。
-  // 1126：所有在册预设必须声明 longTask，且在册预设不得声明 sessionShape=free-create（7/7 并链 runAgentLoop）。
+  // 1126：所有在册预设必须声明 longTask。1131 R-06：原「不得声明 sessionShape=free-create」判据随该轴
+  // 整面退场删除——`sessionShape` 已不在 frontmatter／描述符字段闭集里，声明它的包由 preset-fs 整包拒收。
   if (descriptor.longTask === undefined) {
     fail(pluginId, '未声明 longTask：所有在册预设必须声明')
-  }
-  if (descriptor.sessionShape === 'free-create') {
-    fail(pluginId, '在册预设不得声明 sessionShape=free-create（1126：7/7 并链 runAgentLoop）')
   }
   for (const problem of longTaskPolicyProblems(descriptor.longTask)) {
     fail(pluginId, `descriptor.longTask 不合法：${problem}`)

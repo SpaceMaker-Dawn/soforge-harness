@@ -74,12 +74,6 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
     setScope({ workspaceId: readLastWorkspace(currentUserId()) })
   }
 
-  const shapeLabel = (agent: AgentPresetDescriptor): string =>
-    agent.sessionShape === 'free-create'
-      ? t('settings.agentPresets.shapeFreeCreate')
-      : agent.sessionShape === 'plan'
-        ? t('settings.agentPresets.shapePlan')
-        : t('settings.agentPresets.valueUnknown')
   const isDefaultSeat = (agent: AgentPresetDescriptor): boolean =>
     defaultSeat.layer === 'workspace' && defaultSeat.presetId === agent.presetId
   const isOff = (agent: AgentPresetDescriptor): boolean => !(settings[agent.presetId] ?? true)
@@ -184,9 +178,6 @@ export function SettingsAgentPresetsPanel({ style }: SettingsAgentPresetsPanelPr
                 >
                   {agent.description ?? t('settings.agentPresets.descFallback')}
                 </p>
-                <div className="agent-preset-meta" data-testid={`agent-preset-shape-${agent.presetId}`}>
-                  {t('settings.agentPresets.metaSessionShape')}: {shapeLabel(agent)}
-                </div>
                 <button
                   type="button"
                   className="settings-badge agent-preset-set-default"

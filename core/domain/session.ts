@@ -58,11 +58,7 @@ export function sessionDocApplyMode(state: {
 }
 
 /** 1088：读档时仍处非终态的智能体运行——宿主已不在，改判为 interrupted */
-const AGENT_ACTIVE_STATUSES: ReadonlySet<string> = new Set([
-  'queued',
-  'running',
-  'awaiting-confirmation',
-])
+const AGENT_ACTIVE_STATUSES: ReadonlySet<string> = new Set(['queued', 'running'])
 
 function isAgentMessage(message: WorkspaceSessionDoc['messages'][number]): message is Extract<
   WorkspaceSessionDoc['messages'][number],

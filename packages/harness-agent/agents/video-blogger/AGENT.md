@@ -112,7 +112,7 @@ steps:
 - `skillScope`／`toolWhitelist`／`skillBindings`／`suggestedCalls` 恒为空集，全部由 `composePreset` 派生，不手写。
 - `capabilities` 只有 `llm.complete`（无技能步）。
 - 1117 I-02／I-03：本角色不声明调起集合，宿主侧的调起与「越集拒止」判据面也随轴一并退场。
-- 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `sessionShape` 投影，未新增骨架工厂（`forms` 随 1114 D-01、可调集随 1117 I-02 先后退场）。
+- 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `sessionShape` 投影，未新增骨架工厂（`forms` 随 1114 D-01、可调集随 1117 I-02、`sessionShape` 随 1131 批 `R-06` 先后退场；该句只描述 1107 当时的落点）。
 
 ## 10. 不在本文件定义
 

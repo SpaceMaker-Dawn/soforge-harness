@@ -353,7 +353,6 @@ describe('1119 B1：真实 SkillPackageProvider + PresetPackageProvider 经统�
       'name: 探针预设',
       'description: 统一服务探针',
       'version: 1.0.0',
-      'sessionShape: plan',
       'longTask:',
       '  maxTurns: 9',
     ])

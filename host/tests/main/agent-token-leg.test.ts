@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 /**
  * 1114 I-07：宿主这一侧的增量腿装配锁。
  *
- * 包内用例（`packages/harness-agent/test/loop.test.ts`／`free-create-chain.test.ts`）只证「链会把
+ * 包内用例（`packages/harness-agent/test/loop.test.ts`，1131 R-06：free-create 链的替身件已删）只证「链会把
  * 增量交给执行器注入的 `emitToken`」；从 `AgentGateway.completeText` 到 `LlmService.completeStreaming`
  * 再到 `agentTokenEvent` 这一段全在宿主里，漏挂时渲染层只是看不到打字机效果、不会有任何断言变红
  * （1097 第 18b/20 轮那类「写了但没挂上」）。本文件按**真成员**挂替身：`LlmService` 的补全是

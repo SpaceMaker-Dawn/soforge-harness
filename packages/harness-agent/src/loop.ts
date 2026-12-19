@@ -315,9 +315,14 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
             ...(longTask.readScope.length > 0 ? { readScope: longTask.readScope } : {}),
             // Agent Long Task：本运行按预设声明启用了长任务单元跟踪（宿主据此落 unit/progress 事件）。
             ...(preset.descriptor.longTask !== undefined ? { unitTracking: true } : {}),
-            // Agent Long Task：解析后的预算/单元体量随 token 交宿主做计划提交前的预算预检（不落盘不审计）。
+            // Agent Long Task：解析后的预算/单元体量随 token 交宿主做计划提交前的预算预检（不落盘不审计）；
+            // 1131 R-05 同批带上解析后的进度档位——宿主在 `unit`／`progress` 写入边界按它收口。
             ...(preset.descriptor.longTask !== undefined
-              ? { longTaskMaxTurns: longTask.maxTurns, longTaskUnitChars: longTask.unitChars }
+              ? {
+                longTaskMaxTurns: longTask.maxTurns,
+                longTaskUnitChars: longTask.unitChars,
+                longTaskProgressMode: longTask.progressMode,
+              }
               : {}),
           },
         )
@@ -345,8 +350,10 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         }
         stampStep(callStep)
         await emitAndPersist(options, callStep)
-        // 1093 I-05：提交计划即收口——成功后同一回复里的后续调用不再执行。
-        if (call.tool === PLAN_EXIT_TOOL_ID) {
+        // 1131 R-03（改 1093 I-05 的适用范围）：收口腿按预设是否声明 `longTask` 分叉——
+        // 未声明的运行仍是「提交计划即收口」（1093 计划态语义，不属长任务目标面）；声明了的运行把
+        // 提交回来的计划当作本次运行的施工图，继续执行交付单元，直到零调用的那一轮才 completed。
+        if (call.tool === PLAN_EXIT_TOOL_ID && preset.descriptor.longTask === undefined) {
           return { status: 'completed', turns: turn, calls: totalCalls }
         }
         results.push(JSON.stringify({

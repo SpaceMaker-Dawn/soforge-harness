@@ -4,32 +4,21 @@ export {
   AgentExecutor,
   buildOutputs,
   isActive,
-  isLive,
   payloadTextOf,
   renderTemplate,
   resolvePath,
   snapshotOf,
   validateInput,
-  type GateDecision,
 } from './executor.ts'
 export {
   AGENT_QUEUE_LIMIT,
   DEFAULT_RUN_LIMITS,
   RUN_LIMIT_RANGES,
-  RUN_OCCUPIED_STATUSES,
   RunScheduler,
-  type RunExecutionHooks,
   type RunExecutionRunner,
-  type RunOccupiedStatus,
   type RunSchedulerDeps,
   type RunSchedulerService,
 } from './run-scheduler.ts'
-export {
-  parseFreeCreateSuggestion,
-  runFreeCreateChain,
-  type FreeCreateChainOptions,
-  type FreeCreateSuggestion,
-} from './free-create-chain.ts'
 export {
   MAX_LOOP_TURNS,
   capabilitySurfaceOf,
@@ -60,7 +49,6 @@ export {
 export {
   PRESET_FRONTMATTER_KEYS,
   PRESET_ROOT_NAMES,
-  PRESET_SESSION_SHAPES,
   PresetFsError,
   PresetPackageProvider,
   parsePresetMarkdown,
@@ -77,7 +65,6 @@ export {
   type PresetPackageSource,
   type PresetPackageView,
   type PresetRootName,
-  type PresetSessionShapeValue,
 } from './preset-fs.ts'
 export {
   LONG_TASK_GATE_ARTIFACT_TOOL_IDS,

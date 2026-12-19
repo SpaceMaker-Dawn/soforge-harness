@@ -1263,7 +1263,6 @@ body.rail-resizing {
   border-color: rgba(239, 107, 94, 0.42);
   color: var(--ws-danger);
 }
-.ws-page .agent-card-status.is-awaiting-confirmation,
 .ws-page .agent-card-status.is-running {
   border-color: rgba(var(--cyan-rgb), 0.42);
   color: var(--cyan);

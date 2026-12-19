@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  AGENT_LONG_TASK_PROGRESS_MODES,
   DEFAULT_LONG_TASK_MAX_TURNS,
   DEFAULT_LONG_TASK_PROGRESS_MODE,
   DEFAULT_LONG_TASK_UNIT_CHARS,
@@ -8,6 +9,7 @@ import {
   MAX_LONG_TASK_TURNS,
   MAX_LONG_TASK_UNIT_CHARS,
   estimateLongTaskBudget,
+  isAgentLongTaskProgressMode,
   longTaskBudgetProblem,
   longTaskPolicyProblems,
   longTaskRulesOf,
@@ -164,14 +166,14 @@ test('规则文本注入预算/单元体量/读取白名单/进度档位，并�
     maxTurns: 7,
     unitChars: 900,
     readScope: ['outputs/articles'],
-    progressMode: 'step',
+    progressMode: 'unit',
   }), { unitReporting: true })
   assert.match(withScope, /长任务分步推进/)
   assert.match(withScope, /最多 7 轮/)
   assert.match(withScope, /约 900 字/)
   assert.match(withScope, /outputs\/articles/)
   assert.match(withScope, /read_workspace/)
-  assert.match(withScope, /每个步骤与交付单元边界都回报/)
+  assert.match(withScope, /每完成一个交付单元回报一次/)
   assert.match(withScope, /确认门纪律/)
   assert.match(withScope, /conclusion/)
   assert.match(withScope, /一轮只写一章、只出一张图/)
@@ -196,4 +198,19 @@ test('规则文本注入预算/单元体量/读取白名单/进度档位，并�
   const offWithoutReporting = longTaskRulesOf(resolveLongTaskPolicy({ progressMode: 'off' }))
   assert.doesNotMatch(offWithoutReporting, /report_unit/)
   assert.doesNotMatch(offWithoutReporting, /关闭进度事件推送/)
+})
+
+/**
+ * 1131 R-05：`progressMode` 闭集收窄为 `off | unit`（`step` 整档退场，不留别名、不做双读）。
+ * 三处同源各立一断：枚举本身、声明面点名拒绝、运行期按缺省回落；只断「不通过」会漏掉回落语义。
+ */
+test('progressMode 闭集只剩 off／unit：step 被点名拒绝并按缺省回落，规则文本不再出现步档文案', () => {
+  assert.deepEqual([...AGENT_LONG_TASK_PROGRESS_MODES], ['off', 'unit'])
+  assert.equal(isAgentLongTaskProgressMode('step'), false)
+  assert.ok(longTaskPolicyProblems({ progressMode: 'step' }).some((item) => /progressMode/.test(item)))
+  assert.equal(resolveLongTaskPolicy({ progressMode: 'step' as never }).progressMode, DEFAULT_LONG_TASK_PROGRESS_MODE)
+  assert.doesNotMatch(
+    longTaskRulesOf(resolveLongTaskPolicy({ progressMode: 'step' as never }), { unitReporting: true }),
+    /每个步骤与交付单元边界/,
+  )
 })

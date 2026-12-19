@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { mergeDraftNegative, splitQuotedPrompt } from '@/workspace/promptDraft'
+import { splitQuotedPrompt } from '@/workspace/promptDraft'
 
 /**
  * 1101a I-05 / D-14：引用文本拆分与反向合并的纯函数判据。
@@ -96,17 +96,8 @@ describe('1101a I-05 splitQuotedPrompt：引用文本拆段', () => {
   })
 })
 
-describe('1101a I-04 mergeDraftNegative：建议反向与已有反向合并', () => {
-  test('建议为空保留基础值（trim）', () => {
-    expect(mergeDraftNegative(' 模糊 ', '  ')).toBe('模糊')
-  })
-
-  test('拆分去重后以中文逗号连接，保留首次出现原文形', () => {
-    expect(mergeDraftNegative('模糊, 水印', '水印，低质量；模糊')).toBe('模糊，水印，低质量')
-    expect(mergeDraftNegative('LowQuality', 'lowquality、畸形')).toBe('LowQuality，畸形')
-  })
-
-  test('基础为空直接取建议段', () => {
-    expect(mergeDraftNegative('', ' 水印，低质量 ')).toBe('水印，低质量')
-  })
-})
+/**
+ * 1131 E2：原 `describe(1101a I-04 mergeDraftNegative…)` 的三条用例随上面那个孤儿导出一起退场
+ * （唯一生产调用点是建议卡回填的反向合并腿，1131 R-06／E 把该链换到 composer 草稿卡后无人再调）。
+ * 上面的 `splitQuotedPrompt` 面不受影响——引用草稿回填仍走它。
+ */

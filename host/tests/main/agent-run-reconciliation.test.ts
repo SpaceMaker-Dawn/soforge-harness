@@ -56,19 +56,21 @@ describe('agent_runs 启动对账（1093 I-04）', () => {
     const outputs = JSON.stringify({ images: [{ runId: 'tool-1', index: 0, filename: 'a.png' }] })
     seed(db, 'run-queued', 'queued')
     seed(db, 'run-running', 'running', outputs)
-    seed(db, 'run-awaiting', 'awaiting-confirmation')
+    // 1131 R-02／R-06：`awaiting-confirmation` 已从状态集整面退场——按「不留兼容」口径，对账 SQL
+    // 只认 queued／running，库里若残留该值行就原样留着（既不中断也不归一，见回报的挂账项）
+    seed(db, 'run-legacy-awaiting', 'awaiting-confirmation')
     seed(db, 'run-cancelled', 'cancelled')
     seed(db, 'run-succeeded', 'succeeded')
     db.close()
 
     const reopened = new WorkspaceDb(dataDir, testKeyProtector)
-    expect(reopened.interruptActiveAgentRuns()).toBe(3)
+    expect(reopened.interruptActiveAgentRuns()).toBe(2)
 
     expect(reopened.getAgentRun(USER, 'run-queued')!.run.status).toBe('interrupted')
     const interrupted = reopened.getAgentRun(USER, 'run-running')!.run
     expect(interrupted.status).toBe('interrupted')
     expect(interrupted.outputs).toEqual(JSON.parse(outputs))
-    expect(reopened.getAgentRun(USER, 'run-awaiting')!.run.status).toBe('interrupted')
+    expect(reopened.getAgentRun(USER, 'run-legacy-awaiting')!.run.status).toBe('awaiting-confirmation')
     expect(reopened.getAgentRun(USER, 'run-cancelled')!.run.status).toBe('cancelled')
     expect(reopened.getAgentRun(USER, 'run-succeeded')!.run.status).toBe('succeeded')
     // 对账幂等：重复执行不再命中任何行

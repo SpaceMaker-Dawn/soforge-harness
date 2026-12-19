@@ -70,7 +70,7 @@ export const REPORT_LONG_TASK_UNIT_TOOL: ToolDefinition = {
     'key 必须与计划清单里的稳定单元 key 一致（如 item-1，或预设自行约定的稳定 slug），续跑不得换 key；' +
     '若该单元产出落成工作区文件，报 done 时同时给 artifactPath（相对工作区路径），宿主会先核验产物存在再记完成。' +
     '完成（或失败）时可用 conclusion 给出一句话结论（≤200 字符），摘要卡会逐单元展示。' +
-    '系统据此更新进度投影（已完成/总数 + 当前单元）并落盘进度台账。',
+    '系统据此更新进度投影（已完成/总数 + 当前单元）并落盘进度台账；本预设 progressMode 为 off 时只落台账、不发进度事件。',
   inputSchema: {
     type: 'object',
     properties: {

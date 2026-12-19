@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ARTICLE_OUTPUT_DIR, MAX_ARTICLE_CONTENT_CHARS, resolveArticlePath } from '@soforge/harness-tool'
 import { createWorkspaceArticlePort } from '@host/main/workspace-article'
+import { createWorkspaceLongTaskPort } from '@host/main/workspace-long-task'
 import type { WorkspaceArticleTarget } from '@soforge/harness-runtime'
 
 /**
@@ -66,6 +67,43 @@ function writeChapter(port: ReturnType<typeof createWorkspaceArticlePort>, title
 }
 
 const articleAbs = (root: string, relPath: string): string => join(resolve(root), ...relPath.split('/'))
+
+/**
+ * 1131 R-01：加载期实测本机能否建目录级真链接（判据＝建得成且 `lstat` 认它是链接）。建不成 ⇒ 下面
+ * 两枚真链接臂按环境**显式 skip**（名字写明理由），不保留「一条断言都不执行却计 passed」；形制照抄
+ * `workspace-containment.test.ts` 的 1128／1129 批探针。
+ */
+function probeJunctionSupport(): boolean {
+  const dir = mkdtempSync(join(tmpdir(), 'sf-1131-jn-'))
+  try {
+    const target = join(dir, 'target')
+    const link = join(dir, 'link')
+    mkdirSync(target)
+    symlinkSync(target, link, 'junction')
+    return lstatSync(link).isSymbolicLink()
+  } catch {
+    return false
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const JUNCTION_OK = probeJunctionSupport()
+
+/** 在 `link` 名位上放一枚指向 `target` **目录**的真链接：先试 junction，再试 dir 型，两种都建不成即抛 */
+function dirLinkOrThrow(target: string, link: string): void {
+  try {
+    symlinkSync(target, link, 'junction')
+    return
+  } catch {
+    // 本机未开开发者模式：`junction` 是建得成的那一型；建不成就退 dir 型，仍不成即抛（不静默通过）
+  }
+  try {
+    symlinkSync(target, link, 'dir')
+  } catch (cause) {
+    throw new Error(`本机既建不成 junction 也建不成 dir 型链接：${String((cause as NodeJS.ErrnoException).code ?? cause)}`, { cause })
+  }
+}
 
 describe('章节写盘端口：只在会话工作区的 articles 目录内落笔（1114 I-09）', () => {
   it('stage 只备落点不留痕：目录未建、工作区内零文件', () => {
@@ -212,4 +250,64 @@ describe('章节写盘端口：只在会话工作区的 articles 目录内落笔
     expect((staged as { problem: string }).problem).toContain('同名章节文件已达 200 枚')
     expect(readdirSync(dir)).toHaveLength(201)
   })
+
+  it.skipIf(!JUNCTION_OK)(
+    '祖先链真链接：outputs/articles 指向根外 ⇒ stage 与 commit 同拒、根外零落盘（本机建不成链接时按环境跳过）',
+    () => {
+      const root = tempWorkspace()
+      const outside = tempWorkspace()
+      mkdirSync(resolve(root, 'outputs'), { recursive: true })
+      const dirLink = resolve(root, ARTICLE_OUTPUT_DIR)
+      dirLinkOrThrow(outside, dirLink)
+      expect(lstatSync(dirLink).isSymbolicLink(), '夹具：articles 目录位未落成链接').toBe(true)
+
+      const { port } = portFor({ root })
+      const relPath = `${ARTICLE_OUTPUT_DIR}/第1章.md`
+      const staged = port.stage(USER, { sessionId: SESSION, relPath })
+      expect(staged.ok, 'articles 指向根外时 stage 必须被拒').toBe(false)
+      expect((staged as { problem: string }).problem, 'stage 拒因点名越界').toContain('越')
+      // commit 不靠 stage 兜底：绕过 stage 直给同一条 relPath，写前复判仍须拒
+      const committed = port.commit(USER, { sessionId: SESSION, target: { relPath }, content: '正文' })
+      expect(committed.ok, 'commit 必须自己复判真实落点').toBe(false)
+      expect((committed as { problem: string }).problem, 'commit 拒因点名越界').toContain('越')
+      // 零落盘：根外没多出任何文件；工作区侧那枚链接也没被 mkdir 换成真目录
+      expect(readdirSync(outside)).toEqual([])
+      expect(existsSync(join(outside, '第1章.md'))).toBe(false)
+      expect(lstatSync(dirLink).isSymbolicLink(), '拒绝不得顺带把链接位替换成目录').toBe(true)
+    },
+  )
+
+  it.skipIf(!JUNCTION_OK)(
+    'F-2 读写同结论：链外产物写侧拒、读侧 exists:false；无链接的同一条 relPath 写成功且读侧 exists:true（本机建不成链接时按环境跳过）',
+    () => {
+      const relPath = `${ARTICLE_OUTPUT_DIR}/第1章.md`
+      // 出界态：写侧（章节端口）与读侧（台账 checkArtifact 走的产物存在性轴）对同一条 relPath 必须同判
+      const root = tempWorkspace()
+      const outside = tempWorkspace()
+      mkdirSync(resolve(root, 'outputs'), { recursive: true })
+      const dirLink = resolve(root, ARTICLE_OUTPUT_DIR)
+      dirLinkOrThrow(outside, dirLink)
+      const article = portFor({ root }).port
+      expect(article.commit(USER, { sessionId: SESSION, target: { relPath }, content: '正文' }).ok).toBe(false)
+      const longTask = createWorkspaceLongTaskPort({
+        sessionWorkspaceId: () => WORKSPACE,
+        workspacePath: () => root,
+      })
+      expect(longTask.checkArtifact(USER, { sessionId: SESSION, relPath })).toEqual({ ok: true, exists: false })
+      expect(readdirSync(outside), '一致性判据不能靠把文件写到根外来成立').toEqual([])
+
+      // 在册态（对照臂）：干净工作区同一条 relPath 写成功、读侧当场 exists:true
+      const clean = tempWorkspace()
+      const cleanRel = writeChapter(portFor({ root: clean }).port, '第1章', '正文')
+      expect(cleanRel).toBe(relPath)
+      const cleanLongTask = createWorkspaceLongTaskPort({
+        sessionWorkspaceId: () => WORKSPACE,
+        workspacePath: () => clean,
+      })
+      expect(cleanLongTask.checkArtifact(USER, { sessionId: SESSION, relPath: cleanRel })).toEqual({
+        ok: true,
+        exists: true,
+      })
+    },
+  )
 })

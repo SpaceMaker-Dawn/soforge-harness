@@ -68,7 +68,8 @@ describe('fix-02 B1：终态运行不占槽', () => {
     },
   )
 
-  test.each(['queued', 'running', 'awaiting-confirmation'] as AgentRunStatus[])(
+  // 1131 R-02／R-06：占槽在途两值——确认门挂起态随 free-create 链整面退场
+  test.each(['queued', 'running'] as AgentRunStatus[])(
     'active=%s 且宿主回 queued：新快照进入队列，当前运行保留',
     async (status) => {
       const active = run('run-old', status)

@@ -379,24 +379,15 @@ describe('1095 B4：已分派 + 锁定态真渲染（座位只读、Enter 仍走
     )
     await user.click(container.querySelector('.send-btn') as HTMLElement)
     expect(onRunAgent).toHaveBeenCalledTimes(1)
-    // 1101a I-05：agent 分支新增 `request` 字段（prompt 用输入框原文、不套 composeFreePrompt）。
-    // 1114 D-01：载荷的形态位 `mode`（原断 `mode: 'create'`）随轴退场，只剩归属／原文／来源／快照四件。
-    const payload = onRunAgent.mock.calls[0]?.[0] as {
-      presetId: string
-      text: string
-      source: string
-      request?: { mode: string; prompt: string; negative: string }
-    }
+    // 1101a I-05 的 `request` 快照字段（原为 free-create 链建草稿用）与 1114 D-01 的形态位 `mode`
+    // 都已随轴退场——1131 R-06 后载荷只剩归属／原文／来源三件，按键集复算，快照位回流即红。
+    const payload = onRunAgent.mock.calls[0]?.[0] as Record<string, unknown>
     expect(payload).toMatchObject({
       presetId: 'agent-character',
       text: '把主角改成短发',
       source: 'manual',
     })
-    expect(payload.request).toMatchObject({
-      mode: 't2i',
-      prompt: '把主角改成短发',
-      negative: '',
-    })
+    expect(Object.keys(payload).sort()).toEqual(['presetId', 'source', 'text'])
     expect(onSubmit).not.toHaveBeenCalled()
   })
 

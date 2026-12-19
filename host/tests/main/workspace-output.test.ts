@@ -118,7 +118,6 @@ describe('1128 AC-01／AC-13：定稿落点与读写同源', () => {
     // 同源半臂：返回值的前缀就是读侧（media-protocol）唯一的可服务范围常量派生点
     expect(isWorkspaceRealContained(join(root, WORKSPACE_OUTPUTS_DIRNAME), file)).toBe(true)
     expect(saved.workspaceId).toBe('ws-1')
-    expect(saved.extensionFallback).toBeUndefined()
   })
 
   test('同名不覆盖：第二轮递增串行序号，两件都在会话目录内', async () => {
@@ -189,17 +188,15 @@ describe('1128 AC-02／AC-03：越界注入不落盘', () => {
 })
 
 describe('1128 AC-04：扩展名闭集与可观察回落', () => {
-  test('闭集内逐字保留，闭集外回落 .png 并标 extensionFallback', async () => {
+  test('闭集内逐字保留，闭集外回落 .png（1131 R-06：extensionFallback 标记位随字段退场）', async () => {
     const root = tempRoot('extension')
     const kept = await saveComfyOutput(fakeDb(root), 'u1', argsFor(root, {
       name: 'kept', image: { filename: 'a.webp' },
     }))
     expect(kept.relPath).toBe('outputs/images/sess-7/kept.webp')
-    expect(kept.extensionFallback).toBeUndefined()
     for (const [filename, label] of [['page.html', 'html'], ['run.bat', 'bat'], ['noext', 'none']] as const) {
       const fell = await saveComfyOutput(fakeDb(root), 'u1', argsFor(root, { name: label, image: { filename } }))
       expect(fell.relPath, filename).toBe(`outputs/images/sess-7/${label}.png`)
-      expect(fell.extensionFallback, filename).toBe(true)
     }
   })
 })

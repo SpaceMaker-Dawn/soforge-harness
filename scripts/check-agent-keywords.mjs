@@ -24,7 +24,8 @@
  *   经本脚本自己实现的 R-a/R-b/R-c + 两级判据复算，必须 **误派 = 0、误回落 = 0、正确命中 = 2**，
  *   且逐句结论与夹具登记的 `expect` 四元组一致；正例句逐条唯一一级命中（条数 == 身份记录条数）。
  * - **C-09e** 投影：夹具里的 `projection` 必须与身份记录的 `routingKeywords` 逐词/逐序深等；
- *   协议描述符保留 `sessionShape`／`routingKeywords` 两枚可选投影字段（`forms` 随 1114 形态轴退场），
+ *   协议描述符只保留 `routingKeywords` 一枚可选投影字段（`forms` 随 1114 形态轴退场、`sessionShape`
+ *   随 1131 R-06 free-create 链退场），
  *   渲染层从描述符取词面且不得再持有本地 `AGENT_ROUTING_KEYWORDS`。
  *
  * 语料合并面（帧 10 复算口径，1102 迁移）：
@@ -219,7 +220,7 @@ console.log(
 )
 
 
-/** presetId -> { object, context, sessionShape }（1117 I-02：family/banFamilies 两轴退场，解析位同删） */
+/** presetId -> { object, context }（1117 I-02：family/banFamilies 两轴退场；1131 R-06：sessionShape 同） */
 const table = new Map()
 for (const [index, match] of recordStarts.entries()) {
   const presetId = match[1]
@@ -230,13 +231,8 @@ for (const [index, match] of recordStarts.entries()) {
   const routing = block.match(
     /routingKeywords:\s*\{\s*object:\s*\[([^\]]*)\],\s*context:\s*\[([^\]]*)\],?\s*\}/,
   )
-  const sessionShape = block.match(/sessionShape:\s*'([a-z-]+)'/)
   if (!routing) {
     fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 缺 routingKeywords.object/context`)
-    continue
-  }
-  if (!sessionShape) {
-    fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 缺 sessionShape`)
     continue
   }
   const object = parseStringArray(routing[1])
@@ -244,11 +240,7 @@ for (const [index, match] of recordStarts.entries()) {
   if (!object.length || !context.length) {
     fail(shortName(IDENTITY_SRC), 'C-09a', `${presetId} 的 routingKeywords 有空表`)
   }
-  table.set(presetId, {
-    object,
-    context,
-    sessionShape: sessionShape[1],
-  })
+  table.set(presetId, { object, context })
 }
 
 for (const id of packageOnlyIds) {
@@ -504,10 +496,8 @@ if (JSON.stringify(fixture.projection) !== JSON.stringify(recordProjection)) {
   )
 }
 const protocolSource = read(PROTOCOL_SRC)
-for (const field of [
-  'sessionShape?: AgentPresetSessionShape',
-  'routingKeywords?: AgentPresetRoutingKeywords',
-]) {
+// 1131 R-06：`sessionShape?: AgentPresetSessionShape` 的投影字段锁随该轴退场（正向在场锁）
+for (const field of ['routingKeywords?: AgentPresetRoutingKeywords']) {
   if (!protocolSource.includes(field)) {
     fail(shortName(PROTOCOL_SRC), 'C-09e', `AgentPresetDescriptor 缺投影字段：${field}`)
   }
@@ -642,7 +632,7 @@ console.log(
     + `C-09c 签字补齐 ${signedCandidates}/0 条（资产 8 枚退场）；一级词条槽 ${slotTotal - weakSlots}（下限 ${TIER1_SLOT_FLOOR}）；`
     + `严格可溯源独占 ${traceableTotal} 条 / 自家语料命中 ${ownCorpusTotal} 条（${[...traceableByPreset].map(([id, n]) => `${id.replace(/^agent-/, '')} ${n}`).join(' / ')}）；`
     + `C-09d ${fixtures.length} 句夹具正确命中 ${correct}（一级 ${tier1} / 二级 ${tier2}）、误派 ${misroute}、误回落 ${misfall}；${Object.keys(positive).length} 条正例唯一一级命中；`
-    + 'C-09e 投影快照 == 身份记录（逐词/逐序），协议两枚投影字段在位、渲染层无本地词表。',
+    + 'C-09e 投影快照 == 身份记录（逐词/逐序），协议投影字段 `routingKeywords` 在位（1131 R-06：`sessionShape` 随该轴退场）、渲染层无本地词表。',
 )
 if (advisories.length > 0) {
   console.log(`  待观察（不计违规）：${advisories.length} 条词只命中别家语料 1 份 —— ${advisories.join('；')}`)

@@ -248,8 +248,6 @@
       "empty": "표시할 Agent 프리셋이 아직 없습니다.",
       "note": "활성화는 여전히 \"에이전트 관리\" 페이지에서 설정합니다. 이 페이지는 등록된 Agent 프리셋을 나열하고 선택한 항목을 이 작업 공간의 기본값으로 지정할 수 있지만 항목 편집은 지원하지 않습니다.",
       "count": "{count}개",
-      "metaSessionShape": "세션 체인",
-      "valueUnknown": "미지정",
       "defaultBadge": "이 작업 공간 기본",
       "setAsDefault": "기본으로 설정",
       "setAsDefaultFor": "\"{name}\"을(를) 이 작업 공간 기본으로 설정",
@@ -257,9 +255,7 @@
       "headHintBuiltin": "현재 기본: {name}(내장 첫 번째)",
       "headHintBuiltinOffPage": "현재 기본: {name}(내장 첫 번째)",
       "headHintNone": "현재 기본: 배정 가능한 Agent 프리셋이 없습니다",
-      "headHintDefault": "현재 기본: {name}(이 작업 공간)",
-      "shapePlan": "계획 체인",
-      "shapeFreeCreate": "자유 창작 체인"
+      "headHintDefault": "현재 기본: {name}(이 작업 공간)"
     },
     "presetPackages": {
       "title": "디렉터리 프리셋 관리",
@@ -1090,8 +1086,7 @@
       "cancelled": "취소됨",
       "skipped": "건너뜀",
       "partial": "부분 완료",
-      "interrupted": "중단됨",
-      "awaiting-confirmation": "확인 대기"
+      "interrupted": "중단됨"
     },
     "result": {
       "structuredTitle": "구조화 정보",

@@ -248,8 +248,6 @@
       "empty": "No Agent presets to show yet.",
       "note": "Enablement is still configured on the Agent management page; this page lists the registered Agent presets and lets you mark the selected one as the workspace default, without editing entries.",
       "count": "{count} items",
-      "metaSessionShape": "Session shape",
-      "valueUnknown": "Not specified",
       "defaultBadge": "This workspace default",
       "setAsDefault": "Set as default",
       "setAsDefaultFor": "Set “{name}” as this workspace default",
@@ -257,9 +255,7 @@
       "headHintBuiltin": "Current default: {name} (built-in first)",
       "headHintBuiltinOffPage": "Current default: {name} (built-in first)",
       "headHintNone": "Current default: no Agent preset available",
-      "headHintDefault": "Current default: {name} (this workspace)",
-      "shapePlan": "Plan chain",
-      "shapeFreeCreate": "Free-create chain"
+      "headHintDefault": "Current default: {name} (this workspace)"
     },
     "presetPackages": {
       "title": "Directory preset packages",
@@ -1090,8 +1086,7 @@
       "cancelled": "Cancelled",
       "skipped": "Skipped",
       "partial": "Partial",
-      "interrupted": "Interrupted",
-      "awaiting-confirmation": "Awaiting confirmation"
+      "interrupted": "Interrupted"
     },
     "result": {
       "structuredTitle": "Structured info",

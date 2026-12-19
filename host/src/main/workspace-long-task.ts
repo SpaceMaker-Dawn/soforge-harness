@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { normalizeWorkspaceRelativePath } from '@soforge/harness-tool'
+import { isWorkspaceRealContained } from './workspace-containment'
 import type { WorkspaceDb } from './workspace-db'
 
 /**
@@ -24,7 +25,9 @@ import type { WorkspaceDb } from './workspace-db'
  * - 台账写采用「临时文件 + 原子替换」，读取对损坏/符号链接 fail closed，问题串不回传工作区绝对路径。
  *
  * 不变量：本文件只按会话绑定的工作区根落盘（`sessions.workspace_id` → `workspaces.path`），
- * 不接受调用方自报工作区；不 import electron。
+ * 不接受调用方自报工作区；台账三条触盘腿（写／读／续跑扫描）之前的路径复判都含**祖先链解链**
+ * （1131 R-01／E2：`.soforge` 或 `.soforge/long-task` 被做成指向根外的链接时拒写、拒读、拒扫，
+ * 不留根外文件与 `.tmp` 残件，也不把根外台账读进投影）；不 import electron。
  */
 
 export const LONG_TASK_LEDGER_VERSION = 1
@@ -278,6 +281,16 @@ function writeRecordToDisk(root: string, ledger: LongTaskLedgerRecord): { ok: tr
   const dir = sessionDirOf(root, parsed.ledger.sessionId)
   const target = ledgerFileOf(root, parsed.ledger.sessionId, parsed.ledger.runId)
   if (!target.startsWith(resolve(root) + sep)) return { ok: false, problem: '台账路径越出工作区，已拒绝' }
+  /**
+   * 1131 R-01：词法前缀只挡 `..` 与绝对形制，挡不住祖先链上预置的 junction／符号链接——原先只有
+   * `mkdir` 之后对**叶子**目录／文件判 `isSymlink`，于是把 `.soforge` 或 `.soforge/long-task` 做成
+   * 指向根外的链接后，`mkdirSync(recursive)` 会顺着链接在根外造目录、台账真落到工作区外（红线漏洞）。
+   * 真实落点复判走 `workspace-containment` 的原语（目标尚未落盘时它按最近存在祖先判，不会误判新文件
+   * 出界），且发生在任何 `mkdir`／写盘之前 ⇒ 拒绝即零副作用、不留 `.tmp` 残件。
+   */
+  if (!isWorkspaceRealContained(resolve(root), target)) {
+    return { ok: false, problem: '台账路径真实落点越出本会话工作区，已拒绝' }
+  }
   try {
     mkdirSync(dir, { recursive: true })
     if (isSymlink(dir)) return { ok: false, problem: '台账目录是符号链接，已拒绝' }
@@ -303,6 +316,15 @@ function writeRecordToDisk(root: string, ledger: LongTaskLedgerRecord): { ok: tr
 function readRecordFromDisk(root: string, sessionId: string, runId: string): { ok: true; ledger: LongTaskLedgerRecord | null } | { ok: false; problem: string } {
   const target = ledgerFileOf(root, sessionId, runId)
   if (!target.startsWith(resolve(root) + sep)) return { ok: false, problem: '台账路径越出工作区，已拒绝' }
+  /**
+   * 1131 E（R-01 读腿）：与写腿同一条真实落点判定，且排在任何 `existsSync`／`lstatSync`／`readFileSync`
+   * 之前——词法前缀只挡 `..` 与绝对形制，祖先链上预置的 junction 会让根外那枚文件经链接名位被读回，
+   * 当成「本会话台账」喂进续跑投影（叶子 `isSymlink` 判不到，因为出界的是一段祖先目录）。
+   * 目标尚未落盘时该原语按最近存在祖先判，缺文件的正常路径照旧返回 `{ ok: true, ledger: null }`。
+   */
+  if (!isWorkspaceRealContained(resolve(root), target)) {
+    return { ok: false, problem: '台账路径真实落点越出本会话工作区，已拒绝' }
+  }
   if (!existsSync(target)) return { ok: true, ledger: null }
   if (isSymlink(target)) return { ok: false, problem: '台账文件是符号链接，已拒绝' }
   let text: string
@@ -345,6 +367,16 @@ export function createWorkspaceLongTaskPort(db: LongTaskDb): WorkspaceLongTaskPo
       const root = rootOfSession(db, userId, sessionId)
       if (!root) return { ok: false, problem: '当前会话没有绑定工作区，无法扫描长任务台账' }
       const dir = sessionDirOf(root, sessionId)
+      /**
+       * 1131 E2（R-01 扫描腿）：与读／写腿同一条真实落点判定，且排在 `existsSync`／`readdirSync` 之前。
+       * 本腿原先只判叶子（目录 `isSymlink`、逐文件 `isSymlink`），祖先链不判：`.soforge` 或
+       * `.soforge/long-task` 是指向根外的 junction 时，会话目录的**叶子不是链接**，叶子判据吃不到，
+       * 于是根外那枚台账被扫读回来当「本会话最近一次其它运行」，越界数据进续跑投影并触发一次对账回写。
+       * 词法前缀判在这里补不上去：`sessionDirOf` 只拼哈希段，`..` 与绝对形制本来就进不来，真洞在解链。
+       */
+      if (!isWorkspaceRealContained(resolve(root), dir)) {
+        return { ok: false, problem: '台账目录真实落点越出本会话工作区，已拒绝' }
+      }
       if (!existsSync(dir)) return { ok: true, ledger: null, repairs: [], changed: false, problems: [] }
       if (isSymlink(dir)) return { ok: false, problem: '台账目录是符号链接，已拒绝' }
       let names: string[]
@@ -360,6 +392,16 @@ export function createWorkspaceLongTaskPort(db: LongTaskDb): WorkspaceLongTaskPo
         const file = join(dir, name)
         if (isSymlink(file)) {
           problems.push(`${name}: 符号链接已忽略`)
+          continue
+        }
+        /**
+         * 1131 E2：逐文件也走同一条真实落点复判，排在 `lstatSync`／`readFileSync` 之前；拒因入
+         * `problems`（与「符号链接已忽略」同形制），不把单枚坏名位升级成整腿失败。本机任何出界名位
+         * 都先被上面的叶子 `isSymlink` 吃掉 ⇒ 本行是 belt（防 `isSymlink` 与 realpath 两轴不一致的
+         * 平台／Node 版本），故不另立用例，红证见 dir 那枚臂。
+         */
+        if (!isWorkspaceRealContained(resolve(root), file)) {
+          problems.push(`${name}: 真实落点越出本会话工作区已忽略`)
           continue
         }
         let raw: unknown

@@ -24,18 +24,14 @@ test('① 在册 7 枚预设全部声明 longTask 且 longTaskPolicyProblems 为
   }
 })
 
-test('② 在册预设无任何条目声明 sessionShape=free-create', () => {
-  const freeCreate = AGENT_PRESET_MANIFEST
-    .filter(({ preset }) => preset.descriptor.sessionShape === 'free-create')
-    .map(({ pluginId }) => pluginId)
-  assert.deepEqual(freeCreate, [])
+test('② 1131 R-06 退场锁：7 枚在册描述符都不再带 sessionShape 键', () => {
+  assert.equal(AGENT_PRESET_MANIFEST.length, 7)
   for (const { pluginId, preset } of AGENT_PRESET_MANIFEST) {
-    assert.equal(preset.descriptor.sessionShape, 'plan', pluginId)
+    assert.equal('sessionShape' in preset.descriptor, false, `${pluginId} 描述符不应再带 sessionShape 键`)
   }
 })
 
-test('③ agent-artist 并链：sessionShape=plan、longTask={}', () => {
-  assert.equal(artistPreset.descriptor.sessionShape, 'plan')
+test('③ agent-artist 并链：longTask={}（会话链轴已随 1131 R-06 退场）', () => {
   assert.deepEqual(artistPreset.descriptor.longTask, {})
 })
 

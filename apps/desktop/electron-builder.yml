@@ -11,12 +11,16 @@ files:
 extraResources:
   - from: ../../config/config.yaml
     to: config.yaml
-  # 1117 I-13：预设／技能目录包的运行期装载根随包携带，落安装目录 `resources/skills`，
-  # 由 `host/src/main/index.ts` 在打包态按 `process.resourcesPath` 解析（不再取 `process.cwd()`）。
-  # 另一面 `packages/harness-agent/agents`（AGENT.md 声明面）随依赖包自身 `files` 进 app.asar，
-  # 不在此重复携带——两面各一次，读侧分别对应"运行期三根"与"包内代码同源目录"。
+  # 运行期装载根随包携带，两态各一条映射（1117 I-13 技能腿／1131 R-07 预设腿）；读侧三元式在
+  # `host/src/main/index.ts` 的 `skillRoots`／`presetRoots`：打包态按 `process.resourcesPath` 解析，
+  # dev 态按 `resourcePath(...)`＝`apps/desktop/resources/` 解析，两态都不取 `process.cwd()`。
+  # 技能根取仓内语料树；预设根只随包一枚投放说明 `README.md`（装载侧按名跳过，不当预设），
+  # 内置预设的单一事实源是编译期 `AGENT_IDENTITY_RECORDS`，不在此树另抄一份。
+  # `packages/harness-agent/agents`（词表语料，运行期不装载）随依赖包自身 `files` 进 app.asar。
   - from: ../../packages/harness-skill/skills
     to: skills
+  - from: resources/presets
+    to: presets
 asar: true
 win:
   icon: resources/tray.ico

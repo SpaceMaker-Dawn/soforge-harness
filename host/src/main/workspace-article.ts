@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { ARTICLE_OUTPUT_DIR, MAX_ARTICLE_CONTENT_CHARS, resolveArticlePath } from '@soforge/harness-tool'
 import type { WorkspaceArticlePort } from '@soforge/harness-runtime'
+import { isWorkspaceRealContained } from './workspace-containment'
 import type { WorkspaceDb } from './workspace-db'
 
 /**
@@ -12,7 +13,7 @@ import type { WorkspaceDb } from './workspace-db'
  * 两条不变量：
  * 1. **只在会话绑定的工作区内写**：根来自 `sessions.workspace_id` → `workspaces.path`，
  *    不接受调用方自报工作区；归一后的绝对路径必须落在 `outputs/articles` 之下，
- *    断言发生在任何 `mkdir`/`write` 之前。
+ *    且解链后的**真实落点**仍须在工作区内（1131 R-01），断言发生在任何 `mkdir`/`write` 之前。
  * 2. **不覆盖**：同名时追加串行序号（`第1章-1.md`），序号用尽即拒，绝不静默替换旧稿。
  *
  * 问题串只说形制与计数，不回传工作区绝对路径（模型可见文本里不留本机目录）。
@@ -36,6 +37,14 @@ function safeTarget(root: string, relPath: string): string | null {
   if (!target.startsWith(rootAbs + sep)) return null
   if (!target.startsWith(dirAbs + sep)) return null
   if (target === dirAbs || target === rootAbs) return null
+  /**
+   * 1131 R-01：上面三条是**词法**轴，挡不住 `outputs`／`outputs/articles` 位上预置的 junction／符号链接
+   * ——`commit` 的 `mkdirSync(recursive)`＋`writeFileSync` 会顺着链接把章节写到工作区外（红线漏洞）。
+   * 真实落点复判取工作区**根**为对照（而非 articles 目录）：目标与祖先链都还不存在时，以未落盘的
+   * `dirAbs` 为根会让 `realpathSync` 抛错、把「首写的目录尚不存在」误判成出界。原语内部按最近存在
+   * 祖先解链再补回缺失段，故新文件照常放行；出界的判定发生在任何 mkdir／写盘之前 ⇒ 零副作用。
+   */
+  if (!isWorkspaceRealContained(rootAbs, target)) return null
   return target
 }
 

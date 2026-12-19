@@ -358,7 +358,8 @@ describe('1097 L1-4 / L1-6 行内确认与在途运行', () => {
 
   test('智能体链在途：芯片仍可点，弹层多一行「自下一次工具调用起生效」（Q-01 已签 A）', async () => {
     // 第 7 轮 F5（V5-02）：判据换成智能体运行态——生产里 `WorkspaceView` 订阅同一枚 store，运行态一变即重渲染 composer
-    seedAgentRun(agentRun('awaiting-confirmation'))
+    // 1131 R-02／R-06：原取 `awaiting-confirmation`（该态随 free-create 链退场），在途判据同取 `running`
+    seedAgentRun(agentRun('running'))
     render(<WorkspaceComposer {...composerProps({ running: false })} />)
     const menu = await openTierMenu()
     expect(menu.querySelector('[data-testid="auth-tier-run-hint"]')?.textContent).toContain(

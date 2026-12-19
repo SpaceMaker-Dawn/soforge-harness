@@ -23,7 +23,7 @@ import type { AgentPreset } from './preset.ts'
  * 照 `packages/harness-skill/src/skill-fs.ts` 的三根形制实现（project／custom／user）：
  * - 目录包：`<root>/<id>/AGENT.md`（可带资源文件）；扁平包：`<root>/<name>.md`；
  * - frontmatter 键闭集，重复键/未知键/类型错误/非法 `longTask` 整包无效（`error`，不「部分生效」）；
- *   1126 起目录包只收 `sessionShape: plan`——声明 `free-create` 按 `PRESET_FRONTMATTER_INVALID` 整包拒收；
+ *   1131 R-06：`sessionShape` 键随 `free-create` 链退场整面除名——声明它的包按未知键整包拒收；
  * - 内容哈希覆盖包内排序后的「相对路径 + 字节」；符号链接入口/资源一律拒绝；含可执行内容（脚本/二进制/
  *   可执行位/shebang）的包需一次显式信任确认（写状态文件并留审计行）；
  * - 状态（根启停、包启停、信任哈希）落独立 JSON（宿主置于 `userData/preset-packages.json`），原子替换；
@@ -45,7 +45,6 @@ export const PRESET_FRONTMATTER_KEYS = [
   'name',
   'description',
   'version',
-  'sessionShape',
   'payloadRequired',
   'carrier',
   'skills',
@@ -54,17 +53,12 @@ export const PRESET_FRONTMATTER_KEYS = [
 ] as const
 export type PresetFrontmatterKey = (typeof PRESET_FRONTMATTER_KEYS)[number]
 
-/** 目录包会话链闭集（1126：`free-create` 链保留休眠、无在册预设命中，目录包不得再声明）。 */
-export const PRESET_SESSION_SHAPES = ['plan'] as const
-export type PresetSessionShapeValue = (typeof PRESET_SESSION_SHAPES)[number]
-
 export interface PresetFrontmatter {
   kind?: string
   id?: string
   name?: string
   description?: string
   version?: string
-  sessionShape?: PresetSessionShapeValue
   payloadRequired?: boolean
   carrier?: 'dedicated'
   skills?: string[]
@@ -106,7 +100,6 @@ export interface PresetPackageRecord {
   executable: boolean
   hash: string
   resources: string[]
-  sessionShape: PresetSessionShapeValue
   payloadRequired: boolean
   skills: string[]
   tools: string[]
@@ -306,7 +299,6 @@ function assignPresetFrontmatter(frontmatter: PresetFrontmatter, key: PresetFron
     case 'name':
     case 'description':
     case 'version':
-    case 'sessionShape':
     case 'carrier':
       if (typeof value !== 'string') throw new PresetFsError('PRESET_FRONTMATTER_INVALID', `${key} 必须是字符串`)
       frontmatter[key] = value as never
@@ -341,9 +333,6 @@ function validatePresetFrontmatter(frontmatter: PresetFrontmatter): PresetFrontm
   }
   if (!frontmatter.name?.trim()) throw new PresetFsError('PRESET_FRONTMATTER_INVALID', 'name 不能为空')
   if (!frontmatter.description?.trim()) throw new PresetFsError('PRESET_FRONTMATTER_INVALID', 'description 不能为空')
-  if (frontmatter.sessionShape !== undefined && !(PRESET_SESSION_SHAPES as readonly string[]).includes(frontmatter.sessionShape)) {
-    throw new PresetFsError('PRESET_FRONTMATTER_INVALID', `sessionShape 必须是 ${PRESET_SESSION_SHAPES.join(' / ')} 之一`)
-  }
   if (frontmatter.carrier !== undefined && frontmatter.carrier !== 'dedicated') {
     throw new PresetFsError('PRESET_FRONTMATTER_INVALID', 'carrier 仅支持 dedicated；资产型角色已归入 Skill 类目')
   }
@@ -366,7 +355,6 @@ function validatePresetFrontmatter(frontmatter: PresetFrontmatter): PresetFrontm
   return {
     ...frontmatter,
     version: frontmatter.version?.trim() || '1.0.0',
-    sessionShape: frontmatter.sessionShape ?? 'plan',
     payloadRequired: frontmatter.payloadRequired ?? false,
     skills: frontmatter.skills ?? [],
     tools: frontmatter.tools ?? [],
@@ -458,7 +446,6 @@ function readPresetPackage(
     ? files.map((file) => relative(path, file).split(sep).join('/')).filter((file) => file !== 'AGENT.md')
     : []
   const id = frontmatter.id ?? fallbackId
-  const sessionShape = (frontmatter.sessionShape ?? 'plan') as PresetSessionShapeValue
   return {
     id,
     name: frontmatter.name ?? id,
@@ -471,7 +458,6 @@ function readPresetPackage(
     executable: files.some((file) => isExecutableFile(file)),
     hash: contentHashOf(files, directory ? path : dirname(path)),
     resources,
-    sessionShape,
     payloadRequired: frontmatter.payloadRequired === true,
     skills: [...(frontmatter.skills ?? [])],
     tools: [...(frontmatter.tools ?? [])],
@@ -480,7 +466,11 @@ function readPresetPackage(
   }
 }
 
-/** 扫描一个根：目录包（`<name>/AGENT.md`）+ 根级扁平 `.md`；符号链接跳过，根不可读按空列表。 */
+/**
+ * 扫描一个根：目录包（`<name>/AGENT.md`）+ 根级扁平 `.md`；符号链接跳过，根不可读按空列表。
+ * 1131 R-07：根级 `README.md` 是装载根的投放说明件（随包携带），按名退场、不当预设；
+ * 判据只到文件名——其余根级 md 仍按扁平包解析，坏包照旧整包无效并点名。
+ */
 export function scanPresetRoot(source: PresetRootName, rootPath: string): PresetPackageRecord[] {
   const root = resolve(rootPath)
   if (!existsSync(root)) return []
@@ -498,7 +488,11 @@ export function scanPresetRoot(source: PresetRootName, rootPath: string): Preset
       const entryPath = join(absolute, 'AGENT.md')
       if (!existsSync(entryPath) && !isSymlinkEntry(entryPath)) continue
       records.push(readPresetPackage(source, absolute, entryPath, true, entry.name))
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md') && entry.name.toLowerCase() !== 'agent.md') {
+    } else if (
+      entry.isFile() &&
+      entry.name.toLowerCase().endsWith('.md') &&
+      !['agent.md', 'readme.md'].includes(entry.name.toLowerCase())
+    ) {
       records.push(
         readPresetPackage(source, absolute, absolute, false, basename(entry.name, extname(entry.name))),
       )
@@ -519,7 +513,6 @@ function presetOfRecord(record: PresetPackageRecord, available: boolean, unavail
     plan: [],
     ...(record.skills.length > 0 ? { skillScope: [...record.skills] } : {}),
     toolWhitelist: [...record.tools],
-    sessionShape: record.sessionShape,
     carrier: 'dedicated',
     ...(record.payloadRequired ? { payloadRequired: true } : {}),
     ...(record.longTask ? { longTask: record.longTask } : {}),

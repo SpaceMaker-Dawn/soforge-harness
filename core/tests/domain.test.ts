@@ -177,7 +177,7 @@ describe('会话分组与列表', () => {
       revision: 3,
       messages: [
         agentDoc('queued'),
-        agentDoc('awaiting-confirmation'),
+        agentDoc('running'),
         agentDoc('succeeded'),
         { kind: 'user', id: 'u', text: 'hi', time: '12:00' },
       ],
@@ -193,7 +193,7 @@ describe('会话分组与列表', () => {
     // 入参不被改写
     expect(doc.messages.map((message) => message.kind === 'agent' && message.status)).toEqual([
       'queued',
-      'awaiting-confirmation',
+      'running',
       'succeeded',
       false,
     ])

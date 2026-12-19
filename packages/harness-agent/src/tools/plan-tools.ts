@@ -5,7 +5,9 @@ import type { ToolDefinition } from '@soforge/harness-tool'
  *
  * 两个工具都不执行生成，只把「进入规划」「提交计划并退出规划态」表达给宿主；
  * 真正的落账在 `host/src/main/session-plan.ts`（事件 + 投影），本包只提供能力面词表。
- * `exit_plan_mode` 成功即结束当前自主循环，后续调用不再执行（见 `loop.ts`）。
+ * `exit_plan_mode` 的收口语义按预设分叉（见 `loop.ts`）：未声明 `longTask` 的运行成功即结束当前
+ * 自主循环、后续调用不再执行（1093 I-05）；声明 `longTask` 的运行把提交回来的计划当作本次运行的
+ * 施工图，提交后继续执行交付单元直到交付清单（1131 R-03）。
  */
 
 export const PLAN_ENTER_TOOL_ID = 'enter_plan'

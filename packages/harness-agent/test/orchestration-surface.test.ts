@@ -187,13 +187,13 @@ test('后七员描述符面（§13.1 第 6 条）：名称/描述/作用域/绑�
       pluginId,
     )
   }
-  // 原画：5 步、两枚技能步、作用域与白名单同既有八员；1126 并链后 sessionShape=plan、longTask={}
+  // 原画：5 步、两枚技能步、作用域与白名单同既有八员；1131 R-06 后会话链轴已退场、longTask={}
   const artist = presetOf('agent-artist')
   assert.deepEqual(
     artist.steps.map((step) => step.kind),
     ['llm', 'gate', 'skill', 'skill', 'persist'],
   )
-  assert.equal(artist.descriptor.sessionShape, 'plan')
+  assert.equal('sessionShape' in artist.descriptor, false, '描述符不应再带 sessionShape 键')
   assert.deepEqual(artist.descriptor.longTask, {})
   assert.deepEqual(artist.descriptor.skillScope, ['t2i', 'edit'])
   assert.deepEqual(artist.descriptor.toolWhitelist, ['image.t2i', 'image.edit'])

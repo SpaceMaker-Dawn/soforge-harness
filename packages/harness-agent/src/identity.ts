@@ -2,7 +2,6 @@ import type {
   AgentLongTaskPolicy,
   AgentPresetCarrier,
   AgentPresetRoutingKeywords,
-  AgentPresetSessionShape,
 } from '@soforge/harness-protocol'
 // 1114 I-10：小说末步声明的章节写盘工具 id（能力工具词表由 harness-tool 持有，本包不另立常量）。
 import { WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
@@ -18,14 +17,14 @@ import { createVisualPreset, type FieldSpec, type VisualPresetSpec } from './pre
  * 1102（1099 D-19）：内置智能体身份的**唯一声明点**。
  *
  * 一条记录同时承载过去分散在六面的语义：清单条目（`id`／顺序）、骨架选型与 spec 入参、
- * 分派词表、描述符投影（`sessionShape`／`routingKeywords`）与
+ * 分派词表、描述符投影（`routingKeywords`／`carrier`）与
  * `AGENT.md` 镜像锚。1117 I-02 起本文件不再声明可调集与族别禁集；`AGENT_PRESET_MANIFEST`
  * 与 `AGENT_IDENTITY_PRESETS` 等派生集全部由本数组派生；`presets/*.ts` 只保留语料出处注释与指向本文件的薄转发。
  *
  * 顺序即清单顺序即界面顺序（7 枚专项能力预设：1098 的 4 枚 + 1107 的 3 枚；原 8 枚资产智能体已塌为角色技能，不再在册）。
  * D-19 词形轴（1117 第六腿）：本文件的描述正文与发给模型的指令不再写「子智能体」；原 8 枚资产智能体已塌为角色技能，
  * 原 8 枚资产智能体已塌成 `packages/harness-skill/skills/<short>/SKILL.md` 角色技能，在「技能管理」槽列示。
- * `sessionShape` 现读 7 枚全为 `plan`（1126：`agent-artist` 并链改走 `runAgentLoop`；free-create 链保留休眠）；
+ * 1131 R-06：`sessionShape` 轴随 `free-create` 链整面退场（退轴前现读 7 枚全为 `plan`，执行体唯一分派点已删）；
  * 7 枚全部声明 `longTask`（6 枚 `{}`，`agent-novelist` 四键值）；1114 D-01：`forms` 随形态轴退场，记录不再声明形态。
  * `routingKeywords` 的 `object`／`context` 两档权重由渲染层规则常量持有（2／1），这里只承载词面。
  */
@@ -144,8 +143,6 @@ interface AgentIdentityRecordBase {
   readonly id: string
   readonly name: string
   readonly description: string
-  /** 会话链形态：`plan` 走计划事件链，`free-create` 走自由创作链；与 1114 D-01 退场的运行形态轴无关。 */
-  readonly sessionShape: AgentPresetSessionShape
   /**
    * 1117 第三批：承载形态归属（两值闭集，见协议的 `AgentPresetCarrier`）——
    * `dedicated` 专项能力预设，`asset` 资产预设（后续 I-06…I-16 改由目录技能承载）。
@@ -199,7 +196,6 @@ export const AGENT_IDENTITY_RECORDS = [
     name: '剧本统筹智能体',
     description:
       '拆解小说章节或既有剧本，给出爆款拆解结论、设定基线与候选清单，供当前在场的 Agent 装载角色技能后逐条取用；不产出图片。',
-    sessionShape: 'plan',
     carrier: 'dedicated',
     longTask: {},
     skeleton: 'createOrchestrationPreset',
@@ -265,7 +261,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     description:
       '按创作指令给出设定要点与分镜表，逐镜产出镜头提示词与拍摄理由，供当前在场的 Agent 装载角色技能后按镜取用；不产出图片。',
     payloadRequired: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
     longTask: {},
     skeleton: 'createOrchestrationPreset',
@@ -320,7 +315,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     description:
       '先把用户的糙词整理成出图方案（正向／反向提示词与成图说明），再按需调用文生图生成一张能直接用的单张成图；有改图要求时以成图为参考按说明改图。',
     payloadRequired: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
     longTask: {},
     skeleton: 'createArtistPreset',
@@ -355,7 +349,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     name: '网店运营智能体',
     description:
       '读商品资料先定平台与类目，按类目换位判定由哪一员主力交付，产出成套图规范、留白位清单与运营结论；不产出图片。',
-    sessionShape: 'plan',
     carrier: 'dedicated',
     longTask: {},
     skeleton: 'createOrchestrationPreset',
@@ -408,7 +401,6 @@ candidates 只填候选名与一句话识别点，不写画面描述；识别不
     name: '视频博主智能体',
     description:
       '读账号现状与热点素材，给出起号路线、选题排期、开场抓手与更新节奏，并把封面与画面口径交给角色技能供当前 Agent 参考；不产出图片。',
-    sessionShape: 'plan',
     carrier: 'dedicated',
     longTask: {},
     skeleton: 'createOrchestrationPreset',
@@ -474,7 +466,6 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     description:
       '按广告创作指令先定创意概念与主视觉方向，给出广告脚本骨架与逐条画面口径建议，供当前在场的 Agent 装载角色技能后逐条取用；不产出图片。',
     payloadRequired: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
     longTask: {},
     skeleton: 'createOrchestrationPreset',
@@ -532,7 +523,6 @@ assets 只填候选名与一句话识别点，不写画面成品描述；识别�
     description:
       '按创作指令先搭长短篇通用的世界观基调与人物弧线、故事线，给出开篇样章与设定要点清单，供当前在场的 Agent 装载角色技能后逐条取用；不产出图片。',
     payloadRequired: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
     // Agent Long Task 规范：小说创作的长跑样板——按章为交付单元、只读章节落点目录、逐单元回喂进度。
     longTask: {
@@ -631,7 +621,7 @@ function createPresetOf(record: AgentIdentityRecord): AgentPreset {
 }
 
 /**
- * 描述符投影：`sessionShape`／`routingKeywords`／`carrier` 直取记录字段。
+ * 描述符投影：`routingKeywords`／`carrier` 直取记录字段（1131 R-06 起 `sessionShape` 轴已退场）。
  * 装配后描述符与记录零漂移，渲染层只经 `agents:list` 读取这份投影。
  */
 function withDescriptorProjection(preset: AgentPreset, record: AgentIdentityRecord): AgentPreset {
@@ -639,7 +629,6 @@ function withDescriptorProjection(preset: AgentPreset, record: AgentIdentityReco
     ...preset,
     descriptor: {
       ...preset.descriptor,
-      sessionShape: record.sessionShape,
       routingKeywords: record.routingKeywords,
       carrier: record.carrier,
       ...(record.payloadRequired === true ? { payloadRequired: true } : {}),

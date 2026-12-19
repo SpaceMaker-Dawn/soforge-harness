@@ -66,10 +66,10 @@ test('每条记录字段齐备：骨架只能是六份工厂之一，spec/docAnc
 /**
  * 1114 D-01：原句「七个用户面模式 forms 首项即默认；sessionShape 仅 agent-artist 为 free-create」
  * 里的那半枚形态轴断言（逐枚 `forms` 首项）已无处可取——记录与描述符都不再声明形态。
- * 1126：`agent-artist` 并链改走 `runAgentLoop`，15 枚 `sessionShape` 全为 `plan`，且 15 枚全部声明 `longTask`。
+ * 1131 R-06：`sessionShape` 轴随 `free-create` 链整面退场（退轴前现读 7 枚全为 `plan`）——断言换成
+ * 正向退场锁（逐枚记录与描述符都不再带该键），7 枚仍全部声明 `longTask`。
  */
-test('会话链 7 枚全为 plan（1126 artist 并链）；7 枚均声明 longTask；1107 两员载荷必填、视频博主缺省', () => {
-  const shapeOf = (id: string) => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!.sessionShape
+test('会话链形态轴已退场（1131 R-06：记录不再声明 sessionShape）；7 枚均声明 longTask；1107 两员载荷必填、视频博主缺省', () => {
   // `payloadRequired` 只在声明它的记录上出现（缺省即不写键），先按记录基型收窄再读可选位。
   const recordOf = (id: string): AgentIdentityRecord => AGENT_IDENTITY_RECORDS.find((record) => record.id === id)!
   const payloadFlagOf = (id: string) => recordOf(id).payloadRequired
@@ -77,10 +77,9 @@ test('会话链 7 枚全为 plan（1126 artist 并链）；7 枚均声明 longTa
   assert.equal(payloadFlagOf('agent-novelist'), true)
   assert.equal(payloadFlagOf('agent-video-blogger'), undefined)
   for (const record of AGENT_IDENTITY_RECORDS) {
-    assert.equal(record.sessionShape, 'plan', record.id)
+    assert.equal('sessionShape' in record, false, `${record.id} 记录不应再带 sessionShape 声明位`)
     assert.notEqual(record.longTask, undefined, `${record.id} 未声明 longTask`)
   }
-  assert.equal(shapeOf('agent-artist'), 'plan')
   assert.deepEqual(recordOf('agent-artist').longTask, {})
   assert.deepEqual(recordOf('agent-novelist').longTask, {
     maxTurns: 18,
@@ -90,12 +89,12 @@ test('会话链 7 枚全为 plan（1126 artist 并链）；7 枚均声明 longTa
   })
 })
 
-test('描述符投影直取记录（sessionShape / routingKeywords 逐项相等，形态与可调集位已退场）', () => {
+test('描述符投影直取记录（routingKeywords 逐项相等；形态／会话链／可调集位已退场）', () => {
   for (const record of AGENT_IDENTITY_RECORDS) {
     const descriptor = AGENT_IDENTITY_PRESETS[record.id].descriptor
     assert.equal('forms' in descriptor, false, `${record.id} 描述符不应再带 forms 键`)
     assert.equal('callablePresets' in descriptor, false, `${record.id} 描述符不应再带 callablePresets 键`)
-    assert.equal(descriptor.sessionShape, record.sessionShape, record.id)
+    assert.equal('sessionShape' in descriptor, false, `${record.id} 描述符不应再带 sessionShape 键`)
     assert.deepEqual(descriptor.routingKeywords, record.routingKeywords, record.id)
     assert.equal(descriptor.presetId, record.id)
   }

@@ -63,8 +63,7 @@ type ExecutorLike = {
       plan?: readonly unknown[]
       /** 1117 第三批只增：承载形态位（分区唯一真值源在身份记录，本文件锁它穿过目录）。 */
       carrier?: string
-      /** 1126：会话链形态与长任务声明（全部在册预设计划为 plan 且声明 longTask）。 */
-      sessionShape?: string
+      /** 1131 R-06：会话链轴随 free-create 链退场，目录面只剩长任务声明位。 */
       longTask?: unknown
       /**
        * 1098 I-01 曾用 `callablePresets` 作「协议字段原样穿过 `registry.descriptors()` 到达目录」的靶；
@@ -188,7 +187,7 @@ describe('1078 智能体目录装配', () => {
     }
   })
 
-  it('1126 全预设长任务声明穿过目录：7 枚 sessionShape=plan 且 longTask 均在场', () => {
+  it('1126 全预设长任务声明穿过目录：7 枚 longTask 均在场（1131 R-06：会话链轴已退场）', () => {
     const { context, executor } = makeContext()
     const plugins = createAgentHostPlugins({
       db: { listAgentSettings: () => [] } as never,
@@ -201,7 +200,7 @@ describe('1078 智能体目录装配', () => {
     const agents = executor().list().agents
     expect(agents).toHaveLength(7)
     for (const agent of agents) {
-      expect(agent.sessionShape, agent.presetId).toBe('plan')
+      expect('sessionShape' in agent, `${agent.presetId} 目录面又带回会话链轴`).toBe(false)
       expect(agent.longTask, agent.presetId).toBeDefined()
     }
     expect(agents.find((agent) => agent.presetId === 'agent-artist')?.longTask).toEqual({})

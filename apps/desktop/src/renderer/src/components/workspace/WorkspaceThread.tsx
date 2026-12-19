@@ -33,7 +33,7 @@ export interface WorkspaceThreadProps {
   onRegenerate: (message: WorkspaceGenerationMessage) => void
   onUpload: (message: WorkspaceGenerationMessage) => void
   onSettings: () => void
-  /** 1088：智能体卡片的取消与看图（1093 I-06 起确认门/续跑入口随静态计划退场） */
+  /** 1088：智能体卡片的取消与看图 */
   onAgentCancel: (agentRunId: string) => void
   onAgentZoom: (src: string) => void
   onDraftConfirm: (draft: PendingPromptDraft) => void

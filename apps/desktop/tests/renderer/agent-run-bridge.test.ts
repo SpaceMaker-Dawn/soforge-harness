@@ -159,24 +159,6 @@ describe('智能体运行生命周期桥', () => {
     stopAgentRunBridge()
   })
 
-  test('等待确认每轮只通知一次，换新运行后重新通知', () => {
-    const onNeedsAttention = vi.fn()
-    fakes.setActive(run('run-1', 'awaiting-confirmation'))
-    startAgentRunBridge({ onNeedsAttention })
-    expect(onNeedsAttention).toHaveBeenCalledTimes(1)
-
-    fakes.setActive(run('run-1', 'awaiting-confirmation'))
-    expect(onNeedsAttention).toHaveBeenCalledTimes(1)
-
-    fakes.setActive(run('run-1', 'running'))
-    fakes.setActive(run('run-1', 'awaiting-confirmation'))
-    expect(onNeedsAttention).toHaveBeenCalledTimes(1)
-
-    fakes.setActive(run('run-2', 'awaiting-confirmation'))
-    expect(onNeedsAttention).toHaveBeenCalledTimes(2)
-    stopAgentRunBridge()
-  })
-
   test('步骤事件并入 store，停止后事件入口被撤销', () => {
     startAgentRunBridge()
     const step = { stepId: 'st-1', key: 'forge', status: 'succeeded' }

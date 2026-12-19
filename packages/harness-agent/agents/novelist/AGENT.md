@@ -133,7 +133,7 @@ steps:
 - `write_article` 的 `policy` 为 `ask`：每枚文件一次显式确认，规划态与待评审相位由宿主压成 `deny`；
   被拒/取消不产生文件，放行则留 `workspace.write` 审计行与 `tool/result` 会话事件。
 - 1117 I-02／I-03：本角色不声明调起集合，宿主侧的调起与「越集拒止」判据面也随轴一并退场。
-- 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `sessionShape` 投影，未新增骨架工厂；
+- 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `sessionShape` 投影，未新增骨架工厂；〔该句只描述 1107 当时的落点：`sessionShape` 随 1131 批 `R-06` 整面除轴，不对工作树现态成立〕
   当时的族别枚举与可调集声明位已随 1117 I-02 删除，本枚现在只声明骨架、计划与词表。
 
 ## 10. 不在本文件定义

@@ -85,12 +85,10 @@ export function mimeForPath(path: string) {
   return MIME[extname(path).toLowerCase()] ?? 'application/octet-stream'
 }
 
-/** 扩展名过 `MIME` 键闭集（与 `mimeForPath` 天然同集）；未命中回落 `.png` 并把回落位带出去 */
-function extensionFor(filename: string): { suffix: string; fellBack: boolean } {
+/** 扩展名过 `MIME` 键闭集（与 `mimeForPath` 天然同集）；未命中回落 `.png`（1131 R-06：回落位不再随返回值外发，判据就是 `relPath` 后缀本身） */
+function extensionFor(filename: string): string {
   const raw = extname(filename).toLowerCase()
-  return Object.prototype.hasOwnProperty.call(MIME, raw)
-    ? { suffix: raw, fellBack: false }
-    : { suffix: EXTENSION_FALLBACK, fellBack: true }
+  return Object.prototype.hasOwnProperty.call(MIME, raw) ? raw : EXTENSION_FALLBACK
 }
 
 function assertImageRef(image: ComfyImageRef | undefined): asserts image is ComfyImageRef {
@@ -154,7 +152,7 @@ export async function saveComfyOutput(
   if (existsSync(directory)) assertWorkspaceRealContained(root, directory, 'escape-after-realpath', denied)
   mkdirSync(directory, { recursive: true })
 
-  const { suffix, fellBack } = extensionFor(args.image.filename)
+  const suffix = extensionFor(args.image.filename)
   const file = uniqueWithin(directory, workspaceSegment(args.name, 'image'), suffix)
   assertWorkspaceContained(root, file, 'escape-before-write', denied)
   // 裁定②（红线）：写前再取一次存在性基线。`uniqueWithin` 已按同一谓词选过名，这一步守的是它到 `wx`
@@ -185,7 +183,6 @@ export async function saveComfyOutput(
   return {
     workspaceId: args.workspaceId,
     relPath: `${relDir}/${basename(file)}`,
-    ...(fellBack ? { extensionFallback: true } : {}),
   }
 }
 
@@ -237,7 +234,7 @@ export async function saveComfyOutputOutside(
   const target = resolve(destination)
   const denied = tNative('workspace.outputOutsideDenied')
   assertEngineFilename(args.image, denied)
-  const { suffix } = extensionFor(args.image.filename)
+  const suffix = extensionFor(args.image.filename)
   // 用户点名的扩展名保留（另存为语义），只在没给扩展名时补闭集内的那一枚。
   const named = extname(target) ? target : `${target}${suffix}`
   // 恒拒判在**实际写盘点** `named` 上，且 `target` 一并判（评审 P0-1）：

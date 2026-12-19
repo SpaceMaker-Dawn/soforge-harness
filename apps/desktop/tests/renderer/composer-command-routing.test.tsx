@@ -121,7 +121,7 @@ describe('1101a I-05：提交路由（锁座指令 / 直通态 / 智能体原始
     expect(request.negative).toBe('')
   })
 
-  test('走智能体分支：onRunAgent 带上 request 快照（原文 trim 保留换行，反向恒空）', () => {
+  test('走智能体分支：onRunAgent 只带归属／原文／来源（原文 trim 保留换行，快照位已随链退场）', () => {
     const onRunAgent = vi.fn()
     const onSubmit = vi.fn()
     const ref = createRef<WorkspaceComposerHandle>()
@@ -143,17 +143,15 @@ describe('1101a I-05：提交路由（锁座指令 / 直通态 / 智能体原始
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' })
     expect(onSubmit).not.toHaveBeenCalled()
     expect(onRunAgent).toHaveBeenCalledTimes(1)
-    // 1114 D-01：原对象里还有 `mode: 'create'`（形态轴随 `onRunAgent` 透传），该位整枚退场，
-    // 载荷只剩「归属 + 原文 + 来源 + 请求快照」四件。
-    expect(onRunAgent.mock.calls[0]![0]).toMatchObject({
+    // 1114 D-01：原对象里还有 `mode: 'create'`（形态轴随 `onRunAgent` 透传），该位整枚退场；
+    // 1131 R-06：`request` 快照位随 free-create 链退场（唯一消费点是已删的建草稿腿），
+    // 载荷只剩「归属 + 原文 + 来源」三件——按键集复算而不是写死枚数，回流即红。
+    const payload = onRunAgent.mock.calls[0]![0] as Record<string, unknown>
+    expect(payload).toMatchObject({
       presetId: 'agent-character',
       text: '第一行\n第二行',
       source: 'manual',
     })
-    expect(onRunAgent.mock.calls[0]![0].request).toMatchObject({
-      mode: 't2i',
-      prompt: '第一行\n第二行',
-      negative: '',
-    })
+    expect(Object.keys(payload).sort()).toEqual(['presetId', 'source', 'text'])
   })
 })

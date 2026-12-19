@@ -89,12 +89,22 @@ describe('WorkspaceAgentCard 轮次/调用与终态区分（1093 I-04）', () =>
     expect(new Set(['已完成', '已中断', '已取消']).size).toBe(3)
   })
 
-  test('failed / interrupted / awaiting-confirmation 均不出现续跑、确认或拒绝按钮（1093 I-06）', () => {
-    for (const status of ['failed', 'interrupted', 'awaiting-confirmation'] as const) {
+  /**
+   * 1093 I-06 → 同批上一棒补的解挂入口 → 1131 R-02：确认门挂起态整面退场（`#awaitGate` 与其
+   * 注入链随 free-create 链同批删除），卡片上那一对「放行／拒绝」成了不可达面，故一起撤销——
+   * 本条保留的是**退场那一半**并把它扩到全部状态：静态「续跑」按钮、`.agent-card-gate` 旧容器、
+   * 解挂按钮族都不得回来；在途唯一的出路是取消。
+   */
+  test('各态都无放行／拒绝与续跑；在途只给取消（1093 I-06 → 1131 R-02／R-06）', () => {
+    for (const status of ['failed', 'interrupted', 'running'] as const) {
       const view = renderCard(message(status), true)
-      expect(view.queryByRole('button', { name: /续跑|确认|拒绝/ }), `${status} 仍有确认门/续跑按钮`).toBeNull()
+      expect(view.queryByRole('button', { name: /续跑|放行|拒绝/ }), `${status} 仍有确认门/续跑按钮`).toBeNull()
       expect(view.container.querySelector('.agent-card-gate')).toBeNull()
       view.unmount()
     }
+    const running = renderCard(message('running'), true)
+    expect(running.container.querySelector('.agent-card-gate'), '旧确认门容器不得复用').toBeNull()
+    expect(running.queryByRole('button', { name: '取消运行' }), '在途只剩取消这一条出路').toBeTruthy()
+    running.unmount()
   })
 })

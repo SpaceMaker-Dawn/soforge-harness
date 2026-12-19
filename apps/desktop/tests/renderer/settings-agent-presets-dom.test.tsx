@@ -78,7 +78,6 @@ interface FixtureDescriptor {
   capabilities: string[]
   available: boolean
   description?: string
-  sessionShape?: string
   carrier?: string
 }
 
@@ -93,7 +92,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
   },
   {
@@ -103,7 +101,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
   },
   {
@@ -113,7 +110,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    sessionShape: 'free-create',
     carrier: 'dedicated',
   },
   {
@@ -123,7 +119,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
   },
   // 1107 三枚新增专项能力预设：名称与描述取自描述符数据（非本地化词条），此处只锁渲染管线。
@@ -134,7 +129,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
   },
   {
@@ -144,7 +138,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
   },
   {
@@ -154,7 +147,6 @@ const PRESETS: FixtureDescriptor[] = [
     version: '1',
     capabilities: ['llm.complete'],
     available: true,
-    sessionShape: 'plan',
     carrier: 'dedicated',
   },
 ]
@@ -216,22 +208,21 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     expect(scriptRow.textContent).toContain('agent-script')
     // 1114 D-01：原先这一行还锁 `toContain('分析模式')`——那枚文案是行内「可用形态」标签
     // （`settings.agentPresets.metaForms`）后面按 `agent.forms` 首项映射出的 `agents.form.analyze`，
-    // 形态轴整枚退场后行内只剩会话链一枚标签。「模式文案不在场」收在下面那条面板级反锁里
-    // 一次守住，不逐行重复。
-    expect(scriptRow.textContent).toContain('计划链')
+    // 形态轴整枚退场后行内只剩会话链一枚标签；1131 R-06 该枚也随 free-create 链退场——
+    // 「模式／会话链文案不在场」统一收在下面那条面板级反锁里，一次守住，不逐行重复。
     // 1110 Q-08=b 原断言锁「可调用的子智能体: N 枚」，1117 I-02 该元信息位随声明一起删除；
     // 反向锁改钉两件事：可调轴文案不得回流，且卡面不得再铺别人的 id（可调名单曾是唯一的第二枚 id 源）
     expect(scriptRow.textContent).not.toContain('可调用的子智能体')
     expect(scriptRow.textContent).not.toContain('agent-character')
-    // 行内元信息只剩会话链一枚：枚数按渲染节点复算，写死会挡住后来新增的合法元信息
-    expect(scriptRow.querySelectorAll('.agent-preset-meta')).toHaveLength(1)
+    // 1131 R-06：卡内元信息行随会话链轴整面退场；枚数按渲染节点复算，回流即红
+    expect(scriptRow.querySelectorAll('.agent-preset-meta')).toHaveLength(0)
     // 1110 D-05：两行截断的全文兜底只能锁 `title`（jsdom 不解算 clamp，高度判据走真机）
     expect(screen.getByTestId('agent-preset-row-agent-script').querySelector('.agent-preset-desc')?.getAttribute('title')).toBe(
       '短剧分析',
     )
 
-    const artistRow = screen.getByTestId('agent-preset-row-agent-artist')
-    expect(artistRow.textContent).toContain('自由创作链')
+    // 原「自由创作链」文案断言随该轴退场；这里只留该卡仍在本页列示（分区谓词的正面半臂）
+    expect(screen.getByTestId('agent-preset-row-agent-artist')).toBeTruthy()
 
     const retailRow = screen.getByTestId('agent-preset-row-agent-retail-ops')
     expect(retailRow.textContent).toContain('专项能力智能体')
@@ -240,18 +231,17 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     const bloggerRow = screen.getByTestId('agent-preset-row-agent-video-blogger')
     expect(bloggerRow.textContent).toContain('视频博主智能体')
     expect(bloggerRow.textContent).toContain('起号路线与选题排期')
-    expect(bloggerRow.textContent).toContain('计划链')
     const adRow = screen.getByTestId('agent-preset-row-agent-ad-creative')
     expect(adRow.textContent).toContain('广告创意智能体')
-    expect(adRow.querySelectorAll('.agent-preset-meta')).toHaveLength(1)
+    expect(adRow.querySelectorAll('.agent-preset-meta')).toHaveLength(0)
     const novelistRow = screen.getByTestId('agent-preset-row-agent-novelist')
     expect(novelistRow.textContent).toContain('小说创作智能体')
 
-    // 1114 D-01 面板级反锁：行内元信息只剩「会话链」一枚，
-    // 原先那枚「可用形态: 分析模式 / 创作模式」的三档文案一律不得回流（含未在本页出现的极简档）。
+    // 1114 D-01 面板级反锁：原先那枚「可用形态: 分析模式 / 创作模式」的三档文案一律不得回流
+    // （含未在本页出现的极简档）；1131 R-06 把会话链一族也并进同一道闸。
     // 逐枚点名而不是泛匹配「模式」：`agent-artist` 的目录描述本身就是「自由模式」，那是数据不是词条。
     const panelText = screen.getByTestId('agent-presets-list').textContent ?? ''
-    for (const copy of ['分析模式', '创作模式', '极简模式', '可用形态']) {
+    for (const copy of ['分析模式', '创作模式', '极简模式', '可用形态', '会话链', '计划链', '自由创作链']) {
       expect(panelText, `Agent 预设页又出现形态文案：${copy}`).not.toContain(copy)
     }
     // 1117 I-02 同轴反锁：可调集的两档读数（「无」／「N 枚」）都无宿主，整轴不得回来
@@ -354,10 +344,11 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
 
   /**
    * 1117 第五腿（工单项 4）：本页逐臂都能按 `data-testid` 指认——页级 section／计数行／脚注三枚此前
-   * 未渲 testid（锁只能靠 class），卡内名称·键位·描述·会话链四形也只在部分用例里被顺带覆盖。
+   * 未渲 testid（锁只能靠 class），卡内名称·键位·描述三形也只在部分用例里被顺带覆盖（1131 R-06：
+   * 会话链那一形随轴退场）。
    * 本例把「testid 节点 ⊂ 行节点 ＋ 文案＝词条现值」逐一钉住：任一臂改名或漏渲即红，失败信息按臂可分。
    */
-  test('逐臂 testid 齐备：页／计数／脚注与卡内四形都能按 id 指认到同一节点', async () => {
+  test('逐臂 testid 齐备：页／计数／脚注与卡内三形都能按 id 指认到同一节点', async () => {
     render(<SettingsAgentPresetsPanel />)
     await waitFor(() => expect(screen.getByTestId('agent-presets-list')).toBeTruthy())
 
@@ -376,7 +367,6 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
         ['name', screen.getByTestId(`agent-preset-name-${presetId}`)],
         ['key', screen.getByTestId(`agent-preset-key-${presetId}`)],
         ['desc', screen.getByTestId(`agent-preset-desc-${presetId}`)],
-        ['shape', screen.getByTestId(`agent-preset-shape-${presetId}`)],
         ['set-default', screen.getByTestId(`agent-preset-set-default-${presetId}`)],
       ] as const) {
         expect(row.contains(node), `${presetId} 卡的 ${arm} 臂不在卡级 testid 内`).toBe(true)
@@ -437,7 +427,17 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     // 1117 I-02：`metaCallable`／`callableNone`／`callableCount` 与 `groups.*` 五枚键位失去消费者
     // （分组函数与卡内可调元信息同批删除），先从「该在的在」清单移出；第三批 locales 转可写面后
     // 已逐枚删除，故这里补上「不在场」锁——键位不留第二份分区词表，也不给回流位。
-    const RETIRED_KEYS = ['metaCallable', 'callableNone', 'callableCount', 'groups']
+    // 1131 R-06：会话链一族的四枚键位也失去消费者（卡内元信息行与 shapeLabel 同批删除）
+    const RETIRED_KEYS = [
+      'metaCallable',
+      'callableNone',
+      'callableCount',
+      'groups',
+      'metaSessionShape',
+      'valueUnknown',
+      'shapePlan',
+      'shapeFreeCreate',
+    ]
     const keys = [
       'aria',
       'eyebrow',
@@ -449,10 +449,6 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
       'empty',
       'note',
       'count',
-      'metaSessionShape',
-      'valueUnknown',
-      'shapePlan',
-      'shapeFreeCreate',
       // 1110 Phase 1 新增
       'defaultBadge',
       'setAsDefault',
@@ -532,7 +528,6 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
       'agent-preset-name',
       'agent-preset-key',
       'agent-preset-desc',
-      'agent-preset-meta',
       'agent-preset-badge',
       'agent-preset-set-default',
     ]) {

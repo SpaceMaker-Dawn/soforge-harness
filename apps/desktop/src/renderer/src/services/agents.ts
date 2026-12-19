@@ -314,28 +314,6 @@ export async function promoteQueuedRun(): Promise<AgentRunSnapshot | null> {
   }
 }
 
-/** 2026-12-02：人工确认门裁决——approve 继续出图，reject 终止运行。 */
-export async function confirmAgentRun(agentRunId: string, decision: 'approve' | 'reject'): Promise<AgentRunSnapshot> {
-  const b = bridge()
-  if (!b) throw new Error('桌面桥接不可用')
-  const scope = accountScope()
-  const snapshot = unwrap<AgentRunSnapshot>(await b.agentsRunConfirm(agentRunId, decision))
-  assertCurrent(scope)
-  agentRunStore.set({ ...agentRunStore.get(), active: snapshot })
-  return snapshot
-}
-
-/** 2026-12-02：失败/中断运行从第一个未成功步骤续跑（已完成步骤输出直接复用）。 */
-export async function resumeAgentRun(agentRunId: string): Promise<AgentRunSnapshot> {
-  const b = bridge()
-  if (!b) throw new Error('桌面桥接不可用')
-  const scope = accountScope()
-  const snapshot = unwrap<AgentRunSnapshot>(await b.agentsRunResume(agentRunId))
-  assertCurrent(scope)
-  agentRunStore.set({ ...agentRunStore.get(), active: snapshot })
-  return snapshot
-}
-
 export async function loadAgentHistory(userId: string, agentId?: string): Promise<void> {  const b = bridge()
   if (!b || !userId) return
   const scope = accountScope()
@@ -384,7 +362,7 @@ export function currentUserId(): string {
 }
 
 /**
- * 1097 第 7 轮 F5（V5-02）：智能体链是否有运行在途（在途 = `queued` / `running` / `awaiting-confirmation`，
+ * 1097 第 7 轮 F5（V5-02）：智能体链是否有运行在途（1131 R-02／R-06 起在途 = `queued` / `running`，
  * 判据与桥的轮询、队列推进同取 `isActiveAgentRun`，不在这里另立一套状态集）。
  *
  * 做成非 hook 的即时读法而不是第四枚 store：档位只接智能体链，而 composer 的 `running` 是直调出图态

@@ -56,8 +56,6 @@ export interface SaveImagesResult {
 export interface WorkspaceOutputSaved {
   workspaceId: string
   relPath: string
-  /** 扩展名不在闭集内、已按 `.png` 回落时为 true（D-04 ②）；未回落时该字段缺席＝历史形状不变。 */
-  extensionFallback?: boolean
 }
 
 /**

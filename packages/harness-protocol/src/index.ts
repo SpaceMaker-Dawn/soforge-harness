@@ -211,14 +211,16 @@ export interface RunCancelParams {
 export type AgentRunStatus =
   | 'queued'
   | 'running'
-  | 'awaiting-confirmation'
   | 'succeeded'
   | 'partial'
   | 'failed'
   | 'cancelled'
   | 'interrupted'
 
-// 1070：枚举只增——'llm' 为计划内文本步骤（提示词模板 + 输出解析），'gate' 仍为策略批次预留
+// 1070：枚举只增。'gate'／'persist' 是**预设作者面**的步骤声明轴（preset.ts 的步骤表与其门计数按它校验），
+// 不是运行期生产者闭集：`harness-agent` 的 loop.ts 里 `recordOf` 只产出 'llm'／'skill' 两枚，运行快照的
+// 步骤因此永不含 gate/persist；确认门的执行面在 composer 草稿卡（放行词／「开始生成」按钮），不落运行步骤。
+// 闭集判据锁在 apps/desktop/tests/renderer/agent-suggestion-sync.test.ts（生产者一扩大即红）。
 export type AgentStepKind = 'skill' | 'gate' | 'persist' | 'llm'
 
 /**
@@ -257,8 +259,6 @@ export interface AgentPresetDescriptor {
    * `invalid_arguments` 拒绝（角色 2／3 声明该值，其余预设缺省）；渲染层按同一字段并入空值判据。
    */
   payloadRequired?: boolean
-  /** 1102（1099 D-19）只增：会话链形态（`agent-artist` 为 `free-create`，其余为 `plan`）。 */
-  sessionShape?: AgentPresetSessionShape
   /** 1102（1099 D-19）只增：自动分派词投影；渲染层只读词面，权重规则仍留在渲染层。 */
   routingKeywords?: AgentPresetRoutingKeywords
   /**
@@ -275,8 +275,8 @@ export interface AgentPresetDescriptor {
   longTask?: AgentLongTaskPolicy
 }
 
-/** Agent Long Task 进度回喂档位（三值闭集，只增不改义）。 */
-export type AgentLongTaskProgressMode = 'off' | 'step' | 'unit'
+/** Agent Long Task 进度回喂档位（1131 R-05 收窄为两值闭集；`step` 整面退场，不留别名）。 */
+export type AgentLongTaskProgressMode = 'off' | 'unit'
 
 /**
  * 2026-12-18：预设级长任务规划与执行策略（`DESIGN-LONG-TASK-SPEC`）。
@@ -284,7 +284,7 @@ export type AgentLongTaskProgressMode = 'off' | 'step' | 'unit'
  * - `maxTurns`：本预设单次运行的回合上限（正整数；与循环上界/超限文案同源）；
  * - `unitChars`：单个交付单元的目标字符体量，用于拆分建议与预算联算；
  * - `readScope`：工作区只读白名单（相对路径目录或文件；空集＝不可读，`read_workspace` 不暴露）；
- * - `progressMode`：进度回喂档位（`off`／`step`／`unit`）。
+ * - `progressMode`：进度回喂档位（`off`／`unit`）；`off` 在调用边界收口 `unit`／`progress` 事件写入。
  *
  * 所有键都可选：声明在预设身份记录/目录包描述符上，模型与门禁读同一份；手写派生量无效。
  */
@@ -332,12 +332,6 @@ export interface AgentInputHints {
   createLabel?: string
   instructionPlaceholder?: string
 }
-
-/**
- * 1102（1099 D-19）：智能体的会话链形态——`free-create` 只给「自由创作」身份（单张成图链），
- * 其余身份一律 `plan`（计划事件链）。本类型与形态轴无关，随 1114 退场保留。
- */
-export type AgentPresetSessionShape = 'plan' | 'free-create'
 
 /**
  * 1117 第三批：预设的承载形态归属，两值闭集。

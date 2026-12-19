@@ -35,15 +35,18 @@ const seed: AgentCardSeed = {
 
 describe('智能体卡片纯映射', () => {
   test('在途与终态口径互斥且覆盖全部状态', () => {
-    expect(['queued', 'running', 'awaiting-confirmation'].every(isActiveAgentRun)).toBe(true)
+    // 1131 R-02／R-06：在途闭集只剩两值——确认门挂起态随 free-create 链整面退场
+    expect(['queued', 'running'].every(isActiveAgentRun)).toBe(true)
     expect(['succeeded', 'partial', 'failed', 'cancelled', 'interrupted'].every(isTerminalAgentRun)).toBe(
       true,
     )
+    // 退场值既非在途也非终态：映射层不再为它分派任何一侧（旧断言只钉终态一侧）
+    expect(isActiveAgentRun('awaiting-confirmation')).toBe(false)
     expect(isTerminalAgentRun('awaiting-confirmation')).toBe(false)
     expect(isActiveAgentRun('interrupted')).toBe(false)
   })
 
-  test('起始卡片按快照落定状态、步骤、产物图引用与确认门文案', () => {
+  test('起始卡片按快照落定状态、步骤与产物图引用（1131 E：不再分派确认门文案）', () => {
     const card = beginAgentMessage({ ...seed, promptPresetIds: ['preset-hanfu'] }, snapshot({
       status: 'queued',
       steps: [
@@ -59,6 +62,11 @@ describe('智能体卡片纯映射', () => {
             ],
           },
         }),
+        /**
+         * 1131 E（评审 J2）：这条步骤按**预设作者面**的形制混进运行期快照，用来钉「卡片侧不再认它」——
+         * 运行期生产者只有 `llm`／`skill`（见 `agent-suggestion-sync.test.ts` 的不变量锁），故这里不是
+         * 可达场景，而是注入探针：确认门文案腿一回来，`gateHint` 键就长出、本断言即红。
+         */
         step({ key: 'gate', kind: 'gate', title: '设定确认', output: { confirmText: '确认按该设定出图？' } }),
       ],
       outputs: { structured: { name: '洛尘', appearance: '银发' } },
@@ -67,7 +75,9 @@ describe('智能体卡片纯映射', () => {
     expect(card.kind).toBe('agent')
     expect(card.status).toBe('queued')
     expect(card.agentRunId).toBe('run-1')
-    expect(card.gateHint).toBe('确认按该设定出图？')
+    expect(card).not.toHaveProperty('gateHint')
+    // gate 形制的步骤只剩通用步骤行的待遇：原样并入、不带任何确认门专用字段
+    expect(card.steps[1]).toMatchObject({ key: 'gate', kind: 'gate', title: '设定确认' })
     expect(card.structured).toEqual({ name: '洛尘', appearance: '银发' })
     expect(card.promptPresetIds).toEqual(['preset-hanfu'])
     expect(card.steps.map((item) => item.title)).toEqual(['主图生成', '设定确认'])
@@ -88,7 +98,8 @@ describe('智能体卡片纯映射', () => {
     expect(card.steps[0]!.title).toBe('persist')
     expect(card.steps[0]!.durationMs).toBeUndefined()
     expect(card.structured).toBeUndefined()
-    expect(card.gateHint).toBeUndefined()
+    // 1131 E：原此行是 `expect(card.gateHint).toBeUndefined()`——夹具里没有 gate 步，恒真；
+    // 确认门文案腿退场后该判据改由上面那条带 gate 形制步骤的臂承担（注入即红）。
   })
 
   test('快照无实质变化时复用原对象，避免会话流无谓重渲染', () => {

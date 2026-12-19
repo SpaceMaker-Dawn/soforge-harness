@@ -1,5 +1,4 @@
 import { runAgentLoop } from './executor-deps.ts'
-import { runFreeCreateChain } from './free-create-chain.ts'
 import type {
   AgentPresetDescriptor,
   AgentRunInput,
@@ -25,13 +24,13 @@ export interface AgentExecutorDeps {
 /**
  * 1070 智能体执行器；1127（1119 D-03）起退为**单 run 执行体**（runner）：
  * 队列/占用槽/确认门/取消/账号切换已迁入 `run-scheduler.ts :: RunScheduler`（`ctx.runs`），
- * 本类只保留目录 `list()` 与 `execute(record, preset, hooks)`：按 `sessionShape` 选链、
- * 组装 `chainOptions`、推进步骤/增量/终态与输出、结算审计与终态持久化。
+ * 本类只保留目录 `list()` 与 `execute(record, preset)`：组装 `chainOptions`、推进步骤/增量/
+ * 终态与输出、结算审计与终态持久化。
  *
  * 执行面只经 AgentGateway 访问宿主能力；本类不向预设/步骤暴露任何宿主服务句柄。
- * 1093 I-06：档位轴与旧静态计划路径（`legacyPlan`/`legacyGate`）已整体退场——每个预设只有一份计划；
- * `plan` 会话形态走 `runAgentLoop`（自主循环），1101a 起 `free-create` 形态走 `runFreeCreateChain`
- * （固定五步 + 宿主确认门；1126 后全部在册预设均为 `plan`，该链保留休眠，夹具仍驱动它）。
+ * 1093 I-06：档位轴与旧静态计划路径（`legacyPlan`/`legacyGate`）已整体退场——每个预设只有一份计划。
+ * 1131 R-02／R-06：`free-create` 链整件退场（1126 起无在册预设命中，其宿主确认门挂起态在生产路径不可达）——
+ * 本执行体自此只有一条链 `runAgentLoop`（自主循环），会话链形态轴没有第二个取值，随链一并退场。
  */
 export class AgentExecutor {
   readonly #gateway: AgentGateway
@@ -51,11 +50,7 @@ export class AgentExecutor {
    * 本方法负责 `running` 首帧持久化、链执行、终态归并、`buildOutputs`、`agents.run.settled` 审计与终态持久化；
    * 让出并发槽后的出队由调度器在 `execute` 返回后自行触发，不在本方法内做。
    */
-  async execute(
-    record: AgentRunRecord,
-    preset: AgentPreset,
-    hooks: { awaitGate(step: AgentStepSnapshot): Promise<GateDecision> },
-  ): Promise<void> {
+  async execute(record: AgentRunRecord, preset: AgentPreset): Promise<void> {
     record.snapshot.status = 'running'
     await this.#persistSnapshot(record)
 
@@ -63,7 +58,7 @@ export class AgentExecutor {
       // 1114 I-05：历史前缀在**执行时**取数，不在提交派发时取——同账号串行排队时，
       // 派发后又完成一轮上一轮问答的运行必须被看见（派发时快照会把它丢掉）。
       // 取数面只有宿主网关这一处（只读），没有会话归属、或该装配没挂历史腿时即为空数组，
-      // 消息形状与改动前逐字一致。`free-create` 链不消费本字段（见实施方案 §7 偏差表）。
+      // 消息形状与改动前逐字一致。
       const sessionId = typeof record.input.sessionId === 'string' ? record.input.sessionId.trim() : ''
       const history =
         sessionId && this.#gateway.sessionHistory
@@ -88,14 +83,8 @@ export class AgentExecutor {
           this.#gateway.onToken?.(record.snapshot.agentRunId, chunk)
         },
         persistStep: (step: AgentStepSnapshot) => this.#persistStep(record, step),
-        // 1119 D-03：确认门等待/决议由调度器（ctx.runs）持有；执行体只 await 调度器注入的回调
-        awaitGate: (step: AgentStepSnapshot) => hooks.awaitGate(step),
       }
-      if (preset.descriptor.sessionShape === 'free-create') {
-        await runFreeCreateChain(chainOptions)
-      } else {
-        await runAgentLoop(chainOptions)
-      }
+      await runAgentLoop(chainOptions)
 
       if (record.controller.signal.aborted) {
         record.snapshot.status = 'cancelled'
@@ -161,14 +150,6 @@ export function isActive(status: string): boolean {
   return status === 'queued' || status === 'running'
 }
 
-/**
- * 在途状态（含等待人工确认）：取消、账号切换、退出与并发检查都按此口径，
- * 否则暂停在确认门的运行既取消不掉，又能被同一账号再起一个。
- */
-export function isLive(status: string): boolean {
-  return isActive(status) || status === 'awaiting-confirmation'
-}
-
 /** 运行快照的浅拷贝（steps 逐项复制）；调度器与执行体共用同一口径。 */
 export function snapshotOf(record: AgentRunRecord): AgentRunSnapshot {
   return {
@@ -196,8 +177,6 @@ export function validateInput(input: AgentRunInput, descriptor?: AgentPresetDesc
     throw new AgentError('invalid_arguments', PAYLOAD_REQUIRED_ERROR)
   }
 }
-
-export type GateDecision = 'approve' | 'reject'
 
 /** 路径解析：input.x.y / steps.key.path / steps.key.images[0] */
 export function resolvePath(
@@ -238,20 +217,18 @@ export function buildOutputs(record: AgentRunRecord): Record<string, unknown> {
     if (Array.isArray(stepImages)) images.push(...stepImages)
   }
   let structured: unknown = null
-  let fallback: unknown = null
   for (const step of record.snapshot.steps) {
     const parsed = (step.output as { parsed?: unknown } | undefined)?.parsed
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue
     // 1078：创作步骤约定 `info` 子对象为结构化主体；extract 步骤的平铺 JSON 不是最终结构化结果，
-    // 因此先扫描全部步骤找首个 info（不因先出现的 extract 而中断），找不到再回退首个 parsed。
-    // 2026-12-02：五个内置预设统一走 info 约定，回退分支仅用于自定义/历史预设。
+    // 因此扫描全部步骤取首个 info（不因先出现的 extract 而中断）。
+    // 1131 R-06：原「找不到 info 再回退首个 parsed」的兼容腿随新规范退场——不声明 info 的计划
+    // 没有结构化产物，`structured` 保持 null（回落只会把抽取中间态冒充成图／成稿交付物）。
     const info = (parsed as { info?: unknown }).info
     if (info && typeof info === 'object' && !Array.isArray(info)) {
       structured = info
       break
     }
-    if (fallback === null) fallback = parsed
   }
-  if (structured === null) structured = fallback
   return { images, structured, input: record.input }
 }

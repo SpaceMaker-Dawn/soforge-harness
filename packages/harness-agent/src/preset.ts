@@ -1,5 +1,6 @@
 import { skillToolId } from '@soforge/harness-skill'
 import type {
+  AgentLongTaskProgressMode,
   AgentPlanStepSummary,
   AgentPresetDescriptor,
   AgentRunInput, AgentRunPolicy,
@@ -89,7 +90,11 @@ export interface AgentSkillStep {
   timeoutMs?: number
 }
 
-/** 人工确认门：执行到此暂停（运行状态 awaiting-confirmation），用户确认后继续，拒绝则终止 */
+/**
+ * 静态计划里的人工确认门步（仅作计划语料与提示词素材）。
+ * 1131 R-02／R-06：调度器侧挂起态 `awaiting-confirmation` 随 `free-create` 链退场——自主循环不消费本步，
+ * 长任务的人工把关点在单元边界的工具管道 `ask`（见 `long-task-gates.ts`），不在这张步骤表里。
+ */
 export interface AgentGateStep {
   kind: 'gate'
   key: string
@@ -464,4 +469,9 @@ export interface AgentToolCallToken {
   /** Agent Long Task：本运行解析后的回合预算与单元体量（宿主在提交计划时做预算预检，不写入任何持久面）。 */
   longTaskMaxTurns?: number
   longTaskUnitChars?: number
+  /**
+   * Agent Long Task 1131 R-05：解析后的进度回喂档位（`off`／`unit`）。宿主在 `report_unit` 与
+   * `exit_plan_mode` 播种两处按它收口 `unit`／`progress` 会话事件写入；未声明 `longTask` 的运行不写键。
+   */
+  longTaskProgressMode?: AgentLongTaskProgressMode
 }

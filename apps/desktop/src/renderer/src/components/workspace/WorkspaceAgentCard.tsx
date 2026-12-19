@@ -51,12 +51,8 @@ export function WorkspaceAgentCard({
   // 1114 I-08／FE-02：在途读数只作兜底，结算记录到达即优先（见 agentAnswerOf 的顺序）
   const stream = useAgentStream(message.agentRunId)
 
-  // 1101a I-04：awaiting-confirmation 由自由创作链确认门产生——等待用户放行或取消期间仍算运行中（可取消）
-  const running =
-    live &&
-    (message.status === 'queued' ||
-      message.status === 'running' ||
-      message.status === 'awaiting-confirmation')
+  // 1131 R-02／R-06：在途只剩 queued／running——确认门挂起态随 free-create 链整面退场
+  const running = live && (message.status === 'queued' || message.status === 'running')
   const loop = loopProgressOf(message)
   const interruptedHint = message.status === 'interrupted'
   const liveView = running ? stream : null

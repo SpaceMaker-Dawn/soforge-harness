@@ -1,4 +1,4 @@
-import type { AgentRunSnapshot, AgentStepSnapshot, PromptIntent } from '@desktop/shared/ipc'
+import type { AgentRunSnapshot, AgentStepSnapshot } from '@desktop/shared/ipc'
 import type {
   WorkspaceAgentImageRefDoc,
   WorkspaceAgentMessage,
@@ -13,12 +13,8 @@ import type {
  * 便于在无 DOM 的环境里单测运行态收敛规则。
  */
 
-/** 等待人工确认仍属在途：桥的轮询与队列推进都以此判定终态。 */
-const ACTIVE_STATUSES: ReadonlySet<string> = new Set([
-  'queued',
-  'running',
-  'awaiting-confirmation',
-])
+/** 在途两值（1131 R-02／R-06：确认门挂起态随 free-create 链退场）：桥的轮询与队列推进都以此判定终态。 */
+const ACTIVE_STATUSES: ReadonlySet<string> = new Set(['queued', 'running'])
 
 const TERMINAL: ReadonlySet<string> = new Set([
   'succeeded',
@@ -94,75 +90,14 @@ function structuredOf(snapshot: AgentRunSnapshot): Record<string, unknown> | und
   return value as Record<string, unknown>
 }
 
-/** 确认门文案：取 gate 步骤自带的 confirmText，缺失时由界面回落词条 */
-export function agentGateHintOf(snapshot: AgentRunSnapshot): string | null {
-  for (const step of snapshot.steps) {
-    if (step.kind !== 'gate') continue
-    const text = (step.output as { confirmText?: unknown } | undefined)?.confirmText
-    if (typeof text === 'string' && text.trim()) return text
-  }
-  return null
-}
-
-/** 1101a I-04：自由创作链确认门步携带的建议卡（规范化投影，供草稿回填）。 */
-export interface AgentGateSuggestion {
-  positive: string
-  negative: string
-  summary: string
-  intent?: PromptIntent
-  details?: Record<string, unknown>
-  revisePrompt: string
-}
-
-const GATE_SUGGESTION_INTENT_KEYS = [
-  'subject',
-  'appearance',
-  'scene',
-  'composition',
-  'lighting',
-  'style',
-  'quality',
-] as const
-
 /**
- * 1101a I-04：从运行快照的 gate 步取建议卡。
- * 校验 `output.suggestion` 是对象且 `positive`／`summary` 为非空串；`negative` 缺省空串；
- * `intent` 只留七键串值；`details` 仅透传对象（非数组）；`revisePrompt` 串。
- * 不合法或缺失返回 null（不改动 `agentGateHintOf`／`stepDocsOf`）。
+ * 1131 E（评审 J2）：确认门文案读取腿与建议卡规范化腿（原 `agentGateHintOf`／`agentGateSuggestionOf`
+ * 与其类型、意图键闭集）整面退场——运行期步骤快照只可能出现两种 kind：生产者只有
+ * `packages/harness-agent/src/loop.ts` 的 `recordOf`（`llm` 回合步与 `skill` 工具步），播种位
+ * （`run-scheduler.ts`／`preset-fs.ts` 的空步骤表）与并入位（`executor.ts` 的 push）都不引入别的值。
+ * 故卡片侧这两条腿恒取不到东西。预设**作者面**的步骤表仍声明 `kind: gate`／`persist`
+ * （`preset.ts` 与各预设 kit、`scripts/check.mjs` 的确认门计数），只作声明与校验，不再上卡片。
  */
-export function agentGateSuggestionOf(snapshot: AgentRunSnapshot): AgentGateSuggestion | null {
-  for (const step of snapshot.steps) {
-    if (step.kind !== 'gate') continue
-    const raw = (step.output as { suggestion?: unknown } | undefined)?.suggestion
-    if (raw === undefined) continue
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-    const source = raw as Record<string, unknown>
-    const positive = typeof source.positive === 'string' ? source.positive.trim() : ''
-    const summary = typeof source.summary === 'string' ? source.summary.trim() : ''
-    if (!positive || !summary) return null
-    const suggestion: AgentGateSuggestion = {
-      positive,
-      negative: typeof source.negative === 'string' ? source.negative.trim() : '',
-      summary,
-      revisePrompt: typeof source.revisePrompt === 'string' ? source.revisePrompt : '',
-    }
-    if (source.intent && typeof source.intent === 'object' && !Array.isArray(source.intent)) {
-      const intentSource = source.intent as Record<string, unknown>
-      const intent: PromptIntent = {}
-      for (const key of GATE_SUGGESTION_INTENT_KEYS) {
-        const value = intentSource[key]
-        if (typeof value === 'string' && value.trim()) intent[key] = value.trim()
-      }
-      if (Object.keys(intent).length) suggestion.intent = intent
-    }
-    if (source.details && typeof source.details === 'object' && !Array.isArray(source.details)) {
-      suggestion.details = source.details as Record<string, unknown>
-    }
-    return suggestion
-  }
-  return null
-}
-
 export interface AgentCardSeed {
   id: string
   time: string
@@ -174,7 +109,6 @@ export interface AgentCardSeed {
 
 export function beginAgentMessage(seed: AgentCardSeed, snapshot: AgentRunSnapshot): WorkspaceAgentMessage {
   const structured = structuredOf(snapshot)
-  const gateHint = agentGateHintOf(snapshot)
   return {
     kind: 'agent',
     id: seed.id,
@@ -186,7 +120,6 @@ export function beginAgentMessage(seed: AgentCardSeed, snapshot: AgentRunSnapsho
     status: snapshot.status as WorkspaceAgentRunStatus,
     steps: stepDocsOf(snapshot.steps),
     images: imageRefsOf(snapshot),
-    ...(gateHint ? { gateHint } : {}),
     ...(structured ? { structured } : {}),
     ...(seed.promptPresetIds?.length ? { promptPresetIds: [...seed.promptPresetIds] } : {}),
   }
@@ -199,13 +132,11 @@ export function applyAgentSnapshot(
 ): WorkspaceAgentMessage {
   if (snapshot.agentRunId !== message.agentRunId) return message
   const structured = structuredOf(snapshot)
-  const gateHint = agentGateHintOf(snapshot)
   const next: WorkspaceAgentMessage = {
     ...message,
     status: snapshot.status as WorkspaceAgentRunStatus,
     steps: stepDocsOf(snapshot.steps),
     images: imageRefsOf(snapshot),
-    ...(gateHint ? { gateHint } : {}),
     ...(structured ? { structured } : {}),
     ...(snapshot.error ? { error: snapshot.error.message } : {}),
   }

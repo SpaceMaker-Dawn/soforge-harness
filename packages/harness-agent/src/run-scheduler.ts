@@ -3,7 +3,6 @@ import type {
   AgentRunInput,
   AgentRunPolicy,
   AgentRunSnapshot,
-  AgentStepSnapshot,
   HarnessErrorCode,
   LongTaskBudgetEstimate,
   RunLimits,
@@ -15,26 +14,20 @@ import {
 } from './preset.ts'
 import {
   isActive,
-  isLive,
   payloadTextOf,
   snapshotOf,
   validateInput,
-  type GateDecision,
 } from './executor.ts'
 import { estimateLongTaskBudget } from './long-task.ts'
 
 /**
  * 1127（1119 D-03）：`ctx.runs` 调度模型。
  *
- * 本文件是**队列/占用槽/确认门/取消/账号切换**的唯一状态所有者；`AgentExecutor` 退为
- * 「执行单 run」的执行体（`execute(record, preset, hooks)`），不再持有任何排队状态。
- * 队列粒度＝账号（每账号独立等待队列，队内 FIFO）；占用槽闭集＝`RUN_OCCUPIED_STATUSES`
- * 加出队到首帧 running 前的瞬态 `#starting`。
+ * 本文件是**队列/占用槽/取消/账号切换**的唯一状态所有者；`AgentExecutor` 退为
+ * 「执行单 run」的执行体（`execute(record, preset)`），不再持有任何排队状态。
+ * 队列粒度＝账号（每账号独立等待队列，队内 FIFO）；占用槽＝`running`（1131 R-02／R-06 起人工确认门挂起态
+ * 随 `free-create` 链退场，占用槽不再有两值闭集）加出队到首帧 running 前的瞬态 `#starting`。
  */
-
-/** 占用并发槽的状态闭集（`#starting` 是未落状态的瞬态占位，另计）。 */
-export const RUN_OCCUPIED_STATUSES = ['running', 'awaiting-confirmation'] as const
-export type RunOccupiedStatus = (typeof RUN_OCCUPIED_STATUSES)[number]
 
 /** limits 的闭集可配整数域（越界／非整数／未知键 → invalid_arguments）。 */
 export const RUN_LIMIT_RANGES = {
@@ -51,14 +44,9 @@ export const DEFAULT_RUN_LIMITS: RunLimits = { maxOccupiedPerAccount: 1, maxQueu
  */
 export const AGENT_QUEUE_LIMIT = DEFAULT_RUN_LIMITS.maxQueuedPerAccount
 
-/** 调度器交给执行体的唯一回调面：确认门挂起/解挂由调度器持有，执行体只 await。 */
-export interface RunExecutionHooks {
-  awaitGate(step: AgentStepSnapshot): Promise<GateDecision>
-}
-
-/** 执行体（`AgentExecutor`）的结构面：调度器只调 `execute`，不碰链选择与网关细节。 */
+/** 执行体（`AgentExecutor`）的结构面：调度器只调 `execute`，不碰链与网关细节。 */
 export interface RunExecutionRunner {
-  execute(record: AgentRunRecord, preset: AgentPreset, hooks: RunExecutionHooks): Promise<void>
+  execute(record: AgentRunRecord, preset: AgentPreset): Promise<void>
 }
 
 /**
@@ -94,8 +82,6 @@ export interface RunSchedulerService {
     policy?: AgentRunPolicy,
   ): AgentRunSnapshot
   cancel(userId: string, agentRunId: string): Promise<AgentRunSnapshot>
-  confirm(userId: string, agentRunId: string, decision: GateDecision): Promise<AgentRunSnapshot>
-  resume(userId: string, agentRunId: string): Promise<AgentRunSnapshot>
   estimateBudget(presetId: string, input: AgentRunInput): LongTaskBudgetEstimate
   cancelOwner(userId: string): void
   dispose(): Promise<void>
@@ -105,10 +91,6 @@ function isRunLimitKey(value: string): value is keyof RunLimits {
   return value === 'maxOccupiedPerAccount' || value === 'maxQueuedPerAccount'
 }
 
-function isCancelledRun(record: AgentRunRecord): boolean {
-  return record.controller.signal.aborted || record.snapshot.status === 'cancelled'
-}
-
 export class RunScheduler implements RunSchedulerService {
   readonly #deps: RunSchedulerDeps
   readonly #runs = new Map<string, AgentRunRecord>()
@@ -116,8 +98,6 @@ export class RunScheduler implements RunSchedulerService {
   readonly #queue: string[] = []
   /** 已获得并发槽但执行体尚未接管的运行 id（出队→`#launch` 之间；不计入 status）。 */
   readonly #starting = new Set<string>()
-  /** 挂起在确认门的运行（agentRunId → 决议回调）；仅 free-create 链使用。 */
-  readonly #pendingGates = new Map<string, { resolve: (decision: GateDecision) => void }>()
   #limits: RunLimits = { ...DEFAULT_RUN_LIMITS }
   #disposing = false
 
@@ -230,49 +210,26 @@ export class RunScheduler implements RunSchedulerService {
   liveRuns(userId: string): AgentRunSnapshot[] {
     const live: AgentRunSnapshot[] = []
     for (const record of this.#runs.values()) {
-      if (record.userId !== userId || !isLive(record.snapshot.status)) continue
+      if (record.userId !== userId || !isActive(record.snapshot.status)) continue
       live.push(this.#snapshotWithQueue(record))
     }
     return live
   }
 
   // ------------------------------------------------------------------
-  // 取消 / 确认 / 续跑 / 账号切换 / 退出
+  // 取消 / 账号切换 / 退出
 
   async cancel(userId: string, agentRunId: string): Promise<AgentRunSnapshot> {
     const record = this.#owned(userId, agentRunId)
-    if (!isLive(record.snapshot.status)) return this.#snapshotWithQueue(record)
+    if (!isActive(record.snapshot.status)) return this.#snapshotWithQueue(record)
     this.#cancelRecord(record, 'agents.run.cancel')
     return this.#snapshotWithQueue(record)
-  }
-
-  async confirm(userId: string, agentRunId: string, decision: GateDecision): Promise<AgentRunSnapshot> {
-    const record = this.#owned(userId, agentRunId)
-    const pending = this.#pendingGates.get(agentRunId)
-    if (!pending) throw new AgentError('invalid_arguments', '自主循环运行没有等待中的确认步骤')
-    if (decision !== 'approve' && decision !== 'reject') {
-      throw new AgentError('invalid_arguments', `未知的确认决议: ${String(decision)}`)
-    }
-    this.#pendingGates.delete(agentRunId)
-    if (decision === 'reject') {
-      pending.resolve('reject')
-      this.#cancelRecord(record, 'agents.run.cancel')
-      return this.#snapshotWithQueue(record)
-    }
-    pending.resolve('approve')
-    return this.#snapshotWithQueue(record)
-  }
-
-  async resume(userId: string, agentRunId: string): Promise<AgentRunSnapshot> {
-    if (this.#disposing) throw new AgentError('execution_failed', '桌面正在退出')
-    this.#owned(userId, agentRunId)
-    throw new AgentError('invalid_arguments', '自主循环运行不支持按静态步骤续跑')
   }
 
   /** 账号切换 / 登出：取消该用户全部在途运行（action `account.change`）。 */
   cancelOwner(userId: string): void {
     for (const record of [...this.#runs.values()]) {
-      if (record.userId !== userId || !isLive(record.snapshot.status)) continue
+      if (record.userId !== userId || !isActive(record.snapshot.status)) continue
       this.#cancelRecord(record, 'account.change')
     }
   }
@@ -280,7 +237,7 @@ export class RunScheduler implements RunSchedulerService {
   async dispose(): Promise<void> {
     this.#disposing = true
     for (const record of [...this.#runs.values()]) {
-      if (isLive(record.snapshot.status)) this.#cancelRecord(record, 'app.quit')
+      if (isActive(record.snapshot.status)) this.#cancelRecord(record, 'app.quit')
     }
   }
 
@@ -300,7 +257,7 @@ export class RunScheduler implements RunSchedulerService {
   }
 
   // ------------------------------------------------------------------
-  // 内部：归属 / 队列 / 占用 / 取消 / 确认门 / 启动
+  // 内部：归属 / 队列 / 占用 / 取消 / 启动
 
   #owned(userId: string, agentRunId: string): AgentRunRecord {
     const record = this.#runs.get(agentRunId)
@@ -309,13 +266,13 @@ export class RunScheduler implements RunSchedulerService {
     return record
   }
 
-  /** 该账号已占用的并发槽数（`#starting` 瞬态 + running/awaiting-confirmation）。 */
+  /** 该账号已占用的并发槽数（`running` + `#starting` 瞬态）。 */
   #occupiedCount(userId: string): number {
     let count = 0
     for (const record of this.#runs.values()) {
       if (record.userId !== userId) continue
       if (this.#starting.has(record.snapshot.agentRunId)) count += 1
-      else if (record.snapshot.status === 'running' || record.snapshot.status === 'awaiting-confirmation') count += 1
+      else if (record.snapshot.status === 'running') count += 1
     }
     return count
   }
@@ -405,12 +362,10 @@ export class RunScheduler implements RunSchedulerService {
 
   async #run(record: AgentRunRecord, preset: AgentPreset): Promise<void> {
     try {
-      await this.#deps.runner.execute(record, preset, {
-        awaitGate: (step) => this.#awaitGate(record, step),
-      })
+      await this.#deps.runner.execute(record, preset)
     } catch (error) {
       // 执行体自身已兜底；此处防执行体异常导致槽位永不释放。
-      if (isLive(record.snapshot.status)) {
+      if (isActive(record.snapshot.status)) {
         record.snapshot.status = 'failed'
         record.snapshot.error = {
           code: error instanceof AgentError ? error.code : 'execution_failed',
@@ -428,15 +383,10 @@ export class RunScheduler implements RunSchedulerService {
   }
 
   #cancelRecord(record: AgentRunRecord, action: string): void {
-    // 1101a：先摘掉等待中的确认门，abort 监听因表已删而 no-op；决议在 abort 后显式补发，
-    // 否则确认门的 promise 永不 settle，执行体收不了尾也拉不起排队的运行。
-    const pending = this.#pendingGates.get(record.snapshot.agentRunId)
-    this.#pendingGates.delete(record.snapshot.agentRunId)
     record.snapshot.status = 'cancelled'
     this.#starting.delete(record.snapshot.agentRunId)
     this.#dequeue(record.snapshot.agentRunId)
     record.controller.abort()
-    pending?.resolve('reject')
     for (const step of record.snapshot.steps) {
       if (isActive(step.status)) step.status = 'cancelled'
     }
@@ -448,46 +398,6 @@ export class RunScheduler implements RunSchedulerService {
       agentRunId: record.snapshot.agentRunId,
       status: 'cancelled',
     })
-  }
-
-  /**
-   * 1101a：确认门挂起——运行状态转 `awaiting-confirmation`（仍占并发槽），
-   * 解挂决议只由 `confirm` 或取消路径（`#cancelRecord` 补发 reject）给出。
-   * 放行后把状态写回 `running` 并持久化。
-   */
-  async #awaitGate(record: AgentRunRecord, _step: AgentStepSnapshot): Promise<GateDecision> {
-    // 1101a 返工：取消若与进入确认门竞态（analyze/dispatch 的 await 之后），已 cancelled/aborted 的
-    // 运行不得被改写成 awaiting-confirmation，也不再 persist；直接按拒绝收口，由执行体 catch 收尾。
-    if (isCancelledRun(record)) {
-      this.#pendingGates.delete(record.snapshot.agentRunId)
-      return 'reject'
-    }
-
-    record.snapshot.status = 'awaiting-confirmation'
-    delete record.snapshot.queuePosition
-    const gate = new Promise<GateDecision>((resolve) => {
-      const entry = { resolve }
-      this.#pendingGates.set(record.snapshot.agentRunId, entry)
-      const onAbort = () => {
-        if (this.#pendingGates.get(record.snapshot.agentRunId) !== entry) return
-        this.#pendingGates.delete(record.snapshot.agentRunId)
-        resolve('reject')
-      }
-      if (record.controller.signal.aborted) {
-        onAbort()
-        return
-      }
-      record.controller.signal.addEventListener('abort', onAbort, { once: true })
-    })
-    await this.#persistSnapshot(record)
-    const decision = await gate
-    if (decision === 'approve') {
-      // 放行与取消竞态：等门醒来前运行已被取消时，不得把 cancelled 覆写回 running
-      if (isCancelledRun(record)) return 'reject'
-      record.snapshot.status = 'running'
-      await this.#persistSnapshot(record)
-    }
-    return decision
   }
 
   async #persistSnapshot(record: AgentRunRecord): Promise<void> {

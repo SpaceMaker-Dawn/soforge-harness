@@ -2378,7 +2378,8 @@ export class WorkspaceDb {
   }
 
   /**
-   * 1093 I-04：启动对账。本库内所有非终态运行（queued/running/awaiting-confirmation）
+   * 1093 I-04：启动对账。本库内所有非终态运行（queued/running；1131 R-02／R-06 起 awaiting-confirmation
+   * 随 free-create 链退场，不再有新行写入该态）
    * 一律标成 `interrupted` 并保留 outputs；用户主动取消仍由运行期写 `cancelled`。
    * 无 schema 变更，返回被对账的行数。
    */
@@ -2386,7 +2387,7 @@ export class WorkspaceDb {
     const result = this.db
       .prepare(
         `UPDATE agent_runs SET status = 'interrupted', updated_at = ?
-         WHERE status IN ('queued', 'running', 'awaiting-confirmation')`,
+         WHERE status IN ('queued', 'running')`,
       )
       .run(Date.now())
     if (Number(result.changes) > 0) this.persist()

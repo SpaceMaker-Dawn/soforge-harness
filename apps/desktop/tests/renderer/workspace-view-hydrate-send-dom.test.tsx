@@ -1462,3 +1462,67 @@ test.skipIf(builtCss === null)(
     ).toBeLessThan(css.indexOf(DEGRADED_ID_RULE))
   },
 )
+
+/**
+ * 1131 E2（item 3）：`WorkspaceAgentMessageDoc.gateHint` 的字段声明已删，但历史归档里仍可能带这枚残值
+ * （桌面存档是整篇 JSON，宿主不按列重建）。本臂拿一枚**带残值**的存档跑真水合，钉住「不回读」：
+ * 残字面既不进卡片也不进界面任何一处。两枚正向在场断言（智能体名、步骤标题）是本臂的非空锁——
+ * 没有它们，「读不到残值」会因为「整张卡根本没渲染」而空转成假绿。
+ */
+const RESIDUE_GATE_HINT = '残值确认门文案-历史归档'
+const RESIDUE_STEP_TITLE = '残值卡步骤标题'
+
+test('1131 E2：历史存档里的确认门残值不回读，卡片其余字段照旧成型', async () => {
+  stub.docs = [
+    {
+      schemaVersion: 1,
+      id: 'sess-residue',
+      userId: USER_ID,
+      workspaceId: WS_ID,
+      skill: 't2i',
+      title: '残值会话',
+      cover: null,
+      imageCount: 0,
+      messages: [
+        {
+          kind: 'agent',
+          id: 'msg-agent-residue',
+          time: '20:02',
+          agentRunId: 'run-residue',
+          presetId: AGENT_ID,
+          agentName: '残值员',
+          input: '写一章',
+          status: 'succeeded',
+          steps: [{ key: 'k-1', kind: 'llm', title: RESIDUE_STEP_TITLE, status: 'succeeded' }],
+          images: [],
+          // 盘上历史残值：类型声明已删，旧归档仍可能带它
+          gateHint: RESIDUE_GATE_HINT,
+        },
+      ],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      revision: 1,
+      deletedAt: null,
+      sync: { state: 'local', lastSyncedAt: null, remoteRevision: null },
+    },
+  ]
+  await signIn()
+  mountView()
+  const sessionRow = await waitFor(() => {
+    const node = document.querySelector('.ws-session')
+    expect(node, '水合没列出带 agent 消息的会话，残值判据无从谈起').toBeTruthy()
+    return node as HTMLElement
+  })
+  await userEvent.click(sessionRow)
+  const card = await waitFor(() => {
+    const node = document.querySelector<HTMLElement>('.agent-card')
+    expect(node, '水合没出智能体卡片 = 存档读取腿没跑到，本臂退化为空转').toBeTruthy()
+    return node
+  })
+  // 正向在场：同一条 doc 里的串确实会走进 DOM，缺席断言才有意义
+  expect(card.textContent, '卡片没出智能体名 = 水合只出了空壳').toContain('残值员')
+  expect(card.textContent).toContain(RESIDUE_STEP_TITLE)
+  // 退场断言：字段声明删除后，盘上残值既不渲染也不留在界面别处
+  expect(card.textContent, '卡片把已退场的确认门残值又渲染出来了').not.toContain(RESIDUE_GATE_HINT)
+  expect(document.body.textContent, '残值字面出现在界面某处 = 水合仍在回读该键').not.toContain(RESIDUE_GATE_HINT)
+})

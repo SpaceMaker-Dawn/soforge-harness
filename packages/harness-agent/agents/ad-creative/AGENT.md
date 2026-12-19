@@ -113,7 +113,7 @@ steps:
 - `capabilities` 只有 `llm.complete`（无技能步）。
 - 本角色没有成员集可声明：三员同级／五员硬禁这套口径随 1117 I-02 退场。
 - 1117 I-02／I-03：本角色不声明调起集合，宿主侧的调起与「越集拒止」判据面也随轴一并退场。
-- 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `forms`／`sessionShape` 投影，未新增骨架工厂。
+- 1107 属数据扩展：复用 `createOrchestrationPreset` 骨架与 `forms`／`sessionShape` 投影，未新增骨架工厂。〔该句只描述 1107 当时的落点：`forms` 随 1114 D-01、`sessionShape` 随 1131 批 `R-06` 先后整面除轴，两句均不对工作树现态成立〕
 
 ## 10. 不在本文件定义
 

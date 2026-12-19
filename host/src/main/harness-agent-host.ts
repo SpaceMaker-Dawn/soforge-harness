@@ -275,12 +275,19 @@ export function createAgentGateway(
     }
   }
 
-  /** 规划中/待评审：图像生成类工具一律经管道以 `deny` 拒绝（失败在事件谱上可见）。 */
-  const planReadOnly = (options: InvokeRuntimeOptions): InvokeRuntimeOptions => {
+  /**
+   * 规划中/待评审：图像生成类工具一律经管道以 `deny` 拒绝（失败在事件谱上可见）。
+   *
+   * 1131 R-03：一次长任务＝一个预设的一次运行，声明 `longTask` 的运行在提交计划后还要继续执行交付
+   * 单元，故「待评审（review）」对这类运行不构成只读相位——它的人工把关点是单元边界的确认门（`ask`），
+   * 不是计划评审。规划中（planning）与未声明 `longTask` 的运行一律照旧：红线 R-07 既不扩大也不缩小。
+   */
+  const planReadOnly = (options: InvokeRuntimeOptions, longTaskRun = false): InvokeRuntimeOptions => {
     const userId = auth.currentUserId()
     if (!userId || !options.sessionId) return options
     const phase = sessionPlanPhaseOf(deps.db.projectSession(userId, options.sessionId).plan)
     if (phase !== 'planning' && phase !== 'review') return options
+    if (phase === 'review' && longTaskRun) return options
     return { ...options, policyOverride: 'deny', policyReason: PLAN_READ_ONLY_REASON }
   }
 
@@ -373,11 +380,17 @@ export function createAgentGateway(
         const ledgerRunId = token.agentRunId ?? token.sessionId
         const artifacts = ledgerArtifactsOf(userId, token.sessionId, ledgerRunId)
         if (artifactPath) artifacts.set(key, artifactPath)
+        // 1131 R-05：`progressMode === 'off'` 在调用边界收口事件写入——不写 `unit`／`progress` 会话事件
+        // （投影因此不新增进度面），台账镜像照写（续跑与产物核验不受影响）。产物存在性预检在上游，与档位
+        // 无关：off 不是「不核验」，回执也不再报投影里的 done/total（off 档那份计数是恒 0 的假数）。
+        const eventsSuppressed = token.longTaskProgressMode === 'off'
         try {
-          deps.db.appendSessionEvents(userId, token.sessionId, [
-            { kind: 'unit', payload: { key, status: args.status, ...(title ? { title } : {}), ...(conclusion ? { conclusion } : {}) } },
-            { kind: 'progress', payload: args.status === 'running' ? { currentKey: key } : {} },
-          ])
+          if (!eventsSuppressed) {
+            deps.db.appendSessionEvents(userId, token.sessionId, [
+              { kind: 'unit', payload: { key, status: args.status, ...(title ? { title } : {}), ...(conclusion ? { conclusion } : {}) } },
+              { kind: 'progress', payload: args.status === 'running' ? { currentKey: key } : {} },
+            ])
+          }
           // 事件写入后镜像到本运行台账（同 key 去重、保留既有 artifactPath，原子替换）。
           writeLedgerOfProjection(userId, token.sessionId, ledgerRunId, artifacts)
           const state = deps.db.projectSession(userId, token.sessionId).longTask
@@ -386,7 +399,9 @@ export function createAgentGateway(
             wait: async () => ({
               status: 'succeeded',
               images: [],
-              content: `已回报交付单元 ${key}（${args.status}）：${state.done}/${state.total}`,
+              content: eventsSuppressed
+                ? `已回报交付单元 ${key}（${args.status}）：progressMode=off，未写 unit/progress 会话事件（台账仍记，续跑不受影响）`
+                : `已回报交付单元 ${key}（${args.status}）：${state.done}/${state.total}`,
             }),
           }
         } catch (error) {
@@ -458,7 +473,8 @@ export function createAgentGateway(
           // `[x]` 已完成→done，`[ ]` 待做→pending；进度事件把当前单元指向第一个未完成项（无则省略 currentKey）。
           if (token.unitTracking === true) {
             const todos = projection.todo.items
-            if (todos.length > 0) {
+            // 1131 R-05：`progressMode=off` 不播种 `unit`／`progress` 事件（下方台账镜像照写，续跑不受影响）。
+            if (todos.length > 0 && token.longTaskProgressMode !== 'off') {
               const unitEvents: SessionEventInput[] = todos.map((todo) => ({
                 kind: 'unit',
                 payload: { key: todo.key, title: todo.title, status: todo.done ? 'done' : 'pending' },
@@ -528,14 +544,15 @@ export function createAgentGateway(
       }
       // 1114 I-09：章节写盘是模型可见的**副作用**工具，同样只从 `HarnessRuntime` 的管道入口进
       // （`write_article` 声明 `ask` ⇒ 每枚文件一次显式确认；拒绝/取消不产生文件）。
-      // 与图像工具一样过 `planReadOnly`：规划态与待评审相位禁止落盘（R-07 压过任何档位），
+      // 与图像工具一样过 `planReadOnly`：规划态禁止落盘，待评审相位对未声明 `longTask` 的运行同样禁止
+      //（1131 R-03 起长任务运行提交计划后继续执行单元，见 `planReadOnly` 注释）。
       // 于是「先把骨架想清楚再落稿」在调用边界成立，而不是靠提示词自觉。
       if (name === WORKSPACE_WRITE_TOOL_ID) {
         const options = planReadOnly({
           ...(token.sessionId ? { sessionId: token.sessionId } : {}),
           ...(token.agentRunId ? { agentRunId: token.agentRunId } : {}),
           ...(token.policyOverride ? { policyOverride: token.policyOverride, policyReason: token.policyReason } : {}),
-        })
+        }, token.unitTracking === true)
         const written = await runtime.writeWorkspaceArticle(args, {
           client: 'agent',
           signal: token.signal,
@@ -572,8 +589,8 @@ export function createAgentGateway(
         token.signal,
         planReadOnly({
           ...(token.sessionId ? { sessionId: token.sessionId } : {}),
-          ...(token.agentRunId ? { agentRunId: token.agentRunId } : {}), ...(token.policyOverride ? { policyOverride: token.policyOverride, policyReason: token.policyReason } : {}), // 1097 L2-②：档位解析出的策略；规划态紧随其后被 planReadOnly 改写成 deny（R-07 压过任何档位）
-        }),
+          ...(token.agentRunId ? { agentRunId: token.agentRunId } : {}), ...(token.policyOverride ? { policyOverride: token.policyOverride, policyReason: token.policyReason } : {}), // 1097 L2-②：档位解析出的策略；规划态紧随其后被 planReadOnly 改写成 deny（R-07 压过任何档位；1131 R-03 长任务运行的待评审相位除外）
+        }, token.unitTracking === true),
       )
     },
 
@@ -744,8 +761,8 @@ async function invokeRuntime(
 }
 
 function isActiveStatus(status: string): boolean {
-  // 等待人工确认仍属在途：不能提前判为 settled（否则步骤快照缓冲与通知都会提前结束）
-  return status === 'queued' || status === 'running' || status === 'awaiting-confirmation'
+  // 1131 R-02／R-06：`awaiting-confirmation` 随 free-create 链退场，在途口径回到 queued／running 两值
+  return status === 'queued' || status === 'running'
 }
 
 /** 预设来源包装：把常量预设暴露给注册表 */
@@ -757,7 +774,7 @@ function presetSource(presets: readonly AgentPreset[]): { list(): AgentPreset[] 
  * 1090 I-03：内置智能体表不再逐条手写「表键 → 预设」的八行映射，改由编译期清单
  * `AGENT_PRESET_MANIFEST`（`@soforge/harness-agent/presets`）展开——一个智能体一个预设贡献插件，
  * 表键即 `pluginId`（与 `descriptor.presetId` 同值，等式由 `npm run check:ai` 断言）。
- * 新增智能体只改清单；`agent-runtime` 表键是运行时插件、不属这 15 条，保持手写。
+ * 新增智能体只改清单；`agent-runtime` 表键是运行时插件、不在该清单展开的预设贡献插件之列，保持手写。
  */
 
 export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable {
@@ -780,7 +797,7 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
             longTaskLedger ? { ...deps, longTaskLedger } : deps,
             // 1076b：会话模型解析面（与 `ctx.llm` 同源，`llm-gateway` 同一次 apply 里 provide）。
             // 上面的 `inject` 必须声明 `'models'`：cordis 未声明即不注入，漏声明不是「取到 undefined 走全局」，
-            // 而是整枚插件 `plugin_failed: agent-runtime` 并连带 16 枚 agent-* PENDING（POOL-1；1107 增 3 员后复算：`HARNESS_BUNDLES.agents` 组 = agent-runtime + 15 份预设）。
+            // 而是整枚插件 `plugin_failed: agent-runtime` 并连带清单同集的全部 `agent-*` 预设插件 PENDING（POOL-1；`HARNESS_BUNDLES.agents` 组 = `agent-runtime` ＋ `AGENT_PRESET_MANIFEST` 展开的预设贡献插件，枚数以清单现读为准）。
             // 装配锁：host/tests/main/harness-plugin-cascade.test.ts（真内核 state==ACTIVE）+ 仓根 npm run smoke:desktop。
             ctx.models,
           )

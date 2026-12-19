@@ -47,8 +47,6 @@ export interface PendingPromptDraft {
    * 缺省表示本轮没有任何尺寸信号，`request` 里的会话比例与技能默认原样生效。
    */
   size?: InstructionSizePlan
-  /** 1101a I-04：自由创作链的关联运行号（非空才写）；草稿由分析步建议卡回填 */
-  agentRunId?: string
   /** 提交时的参数快照；确认生成时不再读取输入框 */
   request: GenerationRequest
   /**
@@ -179,26 +177,10 @@ function applyDraftSize(draft: PendingPromptDraft): GenerationRequest {
 }
 
 /**
- * 1101a I-04：反向提示词合并（建议卡回填草稿用）。
- * 建议值空 → 保留基础值；否则两侧按 `[，,、;；]+` 拆分、去空白、小写去重
- * （先 base 后 suggested、保留首次出现的原文形），以 `，` 连接。
+ * 1131 E2：原 `mergeDraftNegative`（1101a I-04 建议卡反向合并腿）随该链退场整面删除——
+ * 全仓现读只有本定义与 `tests/renderer/draft-quote.test.ts` 的用例引用，无生产调用点；
+ * 反向的现值改由 composer 草稿卡 `organizeIntoDraft` 提交的 `negative` 字段单点决定。
  */
-export function mergeDraftNegative(base: string, suggested: string): string {
-  if (!suggested.trim()) return base.trim()
-  const tokens: string[] = []
-  const seen = new Set<string>()
-  for (const source of [base, suggested]) {
-    for (const part of source.split(/[，,、;；]+/)) {
-      const value = part.trim()
-      if (!value) continue
-      const key = value.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      tokens.push(value)
-    }
-  }
-  return tokens.join('，')
-}
 
 export interface QuotedPromptSegments {
   positive: string
@@ -294,7 +276,6 @@ export class PromptDraftStore {
     sessionId: string,
     request: GenerationRequest,
     chain: ComposerDispatchPlan,
-    agentRunId?: string,
   ): PendingPromptDraft {
     // 先校链再动状态：坏链必须「无副作用地」被拒（不占序号、不顶掉当前卡）
     const checked = assertDraftChain(chain)
@@ -311,7 +292,6 @@ export class PromptDraftStore {
       request,
       chain: checked,
       size: resolveSizePlan({ text: request.prompt, sessionRatio: request.ratio.ratio }) ?? undefined,
-      ...(agentRunId && agentRunId.trim() ? { agentRunId } : {}),
     }
     this.drafts.set(sessionId, draft)
     return draft
@@ -320,25 +300,6 @@ export class PromptDraftStore {
   get(sessionId: string | null | undefined): PendingPromptDraft | undefined {
     if (!sessionId) return undefined
     return this.drafts.get(sessionId)
-  }
-
-  /** 1101a I-04：按关联运行号找草稿（建议卡回填与终态收敛用） */
-  findByAgentRunId(agentRunId: string): PendingPromptDraft | undefined {
-    for (const draft of this.drafts.values()) {
-      if (draft.agentRunId === agentRunId) return draft
-    }
-    return undefined
-  }
-
-  /**
-   * 1101a 返工：把草稿从关联运行脱钩（关联运行已终态，卡面保留但运行号失效）。
-   * 只清 `agentRunId`，不动状态与序号；命中并清除返回 true。
-   */
-  detachAgentRun(sessionId: string, seq: number): boolean {
-    const draft = this.drafts.get(sessionId)
-    if (!draft || draft.seq !== seq || !draft.agentRunId) return false
-    delete draft.agentRunId
-    return true
   }
 
   /** 只接受当前序号且仍在整理中的结果；过期响应返回 false，不改动新草稿。 */
@@ -378,9 +339,6 @@ export class PromptDraftStore {
       })
       if (sized) draft.size = sized
     }
-    // 1101a 返工：规则降级卡不归宿主确认门管（confirmGate 会报「没有等待中的确认步骤」），
-    // 成型即脱钩运行号，让「开始生成」走直调链；模型建议卡仍保留运行号交给确认门放行。
-    if (result.origin === 'rule') delete draft.agentRunId
     return true
   }
 

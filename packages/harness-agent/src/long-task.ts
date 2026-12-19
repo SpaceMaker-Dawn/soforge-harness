@@ -26,7 +26,11 @@ export const MAX_LONG_TASK_TURNS = 500
 /** 单元体量的防御性上界。 */
 export const MAX_LONG_TASK_UNIT_CHARS = 200_000
 
-export const AGENT_LONG_TASK_PROGRESS_MODES: readonly AgentLongTaskProgressMode[] = ['off', 'step', 'unit']
+/**
+ * 1131 R-05：闭集由三值收窄为 `off | unit`（`step` 与 `unit` 行为逐字相同＝死档，整面退场，
+ * 不留别名、不做双读）。`off` 自此在调用边界生效，不再只是一句提示词。
+ */
+export const AGENT_LONG_TASK_PROGRESS_MODES: readonly AgentLongTaskProgressMode[] = ['off', 'unit']
 /** 启动前预算估算的退化原因闭集（与协议 `LongTaskEstimateDegradedReason` 同集，单测锁等值）。 */
 export const LONG_TASK_ESTIMATE_DEGRADED_REASONS = [
   'no-long-task',
@@ -183,10 +187,9 @@ export function longTaskRulesOf(
   }
   if (options.unitReporting) {
     const progressLine = policy.progressMode === 'off'
-      ? '- 进度回喂：本预设关闭进度事件推送，但仍须按上一条在每次交付后给出文件名与一句话摘要。'
-      : policy.progressMode === 'step'
-        ? '- 进度回喂：每个步骤与交付单元边界都回报「已完成／总数 + 当前单元 key」。'
-        : '- 进度回喂：每完成一个交付单元回报一次「已完成／总数 + 当前单元 key」。'
+      ? '- 进度回喂：本预设 progressMode=off，已关闭进度事件推送（系统不落 unit／progress 会话事件，进度投影不新增），'
+      + '但仍须按上一条在每次交付后给出文件名与一句话摘要，并照旧调用 report_unit 收口单元边界——确认门按单元边界判定，与进度档位无关。'
+      : '- 进度回喂：每完成一个交付单元回报一次「已完成／总数 + 当前单元 key」。'
     lines.push(progressLine)
     lines.push(
       '- 确认门纪律：确认只能落在交付单元开始前或完成后，不得在单元执行中插入确认；write_article／图像工具的逐次确认按单元完成边界处理，同一单元完成后最多确认一次，先 report_unit(done) 收口再做下一单元。',

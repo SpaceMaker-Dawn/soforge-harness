@@ -423,7 +423,6 @@ describe('1101a I-05：直通发送（挂载态）', () => {
         version: '1',
         capabilities: ['image'],
         available: true,
-        sessionShape: 'free-create',
       },
     ]
     // 1114 D-01：`mode` 位随形态轴退场——写侧只落 `{presetId, source}`（多传键会被丢弃，见 agent-context-prefs 用例）
@@ -560,7 +559,6 @@ describe('1101a AC-07：直通槽五类失效', () => {
         version: '1',
         capabilities: ['image'],
         available: true,
-        sessionShape: 'free-create',
       },
       {
         presetId: 'agent-ecommerce',
@@ -568,7 +566,6 @@ describe('1101a AC-07：直通槽五类失效', () => {
         version: '1',
         capabilities: ['image'],
         available: true,
-        sessionShape: 'free-create',
       },
     ]
     stub.docs = [makeEmptySessionDoc()]
@@ -673,7 +670,6 @@ describe('1101a AC-07：空正向直通（智能体在座）不入智能体空�
         version: '1',
         capabilities: ['image'],
         available: true,
-        sessionShape: 'free-create',
       },
     ]
     // 1114 D-01：`mode` 位随形态轴退场——写侧只落 `{presetId, source}`（多传键会被丢弃，见 agent-context-prefs 用例）

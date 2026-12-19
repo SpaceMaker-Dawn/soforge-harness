@@ -6081,13 +6081,6 @@ body:has(.so-drawer-overlay) .so-select__menu {
   line-height: 1.6;
 }
 
-.agent-preset-meta {
-  color: var(--muted-2);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.7;
-}
-
 /* HEAD 侧 `.settings-badge` 只有 `is-accent`（描边）与 `is-muted`（虚线），无实心档；
    实心档是「本工作区默认」的唯一非色相状态位，故在此新建（特异性 0,2,0 且晚于基类）。 */
 .agent-preset-badge.is-default {

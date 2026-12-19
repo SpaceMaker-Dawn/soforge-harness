@@ -48,11 +48,6 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
 
   handle(IPC.agentsRunGet, (_event, agentRunId) => services.runs().get(currentUserId(), String(agentRunId)))
   handle(IPC.agentsRunCancel, (_event, agentRunId) => services.runs().cancel(currentUserId(), String(agentRunId)))
-  handle(IPC.agentsRunConfirm, (_event, agentRunId, decision) => {
-    if (decision !== 'approve' && decision !== 'reject') throw new Error('确认决策不合法')
-    return services.runs().confirm(currentUserId(), String(agentRunId), decision)
-  })
-  handle(IPC.agentsRunResume, (_event, agentRunId) => services.runs().resume(currentUserId(), String(agentRunId)))
   // 1127（1119 B2-T1）：limits 只读投影；通道不迁 agents:runs-list（历史仍走 db.listAgentRuns）。
   handle(IPC.agentsRunLimits, () => services.runs().limits())
   handle(IPC.agentsBudgetEstimate, (_event, params) => {

@@ -36,7 +36,6 @@ id: agent-custom
 name: 自定义智能体
 description: 测试专项预设
 version: 1.2.0
-sessionShape: plan
 payloadRequired: true
 carrier: dedicated
 skills: [t2i, edit]
@@ -95,7 +94,6 @@ test('frontmatter 闭集与 longTask 读取：块/流式写法生效；未知键
     progressMode: 'unit',
   })
   assert.equal(parsed.frontmatter.id, 'agent-custom')
-  assert.equal(parsed.frontmatter.sessionShape, 'plan')
   assert.equal(parsed.frontmatter.payloadRequired, true)
   assert.deepEqual(parsed.frontmatter.skills, ['t2i', 'edit'])
   assert.deepEqual(parsed.frontmatter.tools, ['write_article', 'image.t2i'])
@@ -129,10 +127,10 @@ test('frontmatter 闭集与 longTask 读取：块/流式写法生效；未知键
     () => parsePresetMarkdown('---\nkind: agent\nid: agent-x\nname: x\ndescription: y\nskills: [BadSkill]\n---\n'),
     /skills 条目不合法/,
   )
-  // 1126：目录包不得再声明 sessionShape=free-create（休眠链无在册预设命中），整包无效
+  // 1131 R-06：`sessionShape` 键随 free-create 链整面除名——声明它的包按未知 frontmatter 键整包拒收
   assert.throws(
     () => parsePresetMarkdown('---\nkind: agent\nid: agent-x\nname: x\ndescription: y\nsessionShape: free-create\n---\n'),
-    /sessionShape 必须是 plan/,
+    /未知 frontmatter 键 sessionShape/,
   )
   assert.throws(() => parsePresetMarkdown('---\nkind: agent\nid: agent-x\nname: x\ndescription: y\n  stray: 1\n---\n'), /不得缩进/)
 })
@@ -211,7 +209,7 @@ test('缺省仅内置预设启用；根/包显式启用后目录包进入 preset
   const preset = provider.presets().find((item) => item.descriptor.presetId === 'agent-custom')
   assert.ok(preset)
   assert.deepEqual(preset?.descriptor.longTask, view.longTask)
-  assert.equal(preset?.descriptor.sessionShape, 'plan')
+  assert.equal('sessionShape' in (preset?.descriptor ?? {}), false, '描述符不应再带 sessionShape 键')
   assert.equal(preset?.descriptor.payloadRequired, true)
   assert.deepEqual(preset?.descriptor.toolWhitelist, ['write_article', 'image.t2i'])
   assert.deepEqual(preset?.descriptor.skillScope, ['t2i', 'edit'])
@@ -277,7 +275,7 @@ test('坏包与非法 longTask：整包不可用、unavailableReason 呈现、�
   const roots = { project: join(base, 'project'), custom: join(base, 'custom'), user: join(base, 'user') }
   writePackage(roots.project, 'agent-bad-longtask', 'kind: agent\nid: agent-bad-longtask\nname: 坏长任务\ndescription: maxTurns 越界\nlongTask:\n  maxTurns: 0')
   writePackage(roots.project, 'agent-unknown-key', 'kind: agent\nid: agent-unknown-key\nname: 未知键\ndescription: x\nextra: 1')
-  writePackage(roots.project, 'agent-bad-shape', 'kind: agent\nid: agent-bad-shape\nname: 坏会话链\ndescription: free-create 已休眠\nsessionShape: free-create')
+  writePackage(roots.project, 'agent-bad-shape', 'kind: agent\nid: agent-bad-shape\nname: 坏会话链\ndescription: 已除名的会话链键\nsessionShape: plan')
   const provider = providerOf({ roots, builtins: [builtinPreset()] })
   provider.setRootEnabled('project', true)
 
@@ -294,11 +292,11 @@ test('坏包与非法 longTask：整包不可用、unavailableReason 呈现、�
   const unknown = provider.descriptors().find((item) => item.presetId === 'agent-unknown-key')
   assert.ok(unknown?.unavailableReason && /未知 frontmatter 键/.test(unknown.unavailableReason))
 
-  // 1126 负向例：目录包声明 sessionShape=free-create → 整包无效（不进在册集合）
+  // 1131 R-06 负向例：目录包声明已除名的 sessionShape 键 → 整包无效（不进在册集合）
   const badShape = provider.list().find((view) => view.id === 'agent-bad-shape')!
   assert.equal(badShape.enabled, false)
-  assert.match(badShape.error ?? '', /sessionShape 必须是 plan/)
-  assert.match(badShape.unavailableReason ?? '', /sessionShape 必须是 plan/)
+  assert.match(badShape.error ?? '', /未知 frontmatter 键/)
+  assert.match(badShape.unavailableReason ?? '', /未知 frontmatter 键/)
   assert.equal(provider.presets().some((preset) => preset.descriptor.presetId === 'agent-bad-shape'), false)
 
   const log = provider.reconcileLog()
@@ -306,7 +304,7 @@ test('坏包与非法 longTask：整包不可用、unavailableReason 呈现、�
   assert.ok(log.some((line) => /root project=.*enabled=true packages=3/.test(line)))
   assert.ok(log.some((line) => /project:agent-bad-longtask unavailable: .*longTask 声明不合法/.test(line)))
   assert.ok(log.some((line) => /project:agent-unknown-key unavailable: .*未知 frontmatter 键/.test(line)))
-  assert.ok(log.some((line) => /project:agent-bad-shape unavailable: .*sessionShape 必须是 plan/.test(line)))
+  assert.ok(log.some((line) => /project:agent-bad-shape unavailable: .*未知 frontmatter 键/.test(line)))
 })
 
 test('根安全：根不得取 process.cwd() 或相对路径；project 根不可改；custom/user 可改绝对路径', () => {

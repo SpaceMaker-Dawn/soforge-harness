@@ -2,10 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import type { AgentRunInput } from '@soforge/harness-protocol'
-import { AgentExecutor, isActive, renderTemplate, resolvePath } from '../src/executor.ts'
+import { AgentExecutor, buildOutputs, isActive, renderTemplate, resolvePath } from '../src/executor.ts'
 import { AgentRegistry } from '../src/registry.ts'
 import { RunScheduler } from '../src/run-scheduler.ts'
-import { AgentError, type AgentGateway, type AgentPreset } from '../src/preset.ts'
+import { AgentError, type AgentGateway, type AgentPreset, type AgentRunRecord } from '../src/preset.ts'
 import { schedulerOf } from './run-runtime.ts'
 
 /**
@@ -134,7 +134,7 @@ test('回归：两枚文本位各自都能起运行，且描述符不带形态�
  * 不得再出现声明表／元组／`input.mode` 三类标识符（否则「定义了但没挂上」会以旧字面残留的形式复现）。
  */
 test('形态轴符号退场锁：包源码内不再有声明表、协议元组或 input.mode', () => {
-  const files = ['executor.ts', 'loop.ts', 'preset.ts', 'identity.ts', 'identity-runtime.ts', 'free-create-chain.ts', 'run-scheduler.ts']
+  const files = ['executor.ts', 'loop.ts', 'preset.ts', 'identity.ts', 'run-scheduler.ts']
   const offenders = files
     .filter((name) =>
       /AGENT_RUN_MODES|AgentRunInputMode|agentRunModeSpecOf|AGENT_RUN_MODE_SPECS|agentRunModeTableProblem|input\.mode\b/.test(
@@ -213,25 +213,9 @@ test('取消排队中的运行会出队且不执行', async () => {
   await executor.cancel(USER, first.agentRunId)
 })
 
-test('确认门与续跑入口：自主循环没有静态步骤，两者一律按参数非法拒绝', async () => {
-  const { gateway } = makeGateway()
-  const executor = executorOf(gateway)
-  const run = executor.submit({ presetId: 'agent-test', input: {instruction: 'x' } }, 'desktop')
-  await waitFor(() => executor.get(USER, run.agentRunId).status === 'succeeded', '运行完成')
-  await assert.rejects(
-    () => executor.confirm(USER, run.agentRunId, 'approve'),
-    (error: unknown) => error instanceof AgentError && error.code === 'invalid_arguments',
-  )
-  await assert.rejects(
-    () => executor.resume(USER, run.agentRunId),
-    (error: unknown) => error instanceof AgentError && error.code === 'invalid_arguments',
-  )
-})
-
 test('isActive 只认排队与运行中', () => {
   assert.equal(isActive('queued'), true)
   assert.equal(isActive('running'), true)
-  assert.equal(isActive('awaiting-confirmation'), false)
   assert.equal(isActive('succeeded'), false)
   assert.equal(isActive('failed'), false)
   assert.equal(isActive('cancelled'), false)
@@ -309,7 +293,6 @@ test('1127 I-10：携带历史归因键的运行被忽略，出参与持久化�
     '../src/run-scheduler.ts',
     '../src/executor.ts',
     '../src/loop.ts',
-    '../src/free-create-chain.ts',
     '../../harness-protocol/src/index.ts',
   ]) {
     const source = readFileSync(new URL(relative, import.meta.url), 'utf8')
@@ -317,4 +300,18 @@ test('1127 I-10：携带历史归因键的运行被忽略，出参与持久化�
   }
   const schedulerSource = readFileSync(new URL('../src/run-scheduler.ts', import.meta.url), 'utf8')
   assert.ok(schedulerSource.includes('params: { presetId: string; input: AgentRunInput }'))
+})
+
+/** 只喂 `buildOutputs` 实际读取的两个字段，其余记录形状按断言形制收窄。 */
+function recordWithSteps(steps: { output?: unknown }[]): AgentRunRecord {
+  return { input: { instruction: 'x' }, snapshot: { steps } } as unknown as AgentRunRecord
+}
+
+test('buildOutputs：structured 只认 info 子对象，平铺 parsed 不再回落（1131 R-06 退场锁）', () => {
+  // 改动前基线（本用例上一条绿灯）：无 info 时 structured 回落 {title:'平铺'}；删腿后为 null。
+  assert.equal(buildOutputs(recordWithSteps([{ output: { parsed: { title: '平铺' } } }])).structured, null)
+  assert.deepEqual(
+    buildOutputs(recordWithSteps([{ output: { parsed: { info: { name: '洛尘' } } } }])).structured,
+    { name: '洛尘' },
+  )
 })

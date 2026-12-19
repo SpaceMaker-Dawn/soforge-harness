@@ -116,7 +116,6 @@ interface WorkspaceComposerProps {
     presetId: string
     text: string
     source: AgentSeatSource
-    request?: GenerationRequest
   }) => void
   /** 1101a I-05：本轮是否处于直通态（「引用」回填后布防）——直通态不套自由提示词、不抢进智能体分支 */
   passThroughArmed?: boolean
@@ -862,8 +861,6 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
           text: agentText,
           // Q-08：来源随本轮记账（徽章面已随两腿退场，本值只剩会话记忆行读得出）
           source: seat.source,
-          // 1101a I-05：自由创作链建草稿用的请求快照（与直调分支同一组装函数）
-          request: buildRequest(agentText, ''),
         })
         return
       }
