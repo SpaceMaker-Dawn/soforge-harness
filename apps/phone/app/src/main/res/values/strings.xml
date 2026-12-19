@@ -19,6 +19,12 @@
   2026-12-18 起多一类例外：`home_end_switch_toast` 是**带占位的格式化串**，而 `ToastSpec` 只收
   `@StringRes`（`core/designsystem/component/ToastHost.kt` 的 `messageRes` + `args`），屏侧无法把动态
   内容做成裸串传下去，故这类 Toast 文案必须落在这里才有出处（F-1 落码时新增，见 README §5 行 17）。
+
+  同日 UI 重构批（README §5 行 19）新增 **`tab_mine`**：底部第 4 枚 tab 的显示标签由「设置」换成「我的」，
+  页面内容仍是现有设置页（`TabRoot.Settings` 的枚举名与路由未动）。上面对 tabbar 的取材说明描述的是
+  **原型**（`js/screens.js:26` 的字面确为「设置」），故不改；`tab_settings` 按工单要求保留，
+  现扫代码引用为 **0 处**（改名前唯一读点是 `navigation/TabRoots.kt` 的那一枚）——保留即是「宁可留一条
+  已登记的资源，也不在别的批次可能引用它时把它抽掉」，不是漏删。
 -->
 <resources>
     <string name="app_name">Soforge</string>
@@ -45,6 +51,8 @@
     <string name="tab_tasks">任务</string>
     <string name="tab_artifacts">产物</string>
     <string name="tab_settings">设置</string>
+    <!-- 第 4 枚 tab 的现用标签（README §5 行 19）：页面内容仍是设置页，只换显示标签与图标。 -->
+    <string name="tab_mine">我的</string>
     <string name="tab_create">新建</string>
     <string name="nav_aria">主导航</string>
     <string name="tab_create_aria">发起新任务</string>

@@ -26,10 +26,22 @@ private val Context.soforgePrefs: DataStore<Preferences> by preferencesDataStore
 /**
  * 偏好持久化（§4.8 / §9 Q-08）。
  *
- * **只持久化三键**：`theme` / `motion` / `end`——逐字对齐原型 `localStorage` 里
+ * **原型只持久化三键**：`theme` / `motion` / `end`——逐字对齐原型 `localStorage` 里
  * `soforge-mobile-prefs` 的键集（js/core.js 的 `savePrefs` 只写这三枚）。
- * 其余偏好（默认审批档、通知开关、额度提醒、当前工作区）**不落盘**，
+ * 其余偏好（默认审批档、通知开关、额度提醒）**不落盘**，
  * 这是「照抄原型」而非遗漏（§9 Q-08 拍板：接受原型的不完整，不在骨架期扩面）。
+ *
+ * 2026-12-19 跨端工作区批（1130 B1）加了**第 5 枚键** `workspaceId`：手机端「当前工作区＝手机目录」
+ * 必须是重启后仍在的事实，否则冷启动会落到池首枚、把上次的现场读成另一个目录（见 [setWorkspace]）。
+ *
+ * 2026-12-18 模型接入批在本存储加了**第 4 枚键** `modelApiKey`（登记在 README §5 行 22）：
+ * 用户手填的本机配置，冷启动回空串＝每次重填，故与三键同处落盘。三条口径：
+ * · 值**原样存本机** DataStore（应用私有目录），不加密、不外发——骨架没有可加密的传输面，
+ *   也不引入 EncryptedSharedPreferences（那属真实接入批，见工单「只存本地 SettingsStore」）；
+ * · 本文件的任何方法**都不读它去写日志**：本模块不导入日志类、全模块现扫无日志调用
+ *   （口径见 README §5 行 22），密钥链路只有
+ *   「DataStore ↔ [com.soforge.mobile.core.model.AppSettings] ↔ 设置页掩码输入」这一段；
+ * · 展示侧永不明文回显，见 `feature/settings` 的 `apiKeyStatusOf`（只给「已设置 · 末 4 位」）。
  *
  * 未知值一律经 `fromWire` 回落（`end` 缺省 `mobile`、`theme` 缺省 `dark`、`motion` 缺省 `normal`——
  * 三枚 wire 字面与原型逐字相同，见 [com.soforge.mobile.core.model.MotionMode] 的注），
@@ -48,7 +60,11 @@ class SettingsStore(
         AppSettings(
             theme = prefs[KEY_THEME]?.let { ThemeMode.fromWire(it) } ?: fallbackTheme,
             motion = MotionMode.fromWire(prefs[KEY_MOTION]),
-            end = EndKind.fromWire(prefs[KEY_END])
+            end = EndKind.fromWire(prefs[KEY_END]),
+            // 第 4 枚键：缺省空串＝未设置。这里**不打日志**，也不把它拼进任何可读串。
+            modelApiKey = prefs[KEY_MODEL_API_KEY].orEmpty(),
+            // 第 5 枚键（1130 B1）：缺省空串＝没存过，由 DemoRepository 落该端池首枚
+            workspaceId = prefs[KEY_WORKSPACE].orEmpty()
         )
     }
 
@@ -65,7 +81,24 @@ class SettingsStore(
         dataStore.edit { it[KEY_END] = end.wire }
     }
 
-    /** 重置演示：清三键回默认（对应原型的 `localStorage.removeItem(PREFS_KEY)`）。 */
+    /**
+     * 当前工作区落盘（1130 B1 的第 5 枚键，原型无）。
+     * 手机档存的是目录映射 id（`phone:<目录名>`），PC 档存候选池 id；
+     * 读回来越池时由 `DemoRepository.ensureWorkspaceInPool` 归位，本层不做池校验（它看不到池）。
+     */
+    suspend fun setWorkspace(id: String) {
+        dataStore.edit { it[KEY_WORKSPACE] = id }
+    }
+
+    /**
+     * 模型 API Key 落盘（2026-12-18 模型接入批）。空串即**写入空值**＝清除，
+     * 与 [clear] 的区别是它只动这一枚键。方法体不打印入参、不拼日志串（密钥红线）。
+     */
+    suspend fun setModelApiKey(value: String) {
+        dataStore.edit { it[KEY_MODEL_API_KEY] = value }
+    }
+
+    /** 重置演示：清全部键回默认，**含模型 API Key**（对应原型的 `localStorage.removeItem(PREFS_KEY)`）。 */
     suspend fun clear() {
         dataStore.edit { it.clear() }
     }
@@ -74,6 +107,12 @@ class SettingsStore(
         private val KEY_THEME = stringPreferencesKey("theme")
         private val KEY_MOTION = stringPreferencesKey("motion")
         private val KEY_END = stringPreferencesKey("end")
+
+        /** 第 4 枚键（原型无）。键名与 [com.soforge.mobile.core.model.AppSettings.modelApiKey] 同名同形制。 */
+        private val KEY_MODEL_API_KEY = stringPreferencesKey("modelApiKey")
+
+        /** 第 5 枚键（1130 B1，原型无）：当前工作区 id，键名同 `AppSettings.workspaceId`。 */
+        private val KEY_WORKSPACE = stringPreferencesKey("workspaceId")
 
         /** 对外的工厂：Application 侧只建一次（与原型单例 `PREFS` 同形）。 */
         fun from(context: Context): SettingsStore {

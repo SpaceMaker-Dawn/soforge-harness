@@ -1,15 +1,16 @@
 # SoForge Harness
 
 SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepSeek Harness（DSH）架构范式），
-所有预设 Agent 都支持 Agent Long Task Spec。**本期产品形态只有桌面端 `apps/desktop`**：
-一个 Cordis 内核＋可插拔能力包＋宿主层＋瘦客户端；Web／CLI／移动端不在本版本路线内
-（旧移动端与旧桌面设计稿已归档，见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md)）。
+所有预设 Agent 都支持 Agent Long Task Spec。**在册客户端两枚：桌面端 `apps/desktop`（唯一已全面落地并可验证的形态）与移动端 `apps/phone`（2026-12-19 经用户授权在册，真机臂与单元层未执行）**：
+桌面形态＝一个 Cordis 内核＋可插拔能力包＋宿主层＋瘦客户端；手机形态＝同一 Agent Long Task Spec 口径下的独立 Kotlin/Compose 实现（不复用 TS `core/`，见 `apps/phone/README.md`）；Web／CLI 不在本版本路线内
+（`design/*` 旧移动端设计稿与旧桌面设计稿已归档，见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md)；`apps/phone` 不属该批，判定收口见 `docs/VERSION-NEXT-BACKLOG.md` 的 `NX-08`）。
 
 ## 架构总览
 
 ```
-┌───────────────────────── 形态层：桌面客户端（唯一在册形态） ───────────────────────┐
+┌─────────────────────── 形态层：在册客户端两枚（桌面＋移动） ───────────────────────┐
 │  apps/desktop    Electron UI（renderer/preload/shared）+ 产品装配与打包            │
+│  apps/phone     Android UI（Kotlin/Compose）＋工作区现场持久化（在册／验收未收口） │
 │  soforge-design（npm）  展示组件库（So* 组件 + 多主题），只被形态层引用             │
 ├───────────────────────── 客户端核心（形态无关）────────────────────────────────────┤
 │  core/   领域（domain）/ 端口（ports）/ 应用服务（application）/                    │
@@ -33,7 +34,7 @@ SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepS
 
 ## DSH 式分层契约（机械判据）
 
-依赖单向：**形态层 → core → 协议栈；宿主 ↔ 形态层只经协议交互**。
+依赖单向：**形态层 → core → 协议栈；宿主 ↔ 形态层只经协议交互**（这条链的口径＝桌面形态；`apps/phone` 是独立 Kotlin/Compose 工程，不复用 TS `core/`，也不在这根闸门的扫描面内）。
 以下判据由 `node scripts/check-package-boundaries.mjs` 复算，任何违规都会让门禁变红：
 
 1. `packages/*` 零 electron 引用；包之间只经入口导入，无深路径；
@@ -55,7 +56,7 @@ SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepS
 | Skill | 3 枚内置图像技能（`t2i`／`edit`／`archive`）＋ 8 枚角色 Skill（character／scene／monster／weapon／vehicle／ecommerce／food／furniture） |
 | 长任务 | `ctx.runs` 调度、`ctx.checkpoints` 台账、逐单元 `conclusion` 与终态摘要、启动前预算提示、`read_workspace` 白名单、单元边界确认门 |
 | 插件与目录包 | `ctx.plugins` 描述符目录（29 id／24 实现／5 空槽）；`ctx.packages` 统一技能＋预设目录包；`preset:*` 六条管理通道 |
-| 不在本版本 | Web／CLI／移动多形态、B4a 策略空槽、B4b 第三方可执行插件、B5 遥测与真机全臂（见 [docs/VERSION-NEXT-BACKLOG.md](docs/VERSION-NEXT-BACKLOG.md)） |
+| 不在本版本 | Web／CLI 形态、跨端同步通道与桌面侧现场镜像（手机侧现场已落码，桌面腿只登记）、B4a 策略空槽、B4b 第三方可执行插件、B5 遥测与真机全臂（含手机真机臂，见 [docs/VERSION-NEXT-BACKLOG.md](docs/VERSION-NEXT-BACKLOG.md)） |
 
 ## 工程命令
 
@@ -73,6 +74,19 @@ node scripts/contract-snapshot.mjs --check  # MCP 四工具契约快照比对
 要求 Node `>=24.16.0`（24.21.0 已验证）。开发调试：`npm run dev:desktop`
 （Electron）与 `npm run dev:desktop:web`（浏览器设计态核对，端口 5199）。
 
+手机形态（`apps/phone`）是独立 Gradle 工程：不在 npm workspaces 里，也不在
+`check-package-boundaries.mjs` 的扫描面内，判定只有编译臂＋真机（该工程现读无测试源集）。
+在 `apps/phone` 目录下执行：
+
+```bash
+./gradlew --offline :app:compileDebugKotlin --no-build-cache --rerun-tasks  # 严格编译臂（不带后两旗可能命中缓存＝跳过非编译）
+./gradlew --offline :app:assembleDebug                                     # 出 debug APK
+```
+
+需要本机 `JAVA_HOME`（Android Studio 自带 JBR 可用）与 Android SDK（`ANDROID_HOME` 或
+`apps/phone/local.properties` 的 `sdk.dir`，后者属机器本地文件、已忽略）。读数与未执行臂见
+`apps/phone/README.md` §3 与 §13。
+
 ## 文档
 
 - [docs/README.md](docs/README.md) — 现行文档索引（当前盘面逐枚清单）
@@ -81,5 +95,6 @@ node scripts/contract-snapshot.mjs --check  # MCP 四工具契约快照比对
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — 需求台账
 - [docs/DESIGN-LONG-TASK-SPEC.md](docs/DESIGN-LONG-TASK-SPEC.md) — Agent Long Task Spec 唯一规范
 - [docs/DESIGN-PRESET-SPEC.md](docs/DESIGN-PRESET-SPEC.md) — Agent 预设规范
-- [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md) — 2026-12-18 旧稿归档登记
+- [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md) — 2026-12-18 旧稿归档登记（`apps/phone` 不在该批出仓结果里）
+- [apps/phone/README.md](apps/phone/README.md) — 手机形态工程现状、构建臂与未执行臂登记
 - [AGENTS.md](AGENTS.md) — AI 代理协作约定

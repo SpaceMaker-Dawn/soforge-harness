@@ -19,6 +19,8 @@
 
 > **1126 现态注记（2026-12-18）**：`agent-artist` 已并链（`sessionShape: 'plan'`＋`longTask: {}`），15/15 内置预设全部声明 `longTask` 并走 `runAgentLoop`；本文 §R9「双链调度」等两条链叙述为 1119 设计时点的目标态，`free-create` 链保留休眠、无在册预设命中（整面退役／协议枚举收窄待授权），现态以 1126 落码为准。
 
+> **1131 现态注记（2026-12-19）**：上一条的「保留休眠／待授权」已被 1131 批执行掉，本文这些设计时点口径不再对现盘成立——§4 的 `RUN_OCCUPIED_STATUSES = ['running','awaiting-confirmation']` 与 R2／R6／R9、§4.5 迁移对照里「awaiting-confirmation 仍占槽」「双链」那几条不再落地：`packages/harness-agent/src/free-create-chain.ts` 整件删除、`sessionShape` 轴连同协议类型 `AgentPresetSessionShape` 除名（故 §3.1 表里 `PRESET_FRONTMATTER_KEYS` 写的 11 键现读为 10 键）、确认门挂起态随链退场；§9 `budgetPolicyOf` 返回型里 `progressMode` 的 `'off' | 'step' | 'unit'` 现读为两值闭集且 `off` 已在宿主调用边界真不写事件。上述改动已随 `3b058bc` 入库（复算＝`git grep -n free-create-chain HEAD -- packages` 现读 0 命中）；〔原句「代码只在工作树、尚未入库（写作时现读 HEAD＝`4ffabd9`）」是该 commit 之前的时点值，保留供对照〕；预设枚数现读 7/7 而非 15/15（复算见 [DESIGN-LONG-TASK-SPEC.md](../DESIGN-LONG-TASK-SPEC.md) §2）。
+
 ## §0 一页纸
 
 1. **不重开蓝图已定 D**：D-01 统一 `PluginDescriptor`＋三档装载；D-02 目录包共用 `PackageDescriptor` 脊柱＋一份 `PackageTrustStore`；D-03 长任务调度升格 `ctx.runs`；D-04 `report_unit` 只增可选 `conclusion`＋投影只增字段＋摘要卡；D-05 启动前估算仅提示＋提交前预检唯一 fail-closed、不加第五键；D-06 红线分授权点；D-07 接缝按批增量；D-08 协议不动、只立边界。

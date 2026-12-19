@@ -39,6 +39,13 @@
 - `apps/phone` 下被 `.gitignore` 忽略的构建产物（`.gradle/`、`app/build/`、`build/`、`local.properties`，共约 1796 个文件）随目录删除；不在 git、不在 manifest；属可重建产物，未归档。
 - 其余归档路径均先复制、校验后才从工作树删除；Git 历史保留原提交。
 
+**后续更正（2026-12-19，用户拍板「正式将移动端注册」）**：上表「移动端」行的 202 件是**归档根里的清单数**（`apps/phone` 180 ＋ `design/mobile*` 22），
+但工作树里实际删除的只有 `design/mobile*`——`apps/phone` 未随该批出仓，仍在仓、仍在被后续批次落码（复算＝`git ls-files apps/phone` 非 0，
+与 `git log --diff-filter=D -- apps/phone` 为空）。同批 §3 第二条「随目录删除」句因此只对 `design/mobile*` 成立：`apps/phone` 的
+`.gradle/`／`app/build/`／`build/`／`local.properties` 从未随任何删除动作消失，它们只是被 `apps/phone/.gitignore` 忽略的本机产物。
+该目录自 2026-12-19 起与 `apps/desktop` 并列**正式在册**（判定行见 [VERSION-NEXT-BACKLOG.md](VERSION-NEXT-BACKLOG.md) 的 `NX-08`；
+仓规面见 `AGENTS.md` 开头段与「手机形态」段），在册只改变路线地位、不改变验收态。本文其余分组不受影响。
+
 ## 4. 恢复
 
 - **从归档恢复**：把 `D:/code/_docs-archive-2026-12-18/<relpath>` 按同名相对路径复制回仓库；用 `MANIFEST.tsv` 的 sha256／md5 复核。

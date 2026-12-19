@@ -25,9 +25,10 @@
 | 主题 | 四组 token（colors / shapes / typography / motion）+ `SoforgeInk` + 二态主题装配 | `core/designsystem/theme/` |
 | 组件 | 15 个组件文件，导出 `AppScaffold` / `TopBar` / `HomeTopBar` / `KairoTabBar` / `ScrollRoot` / `Card` / `Btn` / `IconBtn` / `StatusPill` / `TierPill` / `ToolChip` / `AgentBadge` / `SectionHead` / `MetaRow` / `MiniSegment` / `SwitchRow` / `EmptyState` / `SheetScaffold` / `ToastHost` | `core/designsystem/component/` |
 | 图标 | **70** 枚矢量 drawable（68 枚来自原型 sprite + 2 枚 App 侧自造 `monitor` / `smartphone`，见 §5 行 15）+ 字符串名注册表 | `core/designsystem/icon/SoforgeIcons.kt` `res/drawable/` |
-| 数据 | `SoforgeRepository` 契约（13 订阅 + 命令面）与 `DemoRepository` 唯一实现、`SettingsStore`（三键持久化）、seed | `core/data/` |
+| 数据 | `SoforgeRepository` 契约（**16 枚订阅** + 24 枚 `suspend` 命令）与 `DemoRepository` 唯一实现、`SettingsStore`（**五枚**持久化：第 4 枚 `modelApiKey` 见 §5 行 22、第 5 枚 `workspaceId` 见 §13）、seed（含新增 `ModelSeed`）。订阅枚数口径＝在契约文件内按 `fun <名>(…): (State)Flow<` 逐行匹配，2026-12-19 现读 16；抬版链＝HEAD `4ffabd9` 的 13 → 模型接入批 `models` 14 → 真实接入批 `longTask` 15 → 1130 批 `reconciliation` 16 | `core/data/` |
+| 现场 | 手机本地工作区存储、运行归档与长任务执行面：`PhoneWorkspaceStore`（工作区目录／台账／归档文件与原子写）、`PhoneRunArchive`（1130 新增的归档 serde）、`LongTaskSpec`（四键策略与折叠投影）、`PhoneLongTaskRunner`、`ReconciliationSummary` | `core/longtask/` |
 | 派生态 | `SoforgeUiState`(Holder) / `StatsCalculator` / `RunTicker` | `core/state/` |
-| 文案 | chrome 串全在 `res/values/strings.xml`（枚数现扫 `grep -c "<string name=" app/src/main/res/values/strings.xml`，2026-12-18 第五批后为 24）+ `values-en` 空壳 | `res/values/strings.xml` |
+| 文案 | chrome 串全在 `res/values/strings.xml`（枚数现扫 `grep -c "<string name=" app/src/main/res/values/strings.xml`，2026-12-18 UI 重构批加 `tab_mine` 后为 25）+ `values-en` 空壳 | `res/values/strings.xml` |
 
 ## 2. 在 Android Studio 里跑起来
 
@@ -36,8 +37,14 @@
    （本目录 2026-12-18 前名 `apps/mobile-android`，那次只改**目录名**：包名 `com.soforge.mobile`、
    Gradle 坐标 `:app` 与 `settings.gradle.kts` 里的 `rootProject.name = "SoforgeMobile"` 均未动；
    下文各批读数里出现的旧目录名同指此处。）
-2. **本工程不放 `gradlew` / `gradle-wrapper.jar`**（wrapper 的生成与版本对齐见 `gradle/wrapper/README.md`）。
-   本机 2026-12-18 的实测跑法是直接用缓存的 Gradle 发行版（无需 wrapper）：
+2. **本工程现已带 Gradle wrapper**：`gradlew`、`gradlew.bat`、`gradle/wrapper/gradle-wrapper.jar`、
+   `gradle/wrapper/gradle-wrapper.properties` 四件在 2026-12-19 现读均为 **tracked**
+   （复算＝`git ls-files apps/phone | grep -iE "gradlew|wrapper"` 命中 5 行，含 `gradle/wrapper/README.md`），
+   1130 批即直接用 `./gradlew :app:compileDebugKotlin --offline --no-build-cache --rerun-tasks` 与
+   `./gradlew :app:assembleDebug --offline` 两条腿取数（读数见 §13）。
+   〔原句「**本工程不放 `gradlew` / `gradle-wrapper.jar`**」的现在时随 wrapper 件入库而失效（登记见实施方案 §8 偏差 4），保留供对照；
+   wrapper 的生成与版本对齐说明仍在 `gradle/wrapper/README.md`。〕
+   下文那条用绝对路径直调缓存发行版的旧跑法仍然可用（无 wrapper 时的等价命令）：
    ```bat
    set "JAVA_HOME=C:\Program Files\Android\Android Studio\jbr"
    set "ANDROID_HOME=C:\Users\jsong\AppData\Local\Android\Sdk"
@@ -60,14 +67,14 @@
 | 项 | 取值 | 依据 |
 | --- | --- | --- |
 | AGP | `8.7.3` | §2.2 —— 实测可在 Gradle `9.8.2` + JDK 25 上跑通（官方矩阵只保证 Gradle 8.9~8.x，Gradle 9 属**未背书**，见 §3.1） |
-| Gradle | 声明侧最低 `8.9`；**本机实跑 `9.8.2`**（无 wrapper，直接用缓存发行版） | AGP 8.7 要求 ≥8.9，见 `gradle/wrapper/README.md` |
+| Gradle | 声明侧最低 `8.9`；**本机实跑 `9.8.2`**（现读 `gradle/wrapper/gradle-wrapper.properties` 的 `distributionUrl` 即 `gradle-9.8.2-bin.zip`，1130 批起走 `./gradlew --offline`；此前几批是直调缓存发行版，见 §2.2） | AGP 8.7 要求 ≥8.9，见 `gradle/wrapper/README.md` |
 | Kotlin | `2.0.21` | §7 RISK-01：Compose 编译器只由 `org.jetbrains.kotlin.plugin.compose` 提供，**禁止**改回 `composeOptions.kotlinCompilerExtensionVersion` |
 | Compose BOM | `2024.12.01` | §2.4：Compose 依赖一律走 BOM，不写传递版本（解析出 ui/foundation `1.7.6`、material3 `1.3.1`） |
 | `androidx.core:core-ktx` | `1.15.0` | §2.2 |
 | `androidx.activity:activity-compose` | `1.9.3` | `enableEdgeToEdge()`。**`LocalActivity` 在本版不存在**（实测该 AAR 的 `classes.jar` 只有 `LocalActivityResultRegistryOwner` / `LocalFullyDrawnReporterOwner` / `LocalOnBackPressedDispatcherOwner`）——RISK-13 的退出键改用 `MainActivity` 传入的 `onExit = ::finish`，不取 CompositionLocal |
 | `androidx.lifecycle:*-compose` | `2.8.7` | `collectAsStateWithLifecycle()` |
 | `androidx.navigation:navigation-compose` | `2.8.5` | §2.5 |
-| `androidx.datastore:datastore-preferences` | `1.1.1` | §4.8 三键持久化 |
+| `androidx.datastore:datastore-preferences` | `1.1.1` | §4.8 三键持久化（App 侧现为**四键**，第 4 枚是本批新增的 `modelApiKey`，见 §5 行 22；ARCHITECTURE.md 属他棒边界、未跟着改） |
 | `kotlinx-coroutines-android` | `1.9.0` | §4.6 演示定时器 |
 | compileSdk / targetSdk / minSdk | `35 / 35 / 26` | §2.3（minSdk 26 → `java.time` 原生可用，不需 desugaring）。本机原只有 `android-34` / `android-37.0`：**AGP 的 SDK 自动下载补齐了 `platforms/android-35` 与 `build-tools/34.0.0`**，故未改号（`android-37.0` 的 `ApiLevel=37.0` 属新的小版本 SDK 形制，AGP 8.7 读不了它的 `package.xml`） |
 | JVM | 编译目标 `17`；**运行 JVM 是 JBR OpenJDK 25.0.3** | §2.3 |
@@ -129,19 +136,32 @@
 | 16 | 同日第四批（用户反馈原话「去掉底部 tab bar 激活态的那枚高亮小圆点」）：`TabItem` 末尾那段 `if (active) { Box(align = BottomCenter, padding(bottom = 1.dp), size(TabBarMetrics.dot), clip(shapes.pill), background(tint, shapes.pill)) }` **整块删除**，激活态自此只靠 `colors.accentText` 给图标与文字着色表达；`TabBarMetrics.dot = 4.dp` 一并退场——现扫全模块 `dot` 标识符的其余命中分属 `NotifMetrics.dot`（6dp 未读点）、`StatusPill` 的 `dot` 形参、以及 `.stat-dot` / `.radio-dot` / `.status-dot` / `.unread-dot` 的 CSS 名注释，与该常量无关，故它**只服务被删的那一处**；`shapes.pill` 现扫仍有 **23 处引用 / 10 个文件**（`IconBtn` / `MetaRow` / `SectionHead` / `SheetScaffold` / `StatusPill` / `SwitchRow` / `TierPill` / `HomeSections` / `AccountSheet` / `EnvSheet`），未动。未激活项的图标 / 文字 / 按压缩暗（`alpha 0.65`）保持原样 | `core/designsystem/component/AppScaffold.kt` `KairoTabBar` 头注 + §8.3 |
 | 17 | **F-1 端切换 Toast 落地**（同日第五批，为「真机可验」而补）：原型 `flows2.js:647-657` 在 `select-end` 末尾发 `K.toast(K.endLabel(next) + ' · ' + first.name, 'briefcase')`，此前只落前三步。现 `HomeScreen` 在 `repository.setEnd(next)` 返回后读回该端候选池首项（`repository.workspaces(next).first()`，与 `setEnd` 内部落 `workspaceId` 的是同一枚）并发 `ToastSpec`。**没有新增 `message: String` 通道**：`ToastSpec` 的 `args: List<Any>` 与 `stringResource(res, *args)` 早已就位，缺的只是一枚带 `%1$s · %2$s` 占位的资源，故动态内容走 `R.string.home_end_switch_toast` + `args = listOf(endLabelOf(next), first.name)`——静态面（分隔符）仍落 `strings.xml`，`ToastHost.kt` 与 `SoforgeUiState.kt` 的 `showToast` 都未因此改动，现有 `ToastSpec(messageRes = …)` 调用点零断点（现扫全模块此前 **0 处** `showToast`，本条是首例）。空池不发 Toast（`firstOrNull` 兜住；原型会在 `first.id` 上抛 TypeError） | `feature/home/HomeScreen.kt` 头注 + `res/values/strings.xml` 头注 + §8.4 |
 | 18 | `ToastHost` 的容器由 `fillMaxWidth()` 改 **`fillMaxSize()`**：宿主 `MainActivity` 不传 modifier，而根 `Box` 的默认对齐是 `TopStart` ⇒ 容器高度只等于「内容 + 底部内衬」并贴顶，卡片实际落在**屏幕顶部**（出现帧与基帧在 y0..420 差 5,926 px、在 y1700..2132 差 0 px），CSS `.toast-root { bottom: 88px }` 与 `has-sheet` 的 96px 两档位移从未生效。这是「首例真实调用点才暴露」的位移缺陷，不是本批引入的回归；改后深色 / 浅色两态的卡带都落在 y1805..1900（§8.4）。铺满后容器仍无 `clickable` / `pointerInput`，不吞点击（Compose 只把指针事件路由给声明了输入修饰符的节点） | `core/designsystem/component/ToastHost.kt` 头注 + §8.4 |
+| 19 | **第 4 枚 tab 显示「我的」而非「设置」**（2026-12-18 UI 重构批，用户原话「底部 tab 设置改名为我的」）：标签由 `R.string.tab_settings` 换 `R.string.tab_mine`，图标由 `"sliders"` 换 `"user"`。**图标是复用不是新绘**——`SoforgeIcons` 注册表早已含 `"user" to R.drawable.ic_user`（原型 `design/mobile/index.html` 的 `ic-user` symbol，与 `ic_sliders` 同形制：24dp / viewport 24 / 描边 1.8 / round cap+join），故工单「先查是否已有人形 / 账号图标」在第一步命中，注册表 **70 枚不变、`res/drawable` 零新增**；人形件现另有 3 处调用（`PROMPT_ICON`、两条 seed 的 `icon`），非本批专用。`TabRoot.Settings` 的枚举名、`Routes.SETTINGS` 路由、屏内容与动作链**一个都没动**（不新建个人中心）。两处代价按实登记：`tab_settings` 现扫 kotlin 侧引用归 **0**（`grep -rn "R.string.tab_settings" app/src/main/kotlin` 0 命中，仅 strings.xml 自身）——工单明确要求保留以免破坏引用，故它是**有意留的兼容位**而非漏删；`SoforgeIcons.TAB_ICONS` 里 `"settings" to "sliders"` 那条镜像（原型 `js/core.js` 的 tab 表）仍 0 读点、未随本批改值 | `navigation/TabRoots.kt` 头注 + `res/values/strings.xml` 头注 |
+| 20 | **会话页输入区三处改动，原型逐字无对应**（同日 UI 重构批第 2 / 3 / 4 条）。**a)** footer 由「`.paused-banner` + `.composer-dock`」两件套（`screens.js:786-795`）变三件套：新增可折叠配置条 `RunConfigBar`（默认收起），且它**不复刻**选择器——`feature/create/CreateScreen.kt` 的 `AgentSelectCard` / `EnvOptionRow` / `AgentDetail` 由 `private` 提到 `internal` 后直接复用，段头 / 编号 / 摘要串走同一条 `FormSection` + `CreateCopy` + `createSummary`，每次编辑都过发起页的纯函数（`switchAgent` / `selectTier` / `toggleTool` / 渲染期 `resolveEnvId`）⇒ 配置真值只有一份。**代价**：这一处 import 跨了 §6.2「各屏包互不 import（并行安全）」，按工单授权，落差与理由逐字写在 `feature/create/CreateScreen.kt` 文件头。**b)** 契约里没有任何「改本次运行现场配置」的命令（`SoforgeRepository` 运行侧只有 `sendFollowup(runId, text)` 这一条腿），所以配置条编辑的是**该运行配置的一份副本**，唯一可执行出口是「按此配置新建会话」（屏侧 `createRun` + `SoforgeNav.openRun`，与发起页同一条链），且只在 `configDiverged(...)` 为真时连同作用域说明「改动只用于新建会话，本次运行不受影响」一起出现——不给「看起来改了就生效」的假象；初值由 `draftOfRun(run)` 从这次运行自己的记录播种，故收起态那行就是现场配置。**c)** `.composer-btn` 从输入框**外侧**左列移进输入卡**内侧**底部动作条左位（三态与图标全取 `composerMainOf`，44×44 / r14 / 18dp 一数值未动），输入卡由单行 44dp 换成「多行文本区在上 + 卡内动作条在下」，排版结构借桌面端 `apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx` 的 `.composer > textarea[rows=2] + .composer-bar`（`:991-1048` / `:1094-1290`）——**只借结构**，色 / 圆角 / 字阶 / 按压缩放仍全取本包 `SoforgeTheme` 与 CSS 原值，零新增视觉档位。高度算术：下限 `InputCardMinHeight = 132.dp`（44 ×3；最小态文本区实得 132 − 上下内距 14 − 动作条 50 = 68dp ≈ 3.4 行 @12sp），上限 `BoxWithConstraints` 现读 footer 可用高 × `INPUT_MAX_FRACTION = 0.40f`，且**文本区自身另设上限＝卡额度 − 卡内其余纵向实占 64dp**（只给卡设上限时，长草稿让文本区吃满卡额度、动作条被推到屏幕外——真机腿实测缺陷，§8.6）（配置面板 × `PANEL_MAX_FRACTION = 0.34f`，同批两条同时到顶约占 74%，内容列仍有约四分之一），可用高不足时 `coerceAtLeast` 停在 132dp 下限——宁可挤内容区，不给比 3×44dp 更矮的输入面。**两条限制按实登记**：IME 动作键仍是 `ImeAction.Send`（原型 `:791` 回车即发送）⇒ 软键盘上没有换行键，多出来的是**可视行**（长指令折行可读）而非多行编辑；本包 `imePadding()` 现扫 **0 处**，键盘弹起全靠 manifest 的 `adjustResize`——但 `enableEdgeToEdge()` 下窗口**不再被 `adjustResize` 压缩**，键盘是叠画的，故遮挡属既存缺口；×3 的卡高把它从「看不见」放大成「无法输入」，且工单第 3 条点名「键盘弹出」，故本批按最小面补上：`RunScreen` 的 footer 外壳统一吃 `imePadding()`（收起态 inset=0 ⇒ 逐字不变，`ComposerDock` 自己的 `navigationBarsPadding()` 保留）。真机腿同日读数见 §8.6 | `feature/run/RunConfigBar.kt`（新件）文件头 + `Composer.kt` `RunScreen.kt` `RunViewModel.kt` 头注 + `feature/create/CreateScreen.kt` 头注 |
+| 21 | **输入卡动作条上的模型选择器 + 新增 `models()` 订阅面**（2026-12-18 模型接入批第 1 条）。**a)** 蓝本**无可切换模型清单**：`design/mobile/js/data.js` 只有 `ENVS` 里那枚 `model` **运行环境**（`EnvId.Model` 说的是「模型网关」这台环境在线与否，与本件不同轴、互不派生），故新增实体 `core/model/ModelProfile.kt`（`id` / `name` / `provider` / `short`）与清单 `core/data/seed/ModelSeed.kt`（4 枚演示模型，**首项即缺省**）。种子件**刻意不并入 `SoforgeData.kt`**——后者由 seed-extract + gen-seed-kotlin 从 `design/mobile` 生成，并入即会在下次重生成时被冲掉。**b)** 契约随之 **13 → 14 枚订阅**（`models()` 走 `staticFlow`，只读）；**命令面零新增**：本原型无推理后端，选中态只作用界面——不落 `AppSettings`、不写 `CreateDraft`、不随 `sendFollowup` 外发；宿主在 `RunScreen` 按 `run.id` 记忆（与 `draft` 同一条受控口径），未选过由 `selectedModelOf` 回落清单首项，**空清单整件不渲染**（不造占位模型名，免得占位串被读成真实模型）。**c)** 排版：选择器插在动作条「弹性空隙」与发送键之间（34dp / r11 / 10.5sp＝`.quick-reply` 档 + `widthIn(118.dp)` 与短名省略号，**不抬高行**——行高仍由 44dp 主键定），点击在文本区下方、动作条上方展开一行横向滚动的 `ToolChip` 单选（32dp 档，零新增行壳）；选**内联展开**而非 `DropdownMenu` / Sheet：本工程刻意不引 Material 弹层控件（唯一的 M3 弹层是 `feature/sheet` 的 `ModalBottomSheet`），且工单要求「紧邻 SendButton」。**d)** 图标全取**已在册**件：`sparkles`（正是注册表 `TOOL_ICONS["model"]` 的映射值）+ `chevron-down` 转 180°（无 `chevron-up`，与 `RunConfigBar` 同处理）⇒ **70 枚 drawable 不变、`res/drawable` 零新增**（新增 sprite 要动 `design/`，越界）。**e)** 高度算术补一条不变式：展开态「卡内除文本区以外的实占」64 → 102dp，文本区最小高同步 68 → 30dp，使两态都满足「文本区最小 + 其余实占 = `InputCardMinHeight` 132dp」⇒ 小屏 / 键盘弹起时动作条不可能被卡的 `clip` 裁掉（行 20 那条真机缺陷不复发）；**代价按实登记**：展开态文本区仅约 1.7 行可视高。**一条已知文案落差**：`ENVS` 的「已注册 2 个模型 · 1 个默认」是原型逐字、与本清单 4 枚不同源，登记不改写（改它要动 `design/` 或造 app 侧覆盖，均越界） | `core/model/ModelProfile.kt` `core/data/seed/ModelSeed.kt`（新件）+ `core/data/SoforgeRepository.kt` `DemoRepository.kt` + `feature/run/Composer.kt` `RunViewModel.kt` `RunScreen.kt` 头注 |
+| 22 | **设置页第 4 枚持久化键 `modelApiKey` + 掩码输入行**（同日模型接入批第 2 条）。**a)** 蓝本 `buildSettings` 无此组（原型只写 `theme` / `motion` 两键，`end` 由首页顶栏写；§9 Q-08 裁定「其余偏好照抄这一不完整性、不落盘」），故这是**新增面**而非移植：`AppSettings.modelApiKey = ""`（**默认空串＝未设置，既不预置真实密钥也不放占位串**）→ `SettingsStore` 第 4 枚 `stringPreferencesKey("modelApiKey")`，`DemoRepository` 冷启动把它并入镜像（回流键集 3 → 4）。值**只存本机 DataStore**、不加密、不外发；本批**不**引入 `EncryptedSharedPreferences` / keystore（骨架无网络腿、不发起真实调用），这一代价按实登记：明文首选项文件在 root / 备份面上可读，真实接入时应换安全存储。**b)** 三条密钥红线的落点：输入侧 `ApiKeyRow` 挂 `PasswordVisualTransformation` + `KeyboardType.Password` + `imeAction = Done`，**永不预填已存值**（输入态由该件自持、提交即清空，**无「显示明文」开关**——开关本身就违反「不回显」）；展示侧 `apiKeyStatusOf` 只出三档（`未设置` / `已设置` / `已设置 · ••••` + 末 4 位），且 **Key 短于 8 位不给尾号**（4 位对短 Key 已是过半披露，掩码就失去意义）；日志侧现扫 `app/src/main` 的 175 个 `.kt` / `.xml`：`android.util.Log`、`Log.[dvwei](`、`println(`、`printStackTrace` **均 0 命中**（本模块不导入日志类；本批两条注释曾写作「全模块无 `android.util.Log`」——那句自身含被计数词形，已改为「无日志调用」的可复算口径），本件亦不进 Toast / 审计。**c)** 形制：`.srow` 行壳（32dp 行图标容器 + 标题 / 副行 / 行值三档照旧）下加第二行输入槽——`BasicTextField` 36dp / r10 / 11.5sp mono，聚焦把描边换 `lime-line`（同 `.composer-form:focus-within` 那一档），两颗动作复用现成 `Btn`（保存 `Primary`；清除 `Ghost` **仅在该键非空时出现**）；行图标取已在册的 `lock`（注册表头注列它为原型**无 `'name'` 字面引用**的 5 枚之一，本批是首例真实消费）⇒ 零新增视觉档位、零新增 sprite。**d)** 「重置演示数据」连带清 Key：`SettingsStore.clear()` 是整表 clear，故 `ResetCopy.LEAD` 增补「连同已配置的模型 API Key」——**这句偏离原型逐字**（`sheets.js:270` 无此半句），处置与 C-23 / C-35 同族：为现态真实性改文案并在 `ResetSheet.kt` 头注登记。**e)** 设置页滚动根补 `imePadding()`：掩码行是本页唯一会叫出键盘的控件，edge-to-edge 下不补这段 inset 键盘会直接盖住它（§5 行 20 的真机结论同族）；**同族隐患登记未动**——`feature/presets` 的搜索框同样会弹键盘，不属本批边界 | `core/model/AppSettings.kt` `core/data/SettingsStore.kt` `DemoRepository.kt` + `feature/settings/SettingsRows.kt`（`ApiKeyRow`）`SettingsViewModel.kt`（`apiKeyStatusOf`）`SettingsScreen.kt` + `feature/sheet/ResetSheet.kt` |
+| 23 | **暂停横幅正文可读数据串**（1130 B1）：原型 `.paused-banner`（`screens.js:316-322`）的正文恒是那句静态串，Kotlin 侧给 `PausedBanner` 加了**默认 null** 的 `note` 形参，非空才顶掉静态串。数据源是 `Run.nextAction`（进程重启对账落 `paused`、以及 `pauseRun` 时写入的行动指引）。种子运行该字段**无赋值点**（2026-12-19 全模块现扫 `nextAction` 命中 8 件，逐件归类后＝`Run.kt` 默认值、归档 serde、`DemoRepository` 四处写入、横幅一处读）⇒ 既有屏的回落逐字不变，不构成对 §8 那些真机读数的改判 | `feature/run/Composer.kt` `PausedBanner` 注 + `feature/run/RunScreen.kt` + §13 |
+| 24 | **工作区 Sheet 多一行「本机现场」**（1130 B1，文件头 **C-35**）：`sheets.js:250-265` 的正文没有这一行。渲染判据取 `ReconciliationSummary.scanned > 0` 而**不是** `at > 0`——后者会把「本机根本没有现场」投成「已经核对过」；文案只投数量（份／个／条），不投 `runId`、不投绝对路径；读数只来自 `repository.reconciliation()` 这一枚订阅，屏侧不累加、不缓存成第二份真值 | `feature/sheet/WorkspaceSheet.kt` 头注 + §13 |
+| 25 | **单元边界确认门复用既有审批链，不新增 Sheet 型也不扩枚举**（1130 C1）：门的入站就是一条 `Approval`，`Approval.policy` 取固定串常量 `LONG_TASK_GATE_APPROVAL_POLICY`——它同时是卡上「来源策略」正文与 `approve`／`reject`／`modify` 三态分流的识别位（消费方不得自造该串变体）。手机侧没有「管道会话」主体，故门卡只有「允许这一次」，**无 `allowed-session` 等价档**；`SheetType` 仍 12 枚、`ApprovalStatus` 不扩集、`EnvStatus` 仍只有 online／limited。暂停／停止／运行收口／重置演示四处一律按 `Deny` 释放未裁决门，门裁决不跨进程复活 | `core/data/DemoRepository.kt`（`requestUnitGate`／`resolveGateLocked`／`releaseGatesLocked`）+ `core/longtask/LongTaskSpec.kt` + §13 |
 
 ## 6. 已知缺口与未验证面
 
 - **编译面已闭合**（§3.1）：`:app:assembleDebug` 通过，语法 / API 名 / `@OptIn` 覆盖 / material3 `1.3.1`
-  里各组件的参数形制都过了编译器。**运行时面已开五腿**（§8 首腿 + §8.1 首页精简批复测 + §8.2 顶栏图标与
-  chip 右缘复测 + §8.3 tab 激活态圆点退场复测 + §8.4 端切换 Toast 与五屏滚动 / 空态取证，同为 2026-12-18 模拟器），
-  §8.5 是目录改名后的**构建**复验（非真机腿，故不计入这五腿），
-  三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验；
+  里各组件的参数形制都过了编译器。**运行时面已开六腿**（§8 首腿 + §8.1 首页精简批复测 + §8.2 顶栏图标与
+  chip 右缘复测 + §8.3 tab 激活态圆点退场复测 + §8.4 端切换 Toast 与五屏滚动 / 空态取证 + §8.6 会话页输入区重构与配置条复测，同为 2026-12-18 模拟器），
+  §8.5 是目录改名后的**构建**复验（非真机腿，故不计入这六腿），
+  三条只在真机能暴的运行期缺陷（快捷卡叠压 / 出血只单边 / 状态栏不翻明暗）已修并复验；§8.6 又暴露两枚（动作条下
+  50dp 死白 / 长草稿把动作条挤出屏外）也已修并复验，同腿把「键盘遮挡 footer」这条既存缺口按最小面补上（footer 外壳
+  `imePadding()`）；
   其中「快捷卡叠压」与「首页轨道出血」两读的宿主构件（`HomeRail` / `QuickCard`）已在同日第二批随首页精简删除，读数转历史。
   第五腿另暴露并修掉一枚**只有真实调用点才会现形**的缺陷：`ToastHost` 容器没铺满整屏，卡片落在屏幕顶部
   （§5 行 18 与 §8.4）。
   **仍未证的运行期面**：12 型 Sheet 弹出与返回键三段语义、`SheetScaffold` 经宿主可达、
-  导航栏与手势区留白、TalkBack 读屏表现；五屏滚动与空态已按 §8.4 收口，其中
+  导航栏与手势区留白、TalkBack 读屏表现；会话页输入区另欠三轴（浅色主题的键盘态、非 984×2132 档位、配置面板展开＋键盘
+  同开），逐条见 §8.6 末条；2026-12-18 模型接入批的两件新面（动作条模型选择器与展开行、设置页掩码
+  输入行）**未起模拟器**（工单明令截图留给验收棒），本棒只交付编译面：`:app:assembleDebug` 与
+  `:app:compileDebugKotlin --rerun-tasks` 双 **RC=0**、**0 条 `w:`**，故展开态的实际高度落点、
+  掩码行的键盘避让、`DataStore` 重启回读三轴**均未取真机证**；五屏滚动与空态已按 §8.4 收口，其中
   `tasks` / `notifications` / `artifacts` 三屏的空态在演示数据下**不可达**（筛选桶计数恒非空），
   `run` 屏空态只在 `runId` 未命中时出（界面无该入口），`create` 屏没有空态。
 - **AGP 8.7.3 跑在 Gradle `9.8.2` 上是「实测可用」而非「官方背书」**：构建会打
@@ -435,3 +455,141 @@
   的路径名），且上面那组 (名, 字节, CRC-32) 三元组对照已证新旧两枚 APK 打包内容逐条目全等 ⇒ §8.2–§8.4 的
   真机读数按内容仍成立，但「新目录构建出的那枚 APK 在设备上的表现」这一臂**未实测**；APK 内单条目**正文字节**
   未逐一比对（判据是 CRC-32，非文件哈希）；仓级五闸与 `smoke:desktop` 未跑（本模块不在其扫描面，§6）。
+
+### 8.6 会话页输入区重构与配置条复测（同日第七批，终版装机件 `3225210e5757a6bd7aee7dc0f15ce979` / 11,987,746 字节）
+
+- 环境同 §8 首腿：AVD `Medium_Phone_API_37.0`，`wm size` 覆盖 **984×2132**、density **420**（1dp = 2.625px）。
+  驱动脚本与逐条读数落 `~/.qoder/tmp/1119-emulator/`（`drive-q1..q13.mjs` / `out-q*.json` /
+  `shots/*.png` / `ui[a-m]-*.xml` 节点转储），**不入库**。本模块无单测、无 lint 脚本（§6），故本节是这四项改动的
+  **唯一**行为证据；构建面另见 §3.1（终版 `assembleDebug` 退出码 **0**，`:app:compileDebugKotlin` 真跑、`^e:` / `^w:` 各 0 行）。
+- **四项的正面读数**：
+  · **tab 换档**：第 4 枚显示「我的」，图标是人形（`T1d`：字形亮区 **14.9×15.2dp** / 465 亮像素，
+    `shots/b-04-tab4-icon.png`），点进去仍是原设置页（`T2`），tab 栏可点项 4 + 中央新建 FAB（`T1b`）。
+  · **配置条**：收起态摘要行就是发起页那条 `createSummary`（`T4a`：`小说创作智能体 · workspace · 2/2 个工具 ·
+    逐次确认 · full-access`，5 段、无 pill、chevron 描述「展开运行配置」）；展开三段齐备（`W0`）、面板限高顶到额度
+    （`U2c`：626px＝238.5dp ≈ 0.34 × 1,863px）；切专家出「已调整」且摘要换档（`W1`：`2/2 个工具` → `3/3 个工具`）；
+    下滚到 03 / 04 段、作用域说明与再发起键齐备（`W2`）；「按此配置新建会话」起新会话、旧会话无残留 pill（`W3`）；
+    档位分段器点 `ask` 后摘要末段由 `full-access` 变 `ask`（`W4`，同会话内与 `W1` 的 after 读数对照）。
+  · **输入卡**：最小态 **348px＝132.6dp**（`G0` / `K0` / `M0` / `P0` 四跑同值），文本区节点 **68.2dp**；
+    动作条两颗键按像素带量得 **41.9dp / 33.9dp** 且都在卡内（`U1c`；节点口径不可用——`uiautomator` 把可点节点抬到
+    48dp 最小触控框，44dp 与 34dp 在节点里同形）；空草稿发送键 `#1c2721`（禁用档），有内容转 `#d4f65b`（`K5` / `L2`）。
+- **两枚只有真机才会现形的缺陷（都已修并复验）**：
+  1. **动作条下方 50dp 死白**：文本区挂 `weight(1f, fill = false)` 时 Column 只按**自然高**排它，132dp 下限由卡自身
+     顶开、余量全落在动作条**下面**（改前实测卡 y1685..2031 / 动作条 y1770..1880 / 空带 **133px ≈ 50dp**）。改给文本区
+     自身 `heightIn(min = 68.dp)` 后复测：空带只剩卡的下内距 **16px＝6.1dp**（`U1b`）。
+  2. **长草稿把动作条挤出屏幕**：只给卡设上限时，1,443 字让文本区自然高吃满卡额度（节点 y1453..2079＝626px），
+     动作条整条落到屏外 ⇒ **用户无法发送**（`shots/defect-actionbar-offscreen-c3.png`，卡描边画到 y≈2100；
+     842 字时发送键底边 y2066 尚在屏内，故故障阈值在 0.8k～1.4k 字之间）。修法＝文本区上限＝卡额度 −
+     `CardChromeHeight`（64dp）。终版复测（`out-q11.json` / `out-q12.json`）：229 字→179px、479 字→296px、
+     759 字→**481px**、717 字→**481px**（两跑**异字数同高**＝平台期），此时发送键 y1896..2022 仍在屏内（`L4`），
+     删到上限以下后回落到 179px（`N4`＝上限非粘滞）。
+- **键盘态**（补 `imePadding` 后，`out-q13.json`）：IME 面板顶边 **y=1356**（高 776px＝295.6dp）。footer 四件
+  **零覆盖**：配置条 687..842 / 快捷回复 507..606 / 文本区 984..1206 / 发送键 1174..1300，余量 **56px**（`P2`），
+  时间线仍有 8 个可见节点（`P4`）。键盘把 footer 可用高压掉 ⇒ 卡的 0.40 额度跟着收紧（文本区从 68.2dp 涨到
+  84.6dp 后停住）＝上限读数是活的。对照臂：未加 `imePadding` 的那版同样操作，整段 footer 在键盘之下
+  （`shots/b-52-long-kbd.png`）。取数判据的更正记一笔：三列亮像素版会被卡内亮色文本污染（`q12` 据此得
+  imeTop=1107 的假读数，把 PASS 误判成 `L1` FAIL），换「卡片外侧两列 x=20 / x=964」后三帧同读 **1350/1356** 才可用。
+- **本批未做 / 未证**：`adb input text` 有丢字（请求 1,200 字实测落 302 字），超长草稿只到 ~1.4k 字一档；
+  浅色主题下的键盘态未取（本 AVD 的 Gboard 是亮面板、app 走深色档）；只测 984×2132 / 420dpi 一档，小屏与
+  折叠态未复算；**配置面板展开 + 键盘同开**这一格未取数；在线出图 / 真后端不属本模块（演示数据是内存态，
+  `force-stop` 即复位，末腿已 force-stop 且 `ps` 现读进程不在 ⇒ 演示数据未留脏）。
+
+## 12. 真实接入批（2026-12-18 晚）：手机本地工作区 + Agent Long Task Spec + 真模型
+
+- **端切换语义**（顶栏 `pc` / `mobile` 分段开关）：
+  - `mobile`＝**手机作为工作区**：任务内容与产出真实写入手机目录 `soforge-harness/projectN`
+    （设备根目录；未授权「所有文件访问」时回落 `Android/data/com.soforge.mobile/files/soforge-harness/`，
+    设置/工作区 Sheet 里可一键跳授权页）；新建工作区默认顺延 `project1/2/3…`，也可用户命名
+    （`core/longtask/PhoneWorkspaceStore.kt`、`feature/sheet/WorkspaceSheet.kt`）。
+  - `pc`＝**PC 作为工作区**：手机为遥控端（候选池仍是 PC 工作区种子；真实 PC 会话同步通道待下一批）。
+- **预设锁定**：`mobile` 档下 `repository.presets()` 只暴露 `Preset.requiresComfy`（候选环境含 comfy /
+  出图链 / 文生图工具）的预设；`pc` 档展示全部 15 枚。真机实测发起页在手机档只剩 9 枚出图类预设、
+  设置页「预设专家库 9 位」。
+  ⇒ **本条方向已于 1130 C3-① 翻正**：手机不集成 ComfyUI，故手机档现**排除** `requiresComfy` 的预设
+  （`DemoRepository.presetsFor` 用 `filterNot { it.requiresComfy }`），`pc` 档仍全量。上面两句的现在时随该翻正失效，
+  其「9 枚」读数只作**旧方向**的真机记录保留；新方向的手机档枚数若按该读数反推＝15 − 9＝**6 枚**
+  （口径：`SoforgeData.PRESETS` 全量 15 枚（2026-12-19 Node 读盘，计数对象＝该属性段内的 `Preset(` 字面）
+  减去 `requiresComfy` 命中的 9 枚；该属性是派生值，
+  判据＝环境候选含 `comfy` ∥ 流程是出图链 ∥ 工具开关开了文生图），但本批**未起 App 取运行时读数**
+  （欠账见 §13 与 `NX-05`）。
+- **手机直连远端模型**：`core/llm/DeepSeekClient.kt` 用 JDK `HttpURLConnection` + `org.json` 直调
+  `/chat/completions`，默认模型 `deepseek-flash`（DeepSeek-V4.1 Flash），密钥取 `SettingsStore.modelApiKey`
+  （本机存储、掩码显示，不落日志）；`ModelSeed` 演示模型字面已退场。
+- **Agent Long Task Spec（Kotlin 侧）**：`core/longtask/LongTaskSpec.kt`（四键策略 fail-closed、
+  `unit`/`progress` 折叠投影、台账 `{version:1,runId,sessionId,units,updatedAt}` 严格解析）+
+  `PhoneLongTaskRunner.kt`（JSON 调用信封、`plan` 预算预检、`report_unit`、`write_article`、
+  `read_workspace` 白名单、`finish`、回合超限失败、同 key 续跑、done 带 artifactPath 产物核验）。
+  图像类工具调用明确拒绝并引导写提示词文件（手机不集成 ComfyUI）。
+- **运行页**：`RunScreen` 头部新增「长任务进度」卡（done/total + 当前单元 + 单元状态），数据来自
+  `repository.longTask(runId)`；运行结束落产物（工作区文件）、总结卡与通知。
+- **Logo**：`res/drawable/ic_mark.xml` 重绘为「机器人手持锤子」（24dp 单色矢量，随调用方 tint）。
+- **实测读数**（2026-12-18，Medium_Phone_API_37.0，984×2132）：
+  - `:app:assembleDebug` 退出码 0（BUILD SUCCESSFUL）。
+  - 真机操作：设置页保存 key → 显示「已设置 · ••••e3a2」；发起页选「角色智能体」写目标并启动 →
+    21s 内完成，运行页显示「已完成 · 关键步骤 24/24」「长任务进度 2/2」与两个单元 done。
+  - 落盘：`/sdcard/Android/data/com.soforge.mobile/files/soforge-harness/project1/outputs/{rain-core.md,rain-variants.md,rain.md}`；
+    台账 `.soforge/long-task/a2f1e2936cc91a38/a2f1e2936cc91a38.json`（version 1、2 单元 done、artifactPath 齐备）。
+  - 真模型协议冒烟（同提示词协议 + `config/config.local.yaml` 真实 key）：`deepseek-flash` 6 轮完成
+    plan → report_unit(running) → write_article → report_unit(done) → 交付清单，落盘 5059 字节。
+  - 未执行：PC 作为工作区时的真实会话同步（无宿主桥接）；`read_workspace` 非空白名单臂的真机复跑；
+    真机新建工作区改名臂（Sheet UI 已见，未逐臂点）。
+
+## 13. 1130 批（2026-12-19）：手机作为工作区的现场落码面（代码与文档随收口轮入库）
+
+> 归口文档＝`docs/02-需求/1130-跨端工作区手机落码与PC登记/` 五件套（判据与未执行臂以该目录的方案验收为准）。
+> 「PC 作为工作区」与桌面同步腿**只登记未落码**（用户裁定），待办逐条见 `docs/VERSION-NEXT-BACKLOG.md` §2 B6
+> 的 `NX-01`…`NX-08`。本节只记工程事实，不复述设计。
+> **在册地位**：`apps/phone` 自 2026-12-19 经用户授权正式在册（`AGENTS.md`＝「在册客户端两枚」，判定收口见 `NX-08`）；在册＝路线地位，不等于已验收——真机臂与单元层本轮未执行。
+
+- **新增落盘面**（都在会话绑定的工作区目录内，不进应用私有 DB、无 schema 迁移）：
+  - 运行归档 `.soforge/runs/<sha16(runId)>.json`——`PHONE_RUN_ARCHIVE_VERSION = 1`、三枚键集闭包
+    `ARCHIVE_TOP_KEYS`／`ARCHIVE_RUN_KEYS`／`APPROVAL_KEYS`（任一层未知键或版本不符 ⇒ 整份判 null）、
+    `PHONE_RUN_ARCHIVE_MAX_BYTES = 1 MiB`（超限整份拒写）、`writeAtomic` 临时文件＋rename；
+    扫描侧 `listArchives` 按 `lastModified` 新→旧取 `ARCHIVE_SCAN_MAX = 50` 份，坏文件跳过不整批失败。
+  - 台账仍 `.soforge/long-task/<sha16(sessionId)>/<sha16(runId)>.json`（`LongTaskLedger.VERSION = 1`、
+    `PhoneWorkspaceStore.MAX_LEDGER_BYTES = 256 KiB`），本批改的是 **`sessionId` 的取法**（见下条）。
+  - **优先级口径＝产物为准、台账为镜像、归档只是重启恢复的列表快照**：三者不互为事实源，
+    产物正文与预览一律从盘重建，归档里不复制正文。
+- **第 5 枚持久化键** `AppSettings.workspaceId`：修的是上一批「当前工作区不落盘 ⇒ 重启回到池首枚、把上次现场
+  读成另一个目录」的行为缺陷。冷启动回流键集 4 → 5；空串或越池由 `DemoRepository.ensureWorkspaceInPool`
+  归一为该端池首枚（`SettingsStore` 本身看不到池，不做校验）。
+- **契约订阅增量**：只多一枚 `reconciliation(): Flow<ReconciliationSummary>`（只读、`DemoRepository` 唯一实现），
+  命令面本批零新增；订阅枚数 15 → 16（口径见 §1 数据行）。
+- **三处界面新面**：运行页暂停横幅正文（§5 行 23）、工作区 Sheet 的「本机现场」行（§5 行 24）、
+  审批 Sheet 承载的单元边界门三态（§5 行 25）；发起页另有一行「被端规则换了预设」提示
+  （`CreateCopy.endFallbackNote`，只报名字不报 id）。
+- **两条行为修正**（不是新增能力）：**a)** `presetsFor` 过滤方向翻正（§12「预设锁定」条末）；
+  **b)** 台账命名空间从 `run.id` 改为 `phoneSessionId(workspaceId, presetId)`＝**工作区 × 预设**，
+  否则每次运行都是新命名空间、跨运行接档结构上不可达。
+  ⇒ 代价按实登记：改动前写下的 `.soforge/long-task/<sha16(runId)>/…` 目录**不被新代码读取**（哈希变了），
+  成孤儿件——不删、不影响产物与归档，只是旧现场接不上档，要在真机上验接档须重跑一次。
+  §12 那条台账路径读数（目录名与文件名同哈希）自此只属旧形制。
+- **磁盘写不占主线程**：`core/longtask/PhoneDiskWriter.kt`——单线程 executor、待写按 key 覆盖合并、
+  `draining` CAS、写失败只计数不抛；`awaitIdle` 与 `diskWriteStats()` 只供取证／测试线程，
+  持锁处（`archivePhoneRunLocked`）只做序列化。
+- **凭据与边界**：环境项只读「Key 是否为空」的布尔（`envsFor` 里 `modelApiKey.isBlank()`），值本身不经
+  订阅面外流、不进归档正文；归档不含绝对路径与任何凭据字段；本批零 `android.util.Log` 面未变。
+- **MCP 面零改动**：`report_unit`／`read_workspace`／门审批／归档都不进 MCP 四工具（1130 `R-13`）。
+- **本批唯一执行的判据臂**（2026-12-19，Windows 11 + Android Studio JBR，`--offline`）：
+  `./gradlew :app:compileDebugKotlin --offline --no-build-cache --rerun-tasks` → **RC=0**、
+  `BUILD SUCCESSFUL in 12s`、`14 actionable tasks: 14 executed`；
+  `./gradlew :app:assembleDebug --offline` → **RC=0**、`BUILD SUCCESSFUL in 10s`、
+  `35 actionable tasks: 5 executed, 30 up-to-date`，产物 `app/build/outputs/apk/debug/app-debug.apk`
+  11,987,746 B。第二腿的 `30 up-to-date` 已按盘核过是增量而非跳过（同刻另有 `packageDebug` 等 5 条 executed，
+  且 APK mtime 落在该跑之后）；**判定编译真跑过必须带 `--no-build-cache --rerun-tasks`**，
+  否则 `UP-TO-DATE`／`FROM-CACHE` 是跳过不是编译。
+- **收口轮复跑（2026-12-19，同旗标）**：严格腿 `--offline --no-build-cache --rerun-tasks :app:compileDebugKotlin`
+  → **RC=0**、`BUILD SUCCESSFUL in 46s`、`14 actionable tasks: 14 executed`（日志 `^e:`／`^w:` 各 0 行）。
+  与上面 12s 那次相比只有耗时差、无改动差：该轮之后本目录仅 README 与 `docs/02-需求/1130-*` 被改写，Kotlin 源面未动。
+- **未执行臂（实名，一律不计入通过面）**：本批未起模拟器、未装 APK、无 `adb` 交互 ⇒ 冷启动真盘恢复读数、
+  「删产物→重启→卡片消失」的产物为准臂、门卡三态实点、暂停／停止／收口／重置后的「待确认门数＝0」、
+  跨运行接档（含 `artifact-present`／`artifact-missing` 两组）、两端预设条数、填／清 Key 两态、
+  发起页提示行渲染、现场行渲染、慢速存储下的卡顿与 ANR、未授权回落全流程、读屏表现——
+  逐条见 1130 方案验收 §4 的 12 项。加上 §6 那条「无 lint 配置、无测试」（现读 `app/src/` 只有 `main` 一棵），
+  本批的回归网实际只剩编译与真机两臂，真机臂本轮未开。
+- **提交状态**：立项至取证轮本批未 `git add`／未 `commit`／未 `push`（当时现读 HEAD 仍 `4ffabd9`）。同窗口另有并发批在本仓提交又回退（HEAD 一度到两枚 docs 提交、对象现不可解析），读数与归属见 1130 方案验收 §6。**收口轮（2026-12-19）**：用户授权「正式将移动端注册……提交并且推送」，本批手机代码与 1130 文档随收口提交入库（复算＝`git log --oneline -1 -- apps/phone`），该提交同时携带 2026-12-18 手机接入批的未入库面、不拆分；`apps/desktop`／`config`／1131 五件套等他批面本轮仍未 stage。`apps/phone` 相对 HEAD
+  整体未入库、混有 2026-12-18 两批的未提交面 ⇒ **不存在「只含 1130 改动」的 diff**；归属探针＝`app/src/main` 下逐件
+  `1130` 标记现扫＝**16 件**（口径必须限源集：同一条扫 `apps/phone` 整目录会连 `app/build/` 的合并资源中间件一起命中，
+  那次实测 102 件、其中 86 件是构建产物里的 `1130` 字面，不是本批改动）＋文件头自述新增的两件 `core/longtask/PhoneRunArchive.kt`／`PhoneDiskWriter.kt`
+  （`core/longtask/` 整目录未跟踪、五枚 `birthtime` 同落 13 分钟窗口，git 与时间戳都分不出本批新件，
+  故只作线索——见需求清单 §1.3），不用行计数。

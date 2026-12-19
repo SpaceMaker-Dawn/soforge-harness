@@ -45,12 +45,12 @@
 `KernelHostStatus.services` 投影 15 枚布尔（不含 `models`、`checkpoints`）。后继 B4a 才评估 `ctx.policy`／`ctx.workflows`／`ctx.modelAdapters`，B5 才评估 `ctx.telemetry`。
 
 - **`ctx.packages`**：`list(kind?)`／`get(kind,id)`／`roots(kind)`／`reconcileAll()`／`setRootEnabled`／`setRootPath`／`setPackageEnabled`／`confirmTrust`／`revokeTrust`／`loadSkill(id)`／`attach(kindProvider)`；技能面由 `skill-provider-custom` 提供，预设面由 `agent-runtime` attach。
-- **`ctx.runs`**：`RunSchedulerService`（`packages/harness-agent/src/run-scheduler.ts`）提供账号粒度队列、占用槽、`RunLimits`（默认 1 占用／3 等待，范围 1–4／0–16）、提交校验次序、FIFO 出队、取消／账号切换／退出级联、确认等待与 `estimateBudget`。`AgentExecutor` 退为单 run 执行体（注册表 + 执行）；`agents:run-limits` 与 `agents:budget-estimate` 是只读桌面通道。
+- **`ctx.runs`**：`RunSchedulerService`（`packages/harness-agent/src/run-scheduler.ts`）提供账号粒度队列、占用槽、`RunLimits`（默认 1 占用／3 等待，范围 1–4／0–16）、提交校验次序、FIFO 出队、取消／账号切换／退出级联与 `estimateBudget`（〔原句在此列有「确认等待」：调度器侧的确认门挂起腿随 1131 `R-02` 整面退场，原句于 2026-12-19 失效，保留供对照；该面代码已随 `3b058bc` 入库，复算＝对 `run-scheduler.ts` 现扫 `confirm`／`gate`／`pending` 三个词形均 0 命中〕）。`AgentExecutor` 退为单 run 执行体（注册表 + 执行）；`agents:run-limits` 与 `agents:budget-estimate` 是只读桌面通道。
 - **`ctx.checkpoints`**：`agent-runtime` 提供与 `createAgentGateway` 同一 `LongTaskCheckpointStore`（`host/src/main/workspace-long-task.ts` 的 `WorkspaceLongTaskPort` 别名），台账 v1／256 KiB／原子写不变。
 
 ### 2.3 Agent 预设、Skill 与长任务
 
-- **Agent 预设**：`AGENT_IDENTITY_RECORDS` 7 枚 dedicated 身份记录是唯一声明点；`agent-novelist` 声明四键 `longTask`，其余 6 枚 `longTask: {}`；全部 `sessionShape: 'plan'` 并走 `runAgentLoop`。预设插件由 `AGENT_PRESET_MANIFEST` 派生；`src/presets/*.ts` 只留语料出处／薄转发；`AGENT.md` 7 份与代码镜像由 `npm run check:ai` 复算。
+- **Agent 预设**：`AGENT_IDENTITY_RECORDS` 7 枚 dedicated 身份记录是唯一声明点；`agent-novelist` 声明四键 `longTask`，其余 6 枚 `longTask: {}`；7 枚全部走 `runAgentLoop`（〔原句写作「全部 `sessionShape: 'plan'` 并走 `runAgentLoop`」：该轴随 1131 `R-06` 整面除名——类型与字段都不再存在、描述符只剩 `routingKeywords`／`carrier`，原句于 2026-12-19 失效，保留供对照；该面已随 `3b058bc` 入库〕）。预设插件由 `AGENT_PRESET_MANIFEST` 派生；`src/presets/*.ts` 只留语料出处／薄转发；`AGENT.md` 与代码镜像由 `npm run check:ai` 复算（份数现读＝`ls packages/harness-agent/agents | wc -l`）。装机态下预设装载根另有随包只读根一层（1131 `R-07` 两态装载根，随包目录与映射已随 `3b058bc` 入库（复算＝`git ls-files -- apps/desktop/resources/presets` 现读 1 行）；装机实物未证，见 1131 方案验收 §7：仓内 `packages/harness-agent/agents/` 为开发态根，随包 `resources/presets/` 为装机态根，映射在 `electron-builder.yml`）。
 - **Skill**：3 枚内置图像技能（`t2i`／`edit`／`archive`，绑定 `IMAGE_TOOL_IDS`）＋8 枚角色 Skill（`character`／`scene`／`monster`／`weapon`／`vehicle`／`ecommerce`／`food`／`furniture`，`packages/harness-skill/skills/<角色>/SKILL.md`，`kind: skill`、无 `tool` 键、不占 Agent 座位）；历史「子智能体／资产智能体」维度已退场，全仓无 `dispatch_agent`／`carrier:'asset'` 记录。
 - **长任务脊柱**：`report_unit`（仅声明 `longTask` 时暴露，宿主 `callTool` 支路写 `unit`／`progress`；`conclusion?` ≤200 字）；`read_workspace`（仅 `readScope` 非空，宿主真实根／符号链接／UTF-8／64 KiB 双层断言）；`exit_plan_mode` 预算预检 fail-closed；`longTask` 四键默认 24／1200／[]／unit；确认门只在 `before-unit`/`after-unit`；`foldSessionEvents` 折叠 `SessionProjection.longTask`（含单元 `conclusion?`）。启动前 `estimateLongTaskBudget` 仅提示不阻断。
 - **UI 单一真值**：`SessionLongTaskCard` 只读 `SessionProjection.longTask`；终态出摘要区（`long-task-summary`／`long-task-unit-conclusion`）、非终态／compact／无结论不占位；`WorkspaceComposer` 预算提示只读 `agents:budget-estimate`，不写第二份进度或预算真值。
@@ -58,7 +58,7 @@
 ### 2.4 工作流执行与调度
 
 - 步骤级 `retries`/`backoffMs`/`timeoutMs` 仅对可重试错误生效；审批在工具管道的 `tool/approval` 事件内完成。
-- 调度默认：每账号 1 个占用槽（`running`／`awaiting-confirmation` 及启动中）＋最多 3 个等待（FIFO）；同一账号串行、跨账号互不阻塞；`maxQueuedPerAccount=0` 合法（不允许排队）。排队快照带 `queuePosition`；取消／切账号级联见 `ctx.runs`。
+- 调度默认：每账号 1 个占用槽（`running` 加出队到首帧之间的瞬态 `#starting`）＋最多 3 个等待（FIFO）；同一账号串行、跨账号互不阻塞；`maxQueuedPerAccount=0` 合法（不允许排队）。〔原句把占用槽写作「`running`／`awaiting-confirmation` 及启动中」：挂起态随 1131 `R-02`／`R-06` 整面退场，占用槽不再有那枚两值闭集，原句于 2026-12-19 失效，保留供对照；该面已随 `3b058bc` 入库〕。排队快照带 `queuePosition`；取消／切账号级联见 `ctx.runs`。
 - 重载：`reloadPlugin(id)`／`disposePlugin(id)` 串行化；卸载触发 cordis 依赖级联；启动关键依赖 PENDING → fail closed；停止后不复活。
 
 ## 3. 宿主（host/）

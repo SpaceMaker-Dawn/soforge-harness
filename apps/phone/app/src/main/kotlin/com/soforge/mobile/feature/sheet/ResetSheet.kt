@@ -60,7 +60,9 @@ import kotlinx.coroutines.launch
  *   TODO(D 棒): 若裁定要真重建实例（含清空 DataStore 之外的进程内缓存），
  *   需要宿主提供重建入口并决定是否连带收回 [navController] 的返回栈。
  * · 重置的 toast / 二次确认都无（js 亦然）；重置后 `end` / `theme` / `motion` 三枚持久化偏好
- *   随 `settingsStore.clear()` 回到默认（§5.3），本屏不额外提示。
+ *   随 `settingsStore.clear()` 回到默认（§5.3），**2026-12-18 模型接入批的第 4 枚键
+ *   `modelApiKey` 一并被清**（`SettingsStore.clear` 是整表 clear）——密钥随重置消失是有意的
+ *   安全侧行为，故 [ResetCopy.LEAD] 把它列进用户可见的清除清单。本屏不额外提示。
  * · C-37：作用域取消窗口。`rememberCoroutineScope` 随 Sheet 离开组合而取消（批 1 的
  *   `ApprovalSheet.kt:137-140` / `ModifySheet.kt:105-108` 同一形制），而 `resetDemo()` 是五型里
  *   最重的一次写（clear + 回种子 + 重建运行期态，`DemoRepository.kt:634-642`）——若用户在
@@ -117,7 +119,7 @@ private object ResetCopy {
     const val KICKER = "RESET DEMO"
     const val TITLE = "重置演示数据？"
     const val ICON = "alert"
-    const val LEAD = "将清除你在本次原型中创建的任务、审批决定、已读通知与主题偏好，并恢复为初始演示数据。"
+    const val LEAD = "将清除你在本次原型中创建的任务、审批决定、已读通知与主题偏好，连同已配置的模型 API Key 一起恢复为初始演示数据。"
 
     /** `.policy-note.warn`（`:271`）：图标 `alert`，与头部图标同名但不同档（头 18dp / 注 14dp）。 */
     const val WARN_ICON = "alert"

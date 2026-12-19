@@ -4,6 +4,7 @@ import android.app.Application
 import com.soforge.mobile.core.data.DemoRepository
 import com.soforge.mobile.core.data.SettingsStore
 import com.soforge.mobile.core.data.SoforgeRepository
+import com.soforge.mobile.core.longtask.PhoneWorkspaceStore
 import com.soforge.mobile.core.state.SoforgeUiStateHolder
 import com.soforge.mobile.feature.sheet.SoforgeSheetHolder
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,7 @@ class SoforgeApplication : Application() {
 
     private val settingsStore: SettingsStore by lazy { SettingsStore.from(this) }
 
-    val repository: SoforgeRepository by lazy { DemoRepository(settingsStore, appScope) }
+    val repository: SoforgeRepository by lazy { DemoRepository(settingsStore, appScope, PhoneWorkspaceStore(this)) }
 
     val uiState: SoforgeUiStateHolder by lazy { SoforgeUiStateHolder() }
 

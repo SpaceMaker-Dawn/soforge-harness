@@ -64,6 +64,13 @@ internal object CreateCopy {
     const val GOAL_ERROR_ICON = "alert"
     const val GOAL_ERROR = "先写下任务目标，专家才知道要交付什么。"
 
+    /**
+     * 1130 C3-③：端锁定池把路由带来的预设换成池首枚时的提示串。
+     * 只报「改用了哪位」，不报被排除预设的 id——界面不投内部标识符。
+     */
+    fun endFallbackNote(agentName: String): String =
+        "当前端不提供原选专家，已改用「$agentName」发起 · 专家面按端锁定"
+
     /** `.suggestion-chip` / `.agent-check` / `.radio-dot` 的图标与「推荐」标（`:480/487/473/479`）。 */
     const val SUGGESTION_ICON = "sparkles"
     const val CHECK_ICON = "check"

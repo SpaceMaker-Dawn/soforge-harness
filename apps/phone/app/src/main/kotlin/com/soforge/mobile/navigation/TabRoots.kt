@@ -23,8 +23,13 @@ import com.soforge.mobile.core.designsystem.component.TabItemSpec
  * · `id` 与 [Routes] 的 tab 根字符串**同值**：`data-tab` 直接喂 `K.setTab(id)`，
  *   所以这里不另造标识。
  *
- * 标签是 chrome → `@StringRes`（§7 RISK-03）；图标名走 `SoforgeIcons` 的字符串注册表
- * （`home` / `tasks` / `box` / `sliders`，逐字对齐 `js/screens.js:23-27` 的 `ic(...)`）。
+ * 标签是 chrome → `@StringRes`（§7 RISK-03）；图标名走 `SoforgeIcons` 的字符串注册表。
+ * 前三枚（`home` / `tasks` / `box`）逐字对齐 `js/screens.js:23-27` 的 `ic(...)`。第 4 枚自 2026-12-18
+ * UI 重构批起改用**已在册**的人形件 `user`（`res/drawable/ic_user.xml`，与 `ic_sliders.xml` 同容器形制：
+ * 24dp / viewport 24 / 描边 1.8 / round cap），标签同步换 [R.string.tab_mine]——不新增 drawable、
+ * 不另立图标体系，页面内容仍是设置页（[Routes.SETTINGS] 与枚举名 [Settings] 都不动，README §5 行 19）。
+ * `SoforgeIcons.TAB_ICONS` 那条 `"settings" to "sliders"` 是原型镜像表（本批现扫无读点），
+ * 按「镜像逐字」口径保留原值，**不**代表运行时取用。
  */
 enum class TabRoot(
     /** 路由名，同时是 `data-tab` / `activeId` 的取值。 */
@@ -36,7 +41,8 @@ enum class TabRoot(
     Home(Routes.HOME, "home", R.string.tab_home),
     Tasks(Routes.TASKS, "tasks", R.string.tab_tasks),
     Artifacts(Routes.ARTIFACTS, "box", R.string.tab_artifacts),
-    Settings(Routes.SETTINGS, "sliders", R.string.tab_settings);
+    // 标签 / 图标已换成「我的」+ 人形件；屏内容与路由仍是设置页（见文件头第四枚的口径）
+    Settings(Routes.SETTINGS, "user", R.string.tab_mine);
 
     companion object {
         /** 栏内顺序（`js/screens.js:23-27`）。 */

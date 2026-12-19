@@ -26,7 +26,7 @@
 
 | 类目 | 判定 | 承载 | 是否可称为 Agent |
 | --- | --- | --- | --- |
-| **Agent 预设** | 在册的专项／专家智能体：拥有独立座位、独立运行、自己的 `longTask` 策略与可用能力面 | 预设目录包 `AGENT.md`＋身份声明（内置 15 枚以编译期记录 `AGENT_IDENTITY_RECORDS` 为主清单，目录包装载器 `preset-fs.ts` 已落码；1126 起 15 枚全量声明 `longTask`） | **是，且仅此一类** |
+| **Agent 预设** | 在册的专项／专家智能体：拥有独立座位、独立运行、自己的 `longTask` 策略与可用能力面 | 预设目录包 `AGENT.md`＋身份声明（内置主清单为编译期记录 `AGENT_IDENTITY_RECORDS`，1127 把原 8 枚资产角色塌成 `kind: skill` 后现读 7 枚，复算 `git grep -c "id: .agent-" HEAD -- packages/harness-agent/src/identity.ts`；〔原句「内置 15 枚……1126 起 15 枚全量声明 `longTask`」为 1126 时点口径，本行按现盘翻正，枚数不在本文钉死〕；目录包装载器 `preset-fs.ts` 已落码；现读 7 枚全量声明 `longTask`） | **是，且仅此一类** |
 | **Skill** | 声明式能力包：给在场 Agent 提供领域知识、字段口径、写法约束或某项受治理能力；由 `skill_load` 装载正文，不拥有独立运行 | `packages/harness-skill` 内置声明与 `project`／`custom`／`user` 三根目录包 | **否**；界面与文档归 Skill 类目，不得以「智能体」命名 |
 | **历史对象「子智能体／资产智能体」** | 1117 前与预设并列的第二维 | **一律塌成 Skill（角色技能）**，保留写法与字段口径，不保留独立座位、运行、授权与调起语义 | 否；「子智能体」不再是项目一级名词 |
 | 插件 / 工具 / 工作流 | 内核装配单元 / 能力工具 / ComfyUI 工作流 JSON | `packages/*`、`host/src/main/bindings/`、`packages/harness-workflow` | 否 |
@@ -55,7 +55,7 @@
 | **回合预算** | 本预设单次运行的回合上限 `maxTurns` | 循环上界与超限错误文案读**同一个解析值**；超限按执行失败收口，不静默「完成」 |
 | **确认门** | 需要用户显式放行的点 | 必须落在单元边界，不得切在单元中间；确认粒度沿用既有工具审批/确认门口径 |
 | **交付清单** | 长任务收口呈现 | `done / skipped / failed` 终态集合 + 每单元一句结论；不得在对话里复述全文 |
-| **进度回喂** | 每单元/每步向会话层报告 `已完成/总数 + 当前 key` | 按 `progressMode` 三档开关；事件落 `unit`／`progress` 并经投影折叠 |
+| **进度回喂** | 每单元向会话层报告 `已完成/总数 + 当前 key`（〔原句「每单元/每步」的「每步」随 `step` 档退场，于 2026-12-19 失效，保留供对照〕） | 按 `progressMode` 档位开关（现读两档 `off`／`unit`，且 `off` 在宿主调用边界真不写事件；〔原句写作「现盘三档 `off`／`step`／`unit`……落码前 `off` 仍照推事件」——那是 1131 批 `R-05` 落码前的取数，于 2026-12-19 失效，保留供对照。该收窄已随 `3b058bc` 入库，入库态同为两档（复算＝`git grep -n AGENT_LONG_TASK_PROGRESS_MODES HEAD -- packages/harness-agent/src/long-task.ts`）〕）；事件落 `unit`／`progress` 并经投影折叠 |
 
 **完成判据**（与既有自主循环一致）：一轮无工具调用（`{"calls":[]}` 或纯文本）即任务完成；全部单元完成后的最终回复必须是交付清单而非半截正文。
 
@@ -70,14 +70,14 @@
 | `maxTurns` | 正整数 | `24`（`DEFAULT_LONG_TASK_MAX_TURNS`） | 本预设单次运行回合上限 | 整数 `1–500`；越界拒绝 |
 | `unitChars` | 正整数 | `1200`（`DEFAULT_LONG_TASK_UNIT_CHARS`） | 单个交付单元的目标字符体量 | 整数 `1–200000`；越界拒绝 |
 | `readScope` | 字符串数组 | `[]`（不可读） | 工作区只读白名单：相对路径目录或精确文件 | 只允许相对路径；拒绝绝对路径、盘符、反斜杠、`~`、`.`/`..`、控制字符；**任一条目非法整表作废**（不可读） |
-| `progressMode` | `'off' \| 'step' \| 'unit'` | `'unit'` | 进度回喂档位：关闭／每步／每单元 | 闭集枚举，未知值拒绝 |
+| `progressMode` | `'off' \| 'unit'` | `'unit'` | 进度回喂档位：关闭／每单元 | 闭集枚举，未知值由 `longTaskPolicyProblems` 判非法；运行期 `resolveLongTaskPolicy` 不抛错、回落 `DEFAULT_LONG_TASK_PROGRESS_MODE`＝`'unit'`；`off` 的效力面＝关 `unit`／`progress` 会话事件写入与进度投影新增，**不关** `report_unit` 工具、**不关**台账单元水位（〔原句写作 `'off' \| 'step' \| 'unit'` 并称「现盘该枚举只喂提示词文案、不控事件写侧……（未落码，现盘仍三值）」——1131 批 `R-05` 已在 2026-12-19 落码，原句于当日失效，保留供对照。该收窄已随 `3b058bc` 入库，入库态同为两值且 `off` 控写侧〕） |
 
 **声明规则**：
 
 - 唯一声明面是预设自身（内置为 `AGENT_IDENTITY_RECORDS` 记录字段，目录包为预设目录包声明）；描述符投影不得手写第二份，渲染层不得另立清单。
-- 1126 起在册 15 枚内置预设全部声明 `longTask`（14 枚写 `longTask: {}`，`agent-novelist` 保留四键值，`agent-artist` 并链写 `longTask: {}`），全部走 `runAgentLoop`。
-- 门禁 `packages/harness-agent/scripts/check.mjs` 判据 12 要求全部在册预设声明 `longTask`、拒绝非法 `longTask` 声明，并拒绝在册预设声明 `sessionShape: 'free-create'`；运行期 `resolveLongTaskPolicy` 不抛错，按字段回落默认值。
-- 运行期扩展身份记录走 `validateRuntimeIdentity`，非法 `longTask` 返回点名理由（fail closed）。
+- 1126 起内置预设全量声明 `longTask` 并走 `runAgentLoop`。〔原句称「在册 15 枚……14 枚写 `longTask: {}`，`agent-novelist` 保留四键值，`agent-artist` 并链写 `longTask: {}`」为 1126 时点口径；1127 塌角色后现读为 7 枚且全部声明——复算 `git grep -c "longTask: {" HEAD -- packages/harness-agent/src/identity.ts`＝声明行数，`git grep -c "longTask: {}," HEAD -- packages/harness-agent/src/identity.ts`＝空对象写法行数（差值即写满四键的那枚）〕
+- 门禁 `packages/harness-agent/scripts/check.mjs` 判据 12 要求全部在册预设声明 `longTask`、拒绝非法 `longTask` 声明（四键闭集与取值域由 `longTaskPolicyProblems` 单源判定）；运行期 `resolveLongTaskPolicy` 不抛错，按字段回落默认值。〔原句在此还有一条「拒绝在册预设声明 `sessionShape: 'free-create'`」：1131 批 `R-06` 除轴后该判据整条删除——`sessionShape` 已不在 frontmatter 键闭集，声明它的目录包由 `preset-fs` 按未知键整包拒收，原句于 2026-12-19 失效，保留供对照；该判据删除已随 `3b058bc` 入库〕
+- 运行期扩展身份记录的 `validateRuntimeIdentity` 随 `packages/harness-agent/src/identity-runtime.ts` 整件退场（1131 批「死面退场」项；已随 `3b058bc` 入库——复算＝`git cat-file -e HEAD:packages/harness-agent/src/identity-runtime.ts` 退出码非 0，且 `git ls-files -- packages/harness-agent/src/identity-runtime.ts` 0 行）。〔原句「运行期扩展身份记录走 `validateRuntimeIdentity`，非法 `longTask` 返回点名理由（fail closed）」于 2026-12-19 对工作树失效，保留供对照〕
 
 **示例（默认声明与小说创作预设的现行声明）**：
 
@@ -107,7 +107,7 @@ longTask: {
    - 能力面只决定「可暴露」，不等于授权；每次调用仍经 `policy → approval → guard → exec` 管道。
 5. **调用执行**：逐个校验工具在能力面内；`callTool` token 携带 `callerPresetId`、会话/运行归因、策略覆盖、`readScope`（非空才写键）与 `unitTracking`（声明 `longTask` 的运行置 `true`）；工具结果回注下一轮。`report_unit` 与规划工具同形制，由宿主 `callTool` 支路直接写 `session_events`（不进 `HarnessRuntime.invoke` 的技能/图像工具面）。
 6. **超限**：循环结束仍未完成 → 抛 `AgentError('execution_failed', '自主循环超过最大轮次（<resolved.maxTurns>）')`，错误文案与循环上界同源。
-7. **规划协作**：`enter_plan`／`exit_plan_mode` 把计划落为会话 `plan/set` 等事件；规划态只读（图像工具与写盘被宿主压成 `deny`），但 `read_workspace` 与 `skill_load` 允许用于规划。
+7. **规划协作**：`enter_plan`／`exit_plan_mode` 把计划落为会话 `plan/set` 等事件；规划态只读（图像工具与写盘被宿主压成 `deny`），但 `read_workspace` 与 `skill_load` 允许用于规划。**收口点**：声明 `longTask` 的运行在提交计划后**不构成终态**——同一运行继续按单元执行，直到交付清单才收口（〔原句写作「现盘相反：`exit_plan_mode` 一提交即判完成、后续单元要另起一轮」——该形态随 1131 批 `R-03` 收窄并已随 `3b058bc` 入库，复算＝`git grep -n PLAN_EXIT_TOOL_ID HEAD -- packages/harness-agent/src/loop.ts` 读回的判定带 `longTask === undefined` 守卫；未声明 `longTask` 的运行仍保留「提交计划即收口」〕）。
 8. **提示词纪律**（`longTaskRulesOf`）注入：拆分最小单元、预算与单元体量、一轮只交付一个单元、逐单元报摘要、完成给交付清单、写不完如实说明、`readScope` 白名单与 `progressMode` 档位说明。
 
 ---
@@ -151,6 +151,7 @@ longTask: {
 
 投影响应：终态单元不回退（已 `done/skipped/failed` 的 key 再报非终态被忽略）；`running` 使该 key 成为 `currentKey`，报终态且该 key 为当前单元时 `currentKey` 清空；`done` 只计 `status === 'done'`。
 模型侧纪律：`longTaskRulesOf(policy, { unitReporting: true })` 注入「每开始/完成/跳过/失败一个单元调用 `report_unit`，key 与计划清单一致，续跑不换 key」。
+**档位生效面（工作树与入库态同值）**：现读 `off` 在宿主调用边界收口 `unit`／`progress` 事件写入（台账落盘与续跑对账不受影响）、枚举已是 `'off' | 'unit'` 两值闭集；〔原句写作「现盘 `progressMode` 只决定提示词文案，`off` 档仍照写 `unit`／`progress` 事件（提示词却声称「已关闭进度事件推送」，属假文案）……随 1131 批 `R-05`，`off` 变为真不写事件、`step` 档整枚退场」——该收窄与真生效已于 2026-12-19 落码并随 `3b058bc` 入库，原句作为现态描述失效、保留供对照；该注写下时入库态仍三值且假文案未修，现入库态同为两值、假文案已修，本段对工作树与入库态同真〕
 
 ### 7.1 进度台账与续跑自愈（2026-12-18 细化批 2 已落码）
 
@@ -199,11 +200,11 @@ longTask: {
 目标：用户不改内核即可新增一个「专项解决某领域问题」的 Agent 预设。
 
 1. **确定类目**：需要独立运行、独立计划、独立产出的角色才建为 Agent 预设；只提供写法/口径的知识做成 Skill（`SKILL.md`，`kind: skill`，遵循通用技能 frontmatter 闭集）。
-2. **声明身份与领域**：在预设身份记录（目录化后为预设目录包）声明 `id`（`agent-<short>`）、`name`、`description`、`sessionShape`、`payloadRequired`（需要输入内容才开工时置 `true`）、`carrier: 'dedicated'`、`routingKeywords` 与 `docAnchor`。
+2. **声明身份与领域**：在预设身份记录（目录化后为预设目录包）声明 `id`（`agent-<short>`）、`name`、`description`、`payloadRequired`（需要输入内容才开工时置 `true`）、`carrier: 'dedicated'`、`routingKeywords` 与 `docAnchor`。〔原列表还含 `sessionShape`：该轴随 1131 批 `R-06` 整面除名——记录字段、协议类型、frontmatter 键闭集都随之消失，声明它的目录包按未知键整包拒收，原句于 2026-12-19 失效，保留供对照；除名已随 `3b058bc` 入库，复算＝`git grep -n -A 11 PRESET_FRONTMATTER_KEYS HEAD -- packages/harness-agent/src/preset-fs.ts` 读回的键名列表里没有 `sessionShape`〕
 3. **声明长任务策略**：按 §4 声明 `longTask`：
    - 交付是章节/报告类的长文 → 设 `readScope: ['outputs/articles']`、合理 `unitChars`（如 1000–1500）与 `maxTurns`（满足预算联算）；
    - 只需领域知识不需读工作区 → 省略 `readScope`（不可读即最小权限）；
-   - 进度回喂按需取 `unit`（默认）／`step`／`off`。
+   - 进度回喂按需取 `unit`（默认）／`off`（现读 `AGENT_LONG_TASK_PROGRESS_MODES` 已是这两值的闭集；〔原句「现盘枚举仍含 `step`……落码前写 `step` 仍被接受」是 1131 落码前的取数，于 2026-12-19 失效，保留供对照——该注写下时入库版仍三值、写 `step` 被接受；`3b058bc` 之后写 `step` 在入库版即被拒〕）。
 4. **声明可用能力**：步骤里 `skillId` 只引用已登记技能；非技能类工具只在步骤 `tools` 声明（如 `write_article`）；权限不手写、由调用边界策略管道裁决。声明 `longTask` 后系统自动暴露 `report_unit`；写盘与读取工具不得写进预设手写字段，均由计划/白名单派生。
 5. **写清领域指令**：系统提示词与步骤说明只描述目标、输入约定、交付单元形状与质量约束；不写「调起其他智能体」。长任务纪律由 `longTaskRulesOf` 自动注入，无需在预设里复述。
 6. **登记并验收**：
@@ -219,7 +220,6 @@ longTask: {
   id: 'agent-research-brief',
   name: '研究简报智能体',
   description: '按主题检索资料并逐节产出研究报告，每节落盘为独立交付单元。',
-  sessionShape: 'plan',
   carrier: 'dedicated',
   payloadRequired: true,
   longTask: {
@@ -232,6 +232,8 @@ longTask: {
   // spec 声明首步/确认门/末步；末步 tools 仅声明确实需要的写盘工具
 }
 ```
+
+〔原骨架在 `description` 与 `carrier` 之间还写有 `sessionShape: 'plan'` 一行，随 1131 批 `R-06` 除轴于 2026-12-19 从示例移除，保留供对照。〕
 
 ---
 
@@ -253,7 +255,7 @@ longTask: {
 | 判据 | 承接 |
 | --- | --- |
 | `longTask` 四键闭集、取值域、`readScope` 相对路径 | `packages/harness-agent/scripts/check.mjs` 判据 12；`longTaskPolicyProblems` 单测 |
-| 在册 15 枚必报 `longTask`、在册 0 枚 `free-create`、`agent-artist` 并链与能力面 | `packages/harness-agent/scripts/check.mjs` 判据 12；`packages/harness-agent/test/long-task-coverage.test.ts` |
+| 在册内置预设必报 `longTask`（现读 7 枚，复算见 §2）、`agent-artist` 并链与能力面；`free-create` 链与 `sessionShape` 轴整面退场（已随 `3b058bc` 入库；〔原句写作「在册 0 枚 `free-create`」——轴本身已除名，该判据不再是「计数为 0」而是「无处可写」，于 2026-12-19 失效，保留供对照〕） | `packages/harness-agent/scripts/check.mjs` 判据 12；`packages/harness-agent/test/long-task-coverage.test.ts` |
 | `AGENT.md` frontmatter `longTask` 与描述符双侧比对（缺省按 `{}` 键排序规范化） | `scripts/lib/ai-doc-checks.mjs` 的 `checkAgentPackage`；`npm run check:ai` |
 | 回合上限与超限文案同源 | `packages/harness-agent/test/loop.test.ts`「Agent Long Task」用例（`maxTurns: 2` 臂） |
 | 读工具按 `readScope` 暴露；token 携带 `readScope` | 同文件能力面与 token 断言；`workspace-read.test.ts` 纯路径判定 |
@@ -277,7 +279,7 @@ longTask: {
 
 ## 13. 声明面细化：从编译期记录到目录包
 
-**2026-12-18 细化批 4 已落码**：`packages/harness-agent/src/preset-fs.ts` 提供 `parsePresetMarkdown`／`scanPresetRoot`／`PresetPackageProvider`，按 `skill-fs.ts` 三根形制装载目录包并从包声明读取 `longTask`；宿主 `presetRoots`/`presetStatePath` 已于 `host/src/main/harness-agent-host.ts` 接线（`host/src/main/index.ts` 随应用资源目录与 `userData` 解析，不取 `process.cwd()`）。编译期 `AGENT_IDENTITY_RECORDS` 仍是内置 15 枚的单一事实源；目录包是并列新增载体，**同语义、不新增第二份内置声明**：
+**2026-12-18 细化批 4 已落码**：`packages/harness-agent/src/preset-fs.ts` 提供 `parsePresetMarkdown`／`scanPresetRoot`／`PresetPackageProvider`，按 `skill-fs.ts` 三根形制装载目录包并从包声明读取 `longTask`；宿主 `presetRoots`/`presetStatePath` 已于 `host/src/main/harness-agent-host.ts` 接线（`host/src/main/index.ts` 随应用资源目录与 `userData` 解析，不取 `process.cwd()`）。**接线≠根存在**：现盘 dev 态的项目根解析到 `apps/desktop/resources/presets`，而该目录不在盘（`apps/desktop/resources` 只有图标件）；装机态 `extraResources` 只搬 `packages/harness-skill/skills`→`skills`，不含预设根（复算 `ls apps/desktop/resources` 与读 `apps/desktop/electron-builder.yml` 的 `extraResources` 段）——用户自供目录包目前只能落 `userData` 两根，项目根两态落地随 1131 批 `R-07`。编译期 `AGENT_IDENTITY_RECORDS` 仍是内置预设（现读 7 枚，见 §2 表内复算命令）的单一事实源；目录包是并列新增载体，**同语义、不新增第二份内置声明**：
 
 | 面 | 现行（过渡） | 目录包目标 | 校验归口 |
 | --- | --- | --- | --- |
@@ -291,7 +293,7 @@ longTask: {
 **目录包装载器形制（已落码）**：
 
 - 包形：目录包 `<root>/<name>/AGENT.md`（可带资源文件）或根级扁平 `<root>/<name>.md`；`project`/`custom`/`user` 三根；
-- frontmatter 键闭集：`kind(id) name description version sessionShape payloadRequired carrier skills tools longTask`（`kind` 必须 `agent`、`id` 匹配 `agent-<short>`、`carrier` 仅 `dedicated`——`asset` 资产角色已归 Skill）；重复键/未知键/类型错/缩进越界整包无效；`skills`/`tools` 支持流式数组 `[a, b]`，`longTask` 支持缩进块或单行 JSON 流式写法（**可选**，非法 `maxTurns`/未知键等整包 `error`），`sessionShape` 只收 `plan`（`PRESET_SESSION_SHAPES = ['plan']`；1126 起声明 `free-create` 整包 `PRESET_FRONTMATTER_INVALID` 拒收）；
+- frontmatter 键闭集：`kind(id) name description version payloadRequired carrier skills tools longTask`（现读；1131 批 `R-06` 起 `sessionShape` 不在闭集内，见本行末注）（`kind` 必须 `agent`、`id` 匹配 `agent-<short>`、`carrier` 仅 `dedicated`——`asset` 资产角色已归 Skill）；重复键/未知键/类型错/缩进越界整包无效；`skills`/`tools` 支持流式数组 `[a, b]`，`longTask` 支持缩进块或单行 JSON 流式写法（**可选**，非法 `maxTurns`/未知键等整包 `error`），声明 `sessionShape` 的包按未知键整包 `PRESET_FRONTMATTER_INVALID` 拒收；〔原句此处写作「`sessionShape` 只收 `plan`（`PRESET_SESSION_SHAPES = ['plan']`；1126 起声明 `free-create` 整包 `PRESET_FRONTMATTER_INVALID` 拒收）」——1131 批 `R-06` 把该键从 `PRESET_FRONTMATTER_KEYS` 除名、`PRESET_SESSION_SHAPES` 常量一并删除，拒收改由「未知键」这条通用规则承担，原句于 2026-12-19 失效、保留供对照；该除名已随 `3b058bc` 入库〕；
 - 文件面：内容哈希覆盖包内排序后的「相对路径 + 字节」（内容变化使旧信任失效）；含脚本/二进制/可执行位/shebang 的包标记 `executable`；入口/资源符号链接一律拒绝；`reconcileLog()` 启动对账逐行点名根状态、包数与不可用原因；
 - 状态面：状态 JSON（`userData/preset-packages.json`，临时文件 + rename 原子写、损坏回落默认）记录根启停、包启停与 `trustedHash`；**缺省仅内置预设启用**，三根与目录包须显式启用，可执行包须 `confirmTrust(id, hash)`（哈希不符拒）后才启用，`revokeTrust` 清哈希停用；信任确认/撤销写审计行 `tool: 'presets.trust'`（`allowed`/`denied`）；根必须是绝对路径且不得等于 `process.cwd()`；
 - 宿主接线：`createAgentHostPlugins` 在提供 `presetRoots` 时把目录包（含不可用项：`available:false + unavailableReason`，内置 id 撞名过滤）经 `provider.catalogPresets()` 注册为预设来源，启动打印对账日志；`agents:list` 经同一目录透出 `available`/`unavailableReason`（`AgentListResult` 既有字段，无协议增删），`agents:run` 在**会话锁写入前**拒绝不可用预设，`AgentExecutor.run` 与排队拉起入口以 `plugin_unavailable` + 原因拒绝；管理 UI、信任/启停操作 IPC 仍待后续批；
@@ -322,7 +324,7 @@ longTask: {
 | LT-15 | 确认门声明面：0 门红、边界不在 `before-unit`/`after-unit`（落单元中间）红、同单元同边界 >1 红、≥1 合法 | `packages/harness-agent/test/long-task-gates.test.ts` | 已实现 |
 | LT-16 | 确认门运行面：单元完成后产物 `ask` 放行（每单元一次）、同活动单元第二次产物 `ask` 拒且不触达网关、非产物 `ask` 落单元中间拒、`policyOverride=allow` 豁免、提示词注入确认门纪律 | 同文件、`packages/harness-agent/test/loop.test.ts` 的 `Agent Long Task 确认门边界` 用例 | 已实现（运行内固化；跨进程计数与 before-unit 计数见 §7.2 残留） |
 | LT-14 | 真模型端到端：多章连写、`report_unit` 调用、读取白名单、截断恢复与进度事件回放 | 未执行（需真实模型端点） | 未执行 |
-| LT-17 | 15/15 预设全量声明 `longTask` 且全部走 `runAgentLoop`；`agent-artist` 并链（`plan`＋`longTask: {}`、能力面含 `report_unit` 与 `image.t2i`／`image.edit`）；目录包拒 `sessionShape: free-create` | `packages/harness-agent/test/long-task-coverage.test.ts`、`packages/harness-agent/test/preset-fs.test.ts`、`packages/harness-agent/scripts/check.mjs` 判据 12 | 已实现（1126） |
+| LT-17 | 内置预设全量声明 `longTask`（现读 7/7，见 §2 复算命令）且全部走 `runAgentLoop`；`agent-artist` 并链（`longTask: {}`、能力面含 `report_unit` 与 `image.t2i`／`image.edit`）；目录包声明 `sessionShape` 即整包拒收（1131 批 `R-06` 除轴，已随 `3b058bc` 入库）〔原句写作「`agent-artist` 并链（`plan`＋`longTask: {}`…）」与「目录包拒 `sessionShape: free-create`」——轴除名后已无处写该值、`free-create` 这个取值名也不再是被判据，原句于 2026-12-19 失效、保留供对照〕 | `packages/harness-agent/test/long-task-coverage.test.ts`、`packages/harness-agent/test/preset-fs.test.ts`、`packages/harness-agent/scripts/check.mjs` 判据 12 | 已实现（1126 立判据，枚数随 1127 塌角色变 7；除轴那半条随 1131 `R-06` 已入库 `3b058bc`，判定由验收棒现跑取得） |
 
 ---
 
@@ -338,7 +340,7 @@ longTask: {
 
 **风险与边界**：`report_unit` 由模型自觉调用，缺失时只影响进度可见性、不改变任务成败；台账落盘前不承诺跨进程续跑；`report_unit` 不授予任何能力，越权写入由调用边界（`unitTracking` + 会话归属）与门禁共同固定；目录化 B2 不得以兼容旧版本为由保留资产预设的插件/座位身份。
 
-**1126 注**：内置 15 枚预设全部声明 `longTask` 并走 `runAgentLoop`（`agent-artist` 由 `free-create` 并链为 `plan`＋`longTask: {}`）；目录包装载器只收 `sessionShape: plan`、拒 `free-create`；`free-create` 链与固定五步驱动保留休眠、无在册预设命中（整面退役与协议枚举收窄属 `Q-01` 待用户单独授权）。
+**1126 注**：内置预设全部声明 `longTask` 并走 `runAgentLoop`（`agent-artist` 自原自主成图链并链为声明 `longTask: {}` 的计划态；〔原句称「内置 15 枚」为 1126 时点口径，现读枚数与复算命令见 §2〕）；〔原句此处写作「目录包装载器只收 `sessionShape: plan`、拒 `free-create`；`free-create` 链与固定五步驱动保留休眠、无在册预设命中……落码前休眠面仍在盘」——1131 批 `R-04`／`R-06` 已于 2026-12-19 落码并入库 `3b058bc`：`packages/harness-agent/src/free-create-chain.ts` 整件删除、`sessionShape` 轴连类型除名，「休眠仍在盘」这句在落码后入库前只对 `4ffabd9` 那代入库态成立，随 `3b058bc` 入库后它对入库态也不成立，旧读数保留供对照。现读复算＝`git ls-files -- packages/harness-agent/src/free-create-chain.ts` 0 行〕。
 
 ---
 
@@ -390,3 +392,10 @@ report_unit / exit_plan_mode → 宿主写 session_events（unit/progress）
 - 不带重置/重试/取消按钮（取消仍在 `WorkspaceAgentCard` 的既有权柄）；不带运行历史归档视图。
 - 真机读数只覆盖预置投影的展示与布局；运行链端到端（模型调用 `exit_plan_mode`/`report_unit` → 落事件 → 投影刷新 → 卡片变化）待真模型环境验证（LT-14）。
 - 词条增删后 `docs/REQUIREMENTS.md` 版本行里的历史叶计数为时点值，复算以三语 JSON 为准。
+## 17. 步骤 `kind` 的两条轴：作者声明轴与运行快照轴（2026-12-19 随 1131 `R-02` 收口）
+
+- **轴一＝预设作者的计划声明。** `AgentStepKind` 的成员以协议现读为准（复算＝`git grep -n "AgentStepKind =" -- packages/harness-protocol/src/index.ts`），声明面是目录包 `AGENT.md` 的 `steps` 表（承接见 [DESIGN-PRESET-SPEC.md](DESIGN-PRESET-SPEC.md) §5 与 §18.2）。其中「确认门」与「落盘」两档写的是**作者要把把关放在哪**，不是内核循环的执行指令：声明面门禁要求计划恰含一枚确认门步（复算＝`git grep -n "kindCount(steps" -- packages/harness-agent/scripts/check.mjs`）。
+- **轴二＝运行期步骤快照。** 运行态步骤记录的唯一工厂是 `packages/harness-agent/src/loop.ts` 的 `recordOf`，其**调用点实参**的集合才是运行真相（复算＝`git grep -n "recordOf(" -- packages/harness-agent/src/loop.ts`，读回的 `kind` 实参只有 LLM 轮与工具调用两类）。⇒ 声明轴上的确认门／落盘两档**不会**出现在运行快照里；这条不变量由闭集锁钉住（复算＝`git grep -n "new Set(kinds)" -- apps/desktop/tests`，命中的那条用例断言去重后的 kinds 等值于运行工厂实际产出的集合，注入一枚别的档即红）。
+- **界面后果。** 运行卡片对 `step.kind` 只有一处取词条（复算＝`git grep -n "step.kind" -- apps/desktop/src/renderer/src/components/workspace/WorkspaceAgentCard.tsx`），同处另有「无 `callIndex` 且有 `turnIndex` ⇒ 取 `turn` 档」的回落形制；所以运行卡片**不是**缺了确认门／落盘的分支，而是这两档在运行态取不到值。设置页的计划条走的是声明轴（复算＝`git grep -n "agents.kind" -- apps/desktop/src/renderer/src/components/settings/SettingsAgentsPanel.tsx`）——同一个词条族在两个界面读的是两条不同的轴，动词条前两侧都要看。
+- **人工把关的执行面不在本批删除的那套里。** 确认门由**工具审批链**承载：宿主逐次原生确认框 `host/src/main/bindings/confirm-native.ts` 与档位策略 `host/src/main/external-confirm-policy.ts`，档位入口在 composer 工具条的 `AuthTierChip`／`AuthTierMenu`；长任务侧只在单元边界按档位决定是否产生一次交互（见 §7.2）。1131 `R-02` 删的是**调度器侧**的等待态与放行入口（`run-scheduler.ts` 的门腿、占用槽里那枚等待态、渲染层的 `confirmAgentRun`），随该删除提示词草稿卡不再有确认入口（复算＝`git grep -n confirmAgentRun -- apps/desktop/src` 现读 0 命中）。
+- **不变量（可判，不钉枚数）。** ① 任何新增的运行期步骤种类必须同时改 `recordOf` 调用点与那枚闭集锁，否则锁红；② 只在声明轴加档位不改变运行态 kinds 集合，故不得据「运行卡片看不到」判该档位失效，也不得据「设置页渲染得出」判内核会执行它；③ 三语 `agents.kind.*` 词条的保留判据是**声明轴上是否仍有在册预设的计划用到该档**（复算＝对在册预设目录包逐个现扫 `kind:` 值分布，包数与分布每轮现读、不写入本文），不是运行态 kinds 集合。

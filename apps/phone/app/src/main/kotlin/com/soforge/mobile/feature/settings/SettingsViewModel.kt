@@ -19,10 +19,11 @@ import com.soforge.mobile.core.model.Workspace
  * （与 presets / create / run 等包同一口径，回报偏差 8）。本文件只放常量与纯函数；
  * 订阅与动作在 [SettingsScreen]，屏专用部件在 `SettingsRows.kt`。
  *
- * 三键持久化（§9 Q-08「照抄原型」）在本页只落 **theme / motion** 两键：
+ * 持久化键在本页的落点（原型三键 + 本批新增一枚，见 README §5 行 22）：
  * · `theme` → [com.soforge.mobile.core.data.SoforgeRepository.setTheme]（js `K.setTheme` 同值直接 return，
  *   Kotlin 侧该短路在 `DemoRepository` 里，本屏不做二次判等）；
  * · `motion` → `setMotion`（js `F.toggleMotion` 是**翻转**，不是设值，见 [motionFlipped]）；
+ * · `modelApiKey` → `setModelApiKey`（本批新增：只存本机、输入侧掩码、行值只给末 4 位掩码）；
  * · `end` → 本屏**不写**：原型把端切换放在首页顶栏（`screens.js:127-128` 的 `select-end`），
  *   设置页没有那枚控件，故 [com.soforge.mobile.core.data.SoforgeRepository.setEnd] 由
  *   `feature/home` 调（回报偏差 27）。
@@ -114,6 +115,33 @@ internal object SettingsCopy {
     const val PROFILE_TAG = "TEAM"
     const val PROFILE_QUOTA_PREFIX = "个人版 · 出图额度 26 / 60 · "
 
+    /**
+     * 「模型接入」组（2026-12-18 模型接入批；蓝本 `buildSettings` **无此组**，登记在 README §5 行 22）。
+     * 图标取注册表里已在册的 `lock`（§3.5 列它为「原型无 `'name'` 字面引用」的 5 枚之一，正适合首次消费），
+     * 不新增 sprite——新增要动 `design/`，越出本批边界。
+     */
+    const val GROUP_MODEL = "模型接入"
+    const val KICKER_MODEL = "MODEL"
+    const val API_KEY_ICON = "lock"
+    const val API_KEY_TITLE = "模型 API Key"
+    const val API_KEY_SUB = "只存本机 · 手机端长任务直连 DeepSeek-V4.1 Flash"
+
+    /** 行值的两档。**永不明文回显**：已设置态只给「已设置 · ••••+ 末 4 位」，见 [apiKeyStatusOf]。 */
+    const val API_KEY_UNSET = "未设置"
+    const val API_KEY_SET = "已设置"
+    const val API_KEY_SET_PREFIX = "已设置 · "
+    const val API_KEY_MASK = "••••"
+
+    /** 尾号披露的两条阈值：短于 [API_KEY_TAIL_MIN] 位的 Key 不给尾号（否则会披露过大比例）。 */
+    const val API_KEY_TAIL_CHARS = 4
+    const val API_KEY_TAIL_MIN = 8
+
+    /** 输入行：占位串与两颗动作。占位串**不**提示"已存值"，因为输入框永不预填已存的 Key。 */
+    const val API_KEY_PLACEHOLDER = "粘贴新的 Key"
+    const val API_KEY_PLACEHOLDER_REPLACE = "输入将覆盖已存的 Key"
+    const val API_KEY_SAVE = "保存"
+    const val API_KEY_CLEAR = "清除"
+
     /** `.settings-version`（`:449`）。 */
     const val VERSION = "soforge · 预设 AGENT 专家 · MOBILE PROTOTYPE · 0.9.4"
 
@@ -204,3 +232,26 @@ internal fun motionFlipped(motion: MotionMode): MotionMode =
  */
 internal fun currentWorkspaceOf(settings: AppSettings, workspaces: List<Workspace>): Workspace? =
     workspaces.firstOrNull { it.id == settings.workspaceId } ?: workspaces.firstOrNull()
+
+/**
+ * 模型 API Key 的行值（README §5 行 22 的密钥红线落地件之一）。返回值**只能是三档之一**：
+ * · 空 / 全空白 → [SettingsCopy.API_KEY_UNSET]；
+ * · 长度 < [SettingsCopy.API_KEY_TAIL_MIN] → [SettingsCopy.API_KEY_SET]（短 Key 不披露尾号：
+ *   4 位对一把 8 位以内的 Key 已是过半披露，掩码就失去意义）；
+ * · 其余 → [SettingsCopy.API_KEY_SET_PREFIX] + [SettingsCopy.API_KEY_MASK] + 末
+ *   [SettingsCopy.API_KEY_TAIL_CHARS] 位。
+ *
+ * 本函数不写日志、不进 Toast、不参与任何判定；调用点只有设置页那一行（全仓现扫 `grep` 可查）。
+ */
+internal fun apiKeyStatusOf(value: String): String {
+    val key = value.trim()
+    return when {
+        key.isEmpty() -> SettingsCopy.API_KEY_UNSET
+        key.length < SettingsCopy.API_KEY_TAIL_MIN -> SettingsCopy.API_KEY_SET
+        else -> SettingsCopy.API_KEY_SET_PREFIX + SettingsCopy.API_KEY_MASK +
+            key.takeLast(SettingsCopy.API_KEY_TAIL_CHARS)
+    }
+}
+
+/** 「保存」可否点：输入去掉空白后非空（与运行页发送键 `draft.isNotBlank()` 同一判据）。 */
+internal fun canSaveApiKey(input: String): Boolean = input.isNotBlank()

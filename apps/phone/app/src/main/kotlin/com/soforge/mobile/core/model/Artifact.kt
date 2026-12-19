@@ -29,7 +29,12 @@ data class Artifact(
     val content: String,
     val mime: String,
     /** 相对路径，形如 `runs/<短 id>/artifacts/...`；**不出现本机绝对路径**（§3.6 产物）。 */
-    val path: String
+    val path: String,
+    /**
+     * 所属长任务交付单元 `key`（1130 B4）：由台账/投影的 `artifactPath` 反查得到，空串＝该产物
+     * 不由长任务链路产出。有了它，「单元 ↔ 产物」在界面上直接可见，续跑时也说得清哪份产物属于哪个单元。
+     */
+    val unitKey: String = ""
 )
 
 /**

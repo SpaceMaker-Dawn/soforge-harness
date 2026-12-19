@@ -10,16 +10,25 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -27,11 +36,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.soforge.mobile.core.designsystem.component.Btn
+import com.soforge.mobile.core.designsystem.component.BtnVariant
 import com.soforge.mobile.core.designsystem.component.Card
 import com.soforge.mobile.core.designsystem.component.CardVariant
 import com.soforge.mobile.core.designsystem.component.rememberPress
@@ -107,6 +121,14 @@ private val ThemeSubStyle = TextStyle(fontSize = 9.sp)
 
 /** `.settings-version` mono 8.5 / lh1.8 / 0.04em（:381-383）。 */
 private val VersionStyle = TextStyle(fontSize = 8.5.sp, lineHeight = 15.sp, fontFamily = KairoMono, letterSpacing = 0.04.em)
+
+/**
+ * 掩码输入行的两枚度量（本批新增，蓝本无此件）：壳高 36dp / r10（= `.tool-chip` 档，见
+ * [com.soforge.mobile.core.designsystem.theme.SoforgeShapes.chip]），字 11.5sp mono——
+ * Key 是 ASCII 串，等宽能让掩码点的排布稳定；`lineHeight` 收到 15 以免把行壳顶高。
+ */
+private val KeyFieldShape = RoundedCornerShape(10.dp)
+private val KeyFieldStyle = TextStyle(fontSize = 11.5.sp, lineHeight = 15.sp, fontFamily = KairoMono)
 
 /**
  * `.page-heading`（`styles-home.css:185-189`）：本页只有 `<h1><p>`，**没有** `.heading-count` 盒
@@ -470,4 +492,144 @@ internal fun SettingsVersion(modifier: Modifier = Modifier) {
         style = VersionStyle,
         textAlign = TextAlign.Center
     )
+}
+
+/**
+ * 「模型接入」那一行（2026-12-18 模型接入批；蓝本 `buildSettings` **无此件**，登记在 README §5 行 22）。
+ *
+ * 形制沿用 `.srow`：同一个 32dp 图标盒 + 标题 / 副行两列 + 右侧 mono 行值，**只是尾部多了第二排**——
+ * 一排掩码输入 + 两颗动作。整行不可点（同开关行的口径：`div.srow`，响应只给控件）。
+ *
+ * 三条密钥红线在这一处落地（另两条在 `SettingsStore.setModelApiKey` 与 `apiKeyStatusOf`）：
+ * · **输入必须掩码**：[PasswordVisualTransformation] + `KeyboardType.Password`，屏幕与 TalkBack
+ *   都拿不到明文；**不做「显示明文」的复眼钮**——工单要求「不回显明文」，revealer 与它直接冲突。
+ * · **永不预填**：输入框初值恒空串，已存的 Key 从不写回它（要换 Key 就整把重填），
+ *   所以任何时候截屏都截不到明文；保存后本组件立刻把输入清空。
+ * · 已存态只以 [apiKeyStatusOf] 的掩码串出现在行值位（「已设置 · ••••xxxx」）。
+ *
+ * 键盘：整页在 [com.soforge.mobile.core.designsystem.component.ScrollRoot] 里，而宿主开了
+ * `enableEdgeToEdge()`（`MainActivity.kt:63`）——运行页真机腿实测过 IME 是**叠**在窗口上的，
+ * 故 [SettingsScreen] 给滚动容器加了 `imePadding()`，本行才会被顶到键盘之上（真机读数欠验收棒）。
+ *
+ * @param saved 已存的 Key（本组件只把它交给 [apiKeyStatusOf] 算掩码行值，不渲染原文）
+ * @param onSave 保存去空白后的输入（空串＝清除，由调用侧走 `setModelApiKey`）
+ */
+@Composable
+internal fun ApiKeyRow(
+    saved: String,
+    onSave: (String) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SoforgeTheme.colors
+    val type = SoforgeTheme.typography
+    var input by remember { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
+    val canSave = canSaveApiKey(input)
+    val submit = {
+        if (canSave) {
+            onSave(input.trim())
+            // 明文不在屏上多留一帧：提交即清空本地输入
+            input = ""
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 11.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RowIconShape)
+                    .background(colors.surface2, RowIconShape)
+                    .border(1.dp, colors.border, RowIconShape),
+                contentAlignment = Alignment.Center
+            ) {
+                SoforgeIcon(name = SettingsCopy.API_KEY_ICON, size = 16.dp, tint = colors.text2)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = SettingsCopy.API_KEY_TITLE, color = colors.text, style = RowTitleStyle)
+                Text(text = SettingsCopy.API_KEY_SUB, color = colors.text3, style = type.settingSub)
+            }
+            Text(
+                text = apiKeyStatusOf(saved),
+                color = colors.text3,
+                style = RowValueStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // 第二排缩进 42dp = 图标 32 + gap 10，与上面的文字列左对齐
+        Row(
+            modifier = Modifier.padding(start = 42.dp, top = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(KeyFieldShape)
+                    .background(colors.surface2, KeyFieldShape)
+                    .border(1.dp, if (focused) colors.limeLine else colors.border, KeyFieldShape)
+                    .padding(horizontal = 9.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusEvent { focused = it.isFocused },
+                    // 密钥红线：掩码显示 + 密码键盘；明文既不进日志也不进语义串
+                    visualTransformation = PasswordVisualTransformation(),
+                    textStyle = KeyFieldStyle.copy(color = colors.text),
+                    cursorBrush = SolidColor(colors.lime),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    decorationBox = { inner ->
+                        if (input.isEmpty()) {
+                            Text(
+                                text = if (saved.isBlank()) SettingsCopy.API_KEY_PLACEHOLDER
+                                else SettingsCopy.API_KEY_PLACEHOLDER_REPLACE,
+                                color = colors.text3,
+                                style = KeyFieldStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        inner()
+                    }
+                )
+            }
+            Btn(
+                text = SettingsCopy.API_KEY_SAVE,
+                onClick = { submit() },
+                enabled = canSave,
+                variant = BtnVariant.Primary,
+                minHeight = 36.dp,
+                textStyle = type.buttonSmall
+            )
+            if (saved.isNotBlank()) {
+                Btn(
+                    text = SettingsCopy.API_KEY_CLEAR,
+                    onClick = onClear,
+                    variant = BtnVariant.Ghost,
+                    minHeight = 36.dp,
+                    textStyle = type.buttonSmall
+                )
+            }
+        }
+    }
 }

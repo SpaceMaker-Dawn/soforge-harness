@@ -1,5 +1,10 @@
 package com.soforge.mobile.feature.sheet
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,17 +17,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +49,7 @@ import com.soforge.mobile.core.designsystem.component.SheetScaffold
 import com.soforge.mobile.core.designsystem.component.rememberPress
 import com.soforge.mobile.core.designsystem.icon.SoforgeIcon
 import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
+import com.soforge.mobile.core.longtask.ReconciliationSummary
 import com.soforge.mobile.core.model.EndKind
 import com.soforge.mobile.core.model.Tone
 import com.soforge.mobile.core.model.Workspace
@@ -68,7 +79,7 @@ import kotlinx.coroutines.launch
  *   「池内查无」在 Kotlin 侧由「只渲染池内行」消除；[SoforgeRepository.setWorkspace] 之后 `sheets.close()`。
  * · footer 单枚 `.btn-secondary.btn-block`（`:263`）→ `sheets.close()`。
  *
- * 与蓝本的落差（延续 C 编号；本文件占 C-33…C-34，并沿用 [PolicySheet] 的 C-26 / C-27 / C-28）：
+ * 与蓝本的落差（延续 C 编号；本文件占 C-33…C-35，并沿用 [PolicySheet] 的 C-26 / C-27 / C-28）：
  * · C-33：首帧候选池未到达 → 正文只有 lead、**无一行**，且 lead 会说「手机端的 0 个工作空间」
  *   （js 的 `WORKSPACES` 是同步常量，恒 3 或 2，不存在 0 帧）。与 [AccountSheet] 的 C-25、
  *   [EnvSheet] 的 C-32 同族；收口口径应统一（宿主预热或骨架位），本棒不擅自加。
@@ -79,6 +90,10 @@ import kotlinx.coroutines.launch
  *   届时本文件的四份副本（[SheetLead] / [RadioDot] / 行壳 / surface 扩展）可一并删。
  * · 点已选中项在两侧都不短路（js 无 `if (cur === id) return`），照抄；切换后的 toast
  *   「已切换到 X」不可达（同 C-28）。
+ * · C-35：**「本机现场」一行是蓝本没有的扩面**（1130 B1）——`sheets.js:250-265` 的正文只有
+ *   lead + options，没有真盘对账反馈。加它的理由：`reconcileFromDisk()` 恢复了多少、丢了多少、
+ *   几条待确认被收口，若不投出来，「重启后不丢」就只剩代码断言、用户无从判真。渲染条件是
+ *   `scanned > 0`（见 [reconciliationLine]），无归档时逐字保持原形制；只投数量、不投 runId / 路径。
  * · 屏内中文文案未入 `res/values/strings.xml`（工单第 4 条），集中在 [WorkspaceCopy]。
  */
 @Composable
@@ -93,7 +108,13 @@ fun WorkspaceSheet(
     val settings by repository.settings().collectAsStateWithLifecycle()
     val workspaces by remember(settings.end) { repository.workspaces(settings.end) }
         .collectAsStateWithLifecycle(emptyList())
+    // 1130 B1：冷启动 / 切端 / 切工作区后由实现刷新这一枚读数，本屏只读不另算
+    val reconciliation by repository.reconciliation().collectAsStateWithLifecycle(ReconciliationSummary())
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var newName by remember { mutableStateOf("") }
+    val needsStorageAccess = settings.end == EndKind.Mobile && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        !Environment.isExternalStorageManager()
 
     // js `selectWorkspace`（flows2.js:638-645）：写值 → 关层；toast 面不可达（C-28）
     val onPick: (String) -> Unit = { id ->
@@ -134,6 +155,90 @@ fun WorkspaceSheet(
                 )
             }
         }
+
+        if (settings.end == EndKind.Mobile) {
+            // 手机作为工作区：真实目录工作区（soforge-harness/projectN），支持新建与用户命名
+            Text(
+                text = WorkspaceCopy.PHONE_LEAD,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp, bottom = 8.dp),
+                color = SoforgeTheme.colors.text2,
+                style = SoforgeTheme.typography.sheetLead
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(OptionShape)
+                        .background(SoforgeTheme.colors.surface2, OptionShape)
+                        .border(1.dp, SoforgeTheme.colors.border, OptionShape)
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                ) {
+                    if (newName.isEmpty()) {
+                        Text(
+                            text = WorkspaceCopy.NEW_NAME_PLACEHOLDER,
+                            color = SoforgeTheme.colors.text3,
+                            style = OptionTitleStyle
+                        )
+                    }
+                    BasicTextField(
+                        value = newName,
+                        onValueChange = { if (it.length <= 24) newName = it },
+                        singleLine = true,
+                        textStyle = OptionTitleStyle.copy(color = SoforgeTheme.colors.text),
+                        cursorBrush = SolidColor(SoforgeTheme.colors.lime)
+                    )
+                }
+                Btn(
+                    text = WorkspaceCopy.CREATE,
+                    onClick = {
+                        val typed = newName.trim()
+                        newName = ""
+                        scope.launch { repository.createPhoneWorkspace(typed.ifEmpty { null }) }
+                    },
+                    variant = BtnVariant.Primary,
+                    minHeight = 42.dp
+                )
+            }
+            val reconLine = reconciliationLine(reconciliation)
+            if (reconLine != null) {
+                // 1130 B1：把「刚才那次真盘核对做了什么」投在换工作区这一面——恢复完不然是要让人看见的，
+                // 否则「重启后不丢」只剩代码里的断言。读数只来自 [SoforgeRepository.reconciliation]，不另立真值。
+                Text(
+                    text = reconLine,
+                    modifier = Modifier.padding(top = 8.dp),
+                    color = SoforgeTheme.colors.text3,
+                    style = OptionSubStyle
+                )
+            }
+            if (needsStorageAccess) {
+                Text(
+                    text = WorkspaceCopy.STORAGE_HINT,
+                    modifier = Modifier.padding(top = 8.dp),
+                    color = SoforgeTheme.colors.text3,
+                    style = OptionSubStyle
+                )
+                Btn(
+                    text = WorkspaceCopy.GRANT_STORAGE,
+                    onClick = {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + context.packageName)
+                        )
+                        runCatching { context.startActivity(intent) }
+                    },
+                    variant = BtnVariant.Secondary,
+                    block = true,
+                    minHeight = 42.dp,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
     }
 }
 
@@ -154,6 +259,51 @@ private object WorkspaceCopy {
     const val CHECK_ICON = "check"
 
     const val DONE = "完成"
+
+    /** 手机作为工作区：真实目录工作区的新建文案（2026-12-18 真实接入批）。 */
+    const val PHONE_LEAD = "手机本地工作区：任务内容与产出直接写入手机目录 soforge-harness/（缺省 project1、project2…，也可自己命名）。"
+    const val NEW_NAME_PLACEHOLDER = "工作区名称（留空则顺延 projectN）"
+    const val CREATE = "新建"
+    const val STORAGE_HINT = "尚未授权「所有文件访问」：当前落盘在应用私有目录，授权后新建/写入会落到设备根目录 soforge-harness/。"
+    const val GRANT_STORAGE = "授权文件写入"
+
+    /**
+     * 1130 B1 对账读数的拼装位（**不是**逐字蓝本串——`sheets.js:250-265` 没有这一段，
+     * 它是本批为「重启后不丢」新增的可见反馈，登记在文件头 C-35 与 README §5）。
+     * 段间统一 ` · `，与同屏 lead 的拼装法一致。
+     */
+    const val RECON_SEP = " · "
+    const val RECON_LEAD = "本机现场：已核对 "
+    const val RECON_SCANNED_SUFFIX = " 份归档"
+    const val RECON_RECOVERED_SUFFIX = " 个运行回到列表"
+    const val RECON_PAUSED_SUFFIX = " 个在途运行转暂停待续"
+    const val RECON_ARTIFACT_KEPT_SUFFIX = " 份产物在盘"
+    const val RECON_ARTIFACT_DROPPED_SUFFIX = " 份产物已不在盘（不复活）"
+    const val RECON_REVOKED_SUFFIX = " 条待确认按拒绝收口"
+}
+
+/**
+ * 1130 B1：把一次真盘对账出成一行现读文本；**没核对过或核对到 0 份归档时返回 null**（不渲染）。
+ *
+ * 判据取 `scanned > 0` 而非 `at > 0`：`at` 在「扫过目录但目录为空」时也非零，会把
+ * 「本机没有现场」投成一句像已核对过的话。只报数量、不报运行 id / 文件路径——
+ * 界面不投内部标识符（同 `CreateCopy.endFallbackNote` 口径）。
+ */
+private fun reconciliationLine(summary: ReconciliationSummary): String? {
+    if (summary.scanned <= 0) return null
+    val parts = buildList {
+        add(WorkspaceCopy.RECON_LEAD + summary.scanned + WorkspaceCopy.RECON_SCANNED_SUFFIX)
+        add(summary.recovered.toString() + WorkspaceCopy.RECON_RECOVERED_SUFFIX)
+        if (summary.pausedRuns > 0) add(summary.pausedRuns.toString() + WorkspaceCopy.RECON_PAUSED_SUFFIX)
+        add(summary.artifactsKept.toString() + WorkspaceCopy.RECON_ARTIFACT_KEPT_SUFFIX)
+        if (summary.artifactsDropped > 0) {
+            add(summary.artifactsDropped.toString() + WorkspaceCopy.RECON_ARTIFACT_DROPPED_SUFFIX)
+        }
+        if (summary.revokedApprovals > 0) {
+            add(summary.revokedApprovals.toString() + WorkspaceCopy.RECON_REVOKED_SUFFIX)
+        }
+    }
+    return parts.joinToString(WorkspaceCopy.RECON_SEP)
 }
 
 /** `.sheet-footer .btn-block { min-height: 47px }`（pages:76）。 */

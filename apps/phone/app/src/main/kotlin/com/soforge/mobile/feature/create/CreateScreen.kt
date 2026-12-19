@@ -96,6 +96,12 @@ import kotlinx.coroutines.launch
  *   「任务已启动 · ${专家名} 开始执行」——需要 `res/values/strings.xml` 新增条目，而
  *   `ToastSpec(messageRes = @StringRes …)` 只收资源 id；那一文件属 A 组、本棒禁改（§7 RISK-03），
  *   故 [uiState] 参数当前未被消费（回报偏差 1）。
+ *
+ * 2026-12-18 UI 重构批（README §5 行 20）：[AgentSelectCard] / [EnvOptionRow] / [AgentDetail] 三件
+ *   由 `private` 提到 `internal`，供 `feature/run/RunConfigBar.kt` 的会话页配置条复用（工单原话
+ *   「复用新建会话的前置配置部件」）。这一处 import 跨了 §6.2「各屏包互不 import」的并行安全条款，
+ *   是**按工单授权**的例外：配置真值只有一份（本包 [CreateDraft] 的纯函数 + 这三件选择器部件），
+ *   会话页不再复刻第二条。本屏的渲染与动作链**逐字未动**。
  */
 @Composable
 fun CreateScreen(
@@ -123,6 +129,9 @@ fun CreateScreen(
     val current = draft
     val agent = current?.let { agentOf(it, presets) }
     val envId = if (current == null || agent == null) null else resolveEnvId(current, agent)
+    // 1130 C3-③：路由指定的预设**不在本端锁定池**里（例：从图像类运行「按这套配置再发起一次」时
+    // 处在手机档）。`makeDraft` 会静默落池首枚，这里把回落明示，免得用户以为还是原来那位专家。
+    val switchedByEnd = presetId != null && agent != null && presets.none { it.id == presetId }
 
     AppScaffold(
         modifier = modifier,
@@ -179,6 +188,15 @@ fun CreateScreen(
                         if (picked.id != current.presetId) draft = switchAgent(current, picked)
                     }
                 )
+                if (switchedByEnd) {
+                    // 只说「改用了哪位」，不投被排除预设的内部 id（界面不显示不可懂的标识符）
+                    Text(
+                        text = CreateCopy.endFallbackNote(agent.name),
+                        modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                        color = SoforgeTheme.colors.text3,
+                        style = SoforgeTheme.typography.cardMeta
+                    )
+                }
                 GoalSection(
                     goal = current.goal,
                     placeholder = goalHintOf(agent.flow),
@@ -313,7 +331,7 @@ private const val AGENT_COLUMNS = 3
  *   RISK-07 近似为纵向渐变、内描边不移植（回报偏差 16）。
  */
 @Composable
-private fun AgentSelectCard(
+internal fun AgentSelectCard(
     preset: Preset,
     selected: Boolean,
     onClick: () -> Unit,
@@ -409,7 +427,7 @@ private fun AgentCheck(checked: Boolean, modifier: Modifier = Modifier) {
 
 /** `.agent-detail`（`screens.js:504` + styles-pages.css:393-398）：`<b>专家名</b> · tagline`。 */
 @Composable
-private fun AgentDetail(agent: Preset, modifier: Modifier = Modifier) {
+internal fun AgentDetail(agent: Preset, modifier: Modifier = Modifier) {
     val colors = SoforgeTheme.colors
     val shape = RoundedCornerShape(12.dp)
 
@@ -478,7 +496,7 @@ private fun EnvSection(
 
 /** `.option-row`（:71-98）。同 [AgentSelectCard]：选中态换 border + 渐变底，故自绘外壳。 */
 @Composable
-private fun EnvOptionRow(
+internal fun EnvOptionRow(
     profile: EnvProfile,
     recommended: Boolean,
     selected: Boolean,

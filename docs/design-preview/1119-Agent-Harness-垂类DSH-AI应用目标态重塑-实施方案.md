@@ -19,6 +19,8 @@
 
 > **1126 现态注记（2026-12-18）**：`agent-artist` 已并链（`sessionShape: 'plan'`＋`longTask: {}`），15/15 内置预设全部走 `runAgentLoop`；本文涉及 `free-create` 固定链／两条执行协议的叙述为 1119 规划时点口径，该链保留休眠、无在册预设命中（整面退役／协议枚举收窄待授权），现态以 1126 落码为准。
 
+> **1131 现态注记（2026-12-19）**：上一条里「该链保留休眠……整面退役／协议枚举收窄待授权」已被 1131 批执行掉——`packages/harness-agent/src/free-create-chain.ts` 整件删除、`sessionShape` 轴连同协议类型 `AgentPresetSessionShape`（写作时入库态还是 `'plan' | 'free-create'` 两值，现已整面除名）与调度侧 `RUN_OCCUPIED_STATUSES` 常量一并除名、`progressMode` 收为 `'off' | 'unit'` 且 `off` 在宿主调用边界真生效；「awaiting-confirmation 占槽」（本文 §B2 与风险表 R-11 那几处）随之无处落地，调度占用槽回到 `running` ＋瞬态 `#starting`。上述改动已随 `3b058bc` 入库（复算＝`git grep -n AgentPresetSessionShape HEAD -- packages` 与 `git grep -n RUN_OCCUPIED_STATUSES HEAD -- packages` 现读 0 命中）；〔原句「这些代码只在工作树、尚未入库（写作时现读 HEAD＝`4ffabd9`）」是该 commit 之前的时点值，保留供对照〕；预设枚数现读为 7/7 而非 15/15（1127 塌角色，复算见 [DESIGN-LONG-TASK-SPEC.md](../DESIGN-LONG-TASK-SPEC.md) §2）。
+
 ## §0 一页纸
 
 1. **路线**：B0（在飞收口，无新功能）→ B1（插件范式底座＋目录包统一）→ B2（长任务脊柱补全＋1117 落码收口）→ B3（红线授权批）→ B4a（空槽补齐与策略服务）→ B4b（第三方可执行插件包，仅 Q-03 选 B 且单独授权）→ B5（观测、真机与多形态评估）。**最小可用首发＝B0＋B1＋B2**；B3 是红线授权批；B4a／B4b／B5 为后续可选。

@@ -1,13 +1,20 @@
 package com.soforge.mobile.feature.run
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +24,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +41,9 @@ import com.soforge.mobile.core.designsystem.component.IconBtnVariant
 import com.soforge.mobile.core.designsystem.component.ShellGlow
 import com.soforge.mobile.core.designsystem.component.TopBar
 import com.soforge.mobile.core.designsystem.component.TopBarMetrics
+import com.soforge.mobile.core.designsystem.theme.SoforgeTheme
+import com.soforge.mobile.core.longtask.LongTaskProjection
+import com.soforge.mobile.core.longtask.LongTaskUnitStatus
 import com.soforge.mobile.core.model.RunStatus
 import com.soforge.mobile.core.state.SoforgeUiStateHolder
 import com.soforge.mobile.core.state.rememberElapsedLabel
@@ -49,7 +61,11 @@ import com.soforge.mobile.navigation.TabRoot
  *   + `.run-status-strip`。后者在 CSS 里是 `.scroll-root` 的**兄弟**、带 `margin: 0 14px 6px`
  *   （`styles-run.css:17`），所以放在 header 槽自绘 14dp 横距——放内容列会用外壳的 18dp，偏 4dp。
  * · **content** = `.scroll-root.run-scroll` → [RunTimeline]（`weight(1f)`，见 `Timeline.kt` 文件头）。
- * · **footer** = `.paused-banner`（仅暂停档，`:785`）+ `.composer-dock`（`:786-795`）。
+ * · **footer** = `.paused-banner`（仅暂停档，`:785`）+ **配置条** + `.composer-dock`（`:786-795`）。
+ *   中间那条 [RunConfigBar] 是 2026-12-18 UI 重构批的加法（原型 footer 只有上面两件），默认收起、
+ *   复用发起页的选择件；README §5 行 20。它**不写回本次运行**：契约里没有改运行现场配置的命令，
+ *   所以配置条的出口是「按这套配置再发起一次」（[onRelaunch] 走 [SoforgeRepository.createRun]
+ *   + [SoforgeNav.openRun]，与发起页同一条链）。
  *   本屏**不传** `tabBar`：原型只有四张 tab 屏渲染 `tabbar(...)`（`navigation/TabRoots.kt` 顶注）。
  * · [ShellGlow.Run] 只在运行态给出：js 的缺失分支返的是 `<div class="screen">`（`:748`），
  *   不带 `.screen-run`，即无 hero 光斑。
@@ -87,9 +103,15 @@ fun RunScreen(
      */
     val runs by repository.runs().collectAsStateWithLifecycle(emptyList())
     val presets by repository.presets().collectAsStateWithLifecycle(emptyList())
+    // 配置条的环境候选（与发起页同源：`envs()` 订阅面 × 该专家的 envs 配对，见 envCandidatesOf）
+    val envs by repository.envs().collectAsStateWithLifecycle(emptyList())
+    // 输入卡模型选择器的候选（2026-12-18 模型接入批；只读订阅面，无命令腿，见 SoforgeRepository.models）
+    val models by repository.models().collectAsStateWithLifecycle(emptyList())
     val approvals by repository.approvals().collectAsStateWithLifecycle(emptyList())
     val pendingList by repository.pendingApprovals().collectAsStateWithLifecycle(emptyList())
     val artifacts by remember(key) { repository.artifactsOf(key) }.collectAsStateWithLifecycle(emptyList())
+    // 手机侧长任务投影（unit/progress 折叠结果）；PC 端会话 / 种子运行为 null
+    val longTask by remember(key) { repository.longTask(key) }.collectAsStateWithLifecycle(null)
 
     val run = runs.firstOrNull { it.id == key }
     if (run == null) {
@@ -113,6 +135,13 @@ fun RunScreen(
     val elapsed = run.rememberElapsedLabel(repository)
     // 回报偏差 15：js 的 `state.drafts[runId]` 跨屏存活且按运行分格；屏内 remember 只在离开本屏时丢
     var draft by remember(run.id) { mutableStateOf("") }
+    /**
+     * 输入卡上被选中的模型 id（2026-12-18 模型接入批）。同 [draft] 一条口径：**按运行分格的屏内态**，
+     * 不落 `AppSettings`（§9 Q-08 的持久化键集只有 4 枚，模型选择不是偏好）、不写进
+     * [com.soforge.mobile.core.model.CreateDraft]、不随追加指令外发（本原型无推理后端）。
+     * `null`＝本会话未选过，显示态由 `selectedModelOf` 回落清单首项。
+     */
+    var modelId by remember(run.id) { mutableStateOf<String?>(null) }
 
     // 时间线之前的两个非步骤条目（jump + divider）——索引定位必须按同一个偏移
     val jumpShown = run.status == RunStatus.WaitingApproval && pending != null
@@ -227,18 +256,51 @@ fun RunScreen(
                     elapsed = elapsed,
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp)
                 )
+                val projection = longTask
+                if (projection != null && projection.known) {
+                    LongTaskProgressCard(
+                        projection = projection,
+                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp)
+                    )
+                }
             }
         },
         footer = {
-            if (paused) PausedBanner(onResume = actions.onResumeRun)
-            ComposerDock(
-                run = run,
-                draft = draft,
-                onDraftChange = { draft = it },
-                onSubmit = { submitDraft(draft) },
-                onMain = onComposerMain,
-                onQuickReply = submitDraft
-            )
+            // 键盘（2026-12-18 真机腿）：`MainActivity.kt:63` 开了 `enableEdgeToEdge()`，manifest 的
+            // `adjustResize`（`AndroidManifest.xml:25`）在 edge-to-edge 下不再缩窗口 ⇒ IME 是**叠**在
+            // 窗口上的，实测弹键盘后整段 footer（配置条 + 输入卡 + 快捷回复）都在键盘之下。
+            // 所以 footer 外壳统一吃 `imePadding()`：收起时 inset=0＝逐字不变；弹起时整段上浮。
+            // `ComposerDock` 自带的 `navigationBarsPadding()` 保留（安全区仍归它画），两者在弹键时
+            // 叠加出的那段底部空白由 dock 自己的 `drawBehind` 用 navBg 填掉，不会出现裸色带。
+            Column(modifier = Modifier.fillMaxWidth().imePadding()) {
+                // 1130 B1：恢复态的正文优先读 `run.nextAction`（对账/暂停写入的数据串），
+                // 种子运行该字段恒为 null（全仓无 seed 赋值点），回落静态文案＝逐字不变。
+                if (paused) PausedBanner(onResume = actions.onResumeRun, note = run.nextAction)
+                RunConfigBar(
+                    run = run,
+                    presets = presets,
+                    envs = envs,
+                    // 配置条唯一的出口：这套选择再发起一次（createRun 内部会 startSimulation），随后进新会话
+                    onRelaunch = { payload ->
+                        scope.launch {
+                            val again = repository.createRun(payload)
+                            SoforgeNav.openRun(navController, sheets, again.id)
+                        }
+                    }
+                )
+                ComposerDock(
+                    run = run,
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    onSubmit = { submitDraft(draft) },
+                    onMain = onComposerMain,
+                    onQuickReply = submitDraft,
+                    // 模型选择器：候选只读、选中态在本屏（见 modelId 注），上抛即换显示名
+                    models = models,
+                    selectedModelId = modelId,
+                    onModelSelect = { modelId = it }
+                )
+            }
         }
     ) {
         RunTimeline(
@@ -349,6 +411,73 @@ private fun MissingRunScreen(
 
 /** `core.js:271` 的 `wasNear` 阈值（`scrollHeight - scrollTop - clientHeight < 130`，单位 CSS px）。 */
 private val NEAR_BOTTOM_DP = 130.dp
+
+/**
+ * 长任务进度卡（手机本地执行档）：按 `SessionProjection.longTask` 渲染「已完成/总数 + 当前单元」，
+ * 空/未知态不伪造（调用侧仅在 `known` 时渲染）；单元终态用 lime 标出。
+ */
+@Composable
+private fun LongTaskProgressCard(projection: LongTaskProjection, modifier: Modifier = Modifier) {
+    val colors = SoforgeTheme.colors
+    val type = SoforgeTheme.typography
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface2, shape)
+            .border(1.dp, colors.border, shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "长任务进度", color = colors.text, style = type.cardStrong, modifier = Modifier.weight(1f))
+            Text(
+                text = "${projection.done}/${projection.total}",
+                color = colors.text2,
+                style = type.cardMeta
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(colors.border)
+        ) {
+            val fraction = if (projection.total == 0) 0f else projection.done.toFloat() / projection.total
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(colors.lime)
+            )
+        }
+        val current = projection.currentKey
+        if (!current.isNullOrBlank()) {
+            Text(text = "当前单元 · $current", color = colors.amber, style = type.cardMeta)
+        }
+        projection.units.take(6).forEach { unit ->
+            val statusLabel = when (unit.status) {
+                LongTaskUnitStatus.Pending -> "待开始"
+                LongTaskUnitStatus.Running -> "进行中"
+                LongTaskUnitStatus.Done -> "已完成"
+                LongTaskUnitStatus.Skipped -> "已跳过"
+                LongTaskUnitStatus.Failed -> "失败"
+            }
+            Text(
+                text = "${unit.key} · $statusLabel" + if (unit.title.isNotBlank()) " · ${unit.title}" else "",
+                color = if (unit.status == LongTaskUnitStatus.Done) colors.lime else colors.text3,
+                style = type.cardMeta,
+                maxLines = 1
+            )
+        }
+        if (projection.units.size > 6) {
+            Text(text = "… 其余 ${projection.units.size - 6} 个单元", color = colors.text3, style = type.cardMeta)
+        }
+    }
+}
 
 /**
  * [LazyListState] 侧的 `wasNear`：末项已在视口内、且它的下沿超出视口底的量小于阈值。

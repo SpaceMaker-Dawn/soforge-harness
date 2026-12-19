@@ -11,10 +11,13 @@ import com.soforge.mobile.core.model.EnvId
 import com.soforge.mobile.core.model.EnvProfile
 import com.soforge.mobile.core.model.EnvTestResult
 import com.soforge.mobile.core.model.FlowKind
+import com.soforge.mobile.core.model.ModelProfile
 import com.soforge.mobile.core.model.MotionMode
 import com.soforge.mobile.core.model.Preset
 import com.soforge.mobile.core.model.Run
 import com.soforge.mobile.core.model.ThemeMode
+import com.soforge.mobile.core.longtask.LongTaskProjection
+import com.soforge.mobile.core.longtask.ReconciliationSummary
 import com.soforge.mobile.core.model.Workspace
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface SoforgeRepository {
 
-    /* ---------------- 订阅面（12 + 1） ---------------- */
+    /* ---------------- 订阅面（13 + 1） ---------------- */
 
     /** 15 枚预设（`SoforgeData.PRESETS`）。 */
     fun presets(): Flow<List<Preset>>
@@ -65,6 +68,16 @@ interface SoforgeRepository {
 
     /** 4 枚运行环境。 */
     fun envs(): Flow<List<EnvProfile>>
+
+    /**
+     * 可选模型清单（演示 4 枚，见 [com.soforge.mobile.core.data.seed.ModelSeed]）。
+     *
+     * **原型无此数据源**（`design/mobile/js/data.js` 只有 `ENVS`，`model` 是其中一枚运行环境），
+     * 本方法是 2026-12-18 模型接入批加的订阅腿，登记在 README §5 行 21。
+     * 消费点是运行页输入框动作条上的模型选择器；**选中态只作用界面**——契约里没有「带模型发起 /
+     * 改运行现场模型」的命令，骨架也不假装有一条。
+     */
+    fun models(): Flow<List<ModelProfile>>
 
     /**
      * 偏好快照（`state.settings` + `savePrefs`）。
@@ -161,8 +174,37 @@ interface SoforgeRepository {
 
     suspend fun setQuotaAlert(enabled: Boolean)
 
+    /**
+     * 模型 API Key：写本机 + 落 [SettingsStore] 的第 4 枚持久化键（README §5 行 22）。
+     *
+     * ⚠ 密钥红线：实现方**不得**把入参写进日志 / 审计 / 任何可读串；展示侧一律走掩码
+     *   （`feature/settings` 的 `apiKeyStatusOf` 只给「已设置 · 末 4 位」）。空串＝清除。
+     */
+    suspend fun setModelApiKey(value: String)
+
     /** 重置演示：清偏好 + 回种子（Android 侧**不是** `location.reload()`，§4.9 末行）。 */
     suspend fun resetDemo()
+
+    /* ---------------- 手机本地工作区 / 长任务（2026-12-18 真实接入批） ---------------- */
+
+    /**
+     * 新建手机本地工作区（`手机作为工作区` 档）：`name` 为空时顺延 `project1` / `project2`…，
+     * 传入则由用户指定名字。目录落在设备根目录 `soforge-harness/<name>`（未授权时回落应用私有目录），
+     * 新建后自动切换为当前工作区。
+     */
+    suspend fun createPhoneWorkspace(name: String?): Workspace
+
+    /**
+     * 某次运行的长任务投影（`SessionProjection.longTask` 的等价物）。仅手机本地执行的长任务有值；
+     * 未开始或种子运行返回 null。投影按 `unit` / `progress` 事件折叠，终态不回退。
+     */
+    fun longTask(runId: String): Flow<LongTaskProjection?>
+
+    /**
+     * 最近一次**真盘对账**的读数（1130 B1）：扫了几份归档、恢复几枚运行、产物在盘/缺失各几何、
+     * 撤了几条待确认。冷启动 / 切端 / 切工作区后由实现更新，界面只读这一枚，不另立真值。
+     */
+    fun reconciliation(): Flow<ReconciliationSummary>
 }
 
 /** `pauseRun` 的结果（js/flows2.js:424 的分支）。 */

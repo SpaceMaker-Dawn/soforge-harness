@@ -53,7 +53,18 @@ data class Run(
     /** 派生自所属预设。 */
     val tier: TierId = TierId.Ask,
     /** 完成后是否发通知（发起页开关，js/flows2.js:596-603）。 */
-    val notifyOnFinish: Boolean = true
+    val notifyOnFinish: Boolean = true,
+    /**
+     * 手机本地工作区 id（`phone:<目录名>`）。空串＝**不是**手机本地运行（种子 / PC 档），
+     * 既不参与 `.soforge/runs/` 归档，也不被「端 × 工作区」过滤隐藏（1130 B1）。
+     */
+    val workspaceId: String = "",
+    /** 发起时的预设 id：归档重建要靠它拿预设名与长任务策略声明（1130 B1）。 */
+    val presetId: String = "",
+    /** 发起时刻（毫秒）——对账时的时间基准；0＝未知（种子只有展示串，不反推，见类注释 ⚠ 时间语义）。 */
+    val startedAt: Long = 0L,
+    /** 「下一步做什么」（1130 B1）：进程重启打断在途运行后给用户的行动指引；null＝无。 */
+    val nextAction: String? = null
 ) {
     /** 进度分子 / 分母，分母为 0 时返回 0（防御：真接接口后 totalSteps 可能来自外部）。 */
     val progressRatio: Float

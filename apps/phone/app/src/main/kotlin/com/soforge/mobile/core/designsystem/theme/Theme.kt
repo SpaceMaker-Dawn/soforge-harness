@@ -76,7 +76,7 @@ private fun rememberMotionEnabled(motionMode: MotionMode): Boolean {
 fun SoforgeTheme(
     /** 来自 `AppSettings.theme`。默认暗色＝原型 `html[data-theme="dark"]`；首帧初值由仓库侧按 `Configuration.uiMode` 定（§5.3），不在本函数里。 */
     themeMode: ThemeMode = ThemeMode.Dark,
-    /** 来自 `AppSettings.motion`（三枚持久化偏好之一，§5.3）。 */
+    /** 来自 `AppSettings.motion`（§5.3 表里的三枚持久化偏好之一；第 4 枚是本批新增的 `modelApiKey`，与主题无关）。 */
     motionMode: MotionMode = MotionMode.Full,
     content: @Composable () -> Unit
 ) {

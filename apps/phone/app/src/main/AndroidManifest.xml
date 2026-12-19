@@ -7,7 +7,14 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 骨架阶段数据全部来自本地 seed（core/data/seed），零网络：因此不声明 INTERNET 权限。 -->
+    <!-- 2026-12-18 真实接入批：手机直接调远端模型（deepseek-flash）需要 INTERNET；
+         手机作为工作区时要在设备根目录 soforge-harness/ 落盘，需要「所有文件访问」授权
+         （未授权时自动回落应用外部私有目录，见 PhoneWorkspaceStore）。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <application
         android:name=".SoforgeApplication"

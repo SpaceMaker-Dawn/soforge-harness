@@ -172,12 +172,16 @@
   与同包代码常量一致；可复用的纯 JS 校验逻辑在 `scripts/lib/ai-doc-checks.mjs`；
 - 根脚本 `scripts/check-ai-constraints.mjs`（`npm run check:ai`）**不 import 任何产品包、不做逐格比对**，
   只做入口存在性与 `MANIFEST_PATH` 断言并聚合执行各包入口，不再遍历 `packages/harness-agent-*` 目录；
-- 当前共 **3 个包内入口**：`harness-agent`（内置智能体清单 `AGENT_PRESET_MANIFEST` + 15 份 `agents/*/AGENT.md`，
-  1092 I-07 合并）、`harness-skill`（3 份 `SKILL.md`）、`harness-domain`（`RESOLUTION.md` 尺寸表独立复算）。
+- 当前共 **3 个包内入口**：`harness-agent`（内置智能体清单 `AGENT_PRESET_MANIFEST` + `agents/*/AGENT.md`，
+  1092 I-07 合并）、`harness-skill`（`skills/*/SKILL.md`）、`harness-domain`（`RESOLUTION.md` 尺寸表独立复算）。
+  两个枚数不在本文钉死（每落一批就漂）：现读复算＝`ls packages/harness-agent/agents | wc -l` 与
+  `ls packages/harness-skill/skills | wc -l`；入库态与 2026-12-19 工作树现读同为 7 枚预设目录／11 份技能文档
+  （3 枚内置图像技能＋8 枚由资产智能体塌来的角色技能）。〔原句在此写「15 份 `agents/*/AGENT.md`」与「3 份
+  `SKILL.md`」：那是 1117 资产塌成技能、1127 塌角色之前的时点口径，作为现态于 2026-12-19 失效，保留供对照〕
 
 ```bash
 npm run check:ai                                          # 聚合 3 个包内入口
-node packages/harness-agent/scripts/check.mjs             # 单独排障智能体清单与 15 份 AGENT.md
+node packages/harness-agent/scripts/check.mjs             # 单独排障智能体清单与 AGENT.md（枚数现读见上一条）
 ```
 
 失败输出会给出文件与具体字段，例如：
@@ -207,15 +211,20 @@ packages/harness-agent/agents/character/AGENT.md: steps 与代码不一致：文
 
 ## 9. 当前覆盖
 
-门禁的表格比对规模：9 张比例表、10 × 6 平台字段、12 × 4 类目字段、5 × 7 食品渠道字段、
-6 × 8 家具渠道字段、4 × 8 分辨率尺寸格。门禁形态：3 个包内 `scripts/check.mjs` 入口
-（`harness-agent` 覆盖 15 份 AGENT.md + 内置智能体清单，1126 起判据 12 要求全部在册预设声明 `longTask` 且不得声明 `free-create`，`checkAgentPackage` 双侧比对 frontmatter `longTask` 与 `descriptor.longTask`；`harness-skill` 覆盖 3 份内置技能文档、
+门禁比对的是**逐文件、逐表断言**而非固定格数规模，规模随在册预设/技能浮动：现读口径以
+`scripts/lib/ai-doc-checks.mjs` 的判据为准（含每份文档的「比例与可跳过」表与代码词表同键同数、
+比例须覆盖 8 枚内置值、`RESOLUTION.md` 档位表与 `RESOLUTION_TIERS` 对账），复算＝跑 `npm run check:ai`
+看它实际比对的表数。〔原句写作「9 张比例表、10 × 6 平台字段、12 × 4 类目字段、5 × 7 食品渠道字段、
+6 × 8 家具渠道字段、4 × 8 分辨率尺寸格」：那组数字属 1117 把 8 枚资产智能体塌成角色技能**之前**的
+资产预设面，平台／类目／渠道逐格判据已不在现盘 checker 里，作为现态于 2026-12-19 失效，保留供对照〕。
+门禁形态：3 个包内 `scripts/check.mjs` 入口
+（`harness-agent` 覆盖 `agents/*/AGENT.md`（枚数现读见 §7）与内置智能体清单，1126 起判据 12 要求全部在册预设声明 `longTask`〔原句还含「且不得声明 `free-create`」：该轴随 1131 批 `R-06` 除名、判据整条删除（该面已随 `3b058bc` 入库），原句于 2026-12-19 失效，保留供对照〕，`checkAgentPackage` 双侧比对 frontmatter `longTask` 与 `descriptor.longTask`；`harness-skill` 覆盖 `skills/*/SKILL.md`（现读 11 份＝3 内置图像技能＋8 角色技能；〔原句「3 份内置技能文档」为 1117 前口径，失效、保留供对照〕）、
 `harness-domain` 覆盖分辨率词表），根脚本只做覆盖与聚合。
 
 | 类型 | 数量 | 位置 |
 | --- | --- | --- |
-| 智能体约束 | 15 | `packages/harness-agent/agents/{character,scene,monster,weapon,vehicle,ecommerce,food,furniture,script,storyboard,artist,retail-ops,video-blogger,ad-creative,novelist}/AGENT.md`；有技能步的 9 份含 `6.1 比例与可跳过`，电商另含 10 个平台 + 12 个类目表，食品 5 个渠道表，家具 6 个渠道表（均逐格校验）；15 份 frontmatter 均声明 `longTask` |
-| 技能约束 | 3 | `packages/harness-skill/skills/{t2i,edit,archive}/SKILL.md` |
+| 智能体约束 | 7（现读复算＝`ls packages/harness-agent/agents \| wc -l`） | `packages/harness-agent/agents/{ad-creative,artist,novelist,retail-ops,script,storyboard,video-blogger}/AGENT.md`；7 份均含「比例与可跳过」节（现读复算＝`grep -l 比例与可跳过 packages/harness-agent/agents/*/AGENT.md \| wc -l`）且 frontmatter 均声明 `longTask`。〔原句写作 15 枚（`{character,scene,monster,weapon,vehicle,ecommerce,food,furniture,…}`）并称「有技能步的 9 份含 6.1 比例与可跳过，电商另含 10 个平台 + 12 个类目表，食品 5 个渠道表，家具 6 个渠道表（均逐格校验）」：前 8 名是资产智能体，已随 1117 塌成角色技能、1127 又塌角色，那组逐格规模判据不在现盘 checker，作为现态于 2026-12-19 失效，保留供对照〕 |
+| 技能约束 | 11（3 内置图像技能＋8 角色技能；现读复算＝`ls packages/harness-skill/skills \| wc -l`） | `packages/harness-skill/skills/<skillId>/SKILL.md`——内置图像技能＝`{t2i,edit,archive}`，角色技能＝`{character,scene,monster,weapon,vehicle,ecommerce,food,furniture}`（〔原句只列这三枚、数量写 3：1117 后角色技能同根承载，作为现态于 2026-12-19 失效，保留供对照〕） |
 | 共享词表 | 1 | `packages/harness-domain/RESOLUTION.md`（4 档 × 8 比例 = 32 个尺寸 + 设备映射；`status: experimental`） |
 | 能力工具 | 4 | id 词表在 `packages/harness-tool/src/tool-ids.ts`；`IMAGE_TOOLS` 目录（id、名称、描述）在 `packages/harness-tool/src/tools.ts`（未单独出 `TOOL.md`） |
 

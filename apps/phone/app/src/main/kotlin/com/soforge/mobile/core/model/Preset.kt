@@ -31,7 +31,14 @@ data class Preset(
     /** 发起页建议，恒 3 项。 */
     val suggestions: List<String>,
     val envs: List<EnvCandidate>
-)
+) {
+    /**
+     * 是否需要调用 ComfyUI 能力（手机端「手机作为工作区」档的锁定判据）：
+     * 预设候选环境含 `comfy`、或流程是出图链、或工具开关开了文生图，任一命中即算。
+     */
+    val requiresComfy: Boolean
+        get() = envs.any { it.id == EnvId.Comfy } || flow == FlowKind.Image || tools.image
+}
 
 /** 预设的环境候选（派生自 flow，首枚 recommended）。 */
 data class EnvCandidate(

@@ -3,6 +3,7 @@ package com.soforge.mobile.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,11 +37,14 @@ import com.soforge.mobile.navigation.TabRoot
  * 只给 `tabBar`（`navigation/TabRoots.kt` 顶注：settings 是四枚渲染 tab 条的根之一），
  * 正文整段进 A 组 [ScrollRoot]，与 tasks / artifacts 两屏同一形制。
  *
- * 三键持久化（brief 明列）：
+ * 三键持久化（brief 明列）+ 本批新增的第 4 枚：
  * · `theme` → 两枚主题选项直接写 [SoforgeRepository.setTheme]（js `K.setTheme` 的同值短路
  *   `core.js:409` 落在 Kotlin 侧的 `DemoRepository:600`，本屏不多判一次）；
  * · `motion` → 「减少动效」那行用 A 组 [SwitchRow]（= `.setting-line` + `.switch`），
  *   回调是**翻转**语义，见 [motionFlipped]；
+ * · `modelApiKey` → 本批新开的「模型接入」组（蓝本无此组，README §5 行 22）：一行 [ApiKeyRow]
+ *   掩码输入 + 一颗保存 + 一颗清除（只在该键非空时出现）。屏侧不持明文副本——输入态由
+ *   [ApiKeyRow] 自己记住、提交即清空，本屏只在回调里把已去空白的串交给仓库；
  * · `end` → 本屏**不调** [SoforgeRepository.setEnd]：原型没有那枚控件（端切换在首页顶栏
  *   `screens.js:127-128` 的 `select-end`），写它的责任属 `feature/home`（回报偏差 27）。
  * 三枚的落盘与生效链都在宿主侧：`MainActivity.kt:78-80` 订 `repository.settings()` 驱动
@@ -99,7 +103,10 @@ fun SettingsScreen(
             )
         }
     ) {
-        ScrollRoot(modifier = Modifier.weight(1f)) {
+        // imePadding：宿主是 edge-to-edge（`MainActivity.kt:63`），IME 叠画不缩窗口——运行页真机腿已实测
+        // 过这一条（README §8.6）。本页新增的掩码输入行是全页唯一会叫出键盘的控件，故滚动容器自己
+        // 吃掉这段 inset：收起时 inset=0＝逐字不变，弹起时整段内容上浮、聚焦行由 verticalScroll 滚进可见区。
+        ScrollRoot(modifier = Modifier.weight(1f).imePadding()) {
             SettingsPageHeading()
             ProfileCard(
                 sub = profileSubOf(wsName),
@@ -205,6 +212,15 @@ fun SettingsScreen(
                         }
                     )
                 }
+            }
+
+            SettingsGroup(title = SettingsCopy.GROUP_MODEL, kicker = SettingsCopy.KICKER_MODEL) {
+                // 密钥只走这一条腿：写本机 → SettingsStore 的第 4 枚键；行值恒是掩码串（apiKeyStatusOf）
+                ApiKeyRow(
+                    saved = settings.modelApiKey,
+                    onSave = { value -> scope.launch { repository.setModelApiKey(value) } },
+                    onClear = { scope.launch { repository.setModelApiKey("") } }
+                )
             }
 
             SettingsGroup(title = SettingsCopy.GROUP_SCOPE, kicker = SettingsCopy.KICKER_SCOPE) {

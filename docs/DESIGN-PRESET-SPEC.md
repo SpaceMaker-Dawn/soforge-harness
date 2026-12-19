@@ -66,7 +66,7 @@
 | 代码常量（`packages/harness-agent/src/identity.ts` 的 `*_FIELDS` 一族） | 结构化产出校验、路由关键词、字段顺序 | 真值源；不随目录化搬走（本批裁定：词表不目录化，因为 frontmatter 是标量闭集且刻意不引入 YAML 解析） |
 | 包内正文的字段清单 | 给模型与人读的散文说明 | 必须与常量条目数一致（对账锁，见 §14），条目名可近义但不得少项。**该锁只比条数**：条目名写错、同义改写、取值口径缺失都不会让它红——运行期目录包不过内置技能那道闸，盖不到的四类缺口逐条见[方案评估](02-需求/1117-子智能体维度退场与预设目录化/1117-子智能体维度退场与预设目录化-方案评估.md) §3.4 末「S-A 的无机检面」表 |
 
-一句话：**常量是给机器用的，正文是给人读的**，二者同义不同用。任何第三处声明（卡片副标题里再抄一遍字段、六语文案里再列一遍）都按缺陷处理。
+一句话：**常量是给机器用的，正文是给人读的**，二者同义不同用。任何第三处声明（卡片副标题里再抄一遍字段、界面语文案里再列一遍）都按缺陷处理。〔本句原写作「六语文案」：界面词条自 1118 批起只有 `zh-CN`／`en-US`／`ko-KR` 三语，「六语」于 2026-12-19 是过期口径，原字面保留供对照〕
 
 ## 6. 协同：目录技能接力，不是角色互调
 
@@ -95,14 +95,14 @@
 
 ## 8. 预算与上限
 
-`longTask` 是预设级结构化覆写位，形制为 `{ maxTurns, unitChars, readScope, progressMode }`（四键皆闭集枚举／正整数／路径白名单／开关枚举；1126 起在册 15 枚全部声明——14 枚 `{}`、`agent-novelist` 四键值、`agent-artist` `{}`——四键闭集、默认值与上下限不变）：
+`longTask` 是预设级结构化覆写位，形制为 `{ maxTurns, unitChars, readScope, progressMode }`（四键皆闭集枚举／正整数／路径白名单／开关枚举；1126 立「在册预设全部声明」这条要求时的在册枚数是 15，1127 塌角色后**现读为 7 枚**：6 枚写 `{}`、`agent-novelist` 写满四键——复算命令见 [DESIGN-LONG-TASK-SPEC.md](DESIGN-LONG-TASK-SPEC.md) §2；四键闭集、默认值与上下限不变）：
 
 | 键 | 语义 | 缺省 | 覆写规则 |
 | --- | --- | --- | --- |
 | `maxTurns` | 本预设单次运行的回合上限 | `24`（`DEFAULT_LONG_TASK_MAX_TURNS`，范围 1–500） | 允许**放宽与收紧**，但两个读点必须同改（同一常量／同一投影），否则出现「一处放行一处截断」 |
 | `unitChars` | 单个交付单元的目标体量，用于切分与进度台账分母 | `1200`（`DEFAULT_LONG_TASK_UNIT_CHARS`，范围 1–200000） | 与 `maxTurns` 联算：`ceil(预计总量 / unitChars) ≤ maxTurns`，不满足时启动即给出「预算不足」提示而非中途截断 |
 | `readScope` | 本预设可读的工作区目录白名单 | 空集 `[]`（不可读） | 只允许工作区相对路径；越界与仓外／绝对路径形制在调用边界拒（§11） |
-| `progressMode` | 进度回喂开关（`off`／`step`／`unit`） | `unit` | 关闭时仍写台账文件（§12），只是不发会话事件 |
+| `progressMode` | 进度回喂开关（两值闭集 `off`／`unit`，工作树与入库态同值——复算＝`git grep -n AGENT_LONG_TASK_PROGRESS_MODES HEAD -- packages`；〔原句含第三值 `step`，随 1131 批 `R-05` 除档并随 `3b058bc` 入库，原句于 2026-12-19 失效、保留供对照〕） | `unit` | 关闭时仍写台账文件（§12），只是不发会话事件——「不写事件」自 1131 `R-05` 起才是实际行为，入库态同值〔原句「入库态 `off` 仍照写」取于该 commit 之前，保留供对照〕 |
 
 ## 9. 交付单元定义
 
@@ -138,7 +138,7 @@
 
 | 阶段 | 要求 |
 | --- | --- |
-| 开工 | 读台账（不存在则按已完成文件集扫目录推断），产出「本次计划完成的单元序列」并回喂计划（`progressMode` 为 `step`／`unit` 时发事件） |
+| 开工 | 读台账（不存在则按已完成文件集扫目录推断），产出「本次计划完成的单元序列」并回喂计划（`progressMode` 为 `unit` 时发事件；〔原句还列 `step` 档，随 1131 批 `R-05` 除档，于 2026-12-19 失效、保留供对照〕） |
 | 每单元完成 | 先落盘产物，再写台账，再发 `unit` 事件；三事顺序固定，中断时最坏结果是「文件在、台账未记」，续跑须能自愈（以文件为准，不以台账为准） |
 | 进度回喂 | `progress` 事件携带已完成／总数与当前 `key`；**新事件 kind 必须同批进入折叠层**（`packages/harness-domain/src/session-projection.ts :: foldSessionEvents` 只渲染它写过 case 的 kind，未加 case 的 kind 会静默不可见） |
 | 续跑 | 同一预设再次运行须复用相同单元 `key`；改 `key` 等于作废历史台账，需在变更说明里点名 |
@@ -253,7 +253,7 @@ longTask:
 | 设置页两面 | `SettingsToolsPanel.tsx`（我现读 24 行，是 1109 之后转挂 `SettingsSkillsPanel` 的薄壳）与 `SettingsWorkflowsPanel.tsx`（我现读 82 行，只读两列表：`IMAGE_TOOL_IDS` × `TOOL_WORKFLOW_TEMPLATES`，**零写入口、零上传控件**） |
 | ComfyUI 服务面 | 端点经配置下发：`apps/desktop/src/renderer/src/runtime/services/app-config.ts` 的 `sfConfig()?.comfy` 分支给出 `attachEndpoint`／`managedPort`（键形制 `comfy.endpoint`），另有 `comfyViewUrl` 一类只读回显键——工具调用走的是**远端／本机 ComfyUI 服务**，不是本地模型权重 |
 
-**「目前的生图全部使用 Qwen」的现盘含义与限度**：三枚模板文件名皆以 `qwen-image-2.1-` 起头，故"全部"在**模板层**成立；但 `qwen` 同时是 LLM 会话模型轴的词形（`apps/desktop/src/shared/model-presets.ts`／`model-brand.ts`），两条轴**不得混称**——本节的后端轴只指出图引擎侧。「后期需要支持 z-image」我现扫为**尚未存在**：全仓 `.ts/.tsx/.mjs/.json/.md` 自扫中 `z-?image` 只命中本批自己写的两份文档（需求清单与本件），代码与六语 0 命中，故它是待支持项而非现盘事实（登记为外延，见 §17.4）。
+**「目前的生图全部使用 Qwen」的现盘含义与限度**：三枚模板文件名皆以 `qwen-image-2.1-` 起头，故"全部"在**模板层**成立；但 `qwen` 同时是 LLM 会话模型轴的词形（`apps/desktop/src/shared/model-presets.ts`／`model-brand.ts`），两条轴**不得混称**——本节的后端轴只指出图引擎侧。「后期需要支持 z-image」我现扫为**尚未存在**：全仓 `.ts/.tsx/.mjs/.json/.md` 自扫中 `z-?image` 只命中本批自己写的两份文档（需求清单与本件），代码与界面语词条 0 命中（该 0 命中是 1117 批的现扫读数、非本轮复算；本句原写作「代码与六语」＝当时的本地化面，1118 起只有 `zh-CN`／`en-US`／`ko-KR` 三语，字面于 2026-12-19 更正），故它是待支持项而非现盘事实（登记为外延，见 §17.4）。
 
 ### 17.3 留足扩展空间的形制规定（规范性，可判）
 
@@ -265,7 +265,7 @@ longTask:
 | `WorkflowTemplateId` 扩一枚闭集取值 | 角色技能包的 `skillScope`／正文清单条目（§5 的语义与后端无关） |
 | `TOOL_WORKFLOW_TEMPLATES` 改为「后端 × 工具 → 模板」的二维表，或与之等价的解析函数 | 工具 id 本身与 `IMAGE_TOOL_IDS` 的四枚语义（`image.t2i` 等是契约名，不是 Qwen 的别名） |
 | `staticWorkflowOf` 的模板索引与 `prepareWorkflow` 的取图腿（「把声明变成图」的唯一入口，1087 I-05 不变量） | 渲染层写死的模板名／文件名（1092 规则 8；`SettingsWorkflowsPanel.tsx` 的单元格只回显绑定表的值） |
-| 授权与配额面按「工具 × 会话」粒度补充（§11） | 六语里"工具"一类词条的语义（工具 id 回显走 `settings-mono`，不随后端更名） |
+| 授权与配额面按「工具 × 会话」粒度补充（§11） | 界面语里"工具"一类词条的语义（工具 id 回显走 `settings-mono`，不随后端更名；〔原字面「六语」＝1118 前口径，现只有三语〕） |
 
 因此预设与技能引用工具／工作流的**唯一允许形制**是：**出现工具 id，且只出现工具 id**。三条（本节不给它们另立编号集——`P-`／`W-` 等前缀在本仓其它文档已各有他轴，另立会让跨文指代含糊；引用请用「规范 §17.3 第 n 条」）：
 
@@ -284,7 +284,7 @@ longTask:
 | 缺口 | 现盘证据 | 联动批要做的事 |
 | --- | --- | --- |
 | 工作流页是只读回显，没有可联动的写侧 | `SettingsWorkflowsPanel.tsx` 全页零写入口（其引言注原句「全页零写入口、零上传控件」）；`settings.workflows.keyError` 那枚词条**零读者**（该注自证） | 需要自己的工作流定义／编辑面与校验，这是新能力，不是给现有只读表加一列 |
-| 工具页现只是薄壳 | `SettingsToolsPanel.tsx` 我现读 24 行，只转挂 `SettingsSkillsPanel`（1109 之后形制） | 「工具详情」「后端」一类列在六语无对应键（同注登记的「三列在六语里没有对应键」） |
+| 工具页现只是薄壳 | `SettingsToolsPanel.tsx` 我现读 24 行，只转挂 `SettingsSkillsPanel`（1109 之后形制） | 「工具详情」「后端」一类列在三语无对应键（同注原写作「三列在六语里没有对应键」＝1117 时点的本地化面，1118 起只有三语；键的在册性属该批现扫、本行不作本轮复算） |
 | 取键链是一根轴 | `resolveWorkflowTemplate` 的注自陈「现状把两者当一根轴用」，且「按变体分叉取模板属批次 5 的入参化」 | 后端轴入参化是**前置**，否则联动页会把「Qwen」钉进界面 |
 | 与 1117 的作用面冲突 | 1109／1117 已把「技能管理」「工具管理」两槽职责钉死（本批还要把目录包段整段搬页，→ FE-05、D-14）；同批再改面板归属会把窗口期叠成不可归因 | 应在 1117 收口、面板归属稳定之后再动 |
 
@@ -321,7 +321,7 @@ D-15 裁定「8 枚角色技能的 frontmatter **省略 `tool`**」，D-20 说�
 
 | 面 | 标准（必须） | 怎么复算 | 1117 落码进度（2026-12-18 现读） |
 | --- | --- | --- | --- |
-| 目录形状 | 一枚预设在盘上是一个目录，内含 `AGENT.md` 与它引用的技能／资源；根集与解析口径归 §3，安装态与 dev 态不同根归 §10 | 对装载器实际扫描的根跑目录枚数读数（`packages/harness-agent/agents/` 现读 15 枚目录） | 目录**自 1087 起就在盘**，本批改的是**声明面效力**（I-05…I-13 未落码） |
+| 目录形状 | 一枚预设在盘上是一个目录，内含 `AGENT.md` 与它引用的技能／资源；根集与解析口径归 §3，安装态与 dev 态不同根归 §10 | 对装载器实际扫描的根跑目录枚数读数（`packages/harness-agent/agents/` 的枚数不写入本文；复算＝`ls packages/harness-agent/agents \| wc -l`） | 目录**自 1087 起就在盘**，本批改的是**声明面效力**（I-05…I-13 未落码）〔本列原写作「现读 15 枚目录」＝1117 落码前口径，1127 塌角色后为 7 枚，于 2026-12-19 更正、原句保留供对照〕 |
 | 声明唯一性 | `steps` 是唯一控制流声明面；派生集（工具、技能、可调范围）不得在包内重述；`inputModes` 一类旧键出现即缺陷 | §5 的等式锁 ＋ AC-10／AC-11（[方案验收](02-需求/1117-子智能体维度退场与预设目录化/1117-子智能体维度退场与预设目录化-方案验收.md) §2） | **未落码**：装载器仍与编译期清单并存，本节写的是终态判据 |
 | 字段清单对账 | 正文「领域词表与比例」条目数 == 对应 `*_FIELDS` 常量条目数 | `scripts/check-agent-keywords.mjs` 与该批对账锁（→ AC-09）。**该锁只比条数不比字面**，能力边界见方案评估 §3.4 末表 | 锁在盘，语义未扩（I-07 未落码） |
 | 与技能的绑定 | 预设只**引用**技能 id 与工具 id，不写后端名／模板名 | §17.3 三条引用形制 ＋ AC-36 ④（人工对读，无机检承接，已在 §17.3 末行按 §14 登记） | 规范面已闭（§17），机检面**永久属人工核**除非另立门禁 |
@@ -347,12 +347,17 @@ D-15 裁定「8 枚角色技能的 frontmatter **省略 `tool`**」，D-20 说�
 | 交付单元回报与写侧 | `packages/harness-agent/src/tools/long-task-tools.ts` 的 `REPORT_LONG_TASK_UNIT_TOOL`（`artifactPath` 可选）；`host/src/main/harness-agent-host.ts` 的 `callTool` 两支（`exit_plan_mode` 播种清单 + `report_unit` 更新）与 `persistRun` 续跑对账；`packages/harness-agent/src/loop.ts` 的 `unitTracking`/`longTaskMaxTurns`/`longTaskUnitChars` token 与规则注入 | 已实现（细化批 2：含计划提交预算预检）；残留自动产物识别、独立交付清单结论与输入框启动提示位**未实现**，见 [VERSION-NEXT-BACKLOG.md](VERSION-NEXT-BACKLOG.md) §2／§7 |
 | 进度台账与续跑 | `host/src/main/workspace-long-task.ts` 的 `createWorkspaceLongTaskPort`（`.soforge/long-task/...`、产物核验、对账回写） | 已实现（细化批 2：`host/tests/main/workspace-long-task.test.ts`、`agent-long-task-ledger.test.ts`）；`artifact-missing` 下调只落台账/告警 |
 | 确认门落单元边界 | `packages/harness-agent/src/long-task-gates.ts` 的 `longTaskGatePlanProblems`／`classifyLongTaskGate`；`packages/harness-agent/src/loop.ts` 水位与规则注入 | 已实现（细化批 3：`packages/harness-agent/test/long-task-gates.test.ts`、`loop.test.ts`）；与 `write_article` 逐文件 `ask` 兼容口径见规范 §7.2 |
-| 目录化预设包装载 | `packages/harness-agent/src/preset-fs.ts` 的 `parsePresetMarkdown`／`scanPresetRoot`／`PresetPackageProvider`；`host/src/main/harness-agent-host.ts` 的 `presetRoots`/`presetStatePath` 支路 | 部分实现（细化批 4 + IPC 补充：三根/信任/启停/对账/`longTask`/根禁 cwd、`agents:list` 透出 `available:false + unavailableReason`、`agents:run` 会话锁前预拒已测，`preset-fs.test.ts`、`preset-packages-host.test.ts`；**1126：`sessionShape` 只收 `plan`、声明 `free-create` 整包拒收**）；残留管理 UI 展示与信任/启停操作、资产 8 枚→Skill 迁移 |
+| 目录化预设包装载 | `packages/harness-agent/src/preset-fs.ts` 的 `parsePresetMarkdown`／`scanPresetRoot`／`PresetPackageProvider`；`host/src/main/harness-agent-host.ts` 的 `presetRoots`/`presetStatePath` 支路 | 部分实现（细化批 4 + IPC 补充：三根/信任/启停/对账/`longTask`/根禁 cwd、`agents:list` 透出 `available:false + unavailableReason`、`agents:run` 会话锁前预拒已测，`preset-fs.test.ts`、`preset-packages-host.test.ts`；**1126 起 `sessionShape` 只收 `plan`、声明 `free-create` 整包拒收**——该轴已随 1131 批 `R-06` 从 `PRESET_FRONTMATTER_KEYS` 整面除名并随 `3b058bc` 入库，加粗那句自该 commit 起对入库态与工作树**都**失效，保留供对照）；残留＝管理 UI 展示与信任/启停操作（〔原句在此还列「资产 8 枚→Skill 迁移」为残留：1117 已完成，现读 `packages/harness-skill/skills` 为 11 枚目录（3 枚图像技能＋8 枚角色技能）、生产面无 `carrier: 'asset'` 记录，于 2026-12-19 失效、保留供对照〕；另 1131 批 `R-07` 只补了装机态那半条：随包资源目录 `apps/desktop/resources/presets/` 与 `apps/desktop/electron-builder.yml` 的 `from: resources/presets → to: presets` 映射在工作树新增并随 `3b058bc` 入库（前者现读一份 README 已在跟踪面，复算＝`git status --porcelain -- apps/desktop/resources` 现读空），而 `app.isPackaged ? join(process.resourcesPath, 'presets')` 这条接线在入库态 `HEAD` 就已存在——故本行不写「装载根已随 1131 才落地」；本批新增的是随包目录与 `extraResources` 映射那一半，已随 `3b058bc` 入库（复算＝`git ls-files -- apps/desktop/resources/presets`），装机实物未证 |
 | 用户可见进度反馈 | `apps/desktop/src/renderer/src/components/workspace/SessionLongTaskCard.tsx` 的 `SessionLongTaskCard`（会话流完整卡）+ `WorkspaceAgentCard` 紧凑条；三语 `workspace.longTask.*` | 已实现（DOM 用例＋真机两视口读数）；残留真机臂：紧凑条/终态/空态 |
-| 声明面门禁 | `packages/harness-agent/scripts/check.mjs` 判据 12；`validateRuntimeIdentity` 校验 `longTask`；`scripts/lib/ai-doc-checks.mjs` 的 `checkAgentPackage` 双侧比对 `AGENT.md` `longTask` | 已实现（1126：判据 12 要求 15 枚全量声明 `longTask` 且不得声明 `sessionShape: free-create`；`checkAgentPackage` 按缺省 `{}`、键排序规范化比对） |
+| 声明面门禁 | `packages/harness-agent/scripts/check.mjs` 判据 12；`scripts/lib/ai-doc-checks.mjs` 的 `checkAgentPackage` 双侧比对 `AGENT.md` `longTask` | 已实现（1126 立判据 12：全部在册预设须声明 `longTask`——立判据时为 15 枚、现读 7 枚；原句还要求「不得声明 `sessionShape: free-create`」并由 `validateRuntimeIdentity` 校验运行期记录：该轴随 1131 批 `R-06` 除名、`identity-runtime.ts` 整件删除，两句随 `3b058bc` 入库后对入库态与工作树**都**失效，保留供对照；`checkAgentPackage` 按缺省 `{}`、键排序规范化比对） |
 
 ### 19.2 归类口径（现行标准）
 
 - **Agent 预设是项目中唯一可以称为 Agent 的类目**；其他能力一律作为 **Skill** 加载，遵循通用技能规范（`kind: skill`、frontmatter 标量闭集、三根目录包与信任/启停状态），并在项目中**显式归类到 Skill 类目**。
 - 此处的对象明确指先前版本的「子智能体／资产智能体」那 8 枚：它们应作为**角色技能**装入 Skill 类目，不再与 Agent 预设并列为维度，不保留独立运行、授权或调起语义；本文 §18 与 [DESIGN-LONG-TASK-SPEC.md](DESIGN-LONG-TASK-SPEC.md) §2 为现行口径。
-- 「一切皆插件」：新增领域能力以预设/技能/工具/工作流/宿主端口各自扩展，内核循环不写领域分支；预设目录包装载器已落码（`preset-fs.ts`，`longTask` 在目录包可选、`sessionShape` 只收 `plan` 并拒 `free-create`），内置 15 枚预设全部声明 `longTask` 并走 `runAgentLoop`（1126：15/15，`agent-artist` 并链）。
+- 「一切皆插件」：新增领域能力以预设/技能/工具/工作流/宿主端口各自扩展，内核循环不写领域分支；预设目录包装载器已落码（`preset-fs.ts`，`longTask` 在目录包可选；〔原句在此写作「`sessionShape` 只收 `plan` 并拒 `free-create`」——1131 批 `R-06` 把该键整面除名，声明它即按未知键整包拒收，原句于 2026-12-19 失效、保留供对照；除名已随 `3b058bc` 入库〕），内置预设全部声明 `longTask` 并走 `runAgentLoop`（1126 立这条时为 15/15，1127 塌角色后现读 7/7，复算见 [DESIGN-LONG-TASK-SPEC.md](DESIGN-LONG-TASK-SPEC.md) §2；`agent-artist` 并链）。
+## 20. 计划步 `kind` 的两条轴（2026-12-19 随 1131 `R-02` 收口，正文口径以 [DESIGN-LONG-TASK-SPEC.md](DESIGN-LONG-TASK-SPEC.md) §17 为准）
+
+- 本规范管的是**声明轴**：`AGENT.md` 的 `steps` 表逐行声明 `kind`，门禁校验计划形制与确认门步数（复算＝`git grep -n "kindCount(steps" -- packages/harness-agent/scripts/check.mjs`），设置页「智能体管理」按声明渲染计划条（复算＝`git grep -n "agents.kind" -- apps/desktop/src/renderer/src/components/settings/SettingsAgentsPanel.tsx`）。
+- 声明不等于执行：运行期步骤快照由内核工厂的调用点闭集决定，确认门／落盘两档只活在声明与界面，不进运行快照（复算＝`git grep -n "recordOf(" -- packages/harness-agent/src/loop.ts` 与那条 kinds 等值锁）。因此**作者声明一枚确认门步，含义是「这一单元边界要人工把关」**，其执行由工具审批链与档位策略承载，而不是「内核会在此处挂起该运行」——后者那套调度器门腿已随 1131 `R-02` 整面退场。
+- 词条侧的连带规矩：`agents.kind.*` 的增删按声明轴的实际用量判（本规范 §5 的词表分工），删一枚声明面仍在用的档会让计划条渲染成裸 key；反过来，运行态 kinds 集合的扩大必须连带动那枚闭集锁，见新规范 §17 的不变量 ①。

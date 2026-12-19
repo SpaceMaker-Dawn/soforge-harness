@@ -3,11 +3,17 @@ package com.soforge.mobile.feature.run
 import com.soforge.mobile.core.designsystem.icon.SoforgeIcons
 import com.soforge.mobile.core.model.Approval
 import com.soforge.mobile.core.model.ApprovalStatus
+import com.soforge.mobile.core.model.CreateDraft
+import com.soforge.mobile.core.model.EnvCandidate
+import com.soforge.mobile.core.model.EnvId
+import com.soforge.mobile.core.model.EnvProfile
+import com.soforge.mobile.core.model.ModelProfile
 import com.soforge.mobile.core.model.Preset
 import com.soforge.mobile.core.model.Run
 import com.soforge.mobile.core.model.RunStatus
 import com.soforge.mobile.core.model.RunStep
 import com.soforge.mobile.core.model.SummaryTone
+import com.soforge.mobile.feature.create.draftToolsOf
 
 /**
  * 运行会话页的文案、状态分流与纯派生逻辑（蓝本 `design/mobile/js/screens.js:641-797` 的
@@ -123,6 +129,39 @@ internal object RunCopy {
     const val PLACEHOLDER_FINISHED = "追加要求，让专家继续处理…"
     const val PLACEHOLDER_WAITING = "补充约束，批准生效后执行…"
     const val PLACEHOLDER_RUNNING = "追加指令，不会打断当前步骤…"
+
+    /**
+     * 输入框上方的可折叠配置条（2026-12-18 UI 重构批，README §5 行 20）。
+     * **原型无此件**（`buildRun` 的 footer 只有 `.paused-banner` + `.composer-dock`），故这一段字面
+     * 不是逐字取蓝本，而是新屏内 chrome；图标一律用**已在册**的件（`chevron-down` / `sparkles` /
+     * `alert`），不新增 sprite；行首的视觉位由该专家自己的 [com.soforge.mobile.core.designsystem.component.AgentBadge]
+     * 承载（图标名来自预设数据，不在本文件）。分组标题与摘要串复用 `feature/create` 的字面
+     * （[com.soforge.mobile.feature.create.CreateCopy]）与 [com.soforge.mobile.feature.create.createSummary]，
+     * 配置语义只有一份。
+     */
+    const val CONFIG_CHEVRON = "chevron-down"
+    const val CONFIG_LABEL = "运行配置"
+    const val CONFIG_EXPAND_DESC = "展开运行配置"
+    const val CONFIG_COLLAPSE_DESC = "收起运行配置"
+    const val CONFIG_TUNED = "已调整"
+    const val CONFIG_TUNED_ICON = "alert"
+    const val CONFIG_SCOPE_NOTE = "改动只用于新建会话，本次运行不受影响"
+    const val CONFIG_RELAUNCH = "按此配置新建会话"
+    const val CONFIG_RELAUNCH_ICON = "sparkles"
+
+    /**
+     * 输入卡动作条上那颗模型选择器（2026-12-18 模型接入批，README §5 行 21）。
+     * **原型无此件**（`.composer-form` 只有 input + `.send-btn`），且 `design/mobile` 没有可切换的
+     * 模型清单——数据源是本批新增的 [com.soforge.mobile.core.model.ModelProfile] +
+     * [com.soforge.mobile.core.data.seed.ModelSeed]。两枚图标仍是**已在册**件：
+     * `sparkles` 正是注册表 `TOOL_ICONS["model"]` 的映射值（`SoforgeIcons.kt`），
+     * `chevron-down` 与上面的配置条那颗共用（无 `chevron-up`，展开态靠 180° 旋转）。
+     * 选择只作用界面：不写 [CreateDraft]、不随追加指令外发（本原型无推理后端）。
+     */
+    const val MODEL_ICON = "sparkles"
+    const val MODEL_CHEVRON = "chevron-down"
+    const val MODEL_EXPAND_DESC = "展开模型选择"
+    const val MODEL_COLLAPSE_DESC = "收起模型选择"
 }
 
 /**
@@ -226,3 +265,56 @@ internal fun isStepExpanded(stepId: String, expandedStepIds: Set<String>): Boole
  */
 internal fun agentOf(run: Run, presets: List<Preset>): Preset? =
     presets.firstOrNull { it.id == run.agent } ?: presets.firstOrNull()
+
+/* ── 配置条（2026-12-18 UI 重构批）：三件纯函数，选中真值全部取自 Run 与 feature/create ── */
+
+/**
+ * 配置条的初值：从**这次运行自己的记录**播种（[Run.agent] / [Run.env] / [Run.approvalMode] /
+ * [Run.tier] / [Run.notifyOnFinish] / [Run.goal]），因此收起态那一行读到的就是本会话的现场配置。
+ *
+ * `tools` 取 **null** 而不是铺开的四枚布尔——[com.soforge.mobile.core.model.CreateDraft.tools]
+ * 的语义是「覆盖，缺省取预设自身」（见该文件 KDoc），且 [Run] 根本不带 tools 字段
+ * （§8 D-16 的字段集里没有），铺成 `agent.tools` 会让「未改动」与「预设默认」两态分不开。
+ */
+internal fun draftOfRun(run: Run): CreateDraft = CreateDraft(
+    presetId = run.agent,
+    goal = run.goal,
+    envId = run.env,
+    tools = null,
+    approvalMode = run.approvalMode,
+    tier = run.tier,
+    notify = run.notifyOnFinish
+)
+
+/**
+ * 该专家的可选环境配对（与 `feature/create/CreateScreen.kt` 里 03 段的 `mapNotNull` **同式**：
+ * 候选 id 在 `envs()` 订阅面里找不到 profile 就丢该项，不造占位 profile）。
+ */
+internal fun envCandidatesOf(agent: Preset, envs: List<EnvProfile>): List<Pair<EnvCandidate, EnvProfile>> =
+    agent.envs.mapNotNull { candidate -> envs.firstOrNull { it.id == candidate.id }?.let { candidate to it } }
+
+/**
+ * 配置条是否已被用户改动：与 [draftOfRun] 的初值逐轴比（专家 / 环境 / 审批 / 档位 / 工具集）。
+ *
+ * · 工具轴比的是 `draftToolsOf(draft, agent) != agent.tools`，因为运行侧没有工具真值可比
+ *   （见 [draftOfRun] 的 `tools = null`）；换专家走 [com.soforge.mobile.feature.create.switchAgent]
+ *   会把工具集与档位重置为新专家默认，故「切走再切回来」自然回到未改动态。
+ * · 审批轴单列：`switchAgent` 不重置 `approvalMode`（原型 `flows2.js:521-529` 同口径），
+ *   而选 `full-access` 会连带把审批推到 `auto`（[com.soforge.mobile.feature.create.selectTier]）——
+ *   不比对这一轴就会出现「摘要行写着自动执行、标记却是未改动」。
+ */
+internal fun configDiverged(draft: CreateDraft, run: Run, agent: Preset, envId: EnvId): Boolean =
+    agent.id != run.agent || envId != run.env || draft.approvalMode != run.approvalMode ||
+        draft.tier != run.tier || draftToolsOf(draft, agent) != agent.tools
+
+/* ── 模型选择器（2026-12-18 模型接入批）：一件纯函数，无命令面 ── */
+
+/**
+ * 当前展示的模型：未选过（或 id 不在清单里）回落**清单首项**，与 [agentOf] 的「找不到就取首枚」
+ * 同一口径（首项即 `ModelSeed.MODELS` 的缺省模型）。
+ *
+ * 空清单返 null——那是 `models()` 首帧未到的短暂态，调用侧（`Composer.kt` 的
+ * `ComposerForm`）据此**整件不渲染**，而不是造一枚占位模型名：占位串会被读成真实模型。
+ */
+internal fun selectedModelOf(models: List<ModelProfile>, selectedId: String?): ModelProfile? =
+    models.firstOrNull { it.id == selectedId } ?: models.firstOrNull()

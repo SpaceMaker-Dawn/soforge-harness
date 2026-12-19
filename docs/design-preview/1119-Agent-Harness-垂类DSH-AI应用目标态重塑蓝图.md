@@ -21,7 +21,7 @@
 
 1. 内核的「原则」没破，破的是「目录数据」：37 枚插件 id、8 个 bundle、3 个 profile 都写在 `packages/harness-core/src/assembly.ts` 的裸常量里 → 目标态把装配输入升为可查询的**插件描述符目录**（D-01）。
 2. 「一切皆插件」现在只到「可执行组件」一种：没有 `kind` 维度、没有统一描述符；目录包只有技能/预设两个受控例外且各写一套扫描与信任 → 目标态三档装载（内置 bundle → 受控声明式目录包 → 子进程隔离的可执行插件包；第三档后置到 B4b 且**需用户单独授权、默认保持不加载**），目录包统一到 `ctx.packages`，B1 同批把 `ctx.skillPackages` 改名并迁移全部消费者（不建别名）（D-02）。
-3. 长任务脊柱的代码面已在工作树（台账、确认门、白名单读、事件折叠、进度卡），缺的是把「函数＋常量」升格成两条服务：`ctx.runs`（调度/队列/预算）与 `ctx.checkpoints`（台账/续跑）；并补交付清单与逐单元结论、启动前预算估算（D-03／D-04／D-05）。执行协议有两条——`runAgentLoop`（`plan`／长任务）与 `runFreeCreateChain`（`free-create` 固定链），B2 一并接入 `ctx.runs`。
+3. 长任务脊柱的代码面已入库（台账、单元边界确认、白名单读、事件折叠、进度卡），缺的是把「函数＋常量」升格成两条服务：`ctx.runs`（调度/队列/预算）与 `ctx.checkpoints`（台账/续跑）；并补交付清单与逐单元结论、启动前预算估算（D-03／D-04／D-05）。执行协议只剩一条 `runAgentLoop`（长任务与计划态共用；`runFreeCreateChain` 那条固定链随 1131 `R-06` 删除并随 `3b058bc` 入库，复算＝`git grep -n runFreeCreateChain HEAD -- packages` 现读 0 命中），B2 接入 `ctx.runs`。
 4. 在飞 198 条**不推倒，但全部并入重塑批次**（不再「各自原批收口」）：每行按「保留基线项／按新范式改写项／重签项／退出项」逐项归位（§3.3）。B0 只做收口提交（不改语义、不落未决 Q）→ B1 插件范式底座 → B2 长任务脊柱补全＋1117 未落面（含已获 1117 D-21 授权的 `AGENTS.md` 引言五枚计数句同批；§2 句在飞已改，B0 入库后仅复核）→ B3 红线授权批 → B4a／B4b → B5。
 5. 红线变更与契约字段删减**不随批偷跑**，逐项单独授权（D-06）：B2 前置＝D-04 投影字段增量（Q-05）与 `parentRunId`／`parent_run_id`／`dispatchedByRunId` 读写腿退场（Q-08a）；B3 授权批＝`AppLocale` 窄化（Q-07）与 `SCHEMA_VERSION` 7→8 去列（Q-08b），`contract-snapshot --write` 仅当改 MCP 工具面或 `HARNESS_SKILL_DESCRIPTOR_FIELDS` 时才需要；1117 D-21 已授权的 `AGENTS.md` 引言五枚计数句随 B2 同批（§2 句在飞已改，B0 入库后仅复核）；第三方可执行插件（Q-03）需单独授权、默认不加载。
 
