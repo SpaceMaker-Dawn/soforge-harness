@@ -14,6 +14,9 @@
     "typecheck": "npm run typecheck --workspaces --if-present --",
     "pretest": "node scripts/check-node.mjs",
     "smoke:desktop": "node scripts/smoke-desktop.mjs",
+    "dist": "node scripts/release-pack.cjs",
+    "dist:client": "node scripts/release-pack.cjs client",
+    "dist:desktop": "node scripts/release-pack.cjs desktop",
     "check:ai": "node scripts/check-ai-constraints.mjs",
     "check:docs": "node scripts/check-five-piece.mjs && node scripts/check-doc-refs.mjs && node scripts/check-package-boundaries.mjs && node scripts/check-agent-keywords.mjs"
   },

@@ -2,7 +2,9 @@ appId: cn.krado.soforge.forge
 productName: SoForge Harness
 directories:
   buildResources: build
-  output: ../../dist/desktop
+  # 上游中间态落 build/，发布面 dist/desktop/ 只由 scripts/release-pack.cjs 按范式命名（见 .agents/skills/release-packaging/SKILL.md）；
+  # 两者同目录会让改名后的产物再被本轨的 from glob 匹到＝自产自销。
+  output: ../../build/desktop
 files:
   - out/**/*
   - resources/**/*

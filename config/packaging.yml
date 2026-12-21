@@ -1,0 +1,41 @@
+# 发布包范式 descriptor（Qoder skill `release-packaging` 生成，落工程既有配置目录 config/）。
+# 命名骨架 `<track>_<domain>_<os>_<arch>_<flavor>[_v<version>].<ext>` 与三张闭合表固化在
+# scripts/release-pack.cjs 里，不在本文件重复；`bin`／`binPrefix`／`ext`／`configsInPackage`
+# 这类范式外字段会被顶层／轨段／档位项的字段闭集当场拒——配置能改命名就等于没有范式。
+# 逐档读数与偏离表见工程技能件 .agents/skills/release-packaging/SKILL.md。
+
+# 产品域短名，两轨共用一枚（domain 属仓不属轨，写进轨段会被拒），直接进产物名与包内二进制名。
+# 取 soforge：与 appId cn.krado.soforge.forge、手机 namespace com.soforge.mobile 同源。
+domain: soforge
+
+# 刻意不开：本仓版本源现读未闭合——根 package.json 是 0.1.0，apps/phone 的 versionName 是
+# 0.1.0-shell（apps/phone/app/build.gradle.kts 注明改该字面属收口棒）。翻成 true 会让 client 轨
+# 按 meta 复核直接判 FAILED，或在名里写下与程序自报不一致的假陈述。版本源同源后再翻这枚开关。
+versionInPackage: false
+
+# 本仓无 Go 后端（仓根无 go.mod），故没有 server 轨；两轨都是 engine=collect——安装包由
+# gradlew／electron-builder 产出，脚本只做定位→形制核验→按范式改名→记账，永不重打包
+# （重压 APK 会废掉 v2/v3 签名与 notarization 票据）。
+tracks:
+  client:
+    engine: collect
+    targets:
+      # arch: universal 不是省事——实测该 APK 内 lib/ 一次带 arm64-v8a／armeabi-v7a／x86／x86_64
+      # 四枚 ABI 目录，登记成单档就是在名字上说谎。release／bundle 档位等 apps/phone 有签名与 R8
+      # 配置后再加，不预先猜 glob（猜一条就是埋一枚 CI 里静默 MISSING 的档）。
+      - os: android
+        arch: universal
+        flavor: debug
+        from: apps/phone/app/build/outputs/apk/**/app-debug.apk
+        meta: apps/phone/app/build/outputs/apk/debug/output-metadata.json
+
+  desktop:
+    engine: collect
+    targets:
+      # electron-builder 的 NSIS 产物；上游落点已由 apps/desktop/electron-builder.yml 的
+      # directories.output 收在 build/desktop/，与发布面 dist/desktop/ 分家
+      # （同目录会让改名后的 exe 再被这枚 glob 匹到＝自产自销）。macos／linux 档位本机无工具链，未登记。
+      - os: windows
+        arch: amd64
+        flavor: setup
+        from: build/desktop/* Setup *.exe
