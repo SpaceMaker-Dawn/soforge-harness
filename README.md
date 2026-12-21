@@ -69,6 +69,9 @@ npm run check:docs           # 四段文档与边界门禁
 npm run check:ai             # AGENT.md/SKILL.md 与预设长任务声明门禁
 node scripts/check-package-boundaries.mjs   # 分层门禁（见上）
 node scripts/contract-snapshot.mjs --check  # MCP 四工具契约快照比对
+npm run dist                     # 发布包：按范式改名＋形制核验＋记账（collect 轨，不重打包）
+npm run dist:client              # 只出 client 轨（apps/phone 的 debug APK）
+npm run dist:desktop             # 只出 desktop 轨（NSIS 安装包）
 ```
 
 要求 Node `>=24.16.0`（24.21.0 已验证）。开发调试：`npm run dev:desktop`
@@ -96,5 +99,6 @@ node scripts/contract-snapshot.mjs --check  # MCP 四工具契约快照比对
 - [docs/DESIGN-LONG-TASK-SPEC.md](docs/DESIGN-LONG-TASK-SPEC.md) — Agent Long Task Spec 唯一规范
 - [docs/DESIGN-PRESET-SPEC.md](docs/DESIGN-PRESET-SPEC.md) — Agent 预设规范
 - [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md) — 2026-12-18 旧稿归档登记（`apps/phone` 不在该批出仓结果里）
+- [.agents/skills/release-packaging/SKILL.md](.agents/skills/release-packaging/SKILL.md) — 本仓发布包口径（在册档位、实测读数、未执行臂与偏离表）；descriptor 在 `config/packaging.yml`，命名骨架与闭合表固化在 `scripts/release-pack.cjs`
 - [apps/phone/README.md](apps/phone/README.md) — 手机形态工程现状、构建臂与未执行臂登记
 - [AGENTS.md](AGENTS.md) — AI 代理协作约定
