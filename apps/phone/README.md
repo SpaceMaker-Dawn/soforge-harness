@@ -522,7 +522,12 @@
   图像类工具调用明确拒绝并引导写提示词文件（手机不集成 ComfyUI）。
 - **运行页**：`RunScreen` 头部新增「长任务进度」卡（done/total + 当前单元 + 单元状态），数据来自
   `repository.longTask(runId)`；运行结束落产物（工作区文件）、总结卡与通知。
-- **Logo**：`res/drawable/ic_mark.xml` 重绘为「机器人手持锤子」（24dp 单色矢量，随调用方 tint）。
+- **Logo**：`res/drawable/ic_mark.xml` 现为「圆弧 + 斜线 + 圆点」的原型样式（24dp 单色矢量，随调用方 tint；
+  启动图标 `android:icon`、顶栏 `SoforgeIcons("mark")` 与关于页 `AboutSheet.ICON` 共用这一枚）。
+  〔原句：「`res/drawable/ic_mark.xml` 重绘为『机器人手持锤子』（24dp 单色矢量，随调用方 tint）」〕
+  该「机器人手持锤子」重绘（2026-12-18）已于 2026-12-23 按用户裁定整件还原：还原后的文件与
+  `git rev-parse 1ecfc81~1:apps/phone/app/src/main/res/drawable/ic_mark.xml` 的 blob `9c9ec30` 逐字节同源
+  （该次矢量改动被混编进 docs 提交，归因见 `f6097ca`），并与旧设计稿 `<symbol id="ic-mark">` 的 pathData 一致。
 - **实测读数**（2026-12-18，Medium_Phone_API_37.0，984×2132）：
   - `:app:assembleDebug` 退出码 0（BUILD SUCCESSFUL）。
   - 真机操作：设置页保存 key → 显示「已设置 · ••••e3a2」；发起页选「角色智能体」写目标并启动 →
