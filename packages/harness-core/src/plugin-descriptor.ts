@@ -159,11 +159,12 @@ const PRESET_IDS = [
 ] as const satisfies readonly HarnessPluginId[]
 
 /**
- * 37 枚内置插件（B2 资产→Skill 后为 29 枚，删 8 条 `agent-*` preset 条目）。
+ * 31 枚内置插件（1134 D-09：新增 `termination-verifier`、`context-compaction`）。
  *
- * 5 枚空槽未入任何 bundle，其 `source` 记预期归属（B4a 收编时以实际首现覆盖校验）：
- * `tool-llm-text` → `bundle:llm`；`policy-approval`／`policy-quota`／`policy-egress`／
- * `skill-provider-extension` → `bundle:desktop-core`。
+ * 2 枚空槽未入任何 bundle，其 `source` 记预期归属：
+ * `tool-llm-text` → `bundle:llm`；`skill-provider-extension` → `bundle:desktop-core`。
+ * 5 枚治理插件（`policy-approval`／`policy-quota`／`policy-egress`／`termination-verifier`／
+ * `context-compaction`）归属 `bundle:governance-core`；`audit-jsonl` 仍在 `desktop-core`／`mcp-core`。
  */
 export const HARNESS_PLUGIN_DESCRIPTORS: Readonly<Record<HarnessPluginId, PluginDescriptor>> = {
   'runtime-core': descriptor(
@@ -217,8 +218,47 @@ export const HARNESS_PLUGIN_DESCRIPTORS: Readonly<Record<HarnessPluginId, Plugin
   ) as Record<(typeof PRESET_IDS)[number], PluginDescriptor>,
   'transport-mcp': descriptor('transport-mcp', 'transport', 'bundle:transport-desktop', ['mcp'], ['harness', 'audit']),
   'transport-ipc': descriptor('transport-ipc', 'transport', 'bundle:transport-desktop'),
-  'policy-approval': descriptor('policy-approval', 'policy', 'bundle:desktop-core'),
-  'policy-quota': descriptor('policy-quota', 'policy', 'bundle:desktop-core'),
-  'policy-egress': descriptor('policy-egress', 'policy', 'bundle:desktop-core'),
+  'policy-approval': descriptor(
+    'policy-approval',
+    'policy',
+    'bundle:governance-core',
+    ['policy'],
+  ),
+  'policy-quota': descriptor(
+    'policy-quota',
+    'policy',
+    'bundle:governance-core',
+    [],
+    ['policy'],
+    [{ key: 'maxToolCallsPerRun', type: 'number', optional: true }],
+  ),
+  'policy-egress': descriptor(
+    'policy-egress',
+    'policy',
+    'bundle:governance-core',
+    [],
+    ['policy'],
+    [{ key: 'denySend', type: 'boolean', optional: true }],
+  ),
+  'termination-verifier': descriptor(
+    'termination-verifier',
+    'policy',
+    'bundle:governance-core',
+    ['termination'],
+    [],
+    [{ key: 'defaultVerifierId', type: 'string', optional: true }],
+  ),
+  'context-compaction': descriptor(
+    'context-compaction',
+    'service-provider',
+    'bundle:governance-core',
+    ['compaction'],
+    [],
+    [
+      { key: 'enabled', type: 'boolean', optional: true },
+      { key: 'budgetTokens', type: 'number', optional: true },
+      { key: 'activeWindow', type: 'number', optional: true },
+    ],
+  ),
   'dev-hmr': descriptor('dev-hmr', 'service-provider', 'bundle:dev-tools'),
 }

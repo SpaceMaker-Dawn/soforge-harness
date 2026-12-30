@@ -120,8 +120,9 @@ if (log.includes('[smoke] render-process-gone')) failures.push('渲染进程退�
 if (log.includes('[console.error]')) failures.push('主进程出现 console.error')
 // 1098 R-01 历史增量：当时 12 条预设 = 8 员 + 4 员，`HARNESS_PLUGIN_IDS` 30→34，活跃数随之 +4（DESIGN §13.4 第 7 条 / V-17）；1107 再增 3 员至 37／活跃 32。
 // 1127（1119 B2）：资产 8 枚塌为角色技能，其插件身份摘除 → 编译期 37→29、in-bundle 32→24、desktop 31→23、dev（含 dev-hmr）32→24。
-if (!log.includes('"active":24')) failures.push('内核活跃插件数不是 24（1127：desktop 23 插件 + dev-hmr；资产 8 枚插件身份已摘除，原 32 = desktop 31 + dev-hmr）')
-for (const service of ['store', 'auth', 'audit', 'confirm', 'skills', 'harness', 'tools', 'llm', 'comfy', 'engine', 'mcp', 'agents']) {
+// 1134 D-09：governance-core 五枚治理插件入装配 → 编译期 29→31（+2 空槽）、in-bundle 24→28、desktop 23→28、dev（含 dev-hmr）24→29。
+if (!log.includes('"active":29')) failures.push('内核活跃插件数不是 29（1134：desktop 28 插件 + dev-hmr；1127 之后 24 枚 + 1134 治理五件套）')
+for (const service of ['store', 'auth', 'audit', 'confirm', 'skills', 'harness', 'tools', 'llm', 'comfy', 'engine', 'mcp', 'agents', 'policy', 'termination', 'compaction']) {
   if (!log.includes(`"${service}":true`)) failures.push(`服务 ${service} 不可用`)
 }
 

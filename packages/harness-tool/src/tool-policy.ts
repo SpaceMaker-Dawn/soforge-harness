@@ -12,6 +12,83 @@
 
 export type ToolPolicy = 'allow' | 'ask' | 'deny'
 
+/** 1134：工具风险等级（M0 闭集；`send` 类工具每次调用必须逐次审批，不可会话放行）。 */
+export const TOOL_RISK_TIERS = ['read', 'draft', 'write', 'send'] as const
+export type ToolRiskTier = (typeof TOOL_RISK_TIERS)[number]
+
+export interface ToolPolicyLayerDecision {
+  decision: ToolPolicy
+  policyRef: string
+}
+
+export interface ToolPolicyEvaluationRequest {
+  toolId: string
+  declared: ToolPolicy
+  riskTier?: ToolRiskTier
+  planReadOnly?: boolean
+  override?: ToolPolicy
+  overrideReason?: string
+  governance?: readonly ToolPolicyLayerDecision[]
+  sessionGrant?: boolean
+}
+
+export interface ToolPolicyDecision {
+  decision: ToolPolicy
+  policyRef: string
+  riskTier: ToolRiskTier
+  reason?: string
+}
+
+/** 1134：分层策略求值（`deny > ask > default(allow) > declaration`），纯函数。 */
+export function evaluateToolPolicy(request: ToolPolicyEvaluationRequest): ToolPolicyDecision {
+  const riskTier: ToolRiskTier = request.riskTier ?? 'write'
+  const governance = request.governance ?? []
+  const base = { riskTier }
+
+  if (request.planReadOnly) return { ...base, decision: 'deny', policyRef: 'plan.read-only' }
+  if (request.declared === 'deny') return { ...base, decision: 'deny', policyRef: 'policy.declared.deny' }
+  if (request.override === 'deny') {
+    return {
+      ...base,
+      decision: 'deny',
+      policyRef: 'override.deny',
+      ...(request.overrideReason ? { reason: request.overrideReason } : {}),
+    }
+  }
+  const governanceDeny = governance.find((item) => item.decision === 'deny')
+  if (governanceDeny) return { ...base, decision: 'deny', policyRef: governanceDeny.policyRef }
+
+  // ask 层：治理 ask 先于 send 风险兜底（如出口策略 `policy.egress.send-denied`）；
+  // send 风险工具无论命中哪条 ask 都恒逐次审批且不可被会话放行豁免。
+  const governanceAsk = governance.find((item) => item.decision === 'ask')
+  if (governanceAsk) return { ...base, decision: 'ask', policyRef: governanceAsk.policyRef }
+  if (riskTier === 'send') return { ...base, decision: 'ask', policyRef: 'risk.send' }
+  if (request.override === 'ask') {
+    return {
+      ...base,
+      decision: 'ask',
+      policyRef: 'override.ask',
+      ...(request.overrideReason ? { reason: request.overrideReason } : {}),
+    }
+  }
+
+  // default(allow) 层：覆盖 allow > 会话放行 > 声明 allow / 无声明。
+  if (request.override === 'allow') {
+    return {
+      ...base,
+      decision: 'allow',
+      policyRef: 'override.allow',
+      ...(request.overrideReason ? { reason: request.overrideReason } : {}),
+    }
+  }
+  if (request.declared === 'ask' && request.sessionGrant) {
+    return { ...base, decision: 'allow', policyRef: 'session.grant' }
+  }
+  if (request.declared === 'ask') return { ...base, decision: 'ask', policyRef: 'policy.declared.ask' }
+  if (request.declared === 'allow') return { ...base, decision: 'allow', policyRef: 'policy.declared.allow' }
+  return { ...base, decision: 'allow', policyRef: 'policy.default' }
+}
+
 export interface ToolPolicyScope {
   /** 会话级放行集合；键 = 作用域名 + 工具 id（见 `sessionGrantKey`） */
   sessionGrants?: ReadonlySet<string>

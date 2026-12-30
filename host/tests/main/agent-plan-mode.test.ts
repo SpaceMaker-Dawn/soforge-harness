@@ -283,10 +283,17 @@ describe('1093 I-05 规划工具与规划态只读', () => {
     // 助手轮仍缺席＝本轮终稿为空（回复只有工具调用、没有正文），空正文由写侧整条丢弃。
     expect(events.map((event) => event.kind)).toEqual([
       'turn/user',
+      'loop/state',
+      'loop/state',
       'plan/mode',
+      'loop/state',
+      'loop/state',
       'plan/set',
       'todo/write',
       'plan/mode',
+      'loop/state',
+      'loop/verify',
+      'loop/state',
     ])
     const projection = db.projectSession(USER, SESSION)
     expect(projection.turns).toMatchObject({ rounds: 1, userCount: 1, assistantCount: 0 })
@@ -567,6 +574,8 @@ describe('1097 V5-05 提交档位经执行器与循环进管道', () => {
       callId: expect.any(String),
       decision: 'deny',
       policy: 'ask',
+      policyRef: 'plan.read-only',
+      riskTier: 'write',
       reason: '规划态只读：只允许读取技能与改写/评审计划',
     })
   })

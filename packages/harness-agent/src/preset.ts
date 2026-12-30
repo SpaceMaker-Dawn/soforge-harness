@@ -5,6 +5,7 @@ import type {
   AgentPresetDescriptor,
   AgentRunDocument, AgentRunInput, AgentRunPolicy,
   AgentRunStatus,
+  AgentTerminationReason,
   AgentSkillBinding,
   AgentSkillResponsibility,
   AgentStepKind,
@@ -301,10 +302,23 @@ export interface AgentStepContext {
 
 export class AgentError extends Error {
   readonly code: HarnessErrorCode
-  constructor(code: HarnessErrorCode, message: string) {
+  /** 1134：终态原因（四值闭集）；取消/普通失败不带。 */
+  readonly terminationReason?: AgentTerminationReason
+  /** 1134：验证器判定需人工介入时携带作出判定的验证器 id 与证据。 */
+  readonly verifierId?: string
+  readonly evidence?: Readonly<Record<string, unknown>>
+  constructor(
+    code: HarnessErrorCode,
+    message: string,
+    terminationReason?: AgentTerminationReason,
+    meta?: { verifierId?: string; evidence?: Readonly<Record<string, unknown>> },
+  ) {
     super(message)
     this.name = 'AgentError'
     this.code = code
+    if (terminationReason) this.terminationReason = terminationReason
+    if (meta?.verifierId) this.verifierId = meta.verifierId
+    if (meta?.evidence) this.evidence = meta.evidence
   }
 }
 
@@ -319,13 +333,42 @@ export interface AgentRunRecord {
     error?: { code: HarnessErrorCode; message: string }
     /** 排队位次（1 起，仅 queued 时赋值） */
     queuePosition?: number
+    /** 1134：运行终态原因（verified / budget_exhausted / circuit_broken / human_required） */
+    terminationReason?: AgentTerminationReason
+    /** 1134：实际作出完成/失败判定的验证器 id */
+    verifierId?: string
+    /** 1134：验证器证据（不得含凭据） */
+    evidence?: Readonly<Record<string, unknown>>
   }
   userId: string
   client: string
   input: AgentRunInput
   /** 1097 L2-②：本次运行的策略覆盖（宿主 IPC 白名单收口后的值；缺省＝不注入） */
   policy?: AgentRunPolicy
+  /** 1134：本次运行的验证器 id 覆盖（启动前解析；缺省用预设声明或默认验证器） */
+  verifierId?: string
   controller: AbortController
+}
+
+/** 1134：经网关写入会话事件的形制（宿主落到 `session_events`，不另建存储）。 */
+export interface AgentSessionEventInput {
+  kind: string
+  payload: Record<string, unknown>
+}
+
+/** 1134：Agent 网关审计行（宿主映射到 16 闭键 `HarnessAuditEntry`）。 */
+export interface AgentAuditEntry {
+  client: string
+  action: string
+  agentId: string
+  agentRunId?: string
+  status?: string
+  errorCode?: HarnessErrorCode
+  kind?: 'tool' | 'approval' | 'policy' | 'agents.run' | 'skill' | 'preset' | 'memory' | 'governance'
+  sessionId?: string
+  policyRef?: string
+  decision?: 'allow' | 'ask' | 'deny' | 'allowed-once' | 'allowed-session' | 'rejected' | 'cancelled' | 'unavailable'
+  terminationReason?: AgentTerminationReason
 }
 
 export interface AgentPolicy {
@@ -419,7 +462,11 @@ export interface AgentGateway {
    * 输入重复喂给模型）。缺省＝本装配没有会话历史面，两条链按「无历史」运行，行为逐字不变。
    */
   sessionHistory?(sessionId: string, excludeRunId?: string): AgentHistoryTurn[]
-  audit(entry: { client: string; action: string; agentId: string; agentRunId?: string; status?: string; errorCode?: HarnessErrorCode }): void
+  audit(entry: AgentAuditEntry): void
+  /** 1134：循环/压缩事件写入（落到 `session_events`）；缺省＝无会话事件腿（既有测试与无会话装配不变） */
+  recordSessionEvents?(sessionId: string, events: readonly AgentSessionEventInput[]): void
+  /** 1134：会话事件剩余容量（宿主以 `SESSION_EVENT_MAX_PER_SESSION` 扣减当前计数）；缺省按容量 0 失败关闭（跳过压缩并审计） */
+  sessionEventCapacity?(sessionId: string): number
   /**
    * 1093 I-02b：受控工具出口——执行面可持工具句柄，但每次调用都必须从
    * `ToolExecutionPipeline` 进入（policy → approval → guard → execute → post-execute → 结算），

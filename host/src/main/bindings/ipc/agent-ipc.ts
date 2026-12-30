@@ -11,9 +11,19 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
   handle(IPC.agentsList, () => services.agents().list())
 
   handle(IPC.agentsRun, (_event, params) => {
-    const candidate = params as { presetId?: unknown; input?: unknown; policyOverride?: unknown; policyReason?: unknown } | null
+    const candidate = params as
+      | { presetId?: unknown; input?: unknown; policyOverride?: unknown; policyReason?: unknown; verifierId?: unknown }
+      | null
     if (!candidate || typeof candidate.presetId !== 'string' || !candidate.presetId) {
       throw new Error('智能体标识不合法')
+    }
+    // 1134 D-05：运行覆盖验证器（可选）——只收非空字符串，其余在写会话锁与入队前以参数错误拒绝。
+    let verifierId: string | undefined
+    if (candidate.verifierId !== undefined) {
+      if (typeof candidate.verifierId !== 'string' || !candidate.verifierId.trim()) {
+        throw new Error('验证器标识不合法')
+      }
+      verifierId = candidate.verifierId.trim()
     }
     const input = (candidate.input ?? {}) as Partial<AgentRunInput>
     // 1114 D-01：形态轴退场——宿主不再校验 `input.mode`（该字段已从协议移除，携带即被忽略）。
@@ -38,6 +48,7 @@ export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void
       {
         presetId: candidate.presetId,
         input: input as AgentRunInput,
+        ...(verifierId !== undefined ? { verifierId } : {}),
       },
       'desktop',
       // 1097 L2-②：档位解析出的策略覆盖随启动载荷进调度器（收口见本文件末尾 `runPolicyOf`）

@@ -1,4 +1,5 @@
 import {
+  GOVERNANCE_PLUGIN_IDS,
   createHarnessKernel,
   type AssemblyIssue,
   type HarnessBundle,
@@ -40,6 +41,14 @@ export interface KernelHostStatus {
     packages: boolean
     /** 1127（1119 B2-T1）：运行调度服务（ctx.runs） */
     runs: boolean
+    /** 1134：模型服务与连接状态 */
+    models: boolean
+    /** Agent Long Task：工作区进度台账端口 */
+    checkpoints: boolean
+    /** 1134：治理服务（policy-approval / termination-verifier / context-compaction） */
+    policy: boolean
+    termination: boolean
+    compaction: boolean
   }
   issues: readonly AssemblyIssue[]
 }
@@ -77,6 +86,11 @@ const IDLE: KernelHostStatus = {
     plugins: false,
     packages: false,
     runs: false,
+    models: false,
+    checkpoints: false,
+    policy: false,
+    termination: false,
+    compaction: false,
   },
   issues: [],
 }
@@ -111,7 +125,27 @@ export function createHarnessKernelHost(
         issues.push({ code: 'plugin_failed', pluginId, message: `插件加载失败：${pluginId}` })
       }
     }
-    const failed = issues.some((issue) => issue.code === 'plugin_failed' || issue.code === 'plugin_missing')
+    // 1134 D-09：启动自检——desktop/dev 要求全部治理插件 ACTIVE，mcp-only 仅要求审计活跃。
+    const requiredGovernance: readonly string[] =
+      profile === 'mcp-only' ? ['audit-jsonl'] : GOVERNANCE_PLUGIN_IDS
+    for (const pluginId of requiredGovernance) {
+      const fiber = current.fibers.get(pluginId as HarnessPluginId)
+      const state = fiber ? String(fiber.state) : 'ABSENT'
+      if (state !== 'ACTIVE' && !issues.some((issue) => issue.code === 'governance_protected' && issue.pluginId === pluginId)) {
+        issues.push({
+          code: 'governance_protected',
+          pluginId: pluginId as HarnessPluginId,
+          message: `治理插件未激活：${pluginId}（${state}）`,
+        })
+      }
+    }
+    const failed = issues.some(
+      (issue) =>
+        issue.code === 'plugin_failed'
+        || issue.code === 'plugin_missing'
+        || issue.code === 'governance_override'
+        || issue.code === 'governance_protected',
+    )
     const pending = issues.some((issue) => issue.code === 'plugin_pending')
     return {
       state: failed || (failClosed && pending) ? 'failed' : pending ? 'degraded' : 'running',
@@ -133,6 +167,11 @@ export function createHarnessKernelHost(
         plugins: Boolean(current.context.plugins),
         packages: Boolean(current.context.packages),
         runs: Boolean(current.context.runs),
+        models: Boolean(current.context.models),
+        checkpoints: Boolean(current.context.checkpoints),
+        policy: Boolean(current.context.policy),
+        termination: Boolean(current.context.termination),
+        compaction: Boolean(current.context.compaction),
       },
       issues,
     }

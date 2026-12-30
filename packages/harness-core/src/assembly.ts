@@ -47,10 +47,29 @@ export const HARNESS_PLUGIN_IDS = [
   'policy-approval',
   'policy-quota',
   'policy-egress',
+  'termination-verifier',
+  'context-compaction',
   'dev-hmr',
 ] as const
 
 export type HarnessPluginId = (typeof HARNESS_PLUGIN_IDS)[number]
+
+/** 1134：治理插件（不可被 patch 关闭；desktop/dev profile 启动自检要求全部 ACTIVE）。 */
+export const GOVERNANCE_PLUGIN_IDS = [
+  'audit-jsonl',
+  'policy-approval',
+  'policy-quota',
+  'policy-egress',
+  'termination-verifier',
+  'context-compaction',
+] as const satisfies readonly HarnessPluginId[]
+
+/** 1134：治理服务键（非治理插件不得 `provides` 这些键）。 */
+export const GOVERNANCE_SERVICE_KEYS = ['audit', 'policy', 'compaction', 'termination'] as const
+
+export function isGovernancePluginId(id: string): boolean {
+  return (GOVERNANCE_PLUGIN_IDS as readonly string[]).includes(id)
+}
 
 export type HarnessProfile = 'desktop' | 'mcp-only' | 'dev'
 
@@ -85,6 +104,8 @@ export type AssemblyIssueCode =
   | 'plugin_missing'
   | 'plugin_failed'
   | 'plugin_pending'
+  | 'governance_override'
+  | 'governance_protected'
 
 export interface AssemblyIssue {
   code: AssemblyIssueCode
@@ -103,9 +124,9 @@ export interface AssemblyResult {
 
 /** Profile 只决定装哪些 bundle；bundle 顺序即装配顺序。 */
 export const PROFILE_BUNDLES: Readonly<Record<HarnessProfile, readonly string[]>> = {
-  'desktop': ['desktop-core', 'comfy', 'llm', 'agents', 'transport-desktop'],
+  'desktop': ['governance-core', 'desktop-core', 'comfy', 'llm', 'agents', 'transport-desktop'],
   'mcp-only': ['mcp-core', 'comfy', 'transport-mcp'],
-  'dev': ['desktop-core', 'comfy', 'llm', 'agents', 'transport-desktop', 'dev-tools'],
+  'dev': ['governance-core', 'desktop-core', 'comfy', 'llm', 'agents', 'transport-desktop', 'dev-tools'],
 }
 
 export function isHarnessPluginId(value: unknown): value is HarnessPluginId {
@@ -169,6 +190,17 @@ export function resolveAssembly(
         })
         continue
       }
+      const protectedKey = descriptor.capabilities.provides.find((key) =>
+        (GOVERNANCE_SERVICE_KEYS as readonly string[]).includes(key),
+      )
+      if (protectedKey && !isGovernancePluginId(entry.id)) {
+        issues.push({
+          code: 'governance_protected',
+          pluginId: entry.id,
+          message: `插件 ${entry.id} 不得提供治理服务键：${protectedKey}`,
+        })
+        continue
+      }
       const configProblem = pluginConfigProblem(entry.id, entry.config, descriptor)
       if (configProblem) {
         issues.push({ code: 'plugin_failed', pluginId: entry.id, message: configProblem })
@@ -204,6 +236,15 @@ export function resolveAssembly(
     if (configProblem) {
       issues.push({ code: 'plugin_failed', pluginId: current.id, message: configProblem })
       blocked.add(current.id)
+      continue
+    }
+    if (update.enabled === false && isGovernancePluginId(current.id)) {
+      issues.push({
+        code: 'governance_override',
+        pluginId: current.id,
+        message: `治理插件不可被 patch 关闭：${current.id}`,
+      })
+      patched[index] = { ...current, config: nextConfig }
       continue
     }
     patched[index] = {

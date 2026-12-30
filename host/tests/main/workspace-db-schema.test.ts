@@ -33,6 +33,9 @@ const AGENT_RUN_COLUMNS = [
   'input_json',
   'outputs_json',
   'error_json',
+  'termination_reason',
+  'verifier_id',
+  'evidence_json',
   'created_at',
   'updated_at',
 ]
@@ -104,11 +107,11 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
-describe('1127 I-10／I-11：agent_runs 结构基线（SCHEMA_VERSION 8、无父运行列与父索引）', () => {
-  test('版本 8、仍 10 表；列集恰为九列（不含父运行列），索引集只剩账号索引', () => {
-    expect(SCHEMA_VERSION).toBe(8)
+describe('1134：agent_runs 结构基线（SCHEMA_VERSION 9、无父运行列与父索引）', () => {
+  test('版本 9、仍 10 表；列集恰为十二列（三分治理列，不含父运行列），索引集只剩账号索引', () => {
+    expect(SCHEMA_VERSION).toBe(9)
     const shape = freshShape(tempRoot())
-    expect(shape.version).toBe(8)
+    expect(shape.version).toBe(9)
     expect(shape.tables).toHaveLength(10)
     expect(new Set(shape.tables)).toEqual(
       new Set([
@@ -164,7 +167,7 @@ describe('1127 I-10／I-11：agent_runs 结构基线（SCHEMA_VERSION 8、无父
     db.exportSnapshot(probe)
     db.close()
     const fresh = structOf(probe)
-    expect(fresh.version).toBe(8)
+    expect(fresh.version).toBe(9)
     expect(fresh.runColumns).toEqual(AGENT_RUN_COLUMNS)
     expect(fresh.runIndexes).toEqual(['idx_agent_runs_user'])
   })

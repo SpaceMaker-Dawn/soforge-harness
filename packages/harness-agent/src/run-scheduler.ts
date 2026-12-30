@@ -77,7 +77,7 @@ export interface RunSchedulerService {
   liveRuns(userId: string): AgentRunSnapshot[]
   get(userId: string, agentRunId: string): AgentRunSnapshot
   submit(
-    params: { presetId: string; input: AgentRunInput },
+    params: { presetId: string; input: AgentRunInput; verifierId?: string },
     client: string,
     policy?: AgentRunPolicy,
   ): AgentRunSnapshot
@@ -145,11 +145,15 @@ export class RunScheduler implements RunSchedulerService {
   // 提交与查询
 
   submit(
-    params: { presetId: string; input: AgentRunInput },
+    params: { presetId: string; input: AgentRunInput; verifierId?: string },
     client: string,
     policy?: AgentRunPolicy,
   ): AgentRunSnapshot {
     if (this.#disposing) throw new AgentError('execution_failed', '桌面正在退出')
+    // 1134：运行覆盖验证器——只收非空字符串（空白串在预检前拒绝，不进入队列）。
+    if (params.verifierId !== undefined && (typeof params.verifierId !== 'string' || !params.verifierId.trim())) {
+      throw new AgentError('invalid_arguments', '验证器标识不合法：运行覆盖项必须是非空字符串')
+    }
     const preset = this.#deps.presetOf(params.presetId)
     if (preset.descriptor.available === false) {
       throw new AgentError(
@@ -180,6 +184,7 @@ export class RunScheduler implements RunSchedulerService {
       userId,
       client,
       input: params.input,
+      ...(params.verifierId !== undefined ? { verifierId: params.verifierId.trim() } : {}),
       ...(policy?.policyOverride ? { policy } : {}),
       controller: new AbortController(),
     }

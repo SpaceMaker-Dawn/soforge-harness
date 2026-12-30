@@ -148,7 +148,7 @@ describe('长任务运行提交计划后仍能落盘（相位腿，R-07 不扩�
     expect(runtime.writeOptions[0]!.policyReason).toBeUndefined()
   })
 
-  it('待评审 + 未声明 longTask：选项仍被改写成 deny + 只读成因（放宽只作用在长任务运行上）', async () => {
+  it('待评审 + 未声明 longTask：选项仍压成只读拒绝 + 只读成因（放宽只作用在长任务运行上）', async () => {
     const { db } = fakeDb()
     const runtime = fakeRuntime()
     const gateway = gatewayOf(db, runtime)
@@ -158,12 +158,12 @@ describe('长任务运行提交计划后仍能落盘（相位腿，R-07 不扩�
 
     await (await gateway.callTool('write_article', { title: '第一章', content: '正文' }, plain)).wait()
     expect(runtime.writeOptions.at(-1)).toMatchObject({
-      policyOverride: 'deny',
+      planReadOnly: true,
       policyReason: expect.stringMatching(/规划态只读/),
     })
   })
 
-  it('规划中 + unitTracking：选项仍被改写成 deny（提交计划前不得落盘，红线原样保留）', async () => {
+  it('规划中 + unitTracking：选项仍压成只读拒绝（提交计划前不得落盘，红线原样保留）', async () => {
     const { db } = fakeDb()
     const runtime = fakeRuntime()
     const gateway = gatewayOf(db, runtime)
@@ -172,7 +172,7 @@ describe('长任务运行提交计划后仍能落盘（相位腿，R-07 不扩�
 
     await (await gateway.callTool('write_article', { title: '第一章', content: '正文' }, longTask)).wait()
     expect(runtime.writeOptions.at(-1)).toMatchObject({
-      policyOverride: 'deny',
+      planReadOnly: true,
       policyReason: expect.stringMatching(/规划态只读/),
     })
   })

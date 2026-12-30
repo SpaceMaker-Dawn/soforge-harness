@@ -17,6 +17,26 @@ export interface AuthService {
 
 export type HarnessRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 
+export type HarnessAuditKind =
+  | 'tool'
+  | 'approval'
+  | 'policy'
+  | 'agents.run'
+  | 'skill'
+  | 'preset'
+  | 'memory'
+  | 'governance'
+
+export type HarnessAuditDecision =
+  | 'allow'
+  | 'ask'
+  | 'deny'
+  | 'allowed-once'
+  | 'allowed-session'
+  | 'rejected'
+  | 'cancelled'
+  | 'unavailable'
+
 export interface HarnessAuditEntry {
   time: string
   client: string
@@ -28,6 +48,80 @@ export interface HarnessAuditEntry {
   confirmation?: 'allowed' | 'denied'
   status?: HarnessRunStatus
   errorCode?: string
+  /** 1134：16 闭键扩展（归因/策略/终态）。 */
+  kind?: HarnessAuditKind
+  sessionId?: string
+  toolCallId?: string
+  agentId?: string
+  policyRef?: string
+  decision?: HarnessAuditDecision
+  terminationReason?: string
+}
+
+/** 1134：策略覆盖值闭集（与工具声明同形，core 不依赖能力包故独立声明）。 */
+export type PolicyValue = 'allow' | 'ask' | 'deny'
+export type PolicyRiskTier = 'read' | 'draft' | 'write' | 'send'
+
+export interface PolicyEvaluationRequest {
+  toolId: string
+  declared: PolicyValue
+  riskTier?: PolicyRiskTier
+  planReadOnly?: boolean
+  override?: PolicyValue
+  overrideReason?: string
+  sessionGrant?: boolean
+  client: string
+  sessionId?: string
+  agentRunId?: string
+}
+
+export interface PolicyEvaluationResult {
+  decision: PolicyValue
+  policyRef: string
+}
+
+/** 治理评估器：返回最强决策（allow 视为不参与）；与基础层一起由 `ctx.policy.evaluate` 统一求值。 */
+export type PolicyEvaluator = (request: PolicyEvaluationRequest) => PolicyEvaluationResult | null | undefined
+
+export interface PolicyService {
+  evaluate(request: PolicyEvaluationRequest): PolicyEvaluationResult
+  /** 注册治理评估器；返回撤销句柄（插件卸载自动撤销）。 */
+  register(evaluator: PolicyEvaluator): () => void
+}
+
+/** 1134：验证器端口（结构与 `harness-agent` 的 `AgentVerifierRegistry` 等价，宿主适配）。 */
+export interface AgentVerificationOutcome {
+  passed: boolean
+  retryable?: boolean
+  reason?: string
+  evidence?: Readonly<Record<string, unknown>>
+}
+
+export interface AgentVerificationRequest {
+  presetId: string
+  agentRunId: string
+  turn: number
+  candidateText: string
+  calls: readonly unknown[]
+  output?: unknown
+}
+
+export interface AgentVerifier {
+  id: string
+  verify(request: AgentVerificationRequest): AgentVerificationOutcome | Promise<AgentVerificationOutcome>
+}
+
+export interface TerminationService {
+  register(verifier: AgentVerifier): () => void
+  get(id: string): AgentVerifier | undefined
+  ids(): readonly string[]
+  defaultVerifierId(): string
+}
+
+export interface CompactionService {
+  readonly enabled: boolean
+  readonly budgetTokens: number
+  readonly activeWindow: number
 }
 
 export interface AuditService {
@@ -80,5 +174,9 @@ declare module 'cordis' {
     confirm?: ConfirmService
     /** 1127（1119 B1）：内核根上下文提供的只读插件描述符目录与 fiber 状态投影。 */
     plugins?: HarnessPluginCatalog
+    /** 1134：治理服务（policy-approval / termination-verifier / context-compaction 提供）。 */
+    policy?: PolicyService
+    termination?: TerminationService
+    compaction?: CompactionService
   }
 }

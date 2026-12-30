@@ -41,6 +41,7 @@ import {
   type ToolConsentPort,
   type ToolEventSink,
   type ToolExecution,
+  type ToolPolicyPort,
 } from './tool-pipeline.ts'
 
 const HISTORY_INTERVAL_MS = 900
@@ -59,10 +60,12 @@ export interface HarnessRuntimeContext {
   sessionId?: string
   /** agent 归因（agents 运行触发时由宿主传入） */
   agentRunId?: string
-  /** 调用方策略覆盖（1093 I-05：规划态只读传 `deny`）；仍由同一条工具管道判定 */
+  /** 调用方策略覆盖（1099 档位解析）；仍由同一条工具管道判定 */
   policyOverride?: ToolPolicy
-  /** 覆盖拒绝的可读原因（写进错误与审批事件） */
+  /** 覆盖拒绝/规划态只读的可读原因（写进错误与审批事件） */
   policyReason?: string
+  /** 1134：规划态只读（进入 deny 层，不可被 `override=allow` 覆盖） */
+  planReadOnly?: boolean
 }
 
 /** 审批面展示摘要（不含凭据）；由 `tools/pre-execute` 之后的 approval 段下发 */
@@ -159,6 +162,8 @@ interface HarnessRuntimeOptions {
   workspaceArticles?: WorkspaceArticlePort
   /** Agent Long Task：工作区只读面；缺失时 `read_workspace` 以环境不可用拒绝（不静默放行） */
   workspaceRead?: WorkspaceReadPort
+  /** 1134：分层策略求值端口（宿主由 `ctx.policy` 提供；缺省走本地纯函数回落） */
+  policy?: ToolPolicyPort
 }
 
 interface ComfyHistoryEntry {
@@ -196,7 +201,7 @@ export class HarnessRuntime {
   private readonly packages: HarnessPackagesService | undefined
   private readonly workspaceArticles: WorkspaceArticlePort | undefined
   private readonly workspaceRead: WorkspaceReadPort | undefined
-  private readonly pipeline = new ToolExecutionPipeline()
+  private readonly pipeline: ToolExecutionPipeline
   private readonly runs = new Map<string, RunRecord>()
   private readonly queuePromises = new Set<Promise<ComfyQueueResult>>()
   private pendingInvocations = 0
@@ -213,6 +218,7 @@ export class HarnessRuntime {
     this.packages = options.packages
     this.workspaceArticles = options.workspaceArticles
     this.workspaceRead = options.workspaceRead
+    this.pipeline = new ToolExecutionPipeline(options.policy ? { policy: options.policy } : {})
   }
 
   async listSkills(_context: HarnessRuntimeContext): Promise<ReturnType<HarnessSkillCatalog['listSkills']>> {
@@ -249,6 +255,7 @@ export class HarnessRuntime {
         // `allow` 照旧生效，装载不问自走（与接线前逐字一致）。
         ...(context.policyOverride ? { policyOverride: context.policyOverride } : {}),
         ...(context.policyReason ? { policyReason: context.policyReason } : {}),
+        ...(context.planReadOnly ? { planReadOnly: true } : {}),
         ...(this.events ? { events: this.events } : {}),
         // 审批端口只在解析结果为 `ask` 时才会被管道调用（`tool-pipeline.ts:90`）⇒ `allow` 支路不进这里。
         // 装载没有提示词/张数那类生成参数，故确认载荷取工具名 + 包名的最小形状（六枚生成参数留空）。
@@ -293,6 +300,11 @@ export class HarnessRuntime {
           tool: 'skills.load',
           skillId: name,
           confirmation: 'denied',
+          kind: 'approval',
+          ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+          ...(error.toolCallId ? { toolCallId: error.toolCallId } : {}),
+          ...(error.policyRef ? { policyRef: error.policyRef } : {}),
+          ...(error.approvalDecision ? { decision: error.approvalDecision } : {}),
         })
       }
       throw error
@@ -305,6 +317,11 @@ export class HarnessRuntime {
         tool: 'skills.load',
         skillId: loaded.id,
         confirmation: 'allowed',
+        kind: 'approval',
+        toolCallId: execution.call.callId,
+        ...(execution.call.policyRef ? { policyRef: execution.call.policyRef } : {}),
+        decision: execution.decision ?? 'allow',
+        ...(context.sessionId ? { sessionId: context.sessionId } : {}),
       })
     } catch {
       execution.settle('failed', 'execution_failed')
@@ -378,10 +395,12 @@ export class HarnessRuntime {
         sessionId,
         ...(context.agentRunId ? { agentRunId: context.agentRunId } : {}),
         signal: context.signal,
-        // 档位覆盖与规划态只读同其它工具共用同一枚入参位：`write_article` 声明 `ask`，
-        // 规划态被宿主压成 `deny` 时在此拒绝，拒绝原因随 `tool/approval` 事件可见。
+        // 档位覆盖与规划态只读同其它工具共用同一枚入参位：`write_article` 声明 `ask`；
+        // 规划态以 `planReadOnly` 进分层求值的只读拒绝层（`plan.read-only`，不可被覆盖放行），
+        // 拒绝原因随 `tool/approval` 事件与审计行可见。
         ...(context.policyOverride ? { policyOverride: context.policyOverride } : {}),
         ...(context.policyReason ? { policyReason: context.policyReason } : {}),
+        ...(context.planReadOnly ? { planReadOnly: true } : {}),
         ...(this.events ? { events: this.events } : {}),
         // 确认载荷没有生成参数那六枚，留空；`skillName` 交出「动作 + 最终落点」，
         // 对话框只渲染 `toolName ?? skillName`，路径因此不需要新增协议字段。
@@ -422,6 +441,11 @@ export class HarnessRuntime {
           tool: 'workspace.write',
           confirmation: 'denied',
           errorCode: error.code,
+          kind: 'approval',
+          sessionId,
+          ...(error.toolCallId ? { toolCallId: error.toolCallId } : {}),
+          ...(error.policyRef ? { policyRef: error.policyRef } : {}),
+          ...(error.approvalDecision ? { decision: error.approvalDecision } : {}),
         })
       }
       throw error
@@ -435,6 +459,11 @@ export class HarnessRuntime {
         client: context.client,
         tool: 'workspace.write',
         confirmation: 'allowed',
+        kind: 'approval',
+        sessionId,
+        toolCallId: execution.call.callId,
+        ...(execution.call.policyRef ? { policyRef: execution.call.policyRef } : {}),
+        decision: execution.decision ?? 'allow',
       })
     } catch {
       execution.settle('failed', 'execution_failed')
@@ -555,6 +584,7 @@ export class HarnessRuntime {
           signal: context.signal,
           ...(context.policyOverride ? { policyOverride: context.policyOverride } : {}),
           ...(context.policyReason ? { policyReason: context.policyReason } : {}),
+          ...(context.planReadOnly ? { planReadOnly: true } : {}),
           detail: {
             prompt: plan.request.prompt.length > 240 ? `${plan.request.prompt.slice(0, 240)}…` : plan.request.prompt,
             count: plan.request.count,
@@ -581,6 +611,11 @@ export class HarnessRuntime {
             tool: 'skills.invoke',
             skillId: plan.skill.skillId,
             confirmation: 'denied',
+            kind: 'approval',
+            ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+            ...(error.toolCallId ? { toolCallId: error.toolCallId } : {}),
+            ...(error.policyRef ? { policyRef: error.policyRef } : {}),
+            ...(error.approvalDecision ? { decision: error.approvalDecision } : {}),
           })
         }
         throw error
@@ -591,6 +626,11 @@ export class HarnessRuntime {
         tool: 'skills.invoke',
         skillId: plan.skill.skillId,
         confirmation: 'allowed',
+        kind: 'approval',
+        toolCallId: execution.call.callId,
+        ...(execution.call.policyRef ? { policyRef: execution.call.policyRef } : {}),
+        decision: execution.decision ?? 'allow',
+        ...(context.sessionId ? { sessionId: context.sessionId } : {}),
       }
       try {
         this.store.auditRequired(confirmation)

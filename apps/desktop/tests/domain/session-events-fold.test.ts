@@ -468,7 +468,7 @@ describe('Agent Long Task 事件：unit／progress 折叠', () => {
   test('词表收编两枚 kind；未知态不伪造 units', () => {
     expect(SESSION_EVENT_KINDS).toContain('unit')
     expect(SESSION_EVENT_KINDS).toContain('progress')
-    expect(SESSION_EVENT_KINDS).toHaveLength(14)
+    expect(SESSION_EVENT_KINDS).toHaveLength(18)
     expect(projectSession([]).longTask).toEqual({
       known: false,
       units: [],
@@ -564,5 +564,98 @@ describe('Agent Long Task 事件：unit／progress 折叠', () => {
       { key: 'ch-2', title: '第二章', status: 'done', conclusion: '有效结论' },
     ])
     expect(Object.hasOwn(dirty.longTask.units[0]!, 'conclusion')).toBe(false)
+  })
+})
+
+describe('1134 循环与压缩事件：loop／context 折叠', () => {
+  test('loop/state 推进状态；loop/verify 记验证器与终止原因；未知态不伪造', () => {
+    expect(SESSION_EVENT_KINDS).toHaveLength(18)
+    expect(SESSION_EVENT_KINDS).toEqual(expect.arrayContaining([
+      'loop/state',
+      'loop/verify',
+      'compaction_starting',
+      'compaction_complete',
+    ]))
+    const empty = projectSession([])
+    expect(empty.loop).toEqual({
+      known: false,
+      state: null,
+      runId: null,
+      turn: 0,
+      maxTurns: 0,
+      verifierId: null,
+      terminationReason: null,
+      derivedFromSeq: 0,
+    })
+    expect(empty.context).toEqual({
+      known: false,
+      compactions: 0,
+      pending: false,
+      lastCompaction: null,
+      derivedFromSeq: 0,
+    })
+
+    const projection = foldSessionEvents([
+      event(1, 'loop/state', { runId: 'run-1', state: 'thinking', turn: 1, maxTurns: 8 }),
+      event(2, 'loop/state', { runId: 'run-1', state: 'verifying', turn: 2, maxTurns: 8 }),
+      event(3, 'loop/verify', { runId: 'run-1', turn: 2, verifierId: 'default-no-tool-call', passed: true, terminationReason: 'verified' }),
+      event(4, 'loop/state', { runId: 'run-1', state: 'settled', turn: 2, maxTurns: 8 }),
+    ])
+    expect(projection.loop).toEqual({
+      known: true,
+      state: 'settled',
+      runId: 'run-1',
+      turn: 2,
+      maxTurns: 8,
+      verifierId: 'default-no-tool-call',
+      terminationReason: 'verified',
+      derivedFromSeq: 4,
+    })
+
+    const dirty = foldSessionEvents([
+      event(1, 'loop/state', { state: 'bogus' }),
+      event(2, 'loop/verify', { verifierId: '', passed: true }),
+      event(3, 'loop/verify', { verifierId: 'v', passed: 'yes' }),
+    ])
+    expect(dirty.loop.known).toBe(false)
+  })
+
+  test('compaction_starting／compaction_complete 成对折叠：失败不计数、保留上次成功读数', () => {
+    const projection = foldSessionEvents([
+      event(1, 'compaction_starting', {}),
+      event(2, 'compaction_complete', { ok: true, dropped: 3, tokensBefore: 1200, tokensAfter: 900 }),
+      event(3, 'compaction_starting', {}),
+      event(4, 'compaction_complete', { ok: false }),
+    ])
+    expect(projection.context).toEqual({
+      known: true,
+      compactions: 1,
+      pending: false,
+      lastCompaction: { dropped: 3, tokensBefore: 1200, tokensAfter: 900 },
+      derivedFromSeq: 4,
+    })
+    const pending = foldSessionEvents([event(1, 'compaction_starting', {})])
+    expect(pending.context.pending).toBe(true)
+  })
+
+  test('loop／context 折叠乱序与同 seq 重放幂等', () => {
+    const ordered = [
+      event(1, 'loop/state', { runId: 'run-1', state: 'thinking', turn: 1, maxTurns: 4 }),
+      event(2, 'loop/verify', { runId: 'run-1', turn: 2, verifierId: 'v-1', passed: true, terminationReason: 'verified' }),
+      event(3, 'compaction_starting', { runId: 'run-1', turn: 1 }),
+      event(4, 'compaction_complete', { runId: 'run-1', ok: true, dropped: 1, tokensBefore: 900, tokensAfter: 600 }),
+    ]
+    const expected = foldSessionEvents(ordered)
+    const shuffled = foldSessionEvents([
+      ordered[2]!,
+      ordered[0]!,
+      ordered[3]!,
+      ordered[2]!,
+      ordered[1]!,
+      event(2, 'loop/verify', { runId: 'run-1', turn: 2, verifierId: 'v-1', passed: true, terminationReason: 'verified' }),
+    ])
+    expect(shuffled).toEqual(expected)
+    expect(shuffled.loop.terminationReason).toBe('verified')
+    expect(shuffled.context.compactions).toBe(1)
   })
 })

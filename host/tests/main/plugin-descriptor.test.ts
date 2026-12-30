@@ -18,7 +18,7 @@ import { HARNESS_BUNDLES } from '@host/main/harness-bundles'
  * ② `resolveAssembly('desktop', HARNESS_BUNDLES)` 必须零 issue；物化 `source` 取该 id 在
  *    `HARNESS_BUNDLES` 定义序的**首现** bundle（`transport-mcp` 有两个 bundle 成员，首现是
  *    `transport-desktop`，不是同名 `transport-mcp` bundle）。
- * ③ 未入任何 bundle 的空槽（现 5 枚）仍在编译期目录里，但不得出现在装配结果。
+ * ③ 未入任何 bundle 的空槽（现 2 枚）仍在编译期目录里，但不得出现在装配结果。
  */
 
 describe('1119 B1：内置插件描述符目录与真实 bundle／预设清单对齐', () => {
@@ -51,7 +51,7 @@ describe('1119 B1：内置插件描述符目录与真实 bundle／预设清单�
     expect(descriptorPresetIds).not.toContain('agent-runtime')
   })
 
-  it('真实 HARNESS_BUNDLES：所有成员都在 id 闭集内，且 5 枚空槽未入任何 bundle', () => {
+  it('真实 HARNESS_BUNDLES：所有成员都在 id 闭集内，且 2 枚空槽未入任何 bundle', () => {
     const bundledIds = new Set<string>()
     for (const bundle of HARNESS_BUNDLES) {
       for (const entry of bundle.plugins) {
@@ -60,13 +60,10 @@ describe('1119 B1：内置插件描述符目录与真实 bundle／预设清单�
       }
     }
     const unbundled = HARNESS_PLUGIN_IDS.filter((id) => !bundledIds.has(id))
-    // B1 阶段恰有 5 枚「已声明未实现、未入 bundle」的空槽；B4a 收编后本断言需随批重签。
-    expect(unbundled).toHaveLength(5)
+    // 1134：治理五枚已入 governance-core；剩余 2 枚仍是「已声明未实现、未入 bundle」的空槽。
+    expect(unbundled).toHaveLength(2)
     expect(unbundled).toEqual(expect.arrayContaining([
       'tool-llm-text',
-      'policy-approval',
-      'policy-quota',
-      'policy-egress',
       'skill-provider-extension',
     ]))
     for (const id of unbundled) {
@@ -74,8 +71,9 @@ describe('1119 B1：内置插件描述符目录与真实 bundle／预设清单�
     }
     // 空槽的 source 是显式记录的**预期归属**（实际不入任何 bundle，故不参与物化）。
     expect(HARNESS_PLUGIN_DESCRIPTORS['tool-llm-text'].source).toBe('bundle:llm')
-    for (const id of ['policy-approval', 'policy-quota', 'policy-egress', 'skill-provider-extension'] as const) {
-      expect(HARNESS_PLUGIN_DESCRIPTORS[id].source).toBe('bundle:desktop-core')
+    expect(HARNESS_PLUGIN_DESCRIPTORS['skill-provider-extension'].source).toBe('bundle:desktop-core')
+    for (const id of ['policy-approval', 'policy-quota', 'policy-egress', 'termination-verifier', 'context-compaction'] as const) {
+      expect(HARNESS_PLUGIN_DESCRIPTORS[id].source).toBe('bundle:governance-core')
     }
   })
 

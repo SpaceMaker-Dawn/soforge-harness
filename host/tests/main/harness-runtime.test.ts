@@ -175,6 +175,87 @@ describe('HarnessRuntime', () => {
     }))
   })
 
+  it('1134 AC-06：审批决策审计带 kind=approval、policyRef、decision 与 toolCallId（放行与拒绝两面）', async () => {
+    const allowed = setup({ confirm: async () => 'allowed-once' as ToolApprovalOutcome })
+    const queued = await allowed.runtime.invoke(
+      { skillId: 't2i', prompt: 'audit hero' },
+      { ...context(), sessionId: 'session-audit', agentRunId: 'run-audit' },
+    )
+    await waitForStatus(allowed.runtime, queued.runId, 'succeeded')
+    const allowedApproval = allowed.audit.find((entry) => entry.kind === 'approval' && entry.confirmation === 'allowed')
+    expect(allowedApproval).toMatchObject({
+      tool: 'skills.invoke',
+      skillId: 't2i',
+      confirmation: 'allowed',
+      kind: 'approval',
+      policyRef: 'policy.declared.ask',
+      decision: 'allowed-once',
+      sessionId: 'session-audit',
+    })
+    expect(typeof allowedApproval?.toolCallId).toBe('string')
+    expect(String(allowedApproval?.toolCallId).length).toBeGreaterThan(0)
+    // 终态行是另一条（kind 缺省），仍带 runId/status/errorCode
+    expect(allowed.audit).toContainEqual(expect.objectContaining({
+      tool: 'skills.invoke',
+      skillId: 't2i',
+      runId: queued.runId,
+      status: 'succeeded',
+    }))
+
+    const denied = setup({ confirm: async () => 'rejected' as ToolApprovalOutcome })
+    let failure: HarnessToolError | undefined
+    try {
+      await denied.runtime.invoke(
+        { skillId: 't2i', prompt: 'audit denied' },
+        { ...context(), sessionId: 'session-deny', agentRunId: 'run-deny' },
+      )
+    } catch (error) {
+      failure = error as HarnessToolError
+    }
+    expect(failure?.code).toBe('TOOL_APPROVAL_REJECTED')
+    expect(failure?.policyRef).toBe('policy.declared.ask')
+    expect(failure?.approvalDecision).toBe('rejected')
+    expect(denied.audit).toContainEqual(expect.objectContaining({
+      tool: 'skills.invoke',
+      skillId: 't2i',
+      confirmation: 'denied',
+      kind: 'approval',
+      policyRef: 'policy.declared.ask',
+      decision: 'rejected',
+      sessionId: 'session-deny',
+      toolCallId: failure?.toolCallId,
+    }))
+    expect(denied.comfy.queueCalls).toHaveLength(0)
+
+    // 规划态只读：不进入审批，审计带 plan.read-only 与 deny
+    const planConfirm = vi.fn(async () => 'allowed-once' as ToolApprovalOutcome)
+    const planned = setup({ confirm: planConfirm })
+    let planFailure: HarnessToolError | undefined
+    try {
+      await planned.runtime.invoke(
+        { skillId: 't2i', prompt: 'audit plan' },
+        { ...context(), sessionId: 'session-plan', planReadOnly: true, policyOverride: 'allow' },
+      )
+    } catch (error) {
+      planFailure = error as HarnessToolError
+    }
+    expect(planFailure?.code).toBe('TOOL_APPROVAL_REJECTED')
+    expect(planFailure?.policyRef).toBe('plan.read-only')
+    expect(planFailure?.approvalDecision).toBe('deny')
+    expect(planConfirm).not.toHaveBeenCalled()
+    expect(planned.audit).toContainEqual(expect.objectContaining({
+      tool: 'skills.invoke',
+      skillId: 't2i',
+      confirmation: 'denied',
+      kind: 'approval',
+      policyRef: 'plan.read-only',
+      decision: 'deny',
+      sessionId: 'session-plan',
+      toolCallId: planFailure?.toolCallId,
+    }))
+    expect(planned.comfy.queueCalls).toHaveLength(0)
+  })
+
   it('emits tool/call and tool/result with the caller sessionId for the host event sink', async () => {
     const seen: Array<{ kind: string; sessionId?: string }> = []
     const { runtime } = setup({

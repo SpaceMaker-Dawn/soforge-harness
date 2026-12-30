@@ -105,7 +105,9 @@ const EMPTY_ANALYSIS: SkillWorkflowAnalysis = {
   importedAt: 0,
 }
 
-export const SCHEMA_VERSION = 8 // 1127 I-11（1119 Q-08b）：唯一抬版者在 1127 B3，去 1106 加的父运行列与父索引；旧库不逐级迁移，命中即隔离重建
+// 1134 D-01/D-03：唯一抬版者在本批（8→9）：agent_runs 增 termination_reason/verifier_id/evidence_json 三列；
+// 无兼容迁移壳，旧库命中即按既有版本不符路径隔离重建。
+export const SCHEMA_VERSION = 9
 /** 旧版按语言写入的默认工作区名称；用户自行改名后不再替换 */
 const LEGACY_DEFAULT_NAMES = new Set([
   '云端工作区',
@@ -481,6 +483,9 @@ const BASELINE_SQL = `
     input_json TEXT NOT NULL DEFAULT '{}',
     outputs_json TEXT,
     error_json TEXT,
+    termination_reason TEXT,
+    verifier_id TEXT,
+    evidence_json TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
@@ -2309,17 +2314,22 @@ export class WorkspaceDb {
       inputJson: string
       outputsJson?: string
       errorJson?: string
+      terminationReason?: string
+      verifierId?: string
+      evidenceJson?: string
       createdAt: number
       updatedAt: number
     },
   ): void {
     this.db
       .prepare(
-        `INSERT INTO agent_runs (agent_run_id, user_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO agent_runs (agent_run_id, user_id, agent_id, status, input_json, outputs_json, error_json, termination_reason, verifier_id, evidence_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(agent_run_id) DO UPDATE SET
            status = excluded.status, outputs_json = excluded.outputs_json,
-           error_json = excluded.error_json, updated_at = excluded.updated_at`,
+           error_json = excluded.error_json, termination_reason = excluded.termination_reason,
+           verifier_id = excluded.verifier_id, evidence_json = excluded.evidence_json,
+           updated_at = excluded.updated_at`,
       )
       .run(
         run.agentRunId,
@@ -2329,6 +2339,9 @@ export class WorkspaceDb {
         run.inputJson,
         run.outputsJson ?? null,
         run.errorJson ?? null,
+        run.terminationReason ?? null,
+        run.verifierId ?? null,
+        run.evidenceJson ?? null,
         run.createdAt,
         run.updatedAt,
       )
@@ -2338,11 +2351,11 @@ export class WorkspaceDb {
   getAgentRun(userId: string, agentRunId: string): { run: Record<string, unknown>; steps: Record<string, unknown>[] } | null {
     const runRow = this.db
       .prepare(
-        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at
+        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, termination_reason, verifier_id, evidence_json, created_at, updated_at
          FROM agent_runs WHERE agent_run_id = ? AND user_id = ?`,
       )
       .get(agentRunId, userId) as
-      | { agent_run_id: string; agent_id: string; status: string; input_json: string; outputs_json: string | null; error_json: string | null; created_at: number; updated_at: number }
+      | { agent_run_id: string; agent_id: string; status: string; input_json: string; outputs_json: string | null; error_json: string | null; termination_reason: string | null; verifier_id: string | null; evidence_json: string | null; created_at: number; updated_at: number }
       | undefined
     if (!runRow) return null
     const stepRows = this.db
@@ -2356,6 +2369,9 @@ export class WorkspaceDb {
         input: parseJson(runRow.input_json, {}),
         outputs: runRow.outputs_json ? parseJson(runRow.outputs_json, undefined) : undefined,
         error: runRow.error_json ? parseJson(runRow.error_json, undefined) : undefined,
+        terminationReason: runRow.termination_reason ?? undefined,
+        verifierId: runRow.verifier_id ?? undefined,
+        evidence: runRow.evidence_json ? parseJson(runRow.evidence_json, undefined) : undefined,
         createdAt: runRow.created_at,
         updatedAt: runRow.updated_at,
       },
@@ -2397,7 +2413,7 @@ export class WorkspaceDb {
   listAgentRuns(userId: string, limit = 50): Record<string, unknown>[] {
     const rows = this.db
       .prepare(
-        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, created_at, updated_at
+        `SELECT agent_run_id, agent_id, status, input_json, outputs_json, error_json, termination_reason, verifier_id, evidence_json, created_at, updated_at
          FROM agent_runs WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?`,
       )
       .all(userId, limit) as unknown as {
@@ -2407,6 +2423,9 @@ export class WorkspaceDb {
       input_json: string
       outputs_json: string | null
       error_json: string | null
+      termination_reason: string | null
+      verifier_id: string | null
+      evidence_json: string | null
       created_at: number
       updated_at: number
     }[]
@@ -2417,6 +2436,9 @@ export class WorkspaceDb {
       input: parseJson(row.input_json, {}),
       outputs: row.outputs_json ? parseJson(row.outputs_json, undefined) : undefined,
       error: row.error_json ? parseJson(row.error_json, undefined) : undefined,
+      terminationReason: row.termination_reason ?? undefined,
+      verifierId: row.verifier_id ?? undefined,
+      evidence: row.evidence_json ? parseJson(row.evidence_json, undefined) : undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }))
@@ -2586,6 +2608,18 @@ export class WorkspaceDb {
       payload: parseJson<Record<string, unknown>>(row.payload_json, {}),
       createdAt: row.created_at,
     }))
+  }
+
+  /**
+   * 1134：单会话事件剩余容量（`SESSION_EVENT_MAX_PER_SESSION` 扣减当前行数）。
+   * 会话不存在或不属于该账号时返回 0（调用方据此跳过压缩等需事件槽位的动作）。
+   */
+  sessionEventCapacity(userId: string, sessionId: string): number {
+    if (!this.hasSessionOwner(sessionId, userId)) return 0
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS rows FROM session_events WHERE session_id = ?')
+      .get(sessionId) as { rows?: number } | undefined
+    return Math.max(0, SESSION_EVENT_MAX_PER_SESSION - Number(row?.rows ?? 0))
   }
 
   /**

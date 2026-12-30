@@ -63,6 +63,9 @@ function mountHost(llmModel: string | undefined): HostHarness {
     effect: (fn: () => () => void) => {
       fn()
     },
+    get() {
+      return undefined
+    },
   }
   const plugins = createAgentHostPlugins({
     db: { listAgentSettings: vi.fn(() => []) } as never,

@@ -15,10 +15,26 @@ import {
   type AgentPreset,
   type AgentRunRecord,
 } from './preset.ts'
+import {
+  DEFAULT_VERIFIER_ID,
+  createDefaultVerifierRegistry,
+  type AgentVerifier,
+  type AgentVerifierLookup,
+} from './verification.ts'
+import type { AgentHookRegistry } from './hooks.ts'
+import type { AgentCompactionPort } from './compaction.ts'
 
 export interface AgentExecutorDeps {
   gateway: AgentGateway
   registry: AgentRegistry
+  /** 1134：验证器查询面（宿主 `ctx.termination` 适配；缺省仅内置 default-no-tool-call） */
+  verifiers?: AgentVerifierLookup
+  /** 1134：生命周期钩子注册表（缺省不挂） */
+  hooks?: AgentHookRegistry
+  /** 1134：上下文压缩端口（缺省不压缩） */
+  compaction?: AgentCompactionPort
+  /** 1134：未声明验证器的预设回落到的默认验证器 id（缺省 default-no-tool-call） */
+  defaultVerifierId?: string
 }
 
 /**
@@ -35,10 +51,40 @@ export interface AgentExecutorDeps {
 export class AgentExecutor {
   readonly #gateway: AgentGateway
   readonly #registry: AgentRegistry
+  readonly #verifiers: AgentVerifierLookup
+  readonly #hooks: AgentHookRegistry | undefined
+  readonly #compaction: AgentCompactionPort | undefined
+  readonly #defaultVerifierId: string | undefined
 
   constructor(deps: AgentExecutorDeps) {
     this.#gateway = deps.gateway
     this.#registry = deps.registry
+    this.#verifiers = deps.verifiers ?? createDefaultVerifierRegistry()
+    this.#hooks = deps.hooks
+    this.#compaction = deps.compaction
+    const fallback = typeof deps.defaultVerifierId === 'string' ? deps.defaultVerifierId.trim() : ''
+    this.#defaultVerifierId = fallback || undefined
+  }
+
+  #resolvedDefaultVerifierId(): string {
+    return this.#defaultVerifierId || this.#verifiers.defaultVerifierId?.().trim() || DEFAULT_VERIFIER_ID
+  }
+
+  /** 1134：启动前解析验证器——运行覆盖项 > 预设声明 > 默认；未知即 service_unavailable（不调用模型）。 */
+  #resolveVerifier(record: AgentRunRecord, preset: AgentPreset): AgentVerifier {
+    let id: string
+    if (record.verifierId !== undefined) {
+      if (typeof record.verifierId !== 'string' || !record.verifierId.trim()) {
+        throw new AgentError('invalid_arguments', '验证器标识不合法：运行覆盖项不能为空')
+      }
+      id = record.verifierId.trim()
+    } else {
+      const declared = typeof preset.descriptor.verifierId === 'string' ? preset.descriptor.verifierId.trim() : ''
+      id = declared || this.#resolvedDefaultVerifierId()
+    }
+    const verifier = this.#verifiers.get(id)
+    if (!verifier) throw new AgentError('service_unavailable', `验证器未注册：${id}`)
+    return verifier
   }
 
   list() {
@@ -53,13 +99,16 @@ export class AgentExecutor {
   async execute(record: AgentRunRecord, preset: AgentPreset): Promise<void> {
     record.snapshot.status = 'running'
     await this.#persistSnapshot(record)
+    const sessionId = typeof record.input.sessionId === 'string' ? record.input.sessionId.trim() : ''
 
     try {
+      // 1134（D-05）：启动前解析验证器并预检——未注册即按 service_unavailable 失败（不调用模型、不写 loop/state）。
+      const verifier = this.#resolveVerifier(record, preset)
+      record.snapshot.verifierId = verifier.id
       // 1114 I-05：历史前缀在**执行时**取数，不在提交派发时取——同账号串行排队时，
       // 派发后又完成一轮上一轮问答的运行必须被看见（派发时快照会把它丢掉）。
       // 取数面只有宿主网关这一处（只读），没有会话归属、或该装配没挂历史腿时即为空数组，
       // 消息形状与改动前逐字一致。
-      const sessionId = typeof record.input.sessionId === 'string' ? record.input.sessionId.trim() : ''
       const history =
         sessionId && this.#gateway.sessionHistory
           ? this.#gateway.sessionHistory(sessionId, record.snapshot.agentRunId)
@@ -70,6 +119,9 @@ export class AgentExecutor {
         input: record.input,
         policy: record.policy,
         history,
+        verifier,
+        ...(this.#hooks ? { hooks: this.#hooks } : {}),
+        ...(this.#compaction ? { compaction: this.#compaction } : {}),
         agentRunId: record.snapshot.agentRunId,
         signal: record.controller.signal,
         emitStep: (step: AgentStepSnapshot) => {
@@ -84,12 +136,16 @@ export class AgentExecutor {
         },
         persistStep: (step: AgentStepSnapshot) => this.#persistStep(record, step),
       }
-      await runAgentLoop(chainOptions)
+      const result = await runAgentLoop(chainOptions)
 
       if (record.controller.signal.aborted) {
         record.snapshot.status = 'cancelled'
       } else {
         record.snapshot.status = 'succeeded'
+        // 1134（D-05）：通过验证器收口 → terminationReason=verified + 验证器证据。
+        record.snapshot.terminationReason = 'verified'
+        if (result.verifierId) record.snapshot.verifierId = result.verifierId
+        if (result.evidence) record.snapshot.evidence = result.evidence
         record.snapshot.outputs = buildOutputs(record)
       }
     } catch (error) {
@@ -103,6 +159,11 @@ export class AgentExecutor {
         record.snapshot.error = {
           code: error instanceof AgentError ? error.code : 'execution_failed',
           message: (error instanceof Error ? error.message : '智能体运行失败').slice(0, 500),
+        }
+        if (error instanceof AgentError) {
+          if (error.terminationReason) record.snapshot.terminationReason = error.terminationReason
+          if (error.verifierId) record.snapshot.verifierId = error.verifierId
+          if (error.evidence) record.snapshot.evidence = error.evidence
         }
         for (const step of record.snapshot.steps) {
           if (isActive(step.status)) step.status = 'cancelled'
@@ -118,7 +179,10 @@ export class AgentExecutor {
       agentId: record.snapshot.presetId,
       agentRunId: record.snapshot.agentRunId,
       status: record.snapshot.status,
+      kind: 'agents.run',
+      ...(sessionId ? { sessionId } : {}),
       ...(record.snapshot.error ? { errorCode: record.snapshot.error.code } : {}),
+      ...(record.snapshot.terminationReason ? { terminationReason: record.snapshot.terminationReason } : {}),
     })
     await this.#persistSnapshot(record)
   }

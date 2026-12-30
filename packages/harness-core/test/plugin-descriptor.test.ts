@@ -41,7 +41,7 @@ test('描述符目录键集 ≡ HARNESS_PLUGIN_IDS；每枚 7 字段闭集且内
   ])
 })
 
-test('内置描述符的来源与类别：5 枚空槽记预期归属、预设归 agents、传输按首现 bundle', () => {
+test('内置描述符的来源与类别：2 枚空槽记预期归属、治理归 governance-core、预设归 agents、传输按首现 bundle', () => {
   assert.equal(HARNESS_PLUGIN_DESCRIPTORS['runtime-core'].source, 'bundle:desktop-core')
   assert.equal(HARNESS_PLUGIN_DESCRIPTORS['runtime-core'].kind, 'service-provider')
   assert.equal(HARNESS_PLUGIN_DESCRIPTORS['store-workspace-db'].kind, 'host-binding')
@@ -50,9 +50,10 @@ test('内置描述符的来源与类别：5 枚空槽记预期归属、预设归
   assert.equal(HARNESS_PLUGIN_DESCRIPTORS['transport-mcp'].kind, 'transport')
   assert.equal(HARNESS_PLUGIN_DESCRIPTORS['tool-llm-text'].source, 'bundle:llm')
   assert.equal(HARNESS_PLUGIN_DESCRIPTORS['tool-llm-text'].kind, 'tool')
-  for (const id of ['policy-approval', 'policy-quota', 'policy-egress', 'skill-provider-extension'] as const) {
-    assert.equal(HARNESS_PLUGIN_DESCRIPTORS[id].source, 'bundle:desktop-core')
+  for (const id of ['policy-approval', 'policy-quota', 'policy-egress', 'termination-verifier', 'context-compaction'] as const) {
+    assert.equal(HARNESS_PLUGIN_DESCRIPTORS[id].source, 'bundle:governance-core')
   }
+  assert.equal(HARNESS_PLUGIN_DESCRIPTORS['skill-provider-extension'].source, 'bundle:desktop-core')
   assert.equal(HARNESS_PLUGIN_DESCRIPTORS['skill-provider-custom'].kind, 'skill-package')
   assert.deepEqual(HARNESS_PLUGIN_DESCRIPTORS['skill-provider-custom'].capabilities.provides, ['packages'])
   const presets = HARNESS_PLUGIN_IDS.filter((id) => id.startsWith('agent-') && id !== 'agent-runtime')
@@ -64,6 +65,7 @@ test('内置描述符的来源与类别：5 枚空槽记预期归属、预设归
 })
 
 const bundles: HarnessBundle[] = [
+  { id: 'governance-core', plugins: [] },
   { id: 'desktop-core', plugins: [{ id: 'runtime-core' }, { id: 'store-workspace-db' }, { id: 'tool-registry' }] },
   { id: 'comfy', plugins: [] },
   { id: 'llm', plugins: [] },
@@ -80,7 +82,7 @@ test('resolveAssembly 消费描述符：source 按实际首现 bundle 派生，d
   assert.equal(registry.enabled, false)
   const runtime = result.descriptors.find((item) => item.id === 'runtime-core')!
   assert.equal(runtime.source, 'bundle:desktop-core')
-  // 5 枚空槽未入任何 bundle：不在组装结果，但仍在目录里。
+  // 2 枚空槽未入任何 bundle：不在组装结果，但仍在目录里。
   assert.equal(result.descriptors.some((item) => item.id === 'tool-llm-text'), false)
   assert.ok(HARNESS_PLUGIN_DESCRIPTORS['tool-llm-text'])
 })
@@ -128,6 +130,7 @@ test('ctx.plugins：装配序只读列表、byKind、kinds、configKeys 只含�
   const kernel = await createHarnessKernel({
     profile: 'desktop',
     bundles: [
+      { id: 'governance-core', plugins: [] },
       { id: 'desktop-core', plugins: [{ id: 'runtime-core', config: { mode: 'top-secret-value' } }, { id: 'store-workspace-db' }] },
       { id: 'comfy', plugins: [] },
       { id: 'llm', plugins: [] },
@@ -167,6 +170,7 @@ test('内核装配遇到描述符非法时 fail-closed：issues 带 plugin_faile
   const kernel = await createHarnessKernel({
     profile: 'desktop',
     bundles: [
+      { id: 'governance-core', plugins: [] },
       { id: 'desktop-core', plugins: [{ id: 'runtime-core' }] },
       { id: 'comfy', plugins: [] },
       { id: 'llm', plugins: [] },

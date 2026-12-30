@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { HarnessAuditStore } from '@host/main/audit-store'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AUDIT_RETENTION_DAYS, HarnessAuditStore } from '@host/main/audit-store'
 import type { HarnessAuditEntry } from '@soforge/harness-runtime'
 
 const TOKEN = 'audit-store-test-token-0123456789abcdefghij'
@@ -139,5 +139,117 @@ describe('HarnessAuditStore', () => {
     // 第一条不因第二条的存在而被合并/覆盖：两行各占一行，且免应答行恰一枚
     expect(raw.match(/skills\.autoapprove/g)).toHaveLength(1)
     expect(lines[1]).toMatchObject({ tool: 'skills.invoke', confirmation: 'denied', status: 'failed' })
+  })
+
+  it('1134 16 闭键：全部字段走同一清洗管道，非闭键丢弃，逐字段脱敏', () => {
+    const directory = tempDirectory()
+    const store = new HarnessAuditStore(directory, () => [TOKEN])
+    const fields = [
+      'time',
+      'client',
+      'tool',
+      'skillId',
+      'presetId',
+      'runId',
+      'confirmation',
+      'status',
+      'errorCode',
+      'kind',
+      'sessionId',
+      'toolCallId',
+      'agentId',
+      'policyRef',
+      'decision',
+      'terminationReason',
+    ] as const
+    const entry: Record<string, unknown> = { prompt: `extra-${TOKEN}`, token: TOKEN }
+    for (const field of fields) entry[field] = `${field}-${TOKEN}`
+    store.auditRequired(entry as unknown as HarnessAuditEntry)
+
+    const raw = readFileSync(join(directory, 'harness-audit.jsonl'), 'utf8')
+    expect(raw).not.toContain(TOKEN)
+    expect(raw).not.toContain('extra-')
+    expect(raw.match(/\[redacted\]/g)?.length).toBe(16)
+    const parsed = JSON.parse(raw.trim()) as Record<string, unknown>
+    expect(Object.keys(parsed).sort()).toEqual([...fields].sort())
+    expect(parsed.kind).toBe('kind-[redacted]')
+    expect(parsed.policyRef).toBe('policyRef-[redacted]')
+    expect(parsed.decision).toBe('decision-[redacted]')
+    expect(parsed.terminationReason).toBe('terminationReason-[redacted]')
+  })
+
+  it('audit() 写失败只记录 console.error 不抛错（auditRequired 才抛）', () => {
+    const directory = tempDirectory()
+    const store = new HarnessAuditStore(directory, () => [TOKEN])
+    mkdirSync(join(directory, 'harness-audit.jsonl'))
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      expect(() => store.audit({
+        time: '2026-12-10T00:00:00.000Z',
+        client: 'test',
+        tool: 'skills.invoke',
+      })).not.toThrow()
+      expect(errorSpy).toHaveBeenCalledWith('Harness audit write failed')
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('自然月切换轮转：活跃文件归档为 harness-audit-<YYYY-MM>.jsonl，活跃文件重建继续写', () => {
+    const directory = tempDirectory()
+    const active = join(directory, 'harness-audit.jsonl')
+    writeFileSync(active, '{"old":true}\n', 'utf8')
+    const oldTime = new Date('2026-10-15T12:00:00.000Z')
+    utimesSync(active, oldTime, oldTime)
+    const now = new Date('2026-11-02T08:00:00.000Z')
+    const store = new HarnessAuditStore(directory, () => [], { now: () => now })
+    store.auditRequired({
+      time: '2026-11-02T08:00:00.000Z',
+      client: 'desktop',
+      tool: 'skills.invoke',
+      kind: 'tool',
+    })
+
+    const rotated = join(directory, 'harness-audit-2026-10.jsonl')
+    expect(existsSync(rotated)).toBe(true)
+    expect(readFileSync(rotated, 'utf8')).toBe('{"old":true}\n')
+    expect(existsSync(active)).toBe(true)
+    const activeRaw = readFileSync(active, 'utf8')
+    expect(activeRaw).not.toContain('"old":true')
+    expect(activeRaw).toContain('"tool":"skills.invoke"')
+    expect(activeRaw).toContain('"kind":"tool"')
+  })
+
+  it('保留期清理：仅删除超过 90 天的轮转件，活跃文件与近期轮转件保留', () => {
+    expect(AUDIT_RETENTION_DAYS).toBe(90)
+    const directory = tempDirectory()
+    const active = join(directory, 'harness-audit.jsonl')
+    writeFileSync(active, '{"active":true}\n', 'utf8')
+    const now = new Date('2026-11-02T08:00:00.000Z')
+    utimesSync(active, now, now)
+
+    const expired = join(directory, 'harness-audit-2026-07.jsonl')
+    const recent = join(directory, 'harness-audit-2026-09.jsonl')
+    const unrelated = join(directory, 'harness-audit-archive.jsonl')
+    for (const path of [expired, recent, unrelated]) writeFileSync(path, '{"rotated":true}\n', 'utf8')
+    const expiredTime = new Date('2026-07-01T00:00:00.000Z')
+    const recentTime = new Date('2026-09-20T00:00:00.000Z')
+    for (const path of [expired, unrelated]) utimesSync(path, expiredTime, expiredTime)
+    utimesSync(recent, recentTime, recentTime)
+
+    const store = new HarnessAuditStore(directory, () => [], { now: () => now })
+    store.auditRequired({
+      time: '2026-11-02T08:00:00.000Z',
+      client: 'desktop',
+      tool: 'skills.invoke',
+    })
+
+    expect(existsSync(expired)).toBe(false)
+    expect(existsSync(recent)).toBe(true)
+    expect(existsSync(unrelated)).toBe(true)
+    expect(existsSync(active)).toBe(true)
+    const activeRaw = readFileSync(active, 'utf8')
+    expect(activeRaw).toContain('"active":true')
+    expect(activeRaw).toContain('"tool":"skills.invoke"')
   })
 })

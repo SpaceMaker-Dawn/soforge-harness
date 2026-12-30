@@ -1,6 +1,7 @@
 import type { HarnessContext, HarnessPluginTable } from '@soforge/harness-core'
 import { ToolRegistry } from '@soforge/harness-core'
 import type { AgentExecutor, PresetPackageRoots, RunSchedulerService } from '@soforge/harness-agent'
+import { evaluateToolPolicy } from '@soforge/harness-tool'
 import type { LlmService } from '@soforge/harness-llm'
 import {
   SkillPackageProvider,
@@ -19,6 +20,7 @@ import {
   type ToolPipelineEvent,
 } from '@soforge/harness-runtime'
 import { createAgentHostPlugins } from './harness-agent-host'
+import { createGovernancePlugins } from './harness-governance-plugins'
 import { externalConfirmPolicySnapshot, setExternalConfirmPolicy } from './external-confirm-policy'
 import { resolveAgentHistoryLimits } from './session-turns'
 import { createInfrastructurePlugins, type InfrastructureBindings } from './harness-bindings'
@@ -131,6 +133,7 @@ export function appendToolObservation(
  */
 export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTable {
   return {
+    ...createGovernancePlugins(),
     ...createInfrastructurePlugins(deps),
     'llm-gateway': {
       component: {
@@ -241,6 +244,10 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
             catalog: ctx.skills!,
             packages: ctx.packages!,
             comfy: ctx.comfy!,
+            // 1134 D-09：治理策略经 `ctx.policy` 参与同一管道；治理插件未装配时回落本地分层纯函数（测试独立）。
+            policy: {
+              evaluate: (request) => ctx.get('policy')?.evaluate(request) ?? evaluateToolPolicy(request),
+            },
             store: {
               audit: (entry) => ctx.audit!.write(entry),
               auditRequired: (entry) => ctx.audit!.writeRequired(entry),

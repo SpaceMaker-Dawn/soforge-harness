@@ -9,6 +9,7 @@ import {
 } from '../src/index.ts'
 
 const bundles: HarnessBundle[] = [
+  { id: 'governance-core', plugins: [] },
   { id: 'desktop-core', plugins: [{ id: 'runtime-core' }, { id: 'store-workspace-db' }] },
   { id: 'comfy', plugins: [] },
   { id: 'llm', plugins: [{ id: 'tool-llm-text' }] },

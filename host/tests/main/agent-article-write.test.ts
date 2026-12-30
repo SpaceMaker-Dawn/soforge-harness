@@ -28,7 +28,7 @@ import {
  * 与 `agent-load-skill-tier.test.ts` 同一分层，因为要防的是同一类缺陷（「写了但没挂上」）：
  * - **形制层（假 runtime）**：网关确实把 `token` 的会话/档位两枚并进 `writeWorkspaceArticle` 的
  *   context，并且**过 `planReadOnly()`**——这是与装载支相反的一档裁定：写盘是副作用，
- *   规划态与待评审相位必须压成 `deny`（R-07 压过任何档位），不靠提示词自觉。
+ *   规划态与待评审相位必须压成只读拒绝（`planReadOnly` ⇒ `plan.read-only`，R-07 压过任何档位），不靠提示词自觉。
  * - **效力层（真 runtime + 真管道 + 假应答面 + 真端口/真临时目录）**：放行才落文件、
  *   拒绝不留文件只留 `denied` 审计、规划态连确认都不弹、非法入参在管道之前即拒（连 `tool/call`
  *   都不发）、缺注入按环境不可用拒、放行审计落不进账就不写文件。
@@ -170,22 +170,22 @@ describe('章节写盘的挂载点形制：网关过 planReadOnly 把会话与�
     })
   })
 
-  it('规划态压档：注入 allow 仍被改写成 deny，且原因不再是档位串', async () => {
+  it('规划态压档：注入 allow 仍被 planReadOnly 压成拒绝，且原因不再是档位串', async () => {
     const { seen, gateway } = captureGateway('planning')
     await gateway.callTool(WORKSPACE_WRITE_TOOL_ID, articleArgs, {
       ...token({ sessionId: SESSION }),
       policyOverride: 'allow',
       policyReason: 'tier:full-access',
     })
-    expect(seen[0]?.policyOverride).toBe('deny')
+    expect(seen[0]?.planReadOnly).toBe(true)
     expect(seen[0]?.policyReason, '档位串不得活到规划态拒绝理由上').not.toBe('tier:full-access')
     expect(String(seen[0]?.policyReason)).toContain('规划态只读')
   })
 
-  it('待评审相位同样压 deny（与图像工具同一判定，不按工具类型分叉）', async () => {
+  it('待评审相位同样只读拒绝（与图像工具同一判定，不按工具类型分叉）', async () => {
     const { seen, gateway } = captureGateway('review')
     await gateway.callTool(WORKSPACE_WRITE_TOOL_ID, articleArgs, token({ sessionId: SESSION }))
-    expect(seen[0]?.policyOverride).toBe('deny')
+    expect(seen[0]?.planReadOnly).toBe(true)
   })
 
   it('缺省 ⇒ 档位两枚键都不存在（零注入，与接线前逐字同形）', async () => {

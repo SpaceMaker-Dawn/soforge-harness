@@ -8,6 +8,16 @@ const entries = (ids: readonly HarnessPluginId[]) => ids.map((id) => ({ id }))
  */
 export const HARNESS_BUNDLES: readonly HarnessBundle[] = [
   {
+    id: 'governance-core',
+    plugins: entries([
+      'policy-approval',
+      'policy-quota',
+      'policy-egress',
+      'termination-verifier',
+      'context-compaction',
+    ]),
+  },
+  {
     id: 'desktop-core',
     plugins: entries([
       'store-workspace-db',

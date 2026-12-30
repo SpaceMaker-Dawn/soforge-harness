@@ -19,6 +19,11 @@ import { REPORT_LONG_TASK_UNIT_TOOL, REPORT_LONG_TASK_UNIT_TOOL_ID } from './too
 import { classifyLongTaskGate } from './long-task-gates.ts'
 import { documentsManifestOf, normalizeRunDocuments } from './documents.ts'
 import { READ_DOCUMENT_TOOL } from './tools/document-tools.ts'
+import { AgentCircuitBreaker, errorCodeOf } from './circuit-breaker.ts'
+import { loopStateEvent, loopVerifyEvent, type AgentLoopState } from './loop-state.ts'
+import type { AgentHookRegistry } from './hooks.ts'
+import type { AgentCompactionPort } from './compaction.ts'
+import { DEFAULT_NO_TOOL_CALL_VERIFIER, type AgentVerifier, type AgentVerifyOutcome } from './verification.ts'
 import {
   AgentError,
   PLACEHOLDER_PATTERN,
@@ -29,6 +34,7 @@ import {
   type AgentHistoryTurn,
   type AgentPlanStep,
   type AgentPreset,
+  type AgentSessionEventInput,
   type AgentSuggestedCall,
 } from './preset.ts'
 
@@ -61,6 +67,12 @@ export interface AgentLoopOptions {
    */
   history?: readonly AgentHistoryTurn[]
   persistStep(step: AgentStepSnapshot): Promise<void>
+  /** 1134：已解析的完成验证器（缺省内置 default-no-tool-call；执行器启动前完成解析与预检） */
+  verifier?: AgentVerifier
+  /** 1134：生命周期钩子注册表（缺省不挂） */
+  hooks?: AgentHookRegistry
+  /** 1134：上下文压缩端口（缺省不压缩，既有测试消息形状逐字不变） */
+  compaction?: AgentCompactionPort
 }
 
 /** 内环终态：`completed` 是 loop 的完成语义；运行快照仍映射到既有 `succeeded`（枚举不增）。 */
@@ -68,7 +80,12 @@ export interface AgentLoopResult {
   status: 'completed'
   turns: number
   calls: number
+  /** 1134：作出完成判定的验证器 id 与其证据 */
+  verifierId?: string
+  evidence?: Readonly<Record<string, unknown>>
 }
+
+type LoopMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
 export interface AgentCallRequest {
   tool: string
@@ -174,9 +191,13 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   const longTask = resolveLongTaskPolicy(preset.descriptor.longTask)
   const documents = normalizeRunDocuments(input.documents)
   const surface = capabilitySurfaceOf(preset, documents)
-  const allowed = new Set(surface.map((tool) => tool.id))
   const suggested = suggestedCallsOf(preset)
-  const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
+  const verifier = options.verifier ?? DEFAULT_NO_TOOL_CALL_VERIFIER
+  const hooks = options.hooks
+  const compaction = options.compaction
+  const breaker = new AgentCircuitBreaker()
+  const sessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : ''
+  const messages: LoopMessage[] = [
     { role: 'system', content: systemPromptOf(preset, input, surface, suggested, longTask, documents) },
     // 1114 I-05：历史前缀排在本次运行输入之前——上一轮的问与答先可见，模型才接得住「追问链」
     //（实施方案 §3.3：这条链不新增控制流，成立完全依赖历史注入）。
@@ -185,6 +206,137 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   ]
   let totalCalls = 0
   let brokenRecoveries = 0
+
+  const emitSessionEvents = (events: readonly AgentSessionEventInput[]): void => {
+    if (!sessionId || !gateway.recordSessionEvents) return
+    try {
+      gateway.recordSessionEvents(sessionId, events)
+    } catch {
+      // 会话事件写失败不打断运行（步骤/运行快照仍会落库）
+    }
+  }
+  const emitLoopState = (state: AgentLoopState, turn: number): void => {
+    emitSessionEvents([loopStateEvent(agentRunId, state, turn, longTask.maxTurns)])
+  }
+  const auditCompactionSkip = (policyRef: string): void => {
+    try {
+      gateway.audit({
+        client: 'agent',
+        action: 'context.compaction.skipped',
+        agentId: preset.descriptor.presetId,
+        agentRunId,
+        kind: 'governance',
+        policyRef,
+        ...(sessionId ? { sessionId } : {}),
+      })
+    } catch {
+      // 审计写失败不打断运行
+    }
+  }
+
+  /** 每轮模型调用前尝试四区压缩：容量不足/缺保护项跳过并写治理审计，成功时写配对事件并替换消息序列。 */
+  const maybeCompactContext = async (turn: number): Promise<void> => {
+    if (!compaction?.enabled || !sessionId || messages.length <= 2) return
+    const capacity = gateway.sessionEventCapacity?.(sessionId)
+    if (typeof capacity !== 'number' || capacity < 2) {
+      auditCompactionSkip('compaction.event-capacity')
+      return
+    }
+    let result: ReturnType<AgentCompactionPort['compact']>
+    try {
+      result = compaction.compact(messages, {
+        budgetTokens: compaction.budgetTokens,
+        activeWindow: compaction.activeWindow,
+      })
+    } catch {
+      auditCompactionSkip('compaction.failed')
+      return
+    }
+    if (!result.compacted) {
+      if (result.reason === 'missing-protected-items') auditCompactionSkip('compaction.missing-protected')
+      return
+    }
+    const startingPayload = {
+      runId: agentRunId,
+      turn,
+      tokensBefore: result.tokensBefore,
+      budgetTokens: compaction.budgetTokens,
+      activeWindow: compaction.activeWindow,
+    }
+    await hooks?.emit('compaction_starting', { ...startingPayload, agentRunId, presetId: preset.descriptor.presetId })
+    emitSessionEvents([{ kind: 'compaction_starting', payload: startingPayload }])
+    const next: LoopMessage[] = result.messages.map((message) => ({
+      role: message.role === 'system' || message.role === 'assistant' ? message.role : 'user',
+      content: message.content,
+    }))
+    messages.length = 0
+    messages.push(...next)
+    const completePayload = {
+      runId: agentRunId,
+      turn,
+      dropped: result.dropped,
+      tokensBefore: result.tokensBefore,
+      tokensAfter: result.tokensAfter,
+      ok: true,
+    }
+    await hooks?.emit('compaction_complete', { ...completePayload, agentRunId, presetId: preset.descriptor.presetId })
+    emitSessionEvents([{ kind: 'compaction_complete', payload: completePayload }])
+  }
+
+  /** 调用验证器并写 `loop/verify` 事件；验证器自身异常按不可重试失败收口（fail closed）。 */
+  const invokeVerifier = async (
+    turn: number,
+    candidate: { candidateText: string; calls: readonly unknown[]; output?: unknown },
+  ): Promise<AgentVerifyOutcome> => {
+    emitLoopState('verifying', turn)
+    let outcome: AgentVerifyOutcome
+    try {
+      outcome = await verifier.verify({
+        presetId: preset.descriptor.presetId,
+        agentRunId,
+        turn,
+        candidateText: candidate.candidateText,
+        calls: candidate.calls,
+        ...(candidate.output !== undefined ? { output: candidate.output } : {}),
+      })
+    } catch (error) {
+      outcome = { passed: false, retryable: false, reason: `验证器执行失败：${errorMessageOf(error)}` }
+    }
+    const terminationReason = outcome.passed
+      ? 'verified'
+      : outcome.retryable === true
+        ? undefined
+        : 'human_required'
+    emitSessionEvents([loopVerifyEvent({
+      runId: agentRunId,
+      turn,
+      verifierId: verifier.id,
+      passed: outcome.passed === true,
+      ...(typeof outcome.retryable === 'boolean' ? { retryable: outcome.retryable } : {}),
+      ...(outcome.reason ? { reason: outcome.reason } : {}),
+      ...(terminationReason ? { terminationReason } : {}),
+    })])
+    return outcome
+  }
+
+  const completedResult = (turn: number, outcome: AgentVerifyOutcome): AgentLoopResult => {
+    emitLoopState('settled', turn)
+    return {
+      status: 'completed',
+      turns: turn,
+      calls: totalCalls,
+      verifierId: verifier.id,
+      ...(outcome.evidence ? { evidence: outcome.evidence } : {}),
+    }
+  }
+
+  const humanRequiredError = (outcome: AgentVerifyOutcome): AgentError =>
+    new AgentError(
+      'execution_failed',
+      `验证器 ${verifier.id} 判定需人工介入：${outcome.reason ?? '完成候选未通过且不可重试'}`,
+      'human_required',
+      { verifierId: verifier.id, ...(outcome.evidence ? { evidence: outcome.evidence } : {}) },
+    )
   // Agent Long Task：确认门落单元边界判据的运行水位——由本循环成功调用 `report_unit` 推进。
   let activeUnitKey: string | null = null
   const afterUnitGateUsed = new Set<string>()
@@ -192,8 +344,20 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   // Agent Long Task：循环上界与超限文案读同一个解析结果（单源＝预设 longTask.maxTurns）。
   for (let turn = 1; turn <= longTask.maxTurns; turn += 1) {
     throwIfAborted(signal)
+    emitLoopState('thinking', turn)
     const turnStep = recordOf(`turn-${turn}`, 'llm', `第 ${turn} 轮`, turn)
     await emitAndPersist(options, turnStep)
+    // 1134：pre-step 钩子可替换本轮能力面；抛错时降级为原能力面并继续。
+    const turnSurface = hooks
+      ? await hooks.runPreStep({
+        agentRunId,
+        presetId: preset.descriptor.presetId,
+        turn,
+        surface,
+      })
+      : surface
+    const allowed = new Set(turnSurface.map((tool) => tool.id))
+    await maybeCompactContext(turn)
 
     let text: string
     // 1114 R-12：增量边到边攒。取消／失败时补全没有返回体，已看到的半截正文只能从这里取，
@@ -254,11 +418,22 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         messages.push({ role: 'user', content: BROKEN_BLOCK_RETRY_NOTE })
         continue
       }
-      return { status: 'completed', turns: turn, calls: totalCalls }
+      // 1134（D-05）：0 调用完成候选必须过验证器；可重试失败注入纠正消息继续，不可重试按 human_required 收口。
+      const verdict = await invokeVerifier(turn, { candidateText: text, calls: [], output: turnStep.output })
+      if (verdict.passed) return completedResult(turn, verdict)
+      if (verdict.retryable === true) {
+        messages.push({ role: 'assistant', content: text.slice(0, ARG_PREVIEW_LIMIT) })
+        messages.push({ role: 'user', content: verificationRetryNote(verifier.id, verdict.reason) })
+        continue
+      }
+      emitLoopState('settled', turn)
+      throw humanRequiredError(verdict)
     }
     messages.push({ role: 'assistant', content: text.slice(0, ARG_PREVIEW_LIMIT) })
+    emitLoopState('acting', turn)
 
     const results: string[] = []
+    let exitPlanCandidate: { candidateText: string; output?: Record<string, unknown> } | undefined
     for (let index = 0; index < parsed.calls.length; index += 1) {
       throwIfAborted(signal)
       const call = parsed.calls[index]!
@@ -268,14 +443,14 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       const callStep = recordOf(
         `turn-${turn}-call-${index + 1}`,
         'skill',
-        surface.find((tool) => tool.id === call.tool)?.name ?? call.tool,
+        turnSurface.find((tool) => tool.id === call.tool)?.name ?? call.tool,
         turn,
         index + 1,
       )
       await emitAndPersist(options, callStep)
       totalCalls += 1
       try {
-        const toolDef = surface.find((tool) => tool.id === call.tool)
+        const toolDef = turnSurface.find((tool) => tool.id === call.tool)
         // Agent Long Task：确认门落单元边界——仅声明 longTask 的运行生效。
         // 档位覆盖为 allow（免应答）/ deny（管道直拒）时不产生交互确认，跳过边界判据。
         if (
@@ -336,6 +511,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         if (outcome.status !== 'succeeded') {
           throw new AgentError('execution_failed', outcome.error || `工具 ${call.tool} 执行失败`)
         }
+        breaker.recordSuccess(call.tool)
         // Agent Long Task：交付单元水位随成功的 report_unit 推进（running 开头、终态收口）。
         if (preset.descriptor.longTask !== undefined && call.tool === REPORT_LONG_TASK_UNIT_TOOL_ID) {
           const unitKey = typeof call.args.key === 'string' ? call.args.key.trim() : ''
@@ -356,11 +532,25 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         }
         stampStep(callStep)
         await emitAndPersist(options, callStep)
+        await hooks?.emit('tools/result', {
+          agentRunId,
+          presetId: preset.descriptor.presetId,
+          turn,
+          tool: call.tool,
+          toolCallId: invocation.runId,
+          status: outcome.status,
+          ...(options.policy?.policyOverride ? { policyOverride: options.policy.policyOverride } : {}),
+        })
         // 1131 R-03（改 1093 I-05 的适用范围）：收口腿按预设是否声明 `longTask` 分叉——
         // 未声明的运行仍是「提交计划即收口」（1093 计划态语义，不属长任务目标面）；声明了的运行把
         // 提交回来的计划当作本次运行的施工图，继续执行交付单元，直到零调用的那一轮才 completed。
+        // 1134（D-05）：收口前同样必须过验证器；通过与否统一在调用循环外结算，避免把验证失败误记成工具失败。
         if (call.tool === PLAN_EXIT_TOOL_ID && preset.descriptor.longTask === undefined) {
-          return { status: 'completed', turns: turn, calls: totalCalls }
+          exitPlanCandidate = {
+            candidateText: outcome.content ?? '',
+            output: callStep.output,
+          }
+          break
         }
         results.push(JSON.stringify({
           tool: call.tool,
@@ -372,12 +562,64 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       } catch (error) {
         settleStep(callStep, signal.aborted ? 'cancelled' : 'failed', error, signal.aborted)
         await emitAndPersist(options, callStep)
-        throw error
+        if (signal.aborted) throw error
+        // 1134（D-06）：同一工具连续失败计数/即时拒绝熔断；未熔断的失败作为可恢复结果回喂模型。
+        const verdict = breaker.recordFailure(call.tool, error)
+        const code = errorCodeOf(error)
+        const message = errorMessageOf(error)
+        await hooks?.emit('tools/result', {
+          agentRunId,
+          presetId: preset.descriptor.presetId,
+          turn,
+          tool: call.tool,
+          status: 'failed',
+          ...(code ? { errorCode: code } : {}),
+          error: message,
+        })
+        if (verdict.tripped) {
+          emitLoopState('settled', turn)
+          throw new AgentError(
+            'execution_failed',
+            `工具 ${call.tool} 连续失败触发熔断（${verdict.count}/${verdict.threshold}${verdict.immediate ? '，即时熔断' : ''}）：${message}`,
+            'circuit_broken',
+          )
+        }
+        results.push(JSON.stringify({
+          tool: call.tool,
+          status: 'failed',
+          ...(code ? { errorCode: code } : {}),
+          error: message,
+          breakerFailures: verdict.count,
+        }))
       }
+    }
+    if (exitPlanCandidate) {
+      const verdict = await invokeVerifier(turn, {
+        candidateText: exitPlanCandidate.candidateText,
+        calls: [],
+        ...(exitPlanCandidate.output !== undefined ? { output: exitPlanCandidate.output } : {}),
+      })
+      if (verdict.passed) return completedResult(turn, verdict)
+      if (verdict.retryable === true) {
+        messages.push({ role: 'user', content: verificationRetryNote(verifier.id, verdict.reason) })
+        continue
+      }
+      emitLoopState('settled', turn)
+      throw humanRequiredError(verdict)
     }
     messages.push({ role: 'user', content: `第 ${turn} 轮工具结果：\n${results.join('\n')}` })
   }
-  throw new AgentError('execution_failed', `自主循环超过最大轮次（${longTask.maxTurns}）`)
+  emitLoopState('settled', longTask.maxTurns)
+  throw new AgentError('execution_failed', `自主循环超过最大轮次（${longTask.maxTurns}）`, 'budget_exhausted')
+}
+
+function verificationRetryNote(verifierId: string, reason?: string): string {
+  const detail = reason && reason.trim() ? `：${reason.trim()}` : ''
+  return `验证器 ${verifierId} 判定本轮完成候选未通过${detail}。请在回合预算内修正问题后重新给出最终回复（无工具调用的最终交付）。`
+}
+
+function errorMessageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 function normalizeCall(raw: unknown, index: number): AgentCallRequest {

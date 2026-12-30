@@ -22,7 +22,7 @@ const roots: string[] = []
 const USER = 'user-1'
 const OTHER = 'user-2'
 const LEGACY_PARENT = 'run-legacy-parent'
-/** 1127 I-10 之后 `getAgentRun().run` 的完整键集（八枚，无归因位）。 */
+/** 1134 之后 `getAgentRun().run` 的完整键集（十一枚：既有八枚 + 终止原因/验证器/证据，无归因位）。 */
 const RUN_KEYS = [
   'agentRunId',
   'agentId',
@@ -32,6 +32,9 @@ const RUN_KEYS = [
   'error',
   'createdAt',
   'updatedAt',
+  'terminationReason',
+  'verifierId',
+  'evidence',
 ]
 
 const sealedProtector: WorkspaceKeyProtector = {
@@ -66,7 +69,7 @@ afterEach(() => {
 })
 
 describe('1127 I-10：agent_runs 归因轴退场（写入忽略、出参不出键、按父查询入口不存在）', () => {
-  test('带历史归因键的 putAgentRun 不报错；读回键集恰为八键、归因值不落任何字段', () => {
+  test('带历史归因键的 putAgentRun 不报错；读回键集恰为十一键、归因值不落任何字段', () => {
     const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
     db.putAgentRun(USER, legacyPayload('run-1') as never)
     const got = db.getAgentRun(USER, 'run-1')!.run
@@ -87,7 +90,7 @@ describe('1127 I-10：agent_runs 归因轴退场（写入忽略、出参不出�
     db.close()
   })
 
-  test('listAgentRuns 每行键集恰为八键、不含归因值；账号隔离仍成立', () => {
+  test('listAgentRuns 每行键集恰为十一键、不含归因值；账号隔离仍成立', () => {
     const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
     db.putAgentRun(USER, legacyPayload('run-a', { updatedAt: 100 }) as never)
     db.putAgentRun(USER, legacyPayload('run-b', { updatedAt: 300 }) as never)
@@ -121,5 +124,36 @@ describe('1127 I-10：agent_runs 归因轴退场（写入忽略、出参不出�
       expect(source.length > 0, `${relative} 读取为空`).toBe(true)
       expect(words.filter((word) => source.includes(word)), `${relative} 残留归因字面`).toEqual([])
     }
+  })
+
+  test('1134 终态字段落库：terminationReason/verifierId/evidence 经 put/get/list 原样读回', () => {
+    const db = new WorkspaceDb(join(tempRoot(), 'data'), sealedProtector)
+    db.putAgentRun(USER, {
+      ...legacyPayload('run-gov', { status: 'failed', updatedAt: 40 }),
+      terminationReason: 'human_required',
+      verifierId: 'v-hard',
+      evidenceJson: JSON.stringify({ need: 'human', turn: 2 }),
+    } as never)
+    const got = db.getAgentRun(USER, 'run-gov')!.run
+    expect(Object.keys(got).sort()).toEqual([...RUN_KEYS].sort())
+    expect(got.status).toBe('failed')
+    expect(got.terminationReason).toBe('human_required')
+    expect(got.verifierId).toBe('v-hard')
+    expect(got.evidence).toEqual({ need: 'human', turn: 2 })
+
+    const listed = db.listAgentRuns(USER).find((row) => row.agentRunId === 'run-gov')!
+    expect(Object.keys(listed).sort()).toEqual([...RUN_KEYS].sort())
+    expect(listed.terminationReason).toBe('human_required')
+    expect(listed.verifierId).toBe('v-hard')
+    expect(listed.evidence).toEqual({ need: 'human', turn: 2 })
+
+    // 缺省写入：三个终态字段读回为 undefined，但键集仍为十一键
+    db.putAgentRun(USER, legacyPayload('run-plain') as never)
+    const plain = db.getAgentRun(USER, 'run-plain')!.run
+    expect(Object.keys(plain).sort()).toEqual([...RUN_KEYS].sort())
+    expect(plain.terminationReason).toBeUndefined()
+    expect(plain.verifierId).toBeUndefined()
+    expect(plain.evidence).toBeUndefined()
+    db.close()
   })
 })

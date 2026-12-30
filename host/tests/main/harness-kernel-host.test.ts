@@ -1,16 +1,35 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PROFILE_BUNDLES, resolveAssembly, type HarnessPluginId, type HarnessPluginTable } from '@soforge/harness-core'
+import {
+  GOVERNANCE_PLUGIN_IDS,
+  HARNESS_PLUGIN_IDS,
+  PROFILE_BUNDLES,
+  resolveAssembly,
+  type HarnessPluginId,
+  type HarnessPluginTable,
+} from '@soforge/harness-core'
 import { createInfrastructurePlugins } from '@host/main/harness-bindings'
+import { createGovernancePlugins } from '@host/main/harness-governance-plugins'
 import { createHarnessKernelHost } from '@host/main/harness-kernel-host'
 import { HARNESS_BUNDLES } from '@host/main/harness-bundles'
 
 const INFRA_IDS: readonly HarnessPluginId[] = ['store-workspace-db', 'auth-bridge', 'audit-jsonl', 'confirm-native']
+const GOVERNANCE_IDS: readonly HarnessPluginId[] = [
+  'policy-approval',
+  'policy-quota',
+  'policy-egress',
+  'termination-verifier',
+  'context-compaction',
+]
 
 function infraHost(table: HarnessPluginTable) {
   return createHarnessKernelHost(table, {
     bundles: PROFILE_BUNDLES.desktop.map((id) => ({
       id,
-      plugins: id === 'desktop-core' ? INFRA_IDS.map((pluginId) => ({ id: pluginId })) : [],
+      plugins: id === 'desktop-core'
+        ? INFRA_IDS.map((pluginId) => ({ id: pluginId }))
+        : id === 'governance-core'
+          ? GOVERNANCE_IDS.map((pluginId) => ({ id: pluginId }))
+          : [],
     })),
   })
 }
@@ -20,13 +39,16 @@ function bindings() {
     listSkills: () => [],
     listCustomSkills: () => [],
   }
-  return createInfrastructurePlugins({
-    db: db as never,
-    authStore: { currentUserId: () => 'user-1' },
-    license: { requireAccess: (userId) => ({ userId }) },
-    auditStore: { audit: vi.fn(), auditRequired: vi.fn() } as never,
-    confirm: async () => true,
-  })
+  return {
+    ...createGovernancePlugins(),
+    ...createInfrastructurePlugins({
+      db: db as never,
+      authStore: { currentUserId: () => 'user-1' },
+      license: { requireAccess: (userId) => ({ userId }) },
+      auditStore: { audit: vi.fn(), auditRequired: vi.fn() } as never,
+      confirm: async () => true,
+    }),
+  }
 }
 
 describe('内核宿主生命周期', () => {
@@ -59,14 +81,14 @@ describe('内核宿主生命周期', () => {
     expect(mcp.plugins.map((entry) => entry.id)).not.toContain('agent-runtime')
   })
 
-  it('启动后四个基础设施插件 ACTIVE（服务位含 1070 agents），停止后收敛且可重复停止', async () => {
+  it('启动后四个基础设施插件与五枚治理插件 ACTIVE，停止后收敛且可重复停止', async () => {
     const host = infraHost(bindings())
     expect(host.status().state).toBe('idle')
 
     const running = await host.start()
     expect(running.state).toBe('running')
-    expect(running.plugins).toBe(4)
-    expect(running.active).toBe(4)
+    expect(running.plugins).toBe(9)
+    expect(running.active).toBe(9)
     expect(running.services).toEqual({
       store: true,
       auth: true,
@@ -84,6 +106,11 @@ describe('内核宿主生命周期', () => {
       packages: false,
       // 1127 I-01/I-10：`ctx.runs`（RunScheduler）是第 15 枚服务位；只装 infra 四件时不提供。
       runs: false,
+      models: false,
+      checkpoints: false,
+      policy: true,
+      termination: true,
+      compaction: true,
     })
     expect(running.issues).toEqual([])
 
@@ -125,6 +152,11 @@ describe('内核宿主生命周期', () => {
       plugins: true,
       packages: false,
       runs: false, // 同上：半装配内核不提供 `ctx.runs`
+      models: false,
+      checkpoints: false,
+      policy: false,
+      termination: false,
+      compaction: false,
     })
     await host.stop()
   })
@@ -146,7 +178,7 @@ describe('内核宿主生命周期', () => {
     await host.disposePlugin('store-workspace-db')
 
     expect(host.pluginStates()).not.toHaveProperty('store-workspace-db')
-    expect(host.status().active).toBe(3)
+    expect(host.status().active).toBe(8)
     expect(host.status().services.store).toBe(false)
     await host.stop()
   })
@@ -183,5 +215,113 @@ describe('内核宿主生命周期', () => {
     await host.stop()
     expect(host.pluginStates()).toBeNull()
     await expect(host.reloadPlugin('store-workspace-db')).rejects.toThrow(/未运行/)
+  })
+
+  it('1134 D-09：编译期计数与 profile 装配规模（31 插件 id／6 治理 id／9 bundle／28-29-13）', () => {
+    expect(HARNESS_PLUGIN_IDS).toHaveLength(31)
+    expect(GOVERNANCE_PLUGIN_IDS).toHaveLength(6)
+    expect(GOVERNANCE_PLUGIN_IDS).toEqual([
+      'audit-jsonl',
+      'policy-approval',
+      'policy-quota',
+      'policy-egress',
+      'termination-verifier',
+      'context-compaction',
+    ])
+    expect(HARNESS_BUNDLES).toHaveLength(9)
+    const counts = Object.fromEntries(
+      (['desktop', 'dev', 'mcp-only'] as const).map((profile) => {
+        const assembly = resolveAssembly(profile, HARNESS_BUNDLES)
+        expect(assembly.issues, profile).toEqual([])
+        return [profile, assembly.plugins.length]
+      }),
+    )
+    expect(counts).toEqual({ desktop: 28, dev: 29, 'mcp-only': 13 })
+    // 5 枚治理插件都在 governance-core，audit-jsonl 留在 desktop-core／mcp-core
+    const governanceBundle = HARNESS_BUNDLES.find((bundle) => bundle.id === 'governance-core')!
+    expect(governanceBundle.plugins.map((entry) => entry.id)).toEqual([
+      'policy-approval',
+      'policy-quota',
+      'policy-egress',
+      'termination-verifier',
+      'context-compaction',
+    ])
+    for (const core of ['desktop-core', 'mcp-core']) {
+      const ids = HARNESS_BUNDLES.find((bundle) => bundle.id === core)!.plugins.map((entry) => entry.id)
+      expect(ids, core).toContain('audit-jsonl')
+      expect(ids, core).not.toContain('policy-quota')
+    }
+  })
+
+  it('1134 启动自检：desktop 缺一枚治理插件时整体 failed、active 归零并点名 governance_protected', async () => {
+    const bundles = PROFILE_BUNDLES.desktop.map((id) => ({
+      id,
+      plugins: id === 'desktop-core'
+        ? INFRA_IDS.map((pluginId) => ({ id: pluginId }))
+        : id === 'governance-core'
+          ? GOVERNANCE_IDS.filter((pluginId) => pluginId !== 'policy-quota').map((pluginId) => ({ id: pluginId }))
+          : [],
+    }))
+    const host = createHarnessKernelHost(bindings(), { bundles })
+
+    const status = await host.start()
+    expect(status.state).toBe('failed')
+    expect(status.active).toBe(0)
+    expect(status.issues).toContainEqual(expect.objectContaining({
+      code: 'governance_protected',
+      pluginId: 'policy-quota',
+    }))
+    expect(host.pluginStates()).toBeNull()
+    await host.stop()
+  })
+
+  it('1134 治理保护：patch 关闭治理插件被拒（governance_override）且该插件仍留在装配中', () => {
+    const patched = resolveAssembly(
+      'desktop',
+      PROFILE_BUNDLES.desktop.map((id) => ({
+        id,
+        plugins: id === 'governance-core'
+          ? GOVERNANCE_IDS.map((pluginId) => ({ id: pluginId }))
+          : [],
+      })),
+      { entries: [{ id: 'termination-verifier', enabled: false }] },
+    )
+    expect(patched.issues).toContainEqual(expect.objectContaining({
+      code: 'governance_override',
+      pluginId: 'termination-verifier',
+    }))
+    expect(patched.plugins.some((entry) => entry.id === 'termination-verifier' && entry.enabled === false)).toBe(false)
+  })
+
+  it('1134 启动自检：mcp-only 只要求 audit-jsonl 活跃，缺治理插件不影响 running', async () => {
+    const bundles = [
+      { id: 'mcp-core', plugins: [{ id: 'audit-jsonl' as HarnessPluginId }] },
+      { id: 'comfy', plugins: [] },
+      { id: 'transport-mcp', plugins: [] },
+    ]
+    const host = createHarnessKernelHost(bindings(), { profile: 'mcp-only', bundles })
+
+    const status = await host.start()
+    expect(status.issues).toEqual([])
+    expect(status.state).toBe('running')
+    expect(status.plugins).toBe(1)
+    expect(status.active).toBe(1)
+    expect(status.services.audit).toBe(true)
+    expect(status.services.policy).toBe(false)
+    await host.stop()
+
+    // 活跃审计缺失时 mcp-only 也失败关闭
+    const missing = createHarnessKernelHost(bindings(), {
+      profile: 'mcp-only',
+      bundles: [{ id: 'mcp-core', plugins: [] }, { id: 'comfy', plugins: [] }, { id: 'transport-mcp', plugins: [] }],
+    })
+    const failed = await missing.start()
+    expect(failed.state).toBe('failed')
+    expect(failed.active).toBe(0)
+    expect(failed.issues).toContainEqual(expect.objectContaining({
+      code: 'governance_protected',
+      pluginId: 'audit-jsonl',
+    }))
+    await missing.stop()
   })
 })

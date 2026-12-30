@@ -162,6 +162,48 @@ export {
   type ArtistPresetSpec,
 } from './artist-preset-kit.ts'
 export {
+  DEFAULT_VERIFIER_ID,
+  DEFAULT_NO_TOOL_CALL_VERIFIER,
+  AgentVerifierRegistry,
+  createDefaultVerifierRegistry,
+  verifierIdOfDescriptor,
+  type AgentVerifier,
+  type AgentVerifierLookup,
+  type AgentVerifyOutcome,
+  type AgentVerifyRequest,
+} from './verification.ts'
+export {
+  AGENT_LOOP_STATES,
+  isAgentLoopState,
+  loopStateEvent,
+  loopVerifyEvent,
+  type AgentLoopState,
+  type AgentLoopStateEvent,
+  type AgentLoopVerifyEventPayload,
+} from './loop-state.ts'
+export {
+  CIRCUIT_BREAKER_IMMEDIATE_CODES,
+  CIRCUIT_BREAKER_THRESHOLD,
+  AgentCircuitBreaker,
+  errorCodeOf,
+  type CircuitBreakerFailureVerdict,
+} from './circuit-breaker.ts'
+export {
+  AGENT_HOOK_NAMES,
+  AgentHookRegistry,
+  isAgentHookName,
+  type AgentHookHandler,
+  type AgentHookName,
+  type AgentHookRegistryView,
+  type AgentPreStepPayload,
+} from './hooks.ts'
+export type {
+  AgentCompactionConfig,
+  AgentCompactionMessage,
+  AgentCompactionPort,
+  AgentCompactionResult,
+} from './compaction.ts'
+export {
   AgentError,
   composePreset,
   planSummaries,
@@ -170,6 +212,7 @@ export {
   skillToolId,
   suggestedCallsFromSteps,
   toolWhitelistOf,
+  type AgentAuditEntry,
   type AgentGateway,
   type AgentHistoryTurn,
   type AgentGateStep,
@@ -179,6 +222,7 @@ export {
   type AgentPolicy,
   type AgentPreset,
   type AgentRunRecord,
+  type AgentSessionEventInput,
   type AgentSkillStep,
   type AgentSuggestedCall,
   type AgentStepContext,

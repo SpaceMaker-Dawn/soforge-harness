@@ -33,6 +33,26 @@ export const HARNESS_PROTOCOL_VERSIONS = [
 
 export type HarnessProtocolVersion = (typeof HARNESS_PROTOCOL_VERSIONS)[number]
 
+export type HarnessAuditKind =
+  | 'tool'
+  | 'approval'
+  | 'policy'
+  | 'agents.run'
+  | 'skill'
+  | 'preset'
+  | 'memory'
+  | 'governance'
+
+export type HarnessAuditDecision =
+  | 'allow'
+  | 'ask'
+  | 'deny'
+  | 'allowed-once'
+  | 'allowed-session'
+  | 'rejected'
+  | 'cancelled'
+  | 'unavailable'
+
 export interface HarnessAuditEntry {
   time: string
   client: string
@@ -43,15 +63,34 @@ export interface HarnessAuditEntry {
   runId?: string
   confirmation?: 'allowed' | 'denied'
   status?: HarnessRunStatus
-  errorCode?: HarnessErrorCode
+  errorCode?: HarnessErrorCode | string
+  /** 1134：16 闭键扩展（归因/策略/终态）。 */
+  kind?: HarnessAuditKind
+  sessionId?: string
+  toolCallId?: string
+  agentId?: string
+  policyRef?: string
+  decision?: HarnessAuditDecision
+  terminationReason?: string
 }
 
 export class HarnessToolError extends Error {
   readonly code: HarnessErrorCode
+  /** 1134：审批/策略拒绝时携带的归因（进入审计行；不参与错误消息） */
+  readonly policyRef?: string
+  readonly toolCallId?: string
+  readonly approvalDecision?: HarnessAuditDecision
 
-  constructor(code: HarnessErrorCode, message: string) {
+  constructor(
+    code: HarnessErrorCode,
+    message: string,
+    details?: { policyRef?: string; toolCallId?: string; approvalDecision?: HarnessAuditDecision },
+  ) {
     super(message)
     this.name = 'HarnessToolError'
     this.code = code
+    if (details?.policyRef) this.policyRef = details.policyRef
+    if (details?.toolCallId) this.toolCallId = details.toolCallId
+    if (details?.approvalDecision) this.approvalDecision = details.approvalDecision
   }
 }

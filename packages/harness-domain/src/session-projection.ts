@@ -93,6 +93,11 @@ export const SESSION_EVENT_KINDS = [
   // Agent Long Task 规范（DESIGN-LONG-TASK-SPEC）：交付单元状态与进度快照。
   'unit',
   'progress',
+  // 1134 M0 治理底座：循环状态/验证与上下文压缩配对事件。
+  'loop/state',
+  'loop/verify',
+  'compaction_starting',
+  'compaction_complete',
 ] as const
 
 export type SessionEventKind = (typeof SESSION_EVENT_KINDS)[number]
@@ -302,6 +307,25 @@ export interface SessionLongTaskProjection {
   derivedFromSeq: number
 }
 
+export interface SessionLoopProjection {
+  known: boolean
+  state: SessionLoopState | null
+  runId: string | null
+  turn: number
+  maxTurns: number
+  verifierId: string | null
+  terminationReason: SessionLoopTerminationReason | null
+  derivedFromSeq: number
+}
+
+export interface SessionContextProjection {
+  known: boolean
+  compactions: number
+  pending: boolean
+  lastCompaction: { dropped: number; tokensBefore: number; tokensAfter: number } | null
+  derivedFromSeq: number
+}
+
 export interface SessionProjection {
   plan: SessionPlanProjection
   goal: SessionGoalProjection
@@ -312,8 +336,32 @@ export interface SessionProjection {
   turns: SessionTurnProjection
   /** Agent Long Task：交付单元与进度事实（`unit`／`progress` 折叠结果） */
   longTask: SessionLongTaskProjection
+  /** 1134：循环状态与验证事实（`loop/state`／`loop/verify` 折叠结果） */
+  loop: SessionLoopProjection
+  /** 1134：上下文压缩事实（`compaction_starting`／`compaction_complete` 折叠结果） */
+  context: SessionContextProjection
   /** 整条流的水位（已折叠的最大 `seq`）；续跑与去重用 */
   watermark: number
+}
+
+/** 1134：循环状态闭集（与 `packages/harness-agent/src/loop-state.ts` 同形，domain 不反向依赖 agent）。 */
+export const SESSION_LOOP_STATES = ['thinking', 'acting', 'verifying', 'settled'] as const
+export type SessionLoopState = (typeof SESSION_LOOP_STATES)[number]
+
+/** 1134：循环终态原因闭集（与协议 `AGENT_TERMINATION_REASONS` 四值一致）。 */
+export const SESSION_LOOP_TERMINATION_REASONS = ['verified', 'budget_exhausted', 'circuit_broken', 'human_required'] as const
+export type SessionLoopTerminationReason = (typeof SESSION_LOOP_TERMINATION_REASONS)[number]
+
+function isLoopState(value: unknown): value is SessionLoopState {
+  return typeof value === 'string' && (SESSION_LOOP_STATES as readonly string[]).includes(value)
+}
+
+function isLoopTerminationReason(value: unknown): value is SessionLoopTerminationReason {
+  return typeof value === 'string' && (SESSION_LOOP_TERMINATION_REASONS as readonly string[]).includes(value)
+}
+
+function nonNegativeNumber(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
 }
 
 function unknownPlan(): SessionPlanProjection {
@@ -360,6 +408,23 @@ function unknownTurns(): SessionTurnProjection {
 
 function unknownLongTask(): SessionLongTaskProjection {
   return { known: false, units: [], total: 0, done: 0, currentKey: null, derivedFromSeq: 0 }
+}
+
+function unknownLoop(): SessionLoopProjection {
+  return {
+    known: false,
+    state: null,
+    runId: null,
+    turn: 0,
+    maxTurns: 0,
+    verifierId: null,
+    terminationReason: null,
+    derivedFromSeq: 0,
+  }
+}
+
+function unknownContext(): SessionContextProjection {
+  return { known: false, compactions: 0, pending: false, lastCompaction: null, derivedFromSeq: 0 }
 }
 
 function countLongTaskDone(units: readonly SessionLongTaskUnit[]): number {
@@ -443,6 +508,8 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
   let selection = unknownSelection()
   let turns = unknownTurns()
   let longTask = unknownLongTask()
+  let loop = unknownLoop()
+  let context = unknownContext()
   let watermark = 0
 
   for (const event of normalizedEvents(events)) {
@@ -638,6 +705,63 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
         }
         break
       }
+      case 'loop/state': {
+        const incomingState = payload.state
+        if (!isLoopState(incomingState)) break
+        const runId = textOf(payload.runId).trim()
+        loop = {
+          known: true,
+          state: incomingState,
+          runId: runId || loop.runId,
+          turn: typeof payload.turn === 'number' && Number.isFinite(payload.turn) ? payload.turn : loop.turn,
+          maxTurns: typeof payload.maxTurns === 'number' && Number.isFinite(payload.maxTurns) ? payload.maxTurns : loop.maxTurns,
+          verifierId: loop.verifierId,
+          terminationReason: loop.terminationReason,
+          derivedFromSeq: event.seq,
+        }
+        break
+      }
+      case 'loop/verify': {
+        const verifierId = textOf(payload.verifierId).trim()
+        if (!verifierId || typeof payload.passed !== 'boolean') break
+        const terminationReason = isLoopTerminationReason(payload.terminationReason) ? payload.terminationReason : loop.terminationReason
+        loop = {
+          ...loop,
+          known: true,
+          verifierId,
+          terminationReason,
+          turn: typeof payload.turn === 'number' && Number.isFinite(payload.turn) ? payload.turn : loop.turn,
+          derivedFromSeq: event.seq,
+        }
+        break
+      }
+      case 'compaction_starting': {
+        context = {
+          ...context,
+          known: true,
+          pending: true,
+          derivedFromSeq: event.seq,
+        }
+        break
+      }
+      case 'compaction_complete': {
+        const ok = payload.ok !== false
+        const lastCompaction = ok
+          ? {
+              dropped: nonNegativeNumber(payload.dropped),
+              tokensBefore: nonNegativeNumber(payload.tokensBefore),
+              tokensAfter: nonNegativeNumber(payload.tokensAfter),
+            }
+          : context.lastCompaction
+        context = {
+          known: true,
+          compactions: context.compactions + (ok ? 1 : 0),
+          pending: false,
+          lastCompaction,
+          derivedFromSeq: event.seq,
+        }
+        break
+      }
       default:
         // 未知 kind：忽略内容但水位照常前进——新批次往同一张表写事件不影响本批读路径。
         break
@@ -651,7 +775,7 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
     goal,
     derivedFromSeq: todo.known ? Math.max(todo.derivedFromSeq, goal.derivedFromSeq) : todo.derivedFromSeq,
   }
-  return { plan, goal, todo: todoCard, selection, turns, longTask, watermark }
+  return { plan, goal, todo: todoCard, selection, turns, longTask, loop, context, watermark }
 }
 
 function countSucceeded(steps: Iterable<Pick<SessionPlanStep, 'status'>>): number {

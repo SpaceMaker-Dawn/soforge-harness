@@ -102,5 +102,13 @@ function toAppEntry(entry: HarnessAuditEntry): AppAuditEntry {
     ...(entry.confirmation === undefined ? {} : { confirmation: entry.confirmation }),
     ...(entry.status === undefined ? {} : { status: entry.status }),
     ...(entry.errorCode === undefined ? {} : { errorCode: entry.errorCode as AppAuditEntry['errorCode'] }),
+    // 1134 D-08：16 闭键剩余 7 枚归因/策略/终态键原样透传（落盘侧仍全键清洗）。
+    ...(entry.kind === undefined ? {} : { kind: entry.kind }),
+    ...(entry.sessionId === undefined ? {} : { sessionId: entry.sessionId }),
+    ...(entry.toolCallId === undefined ? {} : { toolCallId: entry.toolCallId }),
+    ...(entry.agentId === undefined ? {} : { agentId: entry.agentId }),
+    ...(entry.policyRef === undefined ? {} : { policyRef: entry.policyRef }),
+    ...(entry.decision === undefined ? {} : { decision: entry.decision }),
+    ...(entry.terminationReason === undefined ? {} : { terminationReason: entry.terminationReason }),
   }
 }

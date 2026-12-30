@@ -273,6 +273,11 @@ export interface AgentPresetDescriptor {
    * 缺省时不写键；单字段非法在装载/门禁侧拒绝，运行期解析按字段回落默认值（fail closed）。
    */
   longTask?: AgentLongTaskPolicy
+  /**
+   * 1134：验证器 id（`ctx.termination` 注册表键）。缺省＝`default-no-tool-call`；
+   * 未注册的 id 在运行启动前被拒绝且不调用模型。
+   */
+  verifierId?: string
 }
 
 /** Agent Long Task 进度回喂档位（1131 R-05 收窄为两值闭集；`step` 整面退场，不留别名）。 */
@@ -466,6 +471,21 @@ export interface AgentRunSnapshot {
   error?: RunError
   /** 2026-12-02 只增：排队位次（1 起，仅 status=queued 时有值） */
   queuePosition?: number
+  /** 1134：终态原因（四值闭集）；取消/中断无此字段 */
+  terminationReason?: AgentTerminationReason
+  /** 1134：实际作出完成/失败判定的验证器 id */
+  verifierId?: string
+  /** 1134：验证器证据（只读不透明对象；禁止携带凭据） */
+  evidence?: Readonly<Record<string, unknown>>
+}
+
+/** 1134：运行终态原因闭集（`verified` 完成、`budget_exhausted` 回合耗尽、`circuit_broken` 熔断、`human_required` 需人工介入）。 */
+export const AGENT_TERMINATION_REASONS = ['verified', 'budget_exhausted', 'circuit_broken', 'human_required'] as const
+
+export type AgentTerminationReason = (typeof AGENT_TERMINATION_REASONS)[number]
+
+export function isAgentTerminationReason(value: unknown): value is AgentTerminationReason {
+  return typeof value === 'string' && (AGENT_TERMINATION_REASONS as readonly string[]).includes(value)
 }
 
 export interface SessionListParams {
@@ -732,6 +752,8 @@ export interface AgentRunParams {
   policyOverride?: 'allow' | 'ask' | 'deny'
   /** 覆盖值的机器码来源（`auth.tier.*` 这一类）：会进管道事件与审计，非文案、非路径、非凭据 */
   policyReason?: string
+  /** 1134：本次运行的验证器 id 覆盖（缺省用预设声明或默认验证器；未注册即启动前拒绝） */
+  verifierId?: string
 }
 
 /** 1097 L2-②：宿主收口后一路透传的形状（执行器 → 自主循环 → 网关 token） */

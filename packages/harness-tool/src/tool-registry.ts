@@ -9,7 +9,7 @@
  * `ToolExecutionPipeline`，工作流编译仍在 `harness-workflow`。秩 3 包不得反向依赖
  * `harness-skill`(4) / `harness-workflow`(5)。
  */
-import type { ToolPolicy } from './tool-policy.ts'
+import type { ToolPolicy, ToolRiskTier } from './tool-policy.ts'
 
 export interface ToolDefinition {
   readonly id: string
@@ -18,6 +18,8 @@ export interface ToolDefinition {
   /** 入参形状（JSON Schema 子集）：审批面展示参数摘要、未来校验面共用一份 */
   readonly inputSchema: Readonly<Record<string, unknown>>
   readonly policy: ToolPolicy
+  /** 1134：风险等级（缺省 `write`；`send` 每次调用必须逐次审批） */
+  readonly riskTier?: ToolRiskTier
   readonly available: boolean
 }
 

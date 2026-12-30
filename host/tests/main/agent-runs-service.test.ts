@@ -52,6 +52,9 @@ function mount(deps: { hang?: boolean; longTaskLedger?: unknown } = {}) {
     effect(fn: () => () => void) {
       effects.push(fn())
     },
+    get() {
+      return undefined
+    },
   }
   const plugins = createAgentHostPlugins({
     db: { listAgentSettings: () => [], interruptActiveAgentRuns: () => 0 } as never,

@@ -299,7 +299,7 @@ test('1127 I-10：携带历史归因键的运行被忽略，出参与持久化�
     assert.deepEqual(retiredWords.filter((word) => source.includes(word)), [], `${relative} 残留退场字面`)
   }
   const schedulerSource = readFileSync(new URL('../src/run-scheduler.ts', import.meta.url), 'utf8')
-  assert.ok(schedulerSource.includes('params: { presetId: string; input: AgentRunInput }'))
+  assert.ok(schedulerSource.includes('params: { presetId: string; input: AgentRunInput; verifierId?: string }'))
 })
 
 /** 只喂 `buildOutputs` 实际读取的两个字段，其余记录形状按断言形制收窄。 */

@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import {
-  resolveToolPolicy,
+  evaluateToolPolicy,
   TOOL_ERROR_CODES,
   ToolSessionGrants,
   type ToolDefinition,
   type ToolPolicy,
-  type ToolPolicyScope,
+  type ToolRiskTier,
 } from '@soforge/harness-tool'
 import { HarnessToolError } from './contracts.ts'
 
@@ -23,9 +23,11 @@ import { HarnessToolError } from './contracts.ts'
 
 export class ToolExecutionPipeline {
   readonly #grants: ToolSessionGrants
+  readonly #policy: ToolPolicyPort | undefined
 
   constructor(options: ToolExecutionPipelineOptions = {}) {
     this.#grants = options.grants ?? new ToolSessionGrants()
+    this.#policy = options.policy
   }
 
   /** 账号切换等场景清空会话级放行（一次性放行本来就不落表，无需清理） */
@@ -37,11 +39,43 @@ export class ToolExecutionPipeline {
     run: ToolPipelineRun<Input, Prepared, Detail>,
   ): Promise<ToolExecution<Prepared>> {
     throwIfFailedTool(run.tool)
+    const scope = run.sessionId ?? `client:${run.client}`
+    const grants = run.grants ?? this.#grants
+    const riskTier: ToolRiskTier = run.tool.riskTier ?? 'write'
+    const sessionGrant = grants.has(scope, run.tool.id)
+    const evaluation = this.#policy
+      ? this.#policy.evaluate({
+          toolId: run.tool.id,
+          declared: run.tool.policy,
+          riskTier,
+          ...(run.planReadOnly ? { planReadOnly: true } : {}),
+          ...(run.policyOverride ? { override: run.policyOverride } : {}),
+          ...(run.policyReason ? { overrideReason: run.policyReason } : {}),
+          sessionGrant,
+          client: run.client,
+          ...(run.sessionId ? { sessionId: run.sessionId } : {}),
+          ...(run.agentRunId ? { agentRunId: run.agentRunId } : {}),
+        })
+      : evaluateToolPolicy({
+          toolId: run.tool.id,
+          declared: run.tool.policy,
+          riskTier,
+          ...(run.planReadOnly ? { planReadOnly: true } : {}),
+          ...(run.policyOverride ? { override: run.policyOverride } : {}),
+          ...(run.policyReason ? { overrideReason: run.policyReason } : {}),
+          sessionGrant,
+        })
+    const policy = evaluation.decision
+    const policyRef = evaluation.policyRef
     const call: ToolCallRecord = {
       callId: randomUUID(),
       toolId: run.tool.id,
       toolName: run.tool.name,
+      // 1134：`call.policy` / 事件的 `policy` 保持「工具声明值」语义，求值结论落在 `execution.policy`；
+      // 分层命中的机器码由 `policyRef` 与 `riskTier` 补齐，不改变既有事件形状。
       policy: run.tool.policy,
+      policyRef,
+      riskTier,
       client: run.client,
       status: 'pending',
       startedAt: new Date().toISOString(),
@@ -55,16 +89,14 @@ export class ToolExecutionPipeline {
         toolId: call.toolId,
         toolName: call.toolName,
         policy: call.policy,
+        policyRef,
+        riskTier,
         client: run.client,
         startedAt: call.startedAt,
       },
     }, run.sessionId)
 
-    // tools/pre-execute：策略解析（纯函数；会话级放行只影响 ask）。
-    const scope = run.sessionId ?? `client:${run.client}`
-    const grants = run.grants ?? this.#grants
-    const policyScope: ToolPolicyScope = { sessionGrants: grants.keys, sessionScope: scope }
-    const policy = run.policyOverride ?? resolveToolPolicy(run.tool.policy, run.tool.id, policyScope)
+    // tools/pre-execute：策略求值（分层：deny > ask > default(allow) > declaration；会话级放行只在 default 层生效）。
     if (policy === 'deny') {
       call.status = 'rejected'
       call.errorCode = TOOL_ERROR_CODES.approvalRejected
@@ -74,6 +106,8 @@ export class ToolExecutionPipeline {
           callId: call.callId,
           decision: 'deny',
           policy: call.policy,
+          policyRef,
+          riskTier,
           ...(run.policyReason ? { reason: run.policyReason } : {}),
         },
       }, run.sessionId)
@@ -82,6 +116,7 @@ export class ToolExecutionPipeline {
         run.policyReason
           ? `工具 ${run.tool.name} 已被拒绝：${run.policyReason}`
           : `工具 ${run.tool.name} 的策略为拒绝，调用未执行`,
+        { policyRef, toolCallId: call.callId, approvalDecision: 'deny' },
       )
     }
 
@@ -103,9 +138,9 @@ export class ToolExecutionPipeline {
         call.errorCode = TOOL_ERROR_CODES.approvalUnavailable
         emit(run.events, {
           kind: 'tool/approval',
-          payload: { callId: call.callId, decision: 'unavailable', policy: call.policy },
+          payload: { callId: call.callId, decision: 'unavailable', policy: call.policy, policyRef, riskTier },
         }, run.sessionId)
-        throw new HarnessToolError('TOOL_APPROVAL_UNAVAILABLE', `工具 ${run.tool.name} 没有可用的审批应答者`)
+        throw new HarnessToolError('TOOL_APPROVAL_UNAVAILABLE', `工具 ${run.tool.name} 没有可用的审批应答者`, { policyRef, toolCallId: call.callId, approvalDecision: 'unavailable' })
       }
       try {
         decision = await run.consent(request)
@@ -113,25 +148,27 @@ export class ToolExecutionPipeline {
         call.status = 'cancelled'
         throw error
       }
+      // 1134：send 风险工具每次调用必须逐次审批；`allowed-session` 降级为 `allowed-once` 且不写放行表。
+      if (decision === 'allowed-session' && riskTier === 'send') decision = 'allowed-once'
       call.decision = decision
       emit(run.events, {
         kind: 'tool/approval',
-        payload: { callId: call.callId, decision, policy: call.policy },
+        payload: { callId: call.callId, decision, policy: call.policy, policyRef, riskTier },
       }, run.sessionId)
       if (decision === 'rejected') {
         call.status = 'rejected'
         call.errorCode = TOOL_ERROR_CODES.approvalRejected
-        throw new HarnessToolError('TOOL_APPROVAL_REJECTED', `用户拒绝执行工具 ${run.tool.name}`)
+        throw new HarnessToolError('TOOL_APPROVAL_REJECTED', `用户拒绝执行工具 ${run.tool.name}`, { policyRef, toolCallId: call.callId, approvalDecision: 'rejected' })
       }
       if (decision === 'cancelled') {
         call.status = 'cancelled'
         call.errorCode = TOOL_ERROR_CODES.approvalCancelled
-        throw new HarnessToolError('TOOL_APPROVAL_CANCELLED', `工具 ${run.tool.name} 的审批已取消`)
+        throw new HarnessToolError('TOOL_APPROVAL_CANCELLED', `工具 ${run.tool.name} 的审批已取消`, { policyRef, toolCallId: call.callId, approvalDecision: 'cancelled' })
       }
       if (decision === 'unavailable') {
         call.status = 'unavailable'
         call.errorCode = TOOL_ERROR_CODES.approvalUnavailable
-        throw new HarnessToolError('TOOL_APPROVAL_UNAVAILABLE', `工具 ${run.tool.name} 的审批暂无应答者`)
+        throw new HarnessToolError('TOOL_APPROVAL_UNAVAILABLE', `工具 ${run.tool.name} 的审批暂无应答者`, { policyRef, toolCallId: call.callId, approvalDecision: 'unavailable' })
       }
       if (decision === 'allowed-session') grants.grant(scope, run.tool.id)
     }
@@ -287,6 +324,10 @@ export interface ToolCallRecord {
   toolId: string
   toolName: string
   policy: ToolPolicy
+  /** 1134：策略求值的命中层机器码（如 `risk.send`、`policy.declared.ask`、`override.allow`） */
+  policyRef?: string
+  /** 1134：本次调用采用的风险等级 */
+  riskTier?: ToolRiskTier
   client: string
   status: 'pending' | 'running' | 'succeeded' | 'failed' | 'rejected' | 'cancelled' | 'unavailable'
   startedAt: string
@@ -294,6 +335,29 @@ export interface ToolCallRecord {
   agentRunId?: string
   decision?: ToolApprovalOutcome
   errorCode?: string
+}
+
+/** 1134：分层策略求值端口（宿主由 `ctx.policy` 提供实现；测试可用纯函数回落）。 */
+export interface ToolPolicyEvaluation {
+  decision: ToolPolicy
+  policyRef: string
+}
+
+export interface ToolPolicyRequest {
+  toolId: string
+  declared: ToolPolicy
+  riskTier?: ToolRiskTier
+  planReadOnly?: boolean
+  override?: ToolPolicy
+  overrideReason?: string
+  sessionGrant?: boolean
+  client: string
+  sessionId?: string
+  agentRunId?: string
+}
+
+export interface ToolPolicyPort {
+  evaluate(request: ToolPolicyRequest): ToolPolicyEvaluation
 }
 
 export interface ToolPipelineRun<Input, Prepared, Detail = unknown> {
@@ -316,6 +380,8 @@ export interface ToolPipelineRun<Input, Prepared, Detail = unknown> {
   policyOverride?: ToolPolicy
   /** 覆盖拒绝时的可读原因（进入错误消息与审批事件） */
   policyReason?: string
+  /** 1134：规划态只读标记（进入 deny 层，不可被 `override=allow` 覆盖） */
+  planReadOnly?: boolean
   /**
    * GUARD 段：工作流准备与前置校验。1093 I-02 起 `prepareWorkflow` 只在这里被调用，
    * 运行时不再直接调用编译器。
@@ -341,4 +407,6 @@ export interface ToolExecution<Prepared> {
 
 export interface ToolExecutionPipelineOptions {
   grants?: ToolSessionGrants
+  /** 1134：宿主策略服务端口（缺省走本地分层纯函数） */
+  policy?: ToolPolicyPort
 }

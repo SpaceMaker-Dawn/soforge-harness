@@ -4,6 +4,7 @@ import type { ModelSlot } from '@soforge/harness-agent'
 import {
   AgentError,
   AgentExecutor,
+  AgentHookRegistry,
   AgentRegistry,
   PLAN_ENTER_TOOL_ID,
   PLAN_EXIT_TOOL_ID,
@@ -42,6 +43,7 @@ import {
   type WorkspaceLongTaskPort,
 } from './workspace-long-task'
 import { appendTurnEvent, readAgentHistory, settledAnswerTextOf, turnSessionIdOf } from './session-turns'
+import { createCompactionPort, createVerifierLookup } from './harness-governance-plugins'
 import type { ModelConnectionService } from './model-connection-service'
 import type { WorkspaceDb } from './workspace-db'
 
@@ -279,7 +281,7 @@ export function createAgentGateway(
   }
 
   /**
-   * 规划中/待评审：图像生成类工具一律经管道以 `deny` 拒绝（失败在事件谱上可见）。
+   * 规划中/待评审：副作用工具一律经管道进入 `plan.read-only` 拒绝层（失败在事件谱上可见）。
    *
    * 1131 R-03：一次长任务＝一个预设的一次运行，声明 `longTask` 的运行在提交计划后还要继续执行交付
    * 单元，故「待评审（review）」对这类运行不构成只读相位——它的人工把关点是单元边界的确认门（`ask`），
@@ -291,7 +293,7 @@ export function createAgentGateway(
     const phase = sessionPlanPhaseOf(deps.db.projectSession(userId, options.sessionId).plan)
     if (phase !== 'planning' && phase !== 'review') return options
     if (phase === 'review' && longTaskRun) return options
-    return { ...options, policyOverride: 'deny', policyReason: PLAN_READ_ONLY_REASON }
+    return { ...options, planReadOnly: true, policyReason: PLAN_READ_ONLY_REASON }
   }
 
   /**
@@ -574,6 +576,7 @@ export function createAgentGateway(
           ...(options.agentRunId ? { agentRunId: options.agentRunId } : {}),
           ...(options.policyOverride ? { policyOverride: options.policyOverride } : {}),
           ...(options.policyReason ? { policyReason: options.policyReason } : {}),
+          ...(options.planReadOnly ? { planReadOnly: true } : {}),
         })
         return {
           runId: `article:${written.relPath}`,
@@ -626,6 +629,9 @@ export function createAgentGateway(
         inputJson: JSON.stringify(input),
         ...(snapshot.outputs ? { outputsJson: JSON.stringify(snapshot.outputs) } : {}),
         ...(snapshot.error ? { errorJson: JSON.stringify(snapshot.error) } : {}),
+        ...(snapshot.terminationReason ? { terminationReason: snapshot.terminationReason } : {}),
+        ...(snapshot.verifierId ? { verifierId: snapshot.verifierId } : {}),
+        ...(snapshot.evidence ? { evidenceJson: JSON.stringify(snapshot.evidence) } : {}),
         createdAt: createdAtByRun.get(snapshot.agentRunId)!,
         updatedAt: Date.now(),
       })
@@ -689,15 +695,41 @@ export function createAgentGateway(
       return readAgentHistory(deps.db, userId, sessionId, excludeRunId ?? '', deps.historyLimits).messages
     },
 
+    // 1134：循环状态/验证/压缩事件与轮次事件同表落盘（单一事件源，不另建存储）。
+    recordSessionEvents(sessionId, events) {
+      const userId = auth.currentUserId()
+      if (!userId || !sessionId || events.length === 0) return
+      deps.db.appendSessionEvents(
+        userId,
+        sessionId,
+        events.map((event) => ({ kind: event.kind, payload: event.payload })),
+      )
+    },
+
+    // 1134：事件容量 = 单会话上限 - 当前行数（宿主 DB 口径）；假库缺方法时失败关闭为 0（跳过压缩）。
+    sessionEventCapacity(sessionId) {
+      const userId = auth.currentUserId()
+      if (!userId || !sessionId) return 0
+      const db = deps.db as Partial<WorkspaceDb>
+      if (typeof db.sessionEventCapacity !== 'function') return 0
+      return db.sessionEventCapacity(userId, sessionId)
+    },
+
     audit(entry) {
       const harnessStatuses = new Set(['queued', 'running', 'succeeded', 'failed', 'cancelled', 'interrupted', 'skipped'])
       audit.write({
         time: new Date().toISOString(),
         client: entry.client,
         tool: entry.action,
+        ...(entry.agentId ? { agentId: entry.agentId } : {}),
         ...(entry.agentRunId ? { runId: entry.agentRunId } : {}),
         ...(entry.status && harnessStatuses.has(entry.status) ? { status: entry.status as never } : {}),
         ...(entry.errorCode ? { errorCode: entry.errorCode } : {}),
+        ...(entry.kind ? { kind: entry.kind } : {}),
+        ...(entry.sessionId ? { sessionId: entry.sessionId } : {}),
+        ...(entry.policyRef ? { policyRef: entry.policyRef } : {}),
+        ...(entry.decision ? { decision: entry.decision } : {}),
+        ...(entry.terminationReason ? { terminationReason: entry.terminationReason } : {}),
       })
     },
   }
@@ -711,9 +743,11 @@ export function createAgentGateway(
 interface InvokeRuntimeOptions {
   sessionId?: string
   agentRunId?: string
-  /** 规划态只读：管道按 deny 拒绝图像工具（仍写 `tool/call` 与拒绝审批事件） */
+  /** 档位策略覆盖（参与分层求值，不再整段替换） */
   policyOverride?: 'allow' | 'ask' | 'deny'
   policyReason?: string
+  /** 1134：规划态只读标记（进入 `plan.read-only` deny 层，不可被 `override=allow` 覆盖） */
+  planReadOnly?: boolean
 }
 
 async function invokeRuntime(
@@ -733,6 +767,7 @@ async function invokeRuntime(
     ...(options?.agentRunId ? { agentRunId: options.agentRunId } : {}),
     ...(options?.policyOverride ? { policyOverride: options.policyOverride } : {}),
     ...(options?.policyReason ? { policyReason: options.policyReason } : {}),
+    ...(options?.planReadOnly ? { planReadOnly: true } : {}),
   }
   try {
     const snapshot = await runtime.invoke(args, context)
@@ -854,7 +889,14 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
           }
           // 1127（1119 B2-T1）：执行体（runner）与调度器（RunScheduler）分体装配。
           // 执行体只剩目录 `list()` 与单 run 执行；队列/占用槽/确认门/取消/预算都在 `ctx.runs`。
-          const executor = new AgentExecutor({ gateway, registry })
+          // 1134：治理服务按需懒读取（未装配治理插件时回落内置默认验证器/不压缩；不把治理变成硬依赖）。
+          const executor = new AgentExecutor({
+            gateway,
+            registry,
+            verifiers: createVerifierLookup(() => ctx.get('termination')),
+            hooks: new AgentHookRegistry(),
+            compaction: createCompactionPort(() => ctx.get('compaction')),
+          })
           // 1093 I-06：审批统一在工具管道的 approval 事件内完成，调度器不再有确认门开关。
           const policy = {
             assertCanRun(userId: string, preset: AgentPreset) {
