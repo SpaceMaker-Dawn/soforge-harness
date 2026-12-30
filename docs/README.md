@@ -72,3 +72,8 @@
 - **门禁（`npm run check:docs`，当前 4 段）**：`check-five-piece`（`02-需求/**` 五件套形式、互链、编号闭环、索引断链）→ `check-doc-refs`（`REQUIREMENTS.md` ＋ `02-需求/**` 引用对齐与路径存在）→ `check-package-boundaries`（包边界）→ `check-agent-keywords`（智能体分派词表）。
 - 对外稿禁语门禁 `check-news-copy` 随 `docs/news` 归档退场；脚本快照在归档清单 `scripts/check-news-copy.mjs`，`docs/news` 不再在扫描面内。
 - 新需求仍按 [.agents/skills/new-requirement-five-piece/SKILL.md](../.agents/skills/new-requirement-five-piece/SKILL.md) 走五件套，收口后按归档纪律清理。
+
+## 7. 新版本需求文档（`new-version/`）
+
+- 入口：[new-version/README.md](new-version/README.md)（先读 [00-总览与阅读路径.md](new-version/00-总览与阅读路径.md)）；目录内共 43 份内容文档 + 索引，分五层：源起与需求、核心机制最佳实践、25 个专项、工程实践、参考手册。
+- 这组文档由分享讨论整理（2026-12-30 落盘并收口），不是本仓现行规范：与代码或 `DESIGN-LONG-TASK-SPEC.md`／`CONTRACTS.md` 冲突时以后者为准；`05` 附录 A 的「本仓现状」为 2026-12-30 现读，随代码演进会漂移。
