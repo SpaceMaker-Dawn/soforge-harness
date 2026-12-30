@@ -1240,7 +1240,7 @@ describe('模型设置面板（1111 型号候选区 / 批量新增 / 手填兜�
     await fillRemote(user, dialog)
     await waitFor(() => expect(candidateRows(dialog)).toHaveLength(2))
     expect(candidateRows(dialog).map((row) => row.querySelector('.txt small')?.textContent)).toEqual(
-      ['deepseek-chat', 'deepseek-reasoner'],
+      ['deepseek-flash', 'deepseek-v4-pro'],
     )
     // 兜底行自带来源标签，用户看得见「这不是接口实列」
     for (const row of candidateRows(dialog)) {
@@ -1251,11 +1251,11 @@ describe('模型设置面板（1111 型号候选区 / 批量新增 / 手填兜�
     expect(dialog.querySelector('.models-h [title]'), '原因不该退回悬停才可见').toBeNull()
     expect(dialog.textContent).toContain('接口未返回型号，以上取自厂商预设')
     // 兜底行走同一条批量保存腿，与远端勾中没有任何差别
-    await user.click(within(dialog).getByRole('checkbox', { name: 'deepseek-reasoner' }))
-    expect(checkedIds(dialog)).toEqual(['deepseek-reasoner'])
+    await user.click(within(dialog).getByRole('checkbox', { name: 'deepseek-v4-pro' }))
+    expect(checkedIds(dialog)).toEqual(['deepseek-v4-pro'])
     await user.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(saveModel).toHaveBeenCalledTimes(1))
-    expect(saveModel.mock.calls[0]?.[0]).toMatchObject({ models: ['deepseek-reasoner'] })
+    expect(saveModel.mock.calls[0]?.[0]).toMatchObject({ models: ['deepseek-v4-pro'] })
   })
 
   test('P2 远端给出型号时不混排预设兜底（兜底只在列表为空时顶上）', async () => {

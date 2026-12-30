@@ -54,6 +54,7 @@ const DISPLAY_NAMES: Record<string, string> = {
   'deepseek-chat': 'DeepSeek-V4.1 Flash',
   'deepseek-flash': 'DeepSeek-V4.1 Flash',
   'deepseek-reasoner': 'DeepSeek-V4 Pro',
+  'deepseek-v4-pro': 'DeepSeek-V4 Pro',
   'deepseek-v3': 'DeepSeek-V3',
   'deepseek-ai/deepseek-v3': 'DeepSeek-V3',
   'deepseek-r1': 'DeepSeek-R1',

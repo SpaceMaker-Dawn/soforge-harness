@@ -16,6 +16,12 @@ backend:
   # 媒体基址：空串表示同源；/files/... 地址按需拼到该前缀
   mediaBase: ''
 
+# 模型网关：基线与本地统一使用 DeepSeek-V4.1 Flash（wire id = deepseek-flash）。
+# 基线不含密钥，密钥只放 config.local.yaml 或环境变量。
+llm:
+  baseUrl: https://api.deepseek.com/v1
+  model: deepseek-flash
+
 # 模型网关：基线默认不携带（打包态保持 not_configured）。
 # 开发机在 config/config.local.yaml 配置 baseUrl/model/apiKey；
 # 生产部署经环境变量 SOFORGE_LLM_BASE_URL / SOFORGE_LLM_MODEL / SOFORGE_LLM_API_KEY 注入。

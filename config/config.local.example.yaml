@@ -17,7 +17,7 @@ backend:
 # 模型网关三元组：本机开发用
 llm:
   baseUrl: https://api.deepseek.com/v1
-  model: deepseek-chat
+  model: deepseek-flash
   apiKey: <在此填入本机密钥>
 
 comfy:

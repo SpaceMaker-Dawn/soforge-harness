@@ -30,9 +30,10 @@ export const MODEL_PROVIDER_PRESETS: ModelProviderPreset[] = [
     id: 'deepseek',
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
-    // 官方 `/v1/models` 只发这两枚别名（展示名分别是 V4.1 Flash / V4 Pro），列表拉不通时也照它们兜底
-    knownModels: ['deepseek-chat', 'deepseek-reasoner'],
+    model: 'deepseek-flash',
+    // 官方 `/v1/models` 现发这两枚 id（展示名分别是 DeepSeek-V4.1-Flash / DeepSeek-V4-Pro），
+    // 列表拉不通时也照它们兜底；旧的 `deepseek-chat` 仅保留展示名映射（历史数据）。
+    knownModels: ['deepseek-flash', 'deepseek-v4-pro'],
   },
   { id: 'moonshot', label: 'Moonshot Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
   { id: 'zhipu', label: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
