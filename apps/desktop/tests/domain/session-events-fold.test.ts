@@ -468,7 +468,7 @@ describe('Agent Long Task 事件：unit／progress 折叠', () => {
   test('词表收编两枚 kind；未知态不伪造 units', () => {
     expect(SESSION_EVENT_KINDS).toContain('unit')
     expect(SESSION_EVENT_KINDS).toContain('progress')
-    expect(SESSION_EVENT_KINDS).toHaveLength(18)
+    expect(SESSION_EVENT_KINDS).toHaveLength(19)
     expect(projectSession([]).longTask).toEqual({
       known: false,
       units: [],
@@ -569,12 +569,13 @@ describe('Agent Long Task 事件：unit／progress 折叠', () => {
 
 describe('1134 循环与压缩事件：loop／context 折叠', () => {
   test('loop/state 推进状态；loop/verify 记验证器与终止原因；未知态不伪造', () => {
-    expect(SESSION_EVENT_KINDS).toHaveLength(18)
+    expect(SESSION_EVENT_KINDS).toHaveLength(19)
     expect(SESSION_EVENT_KINDS).toEqual(expect.arrayContaining([
       'loop/state',
       'loop/verify',
       'compaction_starting',
       'compaction_complete',
+      'tool/visible',
     ]))
     const empty = projectSession([])
     expect(empty.loop).toEqual({
@@ -657,5 +658,63 @@ describe('1134 循环与压缩事件：loop／context 折叠', () => {
     expect(shuffled).toEqual(expected)
     expect(shuffled.loop.terminationReason).toBe('verified')
     expect(shuffled.context.compactions).toBe(1)
+  })
+})
+
+describe('1136 按阶段工具暴露事件：tool/visible 折叠', () => {
+  test('词表收编 tool/visible；空投影为未知态；不可裁剪', () => {
+    expect(SESSION_EVENT_KINDS).toHaveLength(19)
+    expect(SESSION_EVENT_KINDS).toContain('tool/visible')
+    expect(SESSION_EVENT_TRIM_KINDS).toEqual(['tool/call', 'tool/result'])
+    expect(projectSession([]).toolVisible).toEqual({
+      known: false,
+      runId: null,
+      phase: null,
+      tools: [],
+      derivedFromSeq: 0,
+    })
+  })
+
+  test('折叠 tools 去空去重保序；阶段与 runId 取最近有效值；乱序与重放幂等', () => {
+    const ordered = [
+      event(1, 'tool/visible', {
+        runId: 'run-1',
+        phase: 'executing',
+        tools: ['skill_load', 'enter_plan'],
+        removed: ['image.t2i'],
+      }),
+      event(2, 'tool/visible', {
+        runId: 'run-1',
+        phase: 'planning',
+        tools: ['skill_load', ' exit_plan_mode ', 'skill_load', ''],
+        added: ['exit_plan_mode'],
+        removed: ['enter_plan'],
+      }),
+    ]
+    const expected = foldSessionEvents(ordered)
+    expect(expected.toolVisible).toEqual({
+      known: true,
+      runId: 'run-1',
+      phase: 'planning',
+      tools: ['skill_load', 'exit_plan_mode'],
+      derivedFromSeq: 2,
+    })
+    expect(foldSessionEvents([ordered[1]!, ordered[0]!, ordered[1]!])).toEqual(expected)
+  })
+
+  test('脏载荷忽略但水位照常前进', () => {
+    const projection = foldSessionEvents([
+      event(1, 'tool/visible', { runId: 'run-1', phase: 'thinking', tools: ['skill_load'] }),
+      event(2, 'tool/visible', { runId: 'run-1', phase: 'executing', tools: 'skill_load' }),
+      event(3, 'tool/visible', { runId: 'run-1', phase: 'verifying', tools: ['skill_load'] }),
+    ])
+    expect(projection.watermark).toBe(3)
+    expect(projection.toolVisible).toEqual({
+      known: true,
+      runId: 'run-1',
+      phase: 'verifying',
+      tools: ['skill_load'],
+      derivedFromSeq: 3,
+    })
   })
 })

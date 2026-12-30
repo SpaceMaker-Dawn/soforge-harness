@@ -14,14 +14,19 @@ import {
   resolveLongTaskPolicy,
   type ResolvedAgentLongTask,
 } from './long-task.ts'
-import { PLAN_EXIT_TOOL_ID, PLAN_TOOLS } from './tools/plan-tools.ts'
+import { PLAN_ENTER_TOOL_ID, PLAN_EXIT_TOOL_ID, PLAN_TOOLS } from './tools/plan-tools.ts'
 import { REPORT_LONG_TASK_UNIT_TOOL, REPORT_LONG_TASK_UNIT_TOOL_ID } from './tools/long-task-tools.ts'
 import { classifyLongTaskGate } from './long-task-gates.ts'
 import { documentsManifestOf, normalizeRunDocuments } from './documents.ts'
 import { READ_DOCUMENT_TOOL } from './tools/document-tools.ts'
 import { AgentCircuitBreaker, errorCodeOf } from './circuit-breaker.ts'
 import { loopStateEvent, loopVerifyEvent, type AgentLoopState } from './loop-state.ts'
-import type { AgentHookRegistry } from './hooks.ts'
+import type {
+  AgentHookRegistry,
+  AgentPolicySummary,
+  AgentPreStepPhase,
+  AgentPreStepResolution,
+} from './hooks.ts'
 import type { AgentCompactionPort } from './compaction.ts'
 import { DEFAULT_NO_TOOL_CALL_VERIFIER, type AgentVerifier, type AgentVerifyOutcome } from './verification.ts'
 import {
@@ -230,6 +235,74 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   ]
   let totalCalls = 0
   let brokenRecoveries = 0
+  // 1136：按阶段工具暴露——阶段派生（D-01）与可见集变化记账（D-04）。
+  let planningMode = false
+  let pendingVerifying = false
+  let previousVisible = surface.map((tool) => tool.id)
+  let previousVisiblePhase: AgentPreStepPhase | null = null
+  let emittedToolVisible = false
+
+  const applySystemPrompt = (visible: readonly ToolDefinition[], promptPatch?: string): void => {
+    const content = systemPromptOf(preset, input, visible, suggested, longTask, documents, promptPatch)
+    const index = messages.findIndex((message) => message.role === 'system')
+    if (index >= 0) messages[index] = { role: 'system', content }
+    else messages.unshift({ role: 'system', content })
+  }
+  const policySummaryOf = (tools: readonly ToolDefinition[]): AgentPolicySummary => ({
+    ...(options.policy?.policyOverride ? { policyOverride: options.policy.policyOverride } : {}),
+    tools: tools.map((tool) => ({
+      toolId: tool.id,
+      policy: tool.policy,
+      ...(tool.riskTier ? { riskTier: tool.riskTier } : {}),
+    })),
+  })
+  const auditPreStepDegraded = (degraded: 'error' | 'timeout'): void => {
+    try {
+      gateway.audit({
+        client: 'agent',
+        action: 'agent.pre-step.degraded',
+        agentId: preset.descriptor.presetId,
+        agentRunId,
+        kind: 'governance',
+        policyRef: degraded === 'timeout' ? 'pre-step.timeout' : 'pre-step.error',
+        ...(sessionId ? { sessionId } : {}),
+      })
+    } catch {
+      // 审计写失败不打断运行
+    }
+  }
+  const emitToolVisibleIfChanged = (phase: AgentPreStepPhase, ids: readonly string[]): void => {
+    const toolsChanged = !sameIds(ids, previousVisible)
+    const phaseChanged = emittedToolVisible && previousVisiblePhase !== null && phase !== previousVisiblePhase
+    if (!toolsChanged && !phaseChanged) return
+    if (!emittedToolVisible && !toolsChanged) return
+    let skip = false
+    if (sessionId && typeof gateway.sessionEventCapacity === 'function') {
+      try {
+        skip = gateway.sessionEventCapacity(sessionId) < 1
+      } catch {
+        skip = false
+      }
+    }
+    if (skip) {
+      previousVisible = [...ids]
+      previousVisiblePhase = phase
+      return
+    }
+    const added = ids.filter((id) => !previousVisible.includes(id))
+    const removed = previousVisible.filter((id) => !ids.includes(id))
+    const payload: Record<string, unknown> = {
+      runId: agentRunId,
+      phase,
+      tools: [...ids],
+      ...(added.length > 0 ? { added } : {}),
+      ...(removed.length > 0 ? { removed } : {}),
+    }
+    emitSessionEvents([{ kind: 'tool/visible', payload }])
+    previousVisible = [...ids]
+    previousVisiblePhase = phase
+    emittedToolVisible = true
+  }
 
   const emitSessionEvents = (events: readonly AgentSessionEventInput[]): void => {
     if (!sessionId || !gateway.recordSessionEvents) return
@@ -391,16 +464,25 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     emitLoopState('thinking', turn)
     const turnStep = recordOf(`turn-${turn}`, 'llm', `第 ${turn} 轮`, turn)
     await emitAndPersist(options, turnStep)
-    // 1134：pre-step 钩子可替换本轮能力面；抛错时降级为原能力面并继续。
-    const turnSurface = hooks
+    // 1136：按阶段工具暴露——阶段由循环事实派生（D-01），pre-step 钩子收窄当轮可见集（D-02/D-03）。
+    const phase: AgentPreStepPhase = pendingVerifying ? 'verifying' : planningMode ? 'planning' : 'executing'
+    pendingVerifying = false
+    const resolution: AgentPreStepResolution = hooks
       ? await hooks.runPreStep({
-        agentRunId,
+        runId: agentRunId,
         presetId: preset.descriptor.presetId,
         turn,
-        surface,
+        ...(sessionId ? { sessionId } : {}),
+        phase,
+        capabilitySurface: surface,
+        policySummary: policySummaryOf(surface),
       })
-      : surface
-    const allowed = new Set(turnSurface.map((tool) => tool.id))
+      : { visibleTools: surface, visibleToolIds: surface.map((tool) => tool.id) }
+    if (resolution.degraded) auditPreStepDegraded(resolution.degraded)
+    const turnSurface = resolution.visibleTools
+    const allowed = new Set(resolution.visibleToolIds)
+    applySystemPrompt(turnSurface, resolution.promptPatch)
+    emitToolVisibleIfChanged(phase, resolution.visibleToolIds)
     await maybeCompactContext(turn)
 
     let text: string
@@ -483,6 +565,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       if (verdict.retryable === true) {
         messages.push({ role: 'assistant', content: text.slice(0, ARG_PREVIEW_LIMIT) })
         messages.push({ role: 'user', content: verificationRetryNote(verifier.id, verdict.reason) })
+        pendingVerifying = true
         continue
       }
       emitLoopState('settled', turn)
@@ -571,6 +654,9 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
           throw new AgentError('execution_failed', outcome.error || `工具 ${call.tool} 执行失败`)
         }
         breaker.recordSuccess(call.tool)
+        // 1136：阶段切换——进入规划态后为 planning，退出规划态成功后回 executing。
+        if (call.tool === PLAN_ENTER_TOOL_ID) planningMode = true
+        else if (call.tool === PLAN_EXIT_TOOL_ID) planningMode = false
         // Agent Long Task：交付单元水位随成功的 report_unit 推进（running 开头、终态收口）。
         if (preset.descriptor.longTask !== undefined && call.tool === REPORT_LONG_TASK_UNIT_TOOL_ID) {
           const unitKey = typeof call.args.key === 'string' ? call.args.key.trim() : ''
@@ -666,6 +752,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       if (verdict.passed) return completedResult(turn, verdict)
       if (verdict.retryable === true) {
         messages.push({ role: 'user', content: verificationRetryNote(verifier.id, verdict.reason) })
+        pendingVerifying = true
         continue
       }
       emitLoopState('settled', turn)
@@ -738,6 +825,7 @@ function systemPromptOf(
   suggested: readonly AgentSuggestedCall[],
   longTask: ResolvedAgentLongTask,
   documents: readonly AgentRunDocument[] = [],
+  promptPatch?: string,
 ): string {
   const catalog = surface.map((tool) => ({
     id: tool.id,
@@ -773,7 +861,11 @@ ${longTaskRulesOf(longTask, { unitReporting: surface.some((tool) => tool.id === 
 ${JSON.stringify(catalog, null, 2)}
 
 建议调用序列（只是建议，不强制；可按实际情况调整）：
-${sequence}`
+${sequence}${promptPatch ? `\n\n阶段提示：\n${promptPatch}` : ''}`
+}
+
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
 }
 
 /**

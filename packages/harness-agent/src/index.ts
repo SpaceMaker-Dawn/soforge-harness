@@ -190,12 +190,21 @@ export {
 } from './circuit-breaker.ts'
 export {
   AGENT_HOOK_NAMES,
+  AGENT_PRE_STEP_PHASES,
   AgentHookRegistry,
+  DEFAULT_PRE_STEP_TIMEOUT_MS,
   isAgentHookName,
+  isAgentPreStepPhase,
   type AgentHookHandler,
   type AgentHookName,
+  type AgentHookRegistryOptions,
   type AgentHookRegistryView,
+  type AgentPolicySummary,
+  type AgentPolicySummaryEntry,
   type AgentPreStepPayload,
+  type AgentPreStepPhase,
+  type AgentPreStepResolution,
+  type AgentPreStepResult,
 } from './hooks.ts'
 export type {
   AgentCompactionConfig,

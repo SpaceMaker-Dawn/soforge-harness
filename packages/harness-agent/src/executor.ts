@@ -22,7 +22,7 @@ import {
   type AgentVerifier,
   type AgentVerifierLookup,
 } from './verification.ts'
-import type { AgentHookRegistry } from './hooks.ts'
+import { AgentHookRegistry, type AgentHookHandler, type AgentHookName } from './hooks.ts'
 import type { AgentCompactionPort } from './compaction.ts'
 
 export interface AgentExecutorDeps {
@@ -30,7 +30,7 @@ export interface AgentExecutorDeps {
   registry: AgentRegistry
   /** 1134：验证器查询面（宿主 `ctx.termination` 适配；缺省仅内置 default-no-tool-call） */
   verifiers?: AgentVerifierLookup
-  /** 1134：生命周期钩子注册表（缺省不挂） */
+  /** 1134：生命周期钩子注册表（缺省新建空注册表；1136 起恒存在以便 `ctx.agents.registerHook` 注册） */
   hooks?: AgentHookRegistry
   /** 1134：上下文压缩端口（缺省不压缩） */
   compaction?: AgentCompactionPort
@@ -55,7 +55,7 @@ export class AgentExecutor {
   readonly #gateway: AgentGateway
   readonly #registry: AgentRegistry
   readonly #verifiers: AgentVerifierLookup
-  readonly #hooks: AgentHookRegistry | undefined
+  readonly #hooks: AgentHookRegistry
   readonly #compaction: AgentCompactionPort | undefined
   readonly #defaultVerifierId: string | undefined
   readonly #budget: AgentRunBudget | undefined
@@ -64,7 +64,7 @@ export class AgentExecutor {
     this.#gateway = deps.gateway
     this.#registry = deps.registry
     this.#verifiers = deps.verifiers ?? createDefaultVerifierRegistry()
-    this.#hooks = deps.hooks
+    this.#hooks = deps.hooks ?? new AgentHookRegistry()
     this.#compaction = deps.compaction
     this.#budget = deps.budget
     const fallback = typeof deps.defaultVerifierId === 'string' ? deps.defaultVerifierId.trim() : ''
@@ -97,6 +97,14 @@ export class AgentExecutor {
   }
 
   /**
+   * 1136（D-07）：`ctx.agents.registerHook(name, handler)` 入口，委托给生命周期钩子注册表。
+   * 返回撤销函数——调用方经 `ctx.effect` 托管，卸载后不再触发。
+   */
+  registerHook(name: AgentHookName, handler: AgentHookHandler): () => void {
+    return this.#hooks.register(name, handler)
+  }
+
+  /**
    * 执行单 run：调度器已完成校验/入队/占位并把 `record` 交来（状态 `queued` 或已由调度器切 `running`）。
    * 本方法负责 `running` 首帧持久化、链执行、终态归并、`buildOutputs`、`agents.run.settled` 审计与终态持久化；
    * 让出并发槽后的出队由调度器在 `execute` 返回后自行触发，不在本方法内做。
@@ -125,7 +133,7 @@ export class AgentExecutor {
         policy: record.policy,
         history,
         verifier,
-        ...(this.#hooks ? { hooks: this.#hooks } : {}),
+        hooks: this.#hooks,
         ...(this.#compaction ? { compaction: this.#compaction } : {}),
         ...(this.#budget ? { budget: this.#budget } : {}),
         agentRunId: record.snapshot.agentRunId,

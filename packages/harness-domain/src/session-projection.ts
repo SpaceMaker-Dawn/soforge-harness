@@ -98,6 +98,8 @@ export const SESSION_EVENT_KINDS = [
   'loop/verify',
   'compaction_starting',
   'compaction_complete',
+  // 1136 W2.2：按阶段工具暴露的可见集变化事件（观测类，非裁剪事件）。
+  'tool/visible',
 ] as const
 
 export type SessionEventKind = (typeof SESSION_EVENT_KINDS)[number]
@@ -326,6 +328,26 @@ export interface SessionContextProjection {
   derivedFromSeq: number
 }
 
+/**
+ * 1136 W2.2：按阶段工具暴露的阶段闭集（与 `packages/harness-agent/src/hooks.ts` 的
+ * `AGENT_PRE_STEP_PHASES` 同值双定义——domain 不反向依赖 agent）。
+ */
+export const SESSION_TOOL_VISIBLE_PHASES = ['planning', 'executing', 'verifying'] as const
+export type SessionToolVisiblePhase = (typeof SESSION_TOOL_VISIBLE_PHASES)[number]
+
+function isSessionToolVisiblePhase(value: unknown): value is SessionToolVisiblePhase {
+  return typeof value === 'string' && (SESSION_TOOL_VISIBLE_PHASES as readonly string[]).includes(value)
+}
+
+/** 1136：当轮可见工具集投影（`tool/visible` 折叠结果；无事件为未知态）。 */
+export interface SessionToolVisibleProjection {
+  known: boolean
+  runId: string | null
+  phase: SessionToolVisiblePhase | null
+  tools: string[]
+  derivedFromSeq: number
+}
+
 export interface SessionProjection {
   plan: SessionPlanProjection
   goal: SessionGoalProjection
@@ -340,6 +362,8 @@ export interface SessionProjection {
   loop: SessionLoopProjection
   /** 1134：上下文压缩事实（`compaction_starting`／`compaction_complete` 折叠结果） */
   context: SessionContextProjection
+  /** 1136：按阶段工具暴露的当轮可见工具集（`tool/visible` 折叠结果） */
+  toolVisible: SessionToolVisibleProjection
   /** 整条流的水位（已折叠的最大 `seq`）；续跑与去重用 */
   watermark: number
 }
@@ -427,6 +451,10 @@ function unknownContext(): SessionContextProjection {
   return { known: false, compactions: 0, pending: false, lastCompaction: null, derivedFromSeq: 0 }
 }
 
+function unknownToolVisible(): SessionToolVisibleProjection {
+  return { known: false, runId: null, phase: null, tools: [], derivedFromSeq: 0 }
+}
+
 function countLongTaskDone(units: readonly SessionLongTaskUnit[]): number {
   let done = 0
   for (const unit of units) if (unit.status === 'done') done += 1
@@ -510,6 +538,7 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
   let longTask = unknownLongTask()
   let loop = unknownLoop()
   let context = unknownContext()
+  let toolVisible = unknownToolVisible()
   let watermark = 0
 
   for (const event of normalizedEvents(events)) {
@@ -762,6 +791,25 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
         }
         break
       }
+      case 'tool/visible': {
+        // 1136：按阶段工具暴露的可见集快照；阶段不在闭集或 tools 非数组时整条忽略（水位已前进）。
+        if (!isSessionToolVisiblePhase(payload.phase) || !Array.isArray(payload.tools)) break
+        const tools: string[] = []
+        for (const raw of payload.tools) {
+          if (typeof raw !== 'string') continue
+          const id = raw.trim()
+          if (!id || tools.includes(id)) continue
+          tools.push(id)
+        }
+        toolVisible = {
+          known: true,
+          runId: textOf(payload.runId).trim() || toolVisible.runId,
+          phase: payload.phase,
+          tools,
+          derivedFromSeq: event.seq,
+        }
+        break
+      }
       default:
         // 未知 kind：忽略内容但水位照常前进——新批次往同一张表写事件不影响本批读路径。
         break
@@ -775,7 +823,7 @@ export function foldSessionEvents(events: readonly SessionEventRecord[]): Sessio
     goal,
     derivedFromSeq: todo.known ? Math.max(todo.derivedFromSeq, goal.derivedFromSeq) : todo.derivedFromSeq,
   }
-  return { plan, goal, todo: todoCard, selection, turns, longTask, loop, context, watermark }
+  return { plan, goal, todo: todoCard, selection, turns, longTask, loop, context, toolVisible, watermark }
 }
 
 function countSucceeded(steps: Iterable<Pick<SessionPlanStep, 'status'>>): number {

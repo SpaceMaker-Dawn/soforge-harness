@@ -42,6 +42,8 @@ export interface AppAgentConfig {
   historyRounds: number
   /** 整段历史前缀的字符预算（按保留条数均摊，超限只切正文、不丢整轮） */
   historyMaxChars: number
+  /** 1136：`agent/pre-step` 钩子单处理器同步超时（毫秒；默认 50，整数 1–10000） */
+  preStepTimeoutMs: number
 }
 
 export interface AppDevProxyConfig {
@@ -119,6 +121,8 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     // `agentHistoryLimitsReject` 校一次「轮数 × 每轮最少留字数 ≤ 预算」的下界。
     historyRounds: 6,
     historyMaxChars: 8000,
+    // 1136：`agent/pre-step` 钩子单处理器同步超时（毫秒）；P95 延迟预算 50ms 的落地默认。
+    preStepTimeoutMs: 50,
   },
   approval: {
     timeoutMs: 300_000,
@@ -214,6 +218,9 @@ export function normalizeAppConfigPatch(value: unknown): AppConfigPatch {
   if (historyRounds !== undefined) agent.historyRounds = historyRounds
   const historyMaxChars = intValue(agentSource.historyMaxChars, 256, 200_000)
   if (historyMaxChars !== undefined) agent.historyMaxChars = historyMaxChars
+  // 1136：pre-step 钩子超时（毫秒，整数 1–10000）；越界/非整数整键丢弃回落默认。
+  const preStepTimeoutMs = intValue(agentSource.preStepTimeoutMs, 1, 10_000)
+  if (preStepTimeoutMs !== undefined) agent.preStepTimeoutMs = preStepTimeoutMs
   if (Object.keys(agent).length > 0) patch.agent = agent
   // 1135：审批等待上限（毫秒，整数 1–86,400,000）；越界/非整数整键丢弃回落默认。
   const approval: Partial<AppApprovalConfig> = {}

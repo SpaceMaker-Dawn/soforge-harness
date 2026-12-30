@@ -368,6 +368,7 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
       // 1114 I-05 装配锁：配置段只在**在场**时解析并透传——缺省不挂历史腿，现网测试装配行为逐字不变；
       // 生产装配（index.ts 带 `agent: appConfig.agent`）漏传时 `harness-plugin-history-leg.test.ts` 变红。
       ...(deps.agent ? { historyLimits: resolveAgentHistoryLimits(deps.agent) } : {}),
+      ...(typeof deps.agent?.preStepTimeoutMs === 'number' ? { preStepTimeoutMs: deps.agent.preStepTimeoutMs } : {}),
       ...(deps.run ? { run: deps.run } : {}),
       ...(deps.presetRoots ? { presetRoots: deps.presetRoots } : {}),
       ...(deps.presetStatePath ? { presetStatePath: deps.presetStatePath } : {}),

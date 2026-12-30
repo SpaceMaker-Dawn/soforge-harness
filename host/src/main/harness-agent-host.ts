@@ -73,6 +73,8 @@ export interface AgentHostDeps {
   historyLimits?: AgentHistoryLimits
   /** 1135：`config` 的 `run` 段（预算两轴）；缺省＝不设预算，行为与旧版逐字一致。 */
   run?: Partial<AppRunConfig>
+  /** 1136：`config` 的 `agent.preStepTimeoutMs`（pre-step 钩子单处理器超时，毫秒）；缺省回落默认 50 */
+  preStepTimeoutMs?: number
   /**
    * Agent Long Task：进度台账端口（缺省时按真库自动构造；测试假库没有会话/工作区方法时自动跳过，
    * 保持既有用例的事件谱逐字不变）。
@@ -920,7 +922,9 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
             gateway,
             registry,
             verifiers: createVerifierLookup(() => ctx.get('termination')),
-            hooks: new AgentHookRegistry(),
+            hooks: new AgentHookRegistry({
+              ...(typeof deps.preStepTimeoutMs === 'number' ? { preStepTimeoutMs: deps.preStepTimeoutMs } : {}),
+            }),
             compaction: createCompactionPort(() => ctx.get('compaction')),
             ...(runBudget ? { budget: runBudget } : {}),
           })

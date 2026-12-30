@@ -49,7 +49,7 @@
 | 目录包与预设 | `ctx.packages`（`UnifiedPackagesService`）统一聚合技能与预设目录包；6 条 `preset:*` 通道 + `PresetPackagesSection` 设置页；信任确认/撤销写 `presets.trust` / `skills.trust` 审计；7 枚 dedicated 预设；8 枚角色 Skill |
 | 长任务 | `runAgentLoop` 唯一步骤循环；`longTask` 四键 `{maxTurns, unitChars, readScope, progressMode:'off'|'unit'}`；`report_unit`（含可选 `conclusion` ≤200 字）；`read_workspace` 白名单双层断言；`exit_plan_mode` 预算预检 fail-closed；台账 `.soforge/long-task/<sha16(sessionId)>/<sha16(runId)>.json`（v1 / 256 KiB / 原子写 / 产物为准）；`foldSessionEvents` → `SessionProjection.longTask`；确认门只在 `before-unit`／`after-unit` |
 | 调度与运行 | `ctx.runs` 账号粒度队列；`RunLimits` 默认 1／3，范围 1–4／0–16，`maxQueuedPerAccount=0` 合法；FIFO 出队；取消与账号切换/退出级联；`agents:run-limits` 只读通道；占用槽 `running`（`awaiting-confirmation` 已随确认门腿退场，出队到首帧 `running` 前有瞬态 `#starting`） |
-| 协议与 IPC | `HARNESS_METHODS` 10；`HARNESS_EVENT_TYPES` 5；`HarnessErrorCode` 闭集只增；`AgentRunStatus` 7 值；`SESSION_EVENT_KINDS` 14；IPC 通道约 112 条（`app:*`／`window:*`／`auth:*`／`comfy:*`／`harness:*`／`llm:*`／`models:*`／`agents:*`／`tool:*`／`engine:*`／`files:*`／`workspace:*`／`session:*`／`data:*`／`skill:*`／`plugins:*`／`confirm:*`／`preset:*`）；MCP 四工具不变，长任务与目录包新能力只走桌面 IPC |
+| 协议与 IPC | `HARNESS_METHODS` 10；`HARNESS_EVENT_TYPES` 5；`HarnessErrorCode` 闭集只增；`AgentRunStatus` 7 值；`SESSION_EVENT_KINDS` 19；IPC 通道约 112 条（`app:*`／`window:*`／`auth:*`／`comfy:*`／`harness:*`／`llm:*`／`models:*`／`agents:*`／`tool:*`／`engine:*`／`files:*`／`workspace:*`／`session:*`／`data:*`／`skill:*`／`plugins:*`／`confirm:*`／`preset:*`）；MCP 四工具不变，长任务与目录包新能力只走桌面 IPC |
 | 存储 | `WorkspaceDb`：`:memory:` SQLite + AES-256-GCM 加密快照；`SCHEMA_VERSION = 8`；10 张表；旧库不逐级迁移、命中即隔离重建；台账不落 DB、不改 schema（`conclusion` 不入台账） |
 | 工作区边界（1128） | ComfyUI 产出只写当前工作区 `outputs/images/<会话段>/`；目标位置按**解析后路径**判定包含性（含符号链接复判）；工作区外禁止新建/覆盖/移动/删除；唯一例外＝用户显式自担风险且经原生对话框指认绝对路径（默认取消的逐次确认，审计只记 `basename` 与路径哈希），删除类不走例外 |
 | 附件与解码（1133） | 编码感知解码 BOM → UTF-8 → GB18030；`AgentRunInput.documents`；`read_document` 分页工具；`TextDecoding/workspace/textDecoding.ts`；`WorkspaceUserMessage` 附件卡 |
@@ -300,7 +300,7 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 - `unit` / `progress` 事件进 `session_events`；`foldSessionEvents` 是纯函数（同一事件序列两次折叠全等、乱序按 `seq` 排序后不变、重放幂等）；`SessionProjection.longTask` 由折叠得出、**不落库**（唯一权威是事件日志）；无事件时为未知态（`known: false`），界面走"本会话未记录"支。
 - 不变量：每张卡自带折叠上界 `derivedFromSeq`（同快照内共享 `watermark`）；单卡 `n/m` 自洽且 `m ≥ n`（`done` 现算，不独立存计数器）；刷新单调不跳位（计划骨架只增不减、终态步骤不回退）。
 - 事件存储上限（`session-projection.ts`）：`SESSION_EVENT_MAX_BYTES = 64 KiB`、`SESSION_EVENT_KIND_MAX_CHARS = 64`、`SESSION_EVENT_MAX_PER_SESSION = 2000`、`SESSION_EVENT_BATCH_MAX = 200`、`SESSION_EVENT_BATCH_MAX_BYTES = 1 MiB`（超限整批拒写，不逐条截断）；`kind` 封闭词表但存储按字符串收，未知 kind 折叠时忽略（枚举只增不改义）；`SESSION_EVENT_TRIM_KINDS` 可裁剪，`turn/user`/`turn/assistant` 永不裁剪。
-- **会话事件 14 种 `SESSION_EVENT_KINDS`**（`packages/harness-domain/src/session-projection.ts`）：`plan/set`、`plan/step`、`plan/mode`、`goal/set`、`todo/write`、`tool/call`、`tool/result`、`system/trim`、`skill/load`、`agent/select`、`turn/user`、`turn/assistant`、`unit`、`progress`。三投影（计划/目标/清单）+ `selection`（首值权威）+ `turns`（"模型可见 ⟺ 已记录"）。
+- **会话事件 19 种 `SESSION_EVENT_KINDS`**（`packages/harness-domain/src/session-projection.ts`）：`plan/set`、`plan/step`、`plan/mode`、`goal/set`、`todo/write`、`tool/call`、`tool/result`、`system/trim`、`skill/load`、`agent/select`、`turn/user`、`turn/assistant`、`unit`、`progress`、`loop/state`、`loop/verify`、`compaction_starting`、`compaction_complete`、`tool/visible`（1136 按阶段工具暴露：仅可见集/阶段变化时写，折叠进 `SessionProjection.toolVisible`）。三投影（计划/目标/清单）+ `selection`（首值权威）+ `turns`（"模型可见 ⟺ 已记录"）+ `longTask` + `loop`/`context` + `toolVisible`。
 
 **台账与续跑**：
 - 路径：`<workspace>/.soforge/long-task/<sha16(sessionId)>/<sha16(runId)>.json`；版本 v1；单文件 ≤256 KiB；**原子写**（临时文件 + rename）；**产物为准**（工作区实际产物优先，台账回填不伪造 `conclusion`）。
@@ -675,7 +675,7 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 | 内置预设置 | `grep -c "^    id: 'agent-" packages/harness-agent/src/identity.ts`（现读 7） |
 | longTask 声明 | `grep -n -A6 "longTask: {" packages/harness-agent/src/identity.ts` |
 | SKILL/AGENT 计数 | `ls packages/harness-skill/skills/`（11）；`ls packages/harness-agent/agents/`（7） |
-| 会话事件种类 | `grep -n -A18 "SESSION_EVENT_KINDS = \[" packages/harness-domain/src/session-projection.ts`（14） |
+| 会话事件种类 | `grep -n -A25 "SESSION_EVENT_KINDS = \[" packages/harness-domain/src/session-projection.ts`（19） |
 | 存储版本与表数 | `grep -n "SCHEMA_VERSION =" host/src/main/workspace-db.ts`（8）；`grep -c "CREATE TABLE IF NOT EXISTS" host/src/main/workspace-db.ts`（10） |
 | 协议方法/事件/错误码 | `sed -n '18,70p' packages/harness-protocol/src/index.ts` |
 | MCP 四工具快照 | `node scripts/contract-snapshot.mjs --check` |

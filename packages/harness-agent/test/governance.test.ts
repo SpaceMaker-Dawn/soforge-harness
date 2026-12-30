@@ -550,7 +550,7 @@ test('熔断：权限拒绝与约束违例即时触发（首败 1/3 即熔断）
   }
 })
 
-test('钩子：闭集四名、注册/撤销/非法参数抛错、pre-step 顺序过滤与抛错降级', async () => {
+test('钩子：闭集四名、注册/撤销/非法参数抛错、pre-step 交集收窄与抛错降级', async () => {
   assert.deepEqual([...AGENT_HOOK_NAMES], [
     'agent/pre-step',
     'tools/result',
@@ -571,22 +571,32 @@ test('钩子：闭集四名、注册/撤销/非法参数抛错、pre-step 顺序
   )
 
   const surface = capabilitySurfaceOf(makePreset())
-  const seenSurfaces: string[][] = []
+  const payloadOf = (patch: Record<string, unknown> = {}) => ({
+    runId: 'run-1',
+    presetId: 'agent-gov',
+    turn: 1,
+    phase: 'executing' as const,
+    capabilitySurface: surface,
+    policySummary: { tools: surface.map((tool) => ({ toolId: tool.id, policy: tool.policy })) },
+    ...patch,
+  })
+  const seenIds: string[][] = []
   const offFilter = hooks.register('agent/pre-step', (payload: any) => {
-    seenSurfaces.push(payload.surface.map((tool: any) => tool.id))
-    return payload.surface.filter((tool: any) => tool.id !== 'image.t2i')
+    seenIds.push(payload.capabilitySurface.map((tool: any) => tool.id))
+    return { visibleTools: ['skill_load', 'enter_plan'] }
   })
   const offNoop = hooks.register('agent/pre-step', (payload: any) => {
-    seenSurfaces.push(payload.surface.map((tool: any) => tool.id))
+    seenIds.push(payload.capabilitySurface.map((tool: any) => tool.id))
     return undefined
   })
   assert.deepEqual(hooks.names(), ['agent/pre-step'])
   assert.equal(hooks.handlersOf('agent/pre-step').length, 2)
-  const filtered = await hooks.runPreStep({ agentRunId: 'r', presetId: 'p', turn: 1, surface })
-  assert.equal(filtered.some((tool) => tool.id === 'image.t2i'), false)
-  assert.equal(filtered.some((tool) => tool.id === 'skill_load'), true)
-  assert.ok(seenSurfaces[0]?.includes('image.t2i'))
-  assert.equal(seenSurfaces[1]?.includes('image.t2i'), false)
+  const filtered = await hooks.runPreStep(payloadOf())
+  assert.deepEqual(filtered.visibleToolIds, ['skill_load', 'enter_plan'])
+  assert.equal(filtered.visibleTools.some((tool) => tool.id === 'image.t2i'), false)
+  assert.equal(filtered.degraded, undefined)
+  assert.ok(seenIds[0]?.includes('image.t2i'))
+  assert.ok(seenIds[1]?.includes('image.t2i'))
   offFilter()
   offNoop()
   offNoop()
@@ -594,20 +604,20 @@ test('钩子：闭集四名、注册/撤销/非法参数抛错、pre-step 顺序
 
   let afterThrowCalled = false
   const degradeHooks = new AgentHookRegistry()
-  degradeHooks.register('agent/pre-step', (payload: any) =>
-    payload.surface.filter((tool: any) => tool.id !== 'image.t2i'))
+  degradeHooks.register('agent/pre-step', () => ({ visibleTools: ['skill_load'] }))
   degradeHooks.register('agent/pre-step', () => {
     throw new Error('pre-step 故障')
   })
   degradeHooks.register('agent/pre-step', () => {
     afterThrowCalled = true
-    return []
+    return { visibleTools: [] }
   })
-  const degraded = await degradeHooks.runPreStep({ agentRunId: 'r', presetId: 'p', turn: 1, surface })
-  assert.deepEqual(degraded.map((tool) => tool.id), surface.map((tool) => tool.id))
+  const degraded = await degradeHooks.runPreStep(payloadOf())
+  assert.equal(degraded.degraded, 'error')
+  assert.deepEqual(degraded.visibleToolIds, surface.map((tool) => tool.id))
   assert.equal(afterThrowCalled, false)
 
-  // 抛错降级后主链继续：模型可正常调用原能力面工具并完成
+  // 抛错降级后主链继续：模型可正常调用原能力面工具并完成，并留下治理审计行
   const fake = makeGateway({
     replies: [JSON.stringify({ calls: [{ tool: 'image.t2i', args: { prompt: 'a' } }] }), '最终交付'],
   })
@@ -619,12 +629,19 @@ test('钩子：闭集四名、注册/撤销/非法参数抛错、pre-step 顺序
   assert.equal(result.status, 'completed')
   assert.equal(fake.toolCalls.length, 1)
   assert.equal(fake.llmCalls(), 2)
+  assert.ok(
+    fake.audits.some(
+      (entry) => entry.action === 'agent.pre-step.degraded'
+        && entry.kind === 'governance'
+        && entry.policyRef === 'pre-step.error',
+    ),
+    '抛错降级应写治理审计行',
+  )
 })
 
 test('钩子：pre-step 过滤后的能力面在循环调用边界生效', async () => {
   const hooks = new AgentHookRegistry()
-  hooks.register('agent/pre-step', (payload: any) =>
-    payload.surface.filter((tool: any) => tool.id !== 'image.t2i'))
+  hooks.register('agent/pre-step', () => ({ visibleTools: ['skill_load', 'enter_plan', 'exit_plan_mode'] }))
   const fake = makeGateway({
     replies: [JSON.stringify({ calls: [{ tool: 'image.t2i', args: { prompt: 'a' } }] })],
   })
