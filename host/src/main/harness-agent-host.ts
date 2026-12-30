@@ -7,11 +7,14 @@ import {
   AgentRegistry,
   PLAN_ENTER_TOOL_ID,
   PLAN_EXIT_TOOL_ID,
+  READ_DOCUMENT_TOOL_ID,
   REPORT_LONG_TASK_UNIT_TOOL_ID,
   PresetPackageProvider,
   RunScheduler,
+  isReadDocumentInput,
   isReportLongTaskUnitInput,
   longTaskBudgetProblem,
+  readDocumentSlice,
   parsePlanMarkdown,
   resolveLongTaskPolicy,
   type AgentGateway,
@@ -540,6 +543,17 @@ export function createAgentGateway(
             images: [],
             content: read.content,
           }),
+        }
+      }
+      // 1133：附件文档分页读取（纯内存切片，不触盘不写盘；token.documents 由 loop 从本次运行输入带入）。
+      if (name === READ_DOCUMENT_TOOL_ID) {
+        if (!isReadDocumentInput(args)) {
+          throw new AgentError('invalid_arguments', 'read_document 需要非空 name 与可选非负整数 offset、正整数 limit（最大 3000）')
+        }
+        const content = readDocumentSlice(token.documents ?? [], args)
+        return {
+          runId: `document:${args.name.trim()}`,
+          wait: async () => ({ status: 'succeeded', images: [], content }),
         }
       }
       // 1114 I-09：章节写盘是模型可见的**副作用**工具，同样只从 `HarnessRuntime` 的管道入口进

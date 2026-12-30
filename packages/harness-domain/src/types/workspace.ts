@@ -170,6 +170,8 @@ export interface WorkspaceReferenceDoc {
   alt: string
   label: string
   note: string
+  /** 1133：引用类型；缺省按 image 解释，file 为文件附件卡（无图源） */
+  kind?: 'image' | 'file'
   /** 图库引用名；存在时优先于内嵌副本 */
   thumbRef?: string
   /** 内嵌缩略图（data URL）；未上传时使用 */

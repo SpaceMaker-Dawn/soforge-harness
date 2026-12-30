@@ -3,7 +3,7 @@ import type {
   AgentLongTaskProgressMode,
   AgentPlanStepSummary,
   AgentPresetDescriptor,
-  AgentRunInput, AgentRunPolicy,
+  AgentRunDocument, AgentRunInput, AgentRunPolicy,
   AgentRunStatus,
   AgentSkillBinding,
   AgentSkillResponsibility,
@@ -474,4 +474,9 @@ export interface AgentToolCallToken {
    * `exit_plan_mode` 播种两处按它收口 `unit`／`progress` 会话事件写入；未声明 `longTask` 的运行不写键。
    */
   longTaskProgressMode?: AgentLongTaskProgressMode
+  /**
+   * 1133：本次运行随消息附带的文档附件（已归一化）。宿主据此响应 `read_document`
+   * 分页读取；不随每轮模型输入发送全文。未带文档的运行不写键。
+   */
+  documents?: readonly AgentRunDocument[]
 }

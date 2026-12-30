@@ -169,7 +169,13 @@ const PAYLOAD_REQUIRED_ERROR = '该预设需要先提供输入内容'
  * 需要输入的预设由 `payloadRequired` 表达（1106 AUTH-2 的既有载体），不再由形态轴表达。
  */
 export function payloadTextOf(input: AgentRunInput): string {
-  return String(input.instruction ?? '').trim() || String(input.chapterText ?? '').trim()
+  const base = String(input.instruction ?? '').trim() || String(input.chapterText ?? '').trim()
+  const documents = Array.isArray(input.documents)
+    ? input.documents.map((doc) => (typeof doc?.text === 'string' ? doc.text : '')).join('\n').trim()
+    : ''
+  if (!documents) return base
+  if (!base) return documents
+  return `${base}\n${documents}`
 }
 
 export function validateInput(input: AgentRunInput, descriptor?: AgentPresetDescriptor): void {

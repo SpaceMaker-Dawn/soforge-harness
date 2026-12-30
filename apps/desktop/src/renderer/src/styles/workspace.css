@@ -1074,6 +1074,15 @@ body.rail-resizing {
   height: 100%;
   object-fit: cover;
 }
+.ws-page .msg-ref-thumb-file {
+  display: grid;
+  place-items: center;
+  color: var(--cyan);
+}
+.ws-page .msg-ref-thumb-file .icon {
+  width: 18px;
+  height: 18px;
+}
 .ws-page .msg-ref-copy {
   display: flex;
   flex-direction: column;
@@ -2320,6 +2329,15 @@ body.rail-resizing {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.ws-page .attach-thumb-doc {
+  display: grid;
+  place-items: center;
+  color: var(--cyan);
+}
+.ws-page .attach-thumb-doc .icon {
+  width: 16px;
+  height: 16px;
 }
 .ws-page .attach-copy {
   display: flex;

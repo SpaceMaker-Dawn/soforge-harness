@@ -44,6 +44,13 @@ import {
   workspaceModes,
 } from '@/workspace/data/config'
 import { isBuiltinSkillId, MAX_EDIT_REFERENCE_IMAGES } from '@/workspace/types'
+import {
+  decodeDocumentBytes,
+  MAX_ATTACHED_DOCUMENTS,
+  MAX_ATTACHED_DOCUMENT_CHARS,
+  MAX_ATTACHED_DOCUMENT_NAME_CHARS,
+  type DecodedTextEncoding,
+} from '@/workspace/textDecoding'
 import type { AiContextUsage } from '@/workspace/contextUsage'
 import type {
   ComfyInvocationMode,
@@ -98,8 +105,10 @@ interface WorkspaceComposerProps {
   seatLocked: boolean
   /** 行为修正批：座位改选只回传可落座名单内的 presetId（两枚哨兵已删） */
   onSeatPick: (value: string) => void
-  /** 1114 D-01：导入章节文本只剩「把正文并进输入框」这一半（形态轴与资料载荷位随轴退场） */
+  /** 1133：导入已改为文档附件卡，本回调保留为受控兼容 prop，不再由导入触发 */
   onChapterImport: (text: string) => void
+  /** 1133：成功挂上文档附件后通知宿主（视图据此失效直通槽，避免附件被直调分支忽略） */
+  onDocumentImport?: () => void
   /** 1097 L1-3 / L1-7：档位芯片的作用域 = 会话 id（本批一律不落盘，档位只活在本机内存；提供即渲染芯片） */
   authTierSessionId?: string | null
   /** 1093 I-06：规划态投影相位（null = 本会话还没有计划事件） */
@@ -116,6 +125,8 @@ interface WorkspaceComposerProps {
     presetId: string
     text: string
     source: AgentSeatSource
+    /** 1133：本轮随消息附带的文档附件（已按编码感知解码的纯文本） */
+    documents?: { name: string; text: string }[]
   }) => void
   /** 1101a I-05：本轮是否处于直通态（「引用」回填后布防）——直通态不套自由提示词、不抢进智能体分支 */
   passThroughArmed?: boolean
@@ -164,6 +175,14 @@ interface AttachedReferenceImage {
   url: string
 }
 
+/** 1133：已解码的文档附件；`text` 不进 textarea，只在发送时随运行提交给智能体 */
+interface AttachedDocument {
+  id: string
+  name: string
+  text: string
+  encoding: DecodedTextEncoding
+}
+
 export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceComposerProps>(
   function WorkspaceComposer(
     {
@@ -185,7 +204,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       seatSource,
       seatLocked,
       onSeatPick,
-      onChapterImport,
+      onDocumentImport,
       planPhase,
       planBusy,
       onTogglePlan,
@@ -220,6 +239,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     )
     const [count, setCount] = useState(modeConfig.defaultCount)
     const [attachFiles, setAttachFiles] = useState<AttachedReferenceImage[]>([])
+    const [attachDocs, setAttachDocs] = useState<AttachedDocument[]>([])
     const isCustom = Boolean(customSkill)
     const isEdit = mode === 'edit'
     const isArchive = mode === 'archive'
@@ -314,7 +334,9 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
      * 以 `presetId + 输入` 作请求键，旧请求清理后不可回写，避免切换预设或连续输入时旧结果覆盖新结果。
      */
     const budgetPresetId = runsAgent && activeAgent ? activeAgent.presetId : null
-    const budgetKey = budgetPresetId ? `${budgetPresetId}\u0000${value}` : null
+    // 1133：文档附件正文参与预算估算，签名（名字＋字数）进请求键让附件增删也重算一次。
+    const documentsKey = attachDocs.map((doc) => `${doc.name}${doc.text.length}`).join('\u0001')
+    const budgetKey = budgetPresetId ? `${budgetPresetId}\u0000${value}\u0000${documentsKey}` : null
     useEffect(() => {
       if (!budgetKey || !budgetPresetId) {
         setBudgetHint(null)
@@ -322,7 +344,11 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       }
       let alive = true
       const timer = window.setTimeout(() => {
-        void estimateAgentBudget(budgetPresetId, { instruction: value })
+        const documents = attachDocsRef.current.map(({ name, text }) => ({ name, text }))
+        void estimateAgentBudget(budgetPresetId, {
+          instruction: value,
+          ...(documents.length > 0 ? { documents } : {}),
+        })
           .then((estimate) => {
             if (!alive) return
             if (estimate === null) setBudgetHint(null)
@@ -336,6 +362,8 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
         alive = false
         window.clearTimeout(timer)
       }
+      // documentsKey 是文档附件的签名，随 budgetKey 一并触发重算；正文从 ref 现读避免把整篇带进依赖。
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [budgetKey, budgetPresetId, value])
 
     // 目录就绪后，会话记忆恢复出的智能体可能早于目录加载：补一次拉取，避免芯片显示为空
@@ -476,20 +504,37 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     }
 
     /**
-     * 1094 Q-05=A → 帧 19 ②：导入把正文并进输入框（1114 D-01 起不再落任何会话态）。
-     * 文件在渲染层本地读（`File.text()`），不新开 IPC。
+     * 1133：导入的文本文件不再灌进输入框，而是按编码感知（BOM → 严格 UTF-8 → 严格 GB18030）
+     * 解码成文档附件，在附件区像图片一样显示文件卡；正文只在发送时随 `agents:run` 的
+     * `documents` 提交给智能体，用户输入框只保留用户自己写下的关键指令。
      */
     async function onChapterFile(event: ChangeEvent<HTMLInputElement>) {
       const file = event.target.files?.[0]
       event.target.value = ''
       if (!file) return
+      if (attachDocsRef.current.length >= MAX_ATTACHED_DOCUMENTS) {
+        showToast(t('composer.toasts.maxDocuments', { max: MAX_ATTACHED_DOCUMENTS }))
+        return
+      }
       try {
-        const text = (await file.text()).trim()
-        if (!text) {
+        const decoded = decodeDocumentBytes(await file.arrayBuffer())
+        if (!decoded) {
           showToast(t('toasts.filePickFailed'))
           return
         }
-        onChapterImport(text)
+        const trimmedName = file.name.trim().slice(0, MAX_ATTACHED_DOCUMENT_NAME_CHARS)
+        const name = trimmedName || `DOCUMENT ${attachDocsRef.current.length + 1}`
+        const text = decoded.text.length > MAX_ATTACHED_DOCUMENT_CHARS
+          ? decoded.text.slice(0, MAX_ATTACHED_DOCUMENT_CHARS)
+          : decoded.text
+        const doc: AttachedDocument = {
+          id: `doc-${++docSeq.current}`,
+          name,
+          text,
+          encoding: decoded.encoding,
+        }
+        commitDocs([...attachDocsRef.current, doc])
+        onDocumentImport?.()
         showToast(t('composer.addMenu.chapterDone', { name: file.name }))
       } catch {
         showToast(t('toasts.filePickFailed'))
@@ -501,6 +546,8 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
     const seatShellRef = useRef<HTMLSpanElement | null>(null)
     const shakeTimer = useRef(0)
     const attachFilesRef = useRef<AttachedReferenceImage[]>([])
+    const attachDocsRef = useRef<AttachedDocument[]>([])
+    const docSeq = useRef(0)
 
     /**
      * 1076b：这枚控件从「只读展示当前生效模型」改成「读可选池 + 写本会话选择」。
@@ -697,9 +744,19 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       setAttachFiles(next)
     }
 
+    function commitDocs(next: AttachedDocument[]) {
+      attachDocsRef.current = next
+      setAttachDocs(next)
+    }
+
+    function clearDocs() {
+      commitDocs([])
+    }
+
     function clearAttach() {
       for (const item of attachFilesRef.current) URL.revokeObjectURL(item.url)
       commitAttachments([])
+      clearDocs()
     }
 
     function removeAttach(index: number) {
@@ -709,11 +766,17 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       commitAttachments(current.filter((_, itemIndex) => itemIndex !== index))
     }
 
+    function removeDoc(index: number) {
+      commitDocs(attachDocsRef.current.filter((_, itemIndex) => itemIndex !== index))
+    }
+
     useEffect(() => {
       const config = workspaceModes.find((item) => item.id === mode) ?? workspaceModes[0]!
       setCount(config.defaultCount)
       if (!(mode === 'edit' || Boolean(customSkill?.analysis.imageInputId))) clearAttach()
       else if (mode !== 'edit' && attachFilesRef.current.length > 1) clearAttach()
+      // 1133：切换生成模式不沿用上一模式的文档附件，避免误发到不相关的轮次。
+      clearDocs()
       requestAnimationFrame(autoGrow)
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [mode])
@@ -847,8 +910,9 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
       // 1101a I-05：草稿整句指令与直通态都不进智能体分支——前者交给草稿卡分流，后者走直通发送。
       if (runsAgent && activeAgent && !draftCommand && !passThroughArmed) {
         const agentText = value.trim()
-        // 1106 AUTH-2：描述符 `payloadRequired === true` 并入既有空值判据；非范围智能体的既有空文本拦截不放松
-        if (!agentText || (activeAgent.payloadRequired === true && !agentText)) {
+        const documents = attachDocsRef.current.map(({ name, text }) => ({ name, text }))
+        // 1106 AUTH-2：描述符 `payloadRequired === true` 并入既有空值判据；1133：带文档附件时允许只发文档。
+        if ((!agentText && documents.length === 0) || (activeAgent.payloadRequired === true && !agentText && documents.length === 0)) {
           shakeComposer()
           // 1114 D-01：无形态可取，空值提示恒用指令位文案（预设覆盖随轴退场）
           showToast(t('agents.error.needInstruction'))
@@ -861,6 +925,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
           text: agentText,
           // Q-08：来源随本轮记账（徽章面已随两腿退场，本值只剩会话记忆行读得出）
           source: seat.source,
+          ...(documents.length > 0 ? { documents } : {}),
         })
         return
       }
@@ -994,7 +1059,7 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
             onDrop(event)
           }}
         >
-          {attachFiles.length > 0 && (
+          {(attachFiles.length > 0 || attachDocs.length > 0) && (
             <div className="attach-list">
               {attachFiles.map((item, index) => (
                 <div className="attach-row" key={item.url}>
@@ -1010,6 +1075,29 @@ export const WorkspaceComposer = forwardRef<WorkspaceComposerHandle, WorkspaceCo
                     type="button"
                     aria-label={t('composer.removeReference')}
                     onClick={() => removeAttach(index)}
+                  >
+                    <svg className="icon" aria-hidden="true">
+                      <use href="#i-close" />
+                    </svg>
+                  </button>
+                </div>
+              ))}
+              {attachDocs.map((doc, index) => (
+                <div className="attach-row" key={doc.id} data-testid="attach-document-row">
+                  <span className="attach-thumb attach-thumb-doc" aria-hidden="true">
+                    <svg className="icon">
+                      <use href="#i-file" />
+                    </svg>
+                  </span>
+                  <span className="attach-copy">
+                    <b>{`DOCUMENT ${index + 1}`}</b>
+                    <small>{doc.name}</small>
+                  </span>
+                  <button
+                    className="attach-remove"
+                    type="button"
+                    aria-label={t('composer.removeDocument')}
+                    onClick={() => removeDoc(index)}
                   >
                     <svg className="icon" aria-hidden="true">
                       <use href="#i-close" />

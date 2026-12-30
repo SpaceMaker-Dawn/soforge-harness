@@ -100,6 +100,23 @@ export {
   type ReportLongTaskUnitInput,
 } from './tools/long-task-tools.ts'
 export {
+  RUN_DOCUMENTS_MAX_COUNT,
+  RUN_DOCUMENT_MAX_CHARS,
+  RUN_DOCUMENT_NAME_MAX_CHARS,
+  documentsManifestOf,
+  normalizeRunDocuments,
+  type RunDocumentManifestEntry,
+} from './documents.ts'
+export {
+  READ_DOCUMENT_DEFAULT_LIMIT,
+  READ_DOCUMENT_MAX_LIMIT,
+  READ_DOCUMENT_TOOL,
+  READ_DOCUMENT_TOOL_ID,
+  isReadDocumentInput,
+  readDocumentSlice,
+  type ReadDocumentRequest,
+} from './tools/document-tools.ts'
+export {
   createVisualPreset,
   type FieldSpec,
   type VisualPresetSpec,

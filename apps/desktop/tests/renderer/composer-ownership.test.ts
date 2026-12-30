@@ -137,7 +137,8 @@ describe('1106 AUTH-2：提交前读描述符 payloadRequired（同源字段、�
     const composer = sourceOf('WorkspaceComposer.tsx')
     // 智能体分支：描述符字段读取与既有空文本拦截（shakeComposer + toast）并列保留
     expect(composer).toContain('activeAgent.payloadRequired === true')
-    expect(composer).toMatch(/if \(!agentText \|\| \(activeAgent\.payloadRequired === true && !agentText\)\)/)
+    // 1133：带文档附件时允许只发文档，payloadRequired 仍只在无文字且无文档时拦住
+    expect(composer).toContain('if ((!agentText && documents.length === 0) || (activeAgent.payloadRequired === true && !agentText && documents.length === 0))')
     expect(composer).toContain('shakeComposer()')
     /**
      * 1114 D-01 改判：原判词
@@ -151,7 +152,8 @@ describe('1106 AUTH-2：提交前读描述符 payloadRequired（同源字段、�
 
     const view = sourceOf('WorkspaceView.tsx')
     expect(view).toContain('descriptor.payloadRequired === true')
-    expect(view).toMatch(/if \(!input \|\| \(descriptor\.payloadRequired === true && !input\)\) return/)
+    // 1133：带文档附件时允许只发文档，payloadRequired 仍只在无文字且无文档时直接返回
+    expect(view).toContain('if ((!input && attachedDocuments.length === 0) || (descriptor.payloadRequired === true && !input && attachedDocuments.length === 0)) return')
     // 既有空文本直接返回仍在（不放松非范围智能体的空文本拦截）
     expect(view).toContain('const input = text.trim()')
   })

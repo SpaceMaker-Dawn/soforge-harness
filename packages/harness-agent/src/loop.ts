@@ -7,7 +7,7 @@ import {
   ToolRegistry,
   type ToolDefinition,
 } from '@soforge/harness-tool'
-import type { AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
+import type { AgentRunDocument, AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
 import {
   DEFAULT_LONG_TASK_MAX_TURNS,
   longTaskRulesOf,
@@ -17,6 +17,8 @@ import {
 import { PLAN_EXIT_TOOL_ID, PLAN_TOOLS } from './tools/plan-tools.ts'
 import { REPORT_LONG_TASK_UNIT_TOOL, REPORT_LONG_TASK_UNIT_TOOL_ID } from './tools/long-task-tools.ts'
 import { classifyLongTaskGate } from './long-task-gates.ts'
+import { documentsManifestOf, normalizeRunDocuments } from './documents.ts'
+import { READ_DOCUMENT_TOOL } from './tools/document-tools.ts'
 import {
   AgentError,
   PLACEHOLDER_PATTERN,
@@ -144,10 +146,12 @@ export function parseAgentReply(text: string): ParsedAgentReply {
  * 1117 I-03／I-02：原 1098 I-07 在此按「可调集非空」并入的点名调起工具已整件退场，描述符侧的声明位
  * 也已随 I-02 删除——调用边界收成单层，「调起他人」在能力面里既无入口也无字段可表达。
  */
-export function capabilitySurfaceOf(preset: AgentPreset): ToolDefinition[] {
+export function capabilitySurfaceOf(preset: AgentPreset, documents?: readonly AgentRunDocument[]): ToolDefinition[] {
   const registry = new ToolRegistry([...IMAGE_TOOLS, SKILL_LOAD_TOOL, WORKSPACE_READ_TOOL, WORKSPACE_WRITE_TOOL])
   const whitelist = preset.descriptor.toolWhitelist ?? []
   const tools = [SKILL_LOAD_TOOL, ...PLAN_TOOLS]
+  // 1133：只有本轮确实带文档附件时才暴露分页读取工具（无文档保持旧能力面不变）。
+  if (documents !== undefined && documents.length > 0) tools.push(READ_DOCUMENT_TOOL)
   // Agent Long Task：声明了 longTask 的预设才暴露交付单元回报工具（未声明不暴露，保持旧面闭集）。
   if (preset.descriptor.longTask !== undefined) tools.push(REPORT_LONG_TASK_UNIT_TOOL)
   // 读工具只在预设声明了非空 readScope 时暴露（缺省不可读＝fail closed）；
@@ -168,15 +172,16 @@ export function suggestedCallsOf(preset: AgentPreset): AgentSuggestedCall[] {
 export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const { gateway, preset, input, agentRunId, signal } = options
   const longTask = resolveLongTaskPolicy(preset.descriptor.longTask)
-  const surface = capabilitySurfaceOf(preset)
+  const documents = normalizeRunDocuments(input.documents)
+  const surface = capabilitySurfaceOf(preset, documents)
   const allowed = new Set(surface.map((tool) => tool.id))
   const suggested = suggestedCallsOf(preset)
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
-    { role: 'system', content: systemPromptOf(preset, input, surface, suggested, longTask) },
+    { role: 'system', content: systemPromptOf(preset, input, surface, suggested, longTask, documents) },
     // 1114 I-05：历史前缀排在本次运行输入之前——上一轮的问与答先可见，模型才接得住「追问链」
     //（实施方案 §3.3：这条链不新增控制流，成立完全依赖历史注入）。
     ...(options.history ?? []),
-    { role: 'user', content: `运行输入：\n${JSON.stringify(inputSummaryOf(input), null, 2)}` },
+    { role: 'user', content: `运行输入：\n${JSON.stringify(inputSummaryOf(input, documents), null, 2)}` },
   ]
   let totalCalls = 0
   let brokenRecoveries = 0
@@ -315,6 +320,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
             ...(longTask.readScope.length > 0 ? { readScope: longTask.readScope } : {}),
             // Agent Long Task：本运行按预设声明启用了长任务单元跟踪（宿主据此落 unit/progress 事件）。
             ...(preset.descriptor.longTask !== undefined ? { unitTracking: true } : {}),
+            ...(documents.length > 0 ? { documents } : {}),
             // Agent Long Task：解析后的预算/单元体量随 token 交宿主做计划提交前的预算预检（不落盘不审计）；
             // 1131 R-05 同批带上解析后的进度档位——宿主在 `unit`／`progress` 写入边界按它收口。
             ...(preset.descriptor.longTask !== undefined
@@ -423,6 +429,7 @@ function systemPromptOf(
   surface: readonly ToolDefinition[],
   suggested: readonly AgentSuggestedCall[],
   longTask: ResolvedAgentLongTask,
+  documents: readonly AgentRunDocument[] = [],
 ): string {
   const catalog = surface.map((tool) => ({
     id: tool.id,
@@ -449,7 +456,7 @@ function systemPromptOf(
 - 参考图编辑可传 reference/references，元素形如 {"runId":"<之前结果>","index":0}；系统会把它们取成图片。
 - 工具结果会下一轮回传给你；不要编造工具结果。
 - skill_load 可按名称装载技能正文，用来了解工作方式。
-${history}
+${documents.length > 0 ? `- 本轮附带 ${documents.length} 份文档附件（清单见运行输入里的 documents；正文未直接给出）：只能用 read_document 按名称与 offset 分页读取，读完相关单元再下结论，不得臆造未读内容。\n` : ''}${history}
 ${answerFormatRules(surface.some((tool) => tool.id === WORKSPACE_WRITE_TOOL.id))}
 
 ${longTaskRulesOf(longTask, { unitReporting: surface.some((tool) => tool.id === REPORT_LONG_TASK_UNIT_TOOL_ID) })}
@@ -579,7 +586,7 @@ function parseObjectReply(text: string): Record<string, unknown> | null {
   return null
 }
 
-function inputSummaryOf(input: AgentRunInput): Record<string, unknown> {
+function inputSummaryOf(input: AgentRunInput, documents: readonly AgentRunDocument[] = []): Record<string, unknown> {
   return {
     chapterText: input.chapterText,
     instruction: input.instruction,
@@ -587,6 +594,7 @@ function inputSummaryOf(input: AgentRunInput): Record<string, unknown> {
     promptPresetText: input.promptPresetText,
     promptPresetNegative: input.promptPresetNegative,
     promptPresetIds: input.promptPresetIds,
+    ...(documents.length > 0 ? { documents: documentsManifestOf(documents) } : {}),
   }
 }
 

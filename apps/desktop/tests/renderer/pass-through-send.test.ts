@@ -595,11 +595,11 @@ describe('1101a AC-07：直通槽五类失效', () => {
   /**
    * 1114 D-01：原「切形态：「+」菜单切换会话态即失效直通槽与 chip」（取数是
    * `menu.querySelectorAll('[data-composer-mode]')` 行集 + 挑一枚 `aria-current !== 'true'` 点下去）随形态轴
-   * 退场——注册表与那些行都不再渲染，没有可点的第二档。同一条「本轮正文被换掉即作废直通槽」的判定
-   * 改由仍在场的「导入章节文本」触发：`WorkspaceView.tsx` 的 `importChapter` 与 `selectAgent` 共用
-   * `invalidatePassThrough` 这枚失效点，菜单项与隐藏 file input 都是真渲染层代码，不经替身。
+   * 退场——注册表与那些行都不再渲染，没有可点的第二档。
+   * 1133：导入章节改为挂文档附件、不再覆写正文；成功挂上即失效直通槽（`onDocumentImport` → `invalidatePassThrough`），
+   * 避免文档附件在直通直调分支被静默忽略。菜单项与隐藏 file input 都是真渲染层代码，不经替身。
    */
-  test('导入章节文本：正文被替换即失效直通槽与 chip', async () => {
+  test('导入章节文本：挂上文档附件即失效直通槽与 chip（不覆写正文）', async () => {
     const { box } = await submitAndQuote('灯火通明的夜市')
     const sessionId = readLastSession(USER_ID)!
     expect(passThroughArmed(sessionId)).toBe(true)
@@ -612,15 +612,17 @@ describe('1101a AC-07：直通槽五类失效', () => {
     expect(row, '「+」菜单里没有导入章节项').toBeTruthy()
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     expect(input, '导入章节项后面没有隐藏的文件位').toBeTruthy()
+    const before = box.value
     const chapter = '第一章 暮色下的废弃工厂'
-    const file = new File([chapter], 'chapter.txt', { type: 'text/plain' })
-    // jsdom 25 没有 `File.prototype.text`（Chromium 宿主有），只补这一枚宿主能力，读取仍是组件自己发起的
-    Object.defineProperty(file, 'text', { value: async () => chapter, configurable: true })
+    const bytes = new TextEncoder().encode(chapter)
+    const file = new File([bytes], 'chapter.txt', { type: 'text/plain' })
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer.slice(0), configurable: true })
     Object.defineProperty(input, 'files', { value: [file], configurable: true })
     await act(async () => {
       fireEvent.change(input)
     })
-    await waitFor(() => expect(box.value).toBe(chapter))
+    await waitFor(() => expect(document.querySelector('[data-testid="attach-document-row"]')).toBeTruthy())
+    expect(box.value).toBe(before)
     await waitFor(() => expect(passThroughArmed(sessionId)).toBe(false))
     await waitFor(() => expect(document.querySelector('[data-testid="pass-through-chip"]')).toBeNull())
   })

@@ -523,6 +523,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       presetId: string,
       text: string,
       source: AgentSeatSource = 'manual',
+      documents?: { name: string; text: string }[],
     ): Promise<void> {
       if (!authStore.get().session) {
         onLoginRequired()
@@ -552,8 +553,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         return
       }
       const input = text.trim()
-      // 1106 AUTH-2：描述符 `payloadRequired === true` 并入既有空值判据；既有空文本拦截不放松
-      if (!input || (descriptor.payloadRequired === true && !input)) return
+      const attachedDocuments = (documents ?? []).filter((doc) => doc.name.trim() && doc.text.trim())
+      // 1106 AUTH-2：描述符 `payloadRequired === true` 并入既有空值判据；1133：带文档附件时允许只发文档
+      if ((!input && attachedDocuments.length === 0) || (descriptor.payloadRequired === true && !input && attachedDocuments.length === 0)) return
       const resolved = resolvePromptPresets(input, loadPromptPresets(userIdRef.current))
       const presetInput = resolved.prompt
         ? {
@@ -562,7 +564,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             promptPresetIds: resolved.presetIds,
           }
         : {}
-      const session = ensureActiveSession({ mode: modeRef.current, prompt: input }, workspace.id)
+      const session = ensureActiveSession({ mode: modeRef.current, prompt: input || attachedDocuments[0]?.name || '' }, workspace.id)
       // 1096 第 3 轮 N3-03（P2）：守卫窗口起点前移到**首个 await 之前**。旧写法把 `await queueSave(session.id)` 与本句同行，
       // 让出时在途标记还没置位，同一 tick 的第二次 Enter 因此穿过守卫（实测 `msg-user`=2 / `agent-card`=2，两条都进了队列）。
       if (agentRunStartingRef.current === session.id) { showToast(t('composer.toasts.running')); return }
@@ -576,6 +578,9 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
           // 1114 D-01：形态轴退场后提交载荷恒只有一枚落点（`instruction`），按表取字段的映射随之删除
           ...composerRunPayload(input),
           ...presetInput,
+          ...(attachedDocuments.length > 0
+            ? { documents: attachedDocuments.map(({ name, text: body }) => ({ name, text: body })) }
+            : {}),
         })
       } catch (cause) {
         setAgentRunStarting(null); setActiveAgentId(seatPrev[0]); setSeatSource(seatPrev[1]) // V4-02：运行没成，本轮座位投影一并退回提交前的值，不留假归属
@@ -591,7 +596,21 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
       const thread = sessionMessagesRef.current.get(session.id) ?? messagesRef.current
       const time = timeLabel()
       // I-06：会话锁由 `agent/select` 事件承载（宿主侧），用户消息不再内嵌锁定字段
-      thread.push({ kind: 'user', id: createId(), text: input, time })
+      // 1133：文档附件以文件卡形式挂进用户消息气泡（不渲染图片缩略图），正文仍只在运行输入里
+      const documentReferences: WorkspaceReference[] = attachedDocuments.map((doc, index) => ({
+        kind: 'file',
+        src: '',
+        alt: t('workspace.reference.alt'),
+        label: `DOCUMENT ${index + 1}`,
+        note: doc.name,
+      }))
+      thread.push({
+        kind: 'user',
+        id: createId(),
+        text: input,
+        time,
+        ...(documentReferences.length > 0 ? { references: documentReferences } : {}),
+      })
       thread.push(
         beginAgentMessage(
           {
@@ -1088,6 +1107,16 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
         if (doc.kind === 'user') {
           const references: WorkspaceReference[] = []
           for (const reference of referenceDocsOfMessage(doc)) {
+            if (reference.kind === 'file') {
+              references.push({
+                kind: 'file',
+                src: '',
+                alt: reference.alt,
+                label: reference.label,
+                note: reference.note,
+              })
+              continue
+            }
             const thumbUrl = reference.thumbUrl ? remoteMediaUrl(reference.thumbUrl) : ''
             const src =
               thumbUrl ||
@@ -1098,6 +1127,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
               alt: reference.alt,
               label: reference.label,
               note: reference.note,
+              ...(reference.kind ? { kind: reference.kind } : {}),
               ...(reference.thumbRef ? { thumbRef: reference.thumbRef } : {}),
               ...(reference.thumbDataUrl ? { thumbDataUrl: reference.thumbDataUrl } : {}),
               ...(reference.thumbUrl ? { thumbUrl: reference.thumbUrl } : {}),
@@ -1850,6 +1880,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             label: source.label,
             note: source.note,
           }
+          if (source.kind) reference.kind = source.kind
           if (source.thumbRef) reference.thumbRef = source.thumbRef
           if (source.thumbDataUrl) reference.thumbDataUrl = source.thumbDataUrl
           if (source.thumbUrl) reference.thumbUrl = source.thumbUrl
@@ -1859,6 +1890,7 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             alt: source.alt,
             label: source.label,
             note: source.note,
+            ...(source.kind ? { kind: source.kind } : {}),
             ...(source.thumbRef ? { thumbRef: source.thumbRef } : {}),
             ...(source.thumbDataUrl ? { thumbDataUrl: source.thumbDataUrl } : {}),
             ...(source.thumbUrl ? { thumbUrl: source.thumbUrl } : {}),
@@ -3772,13 +3804,14 @@ export const WorkspaceView = forwardRef<WorkspaceViewHandle, WorkspaceViewProps>
             seatLocked={seatLocked}
             onSeatPick={pickSeat}
             onChapterImport={importChapter}
+            onDocumentImport={() => invalidatePassThrough(activeSessionIdRef.current ?? '')}
             organizePrompt={organizePrompt}
             onOrganizePromptChange={toggleOrganizePrompt}
             onRunAgent={(input) => {
               // Q-08：本轮来源随运行一起记账（行为修正批起座位来源徽章退场，本值只进会话记忆行）
               setSeatSource(input.source)
               // 1131 R-06：原「free-create + 关整理 → 落规则草稿卡」的分叉随链退场，入口塌缩为一条
-              void startAgentFromComposer(input.presetId, input.text, input.source)
+              void startAgentFromComposer(input.presetId, input.text, input.source, input.documents)
             }}
             onCancel={cancelGeneration}
             onOpenFolder={() => void openActiveWorkspaceFolder()}

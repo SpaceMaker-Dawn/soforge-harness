@@ -351,6 +351,12 @@ export interface AgentPresetRoutingKeywords {
   readonly context: readonly string[]
 }
 
+/** 1133：随一次运行提交的文档附件（纯文本；由渲染层编码感知解码后传入）。 */
+export interface AgentRunDocument {
+  name: string
+  text: string
+}
+
 export interface AgentRunInput {
   sessionId?: string // 1093 I-02 只增：会话归属（只进桌面 IPC 面，不进 MCP 工具快照）
   /**
@@ -360,6 +366,8 @@ export interface AgentRunInput {
   chapterText?: string
   /** 用户的会话文本位——形态轴退场后这是唯一写入位（载荷判定见 `payloadRequired`） */
   instruction?: string
+  /** 1133 只增：随本轮发送的文档附件；模型经 `read_document` 分页读取全文 */
+  documents?: AgentRunDocument[]
   /**
    * 1090 历史字段（N-08）：极简档唯一生成步的出图工具身份（`image.t2i` / `image.edit`）。
    * 1093 I-06 档位轴取消后极简档不再存在，字段保留为历史书写面（旧调用方仍可携带，执行面零消费）。

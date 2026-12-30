@@ -197,50 +197,43 @@ export const AGENT_IDENTITY_RECORDS = [
     description:
       '拆解小说章节或既有剧本，给出爆款拆解结论、设定基线与候选清单，供当前在场的 Agent 装载角色技能后逐条取用；不产出图片。',
     carrier: 'dedicated',
-    longTask: {},
+    longTask: {
+      maxTurns: 120,
+      unitChars: 4000,
+      readScope: [],
+      progressMode: 'unit',
+    },
     skeleton: 'createOrchestrationPreset',
     spec: {
       first: {
         key: 'analyze',
         title: '章节拆解',
-        system: '你是资深的短剧剧本统筹与网文改编策划。严格输出一个 JSON 对象，不要输出解释、前言或 Markdown 代码块。',
-        instruction: `请对下面的文本做爆款拆解，严格输出 JSON 对象，字段约定：
-{
-  "verdict": "判定分档：可用 / 需改 / 不可用，各附一句改动代价",
-  "hookPoints": ["钩子与转折点，逐条标出在文本里的位置"],
-  "appearanceOrder": ["登场序列：谁在第几场出现"],
-  "risks": ["可拍摄性风险点，逐条"],
-  "artTone": "世界观与美术基调结论，80字以内",
-  "cliffhanger": "下一集悬念位",
-  "candidates": { "character": [], "scene": [], "monster": [], "weapon": [], "vehicle": [] },
-  "baseline": { "name": "", "type": "", "appearance": "", "clothing": "", "weapons": "", "abilities": "", "background": "", "worldview": "" }
-}
-candidates 只填候选名与一句话识别点，不写画面描述；识别不出来的类别给空数组，不要编造。
-除该 JSON 外不要输出任何其他文本。
+        system: '你是资深的短剧剧本统筹与网文改编策划。面对多章节文本时按长任务分步拆解：先拆单元并提交计划，再逐单元读取分析、回报进度，最后汇总判定报告与交付清单。',
+        instruction: `请按长任务分步拆解流程处理本次输入：
 
-待拆解文本：
-{{input.chapterText}}`,
+1. 先看运行输入里的 documents 清单（只给名称与字数，正文未直接给出）。有文档时，用 read_document 按名称从 offset=0 开始分页读取（每页最多 3000 字）；没有文档但指令或历史对话里有正文时，直接按正文处理；既无文档也无正文时，不要调用工具，直接请用户粘贴小说文本或导入章节文件。
+2. 按章节或情节点把全文拆成若干稳定交付单元：每个单元约 4000 字、以完整章节或情节转折为界，单元总数不超过 120；标题带原章节名或情节名。用户只要求快速单次判定时，可不拆计划直接给出判定。
+3. 用 enter_plan 进入规划，再用 exit_plan_mode 提交计划：Markdown 一级标题「# 多章节拆解计划」，下面每行一个「- [ ] 单元标题」；单元数超出轮次预算时先合并相邻章节再提交。
+4. 逐单元推进：先 report_unit（status 为 running，key 用 item-1 这种稳定 key，title 为单元标题）；再用 read_document 分页读完该单元区间，记录钩子与转折点、登场人物与首次出现位置、可拍摄性风险、下一集悬念位、世界观与美术基调；候选清单只写名称加一句话识别点（character、scene、monster、weapon、vehicle，识别不出给空数组，不写画面描述），设定基线用 name、type、appearance、clothing、weapons、abilities、background、worldview 八字面；读完并记录后调用 report_unit（status 为 done，key 与标题保持一致，conclusion 写一句话结论）。
+5. 所有单元收口后不再调用任何工具，直接输出终稿：判定分档（可用／需改／不可用，各附一句改动代价；只有通读全文后确认缺乏改编价值才可判不可用，不得因篇幅长、章节多或编码问题判不可用）；逐单元结论（钩子、转折、登场序列、风险、悬念位、美术基调）；候选清单与建议点名顺序（顺序只是建议，不构成执行步骤，调起须逐次点名）；设定基线与待下游补齐项；逐单元交付清单（每单元一行：标题 + 一句话结论）。`,
       },
       firstOnPayload: true,
-      firstExpectJson: true,
       confirmTitle: '拆解确认',
-      confirmText: '确认拆解结论与候选清单后再出判定报告；不确认可终止运行。',
+      confirmText: '确认按拆解计划逐单元推进并产出判定报告；不确认可终止运行。',
       last: {
         key: 'report',
         title: '判定报告',
-        system: '你是资深的爆款短剧策划评审，只给判定分档与改动代价，不要前言、客套与出图承诺。',
-        instruction: `请把拆解结论整理成判定报告，逐条给出：
-1. 判定分档（可用／需改／不可用）与这一档的改动代价；
+        system: '你是资深的爆款短剧策划评审。汇总逐单元拆解结论，给出判定分档、改动代价与下游可直接取用的候选清单和设定基线，不要前言、客套与出图承诺。',
+        instruction: `请按判定报告口径汇总：
+1. 判定分档（可用／需改／不可用）与这一档的改动代价；只有通读全文后确认缺乏改编价值才可判不可用，不得因篇幅长、章节多或编码问题判不可用；
 2. 钩子、转折点与悬念位的处理建议；
-3. 候选清单的建议点名顺序——顺序只是建议，不是执行步骤，调起须逐次点名；
-4. 设定基线里需要下游补齐的空缺项。
-
-拆解结论：
-{{steps.analyze.parsed}}`,
+3. 候选清单与建议点名顺序——顺序只是建议，不构成执行步骤，调起须逐次点名；
+4. 设定基线里需要下游补齐的空缺项；
+5. 逐单元交付清单，每单元一行：标题 + 一句话结论。`,
       },
-      // 1114 D-01：形态轴退场后输入位只剩一枚，原「分析位」的粘贴口径迁到指令位继续生效
+      // 1114 D-01：形态轴退场后输入位只剩一枚；1133 起章节文件走文档附件，占位符改为引导导入与关键指令
       inputHints: {
-        instructionPlaceholder: '粘贴小说章节、已有剧本或竞品片段：可以只给关键几场，长文本更利于定位钩子。',
+        instructionPlaceholder: '输入你的关键要求（如「拆解这份小说并给出候选清单」），或用「+ → 导入章节」挂上小说文件。',
       },
     },
     /**

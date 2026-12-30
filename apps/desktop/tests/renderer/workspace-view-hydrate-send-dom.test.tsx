@@ -722,10 +722,10 @@ test('N3-02：挂载到位后整棵 DOM 里查不到本机绝对路径', async (
 })
 
 /**
- * 1096 第 3 轮 N3-05（P2）：导入章节会覆写框里草稿，但**覆盖前后都必须可感知**——
- * 覆盖前菜单项说明写明「替换框里内容」，覆盖后再播一次结果。默默盖（改前只有替换、没有告知）即红。
+ * 1133 R-01：导入章节改为文档附件卡，不再覆写框里草稿——菜单提示要说明不改输入框内容，
+ * 导入后草稿原样保留、附件区出现文件卡，并有已附加播报。
  */
-test('N3-05：草稿在场时导入章节——覆盖前菜单已明告、覆盖后有播报', async () => {
+test('N3-05：草稿在场时导入章节——不覆盖草稿、挂上文件卡并播报', async () => {
   mountView()
   const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement
   await userEvent.type(box, '还没发的草稿')
@@ -735,18 +735,22 @@ test('N3-05：草稿在场时导入章节——覆盖前菜单已明告、覆盖
     (el.textContent ?? '').includes('导入章节'),
   )
   expect(row, '「+」菜单里没有导入章节项').toBeTruthy()
-  expect(row.textContent).toContain('替换')
+  expect(row.textContent).toContain('不改输入框内容')
   const input = document.querySelector('input[type="file"]') as HTMLInputElement
   const text = '第一章 暮色下的废弃工厂'
+  const bytes = new TextEncoder().encode(text)
   const file = new File([text], 'chapter.txt', { type: 'text/plain' })
-  // jsdom 25 没有 `File.prototype.text`（Chromium 宿主有），只补这一枚宿主能力，读取仍是组件自己发起的
-  Object.defineProperty(file, 'text', { value: async () => text, configurable: true })
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer.slice(0), configurable: true })
   Object.defineProperty(input, 'files', { value: [file], configurable: true })
   await act(async () => {
     fireEvent.change(input)
   })
-  await waitFor(() => expect(box.value).toBe('第一章 暮色下的废弃工厂'))
-  await waitFor(() => expect(toastStore.get().message).toContain('已替换'))
+  await waitFor(() => expect(document.querySelector('[data-testid="attach-document-row"]')).toBeTruthy())
+  expect(box.value).toBe('还没发的草稿')
+  const documentRow = document.querySelector('[data-testid="attach-document-row"]')!
+  expect(documentRow.textContent).toContain('DOCUMENT 1')
+  expect(documentRow.textContent).toContain('chapter.txt')
+  expect(toastStore.get().message).toContain('已附加文档 chapter.txt')
 })
 
 /**
@@ -1525,4 +1529,196 @@ test('1131 E2：历史存档里的确认门残值不回读，卡片其余字段�
   // 退场断言：字段声明删除后，盘上残值既不渲染也不留在界面别处
   expect(card.textContent, '卡片把已退场的确认门残值又渲染出来了').not.toContain(RESIDUE_GATE_HINT)
   expect(document.body.textContent, '残值字面出现在界面某处 = 水合仍在回读该键').not.toContain(RESIDUE_GATE_HINT)
+})
+
+/**
+ * 1133：带文档附件发送与历史水合的文件卡判据。
+ *
+ * - 带文档发送：用户气泡始终以输入文字为主体，文档以 `#i-file` 文件卡呈现且不泄漏正文；
+ *   运行输入携带归一化后的 `documents`；发送后附件清空。
+ * - 仅文档无文字也可发送：气泡不出空段落，文件卡仍在。
+ * - 水合：历史 `kind:'file'` 引用无图源也能还原文件卡；缺省 `kind` 的旧图片引用仍按图片渲染。
+ */
+const GBK_NOVEL = Uint8Array.from([
+  0xd6, 0xd0, 0xce, 0xc4, 0xd0, 0xa1, 0xcb, 0xb5, 0xb5, 0xda, 0xd2, 0xbb, 0xd5, 0xc2,
+])
+
+function documentFile(name: string, bytes: Uint8Array): File {
+  const file = new File([bytes], name, { type: 'text/plain' })
+  const copy = new Uint8Array(bytes)
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => Promise.resolve(copy.buffer) })
+  return file
+}
+
+async function mountDocFixture() {
+  await signIn()
+  stub.agents = [
+    {
+      presetId: AGENT_ID,
+      name: '角色设计',
+      version: '1',
+      capabilities: ['image'],
+      available: true,
+      skillScope: [],
+      toolWhitelist: [],
+    },
+  ]
+  const runCalls: Record<string, unknown>[] = []
+  stub.agentsRun = async (params: unknown) => {
+    runCalls.push(params as Record<string, unknown>)
+    return { ok: true, data: { agentRunId: 'ar-doc', presetId: AGENT_ID, status: 'running', steps: [] } }
+  }
+  mountView()
+  const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement
+  await waitFor(() => expect(seatTriggerText()).toContain('角色设计'))
+  return { box, runCalls }
+}
+
+async function attachDocument(file: File) {
+  const input = document.querySelector('input[type="file"]') as HTMLInputElement
+  Object.defineProperty(input, 'files', { value: [file], configurable: true })
+  await act(async () => {
+    fireEvent.change(input)
+    await Promise.resolve()
+  })
+  const row = await waitFor(() => {
+    const node = document.querySelector<HTMLElement>('[data-testid="attach-document-row"]')
+    expect(node, '文档卡未挂上').toBeTruthy()
+    return node!
+  })
+  return row
+}
+
+test('1133 带文档发送：气泡保留关键文字并挂 DOCUMENT 文件卡，运行输入带 documents 且不覆写输入框', async () => {
+  const { box, runCalls } = await mountDocFixture()
+  await userEvent.type(box, '请拆解这份小说')
+
+  const row = await attachDocument(documentFile('novel.txt', GBK_NOVEL))
+  expect(row.textContent).toContain('DOCUMENT 1')
+  expect(row.textContent).toContain('novel.txt')
+  expect(box.value).toBe('请拆解这份小说')
+
+  act(() => {
+    pressEnter(box)
+  })
+  await waitFor(() => expect(runCalls).toHaveLength(1))
+  expect(runCalls[0]).toMatchObject({
+    presetId: AGENT_ID,
+    input: {
+      instruction: '请拆解这份小说',
+      documents: [{ name: 'novel.txt', text: '中文小说第一章' }],
+    },
+  })
+
+  const bubble = await waitFor(() => {
+    const node = document.querySelector<HTMLElement>('.msg-user .msg-bubble')
+    expect(node, '发送后未出现用户气泡').toBeTruthy()
+    return node!
+  })
+  expect(bubble.querySelector('p')?.textContent).toBe('请拆解这份小说')
+  expect(bubble.textContent).not.toContain('中文小说第一章')
+  const thumb = bubble.querySelector('.msg-ref-thumb-file')
+  expect(thumb, '用户气泡未渲染文件缩略卡').toBeTruthy()
+  expect(thumb?.querySelector('use')?.getAttribute('href')).toBe('#i-file')
+  expect(thumb?.querySelector('img')).toBeNull()
+  expect(bubble.querySelector('.msg-ref-copy b')?.textContent).toBe('DOCUMENT 1')
+  expect(bubble.querySelector('.msg-ref-copy small')?.textContent).toBe('novel.txt')
+
+  await waitFor(() => expect(document.querySelector('[data-testid="attach-document-row"]')).toBeNull())
+  expect(box.value).toBe('')
+})
+
+test('1133 仅文档无文字可发送：气泡不出空段落，文件卡在场，运行输入 instruction 为空', async () => {
+  const { box, runCalls } = await mountDocFixture()
+  await attachDocument(documentFile('novel.txt', GBK_NOVEL))
+
+  act(() => {
+    pressEnter(box)
+  })
+  await waitFor(() => expect(runCalls).toHaveLength(1))
+  expect(runCalls[0]).toMatchObject({
+    presetId: AGENT_ID,
+    input: {
+      instruction: '',
+      documents: [{ name: 'novel.txt', text: '中文小说第一章' }],
+    },
+  })
+
+  const bubble = await waitFor(() => {
+    const node = document.querySelector<HTMLElement>('.msg-user .msg-bubble')
+    expect(node, '仅文档发送后未出现用户气泡').toBeTruthy()
+    return node!
+  })
+  expect(bubble.querySelector('p')).toBeNull()
+  expect(bubble.querySelector('.msg-ref-thumb-file use')?.getAttribute('href')).toBe('#i-file')
+  expect(bubble.querySelector('.msg-ref-copy small')?.textContent).toBe('novel.txt')
+})
+
+test('1133 水合：历史 kind:file 引用无图源也还原文件卡，缺省 kind 的旧图片引用仍按图片渲染', async () => {
+  const now = Date.now()
+  stub.docs = [
+    {
+      schemaVersion: 1,
+      id: 'sess-doc-hydrate',
+      userId: USER_ID,
+      workspaceId: WS_ID,
+      skill: 't2i',
+      title: '文档水合会话',
+      cover: null,
+      imageCount: 0,
+      messages: [
+        {
+          kind: 'user',
+          id: 'msg-user-doc',
+          text: '请拆解这份小说',
+          time: '20:00',
+          reference: { kind: 'file', alt: '参考图', label: 'DOCUMENT 1', note: 'novel.txt' },
+        },
+        {
+          kind: 'user',
+          id: 'msg-user-img',
+          text: '参考这张图',
+          time: '20:01',
+          reference: {
+            alt: '参考图 1',
+            label: 'REFERENCE 1',
+            note: '旧图.png',
+            thumbDataUrl: 'data:image/png;base64,AAAA',
+          },
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+      revision: 1,
+      deletedAt: null,
+      sync: { state: 'local', lastSyncedAt: null, remoteRevision: null },
+    },
+  ]
+  await signIn()
+  mountView()
+  const sessionRow = await waitFor(() => {
+    const node = document.querySelector('.ws-session')
+    expect(node, '水合没列出带用户消息的会话').toBeTruthy()
+    return node as HTMLElement
+  })
+  await userEvent.click(sessionRow)
+  await waitFor(() => expect(document.querySelectorAll('.msg-user')).toHaveLength(2))
+
+  const bubbles = Array.from(document.querySelectorAll<HTMLElement>('.msg-user .msg-bubble'))
+  const docBubble = bubbles.find((node) => node.querySelector('p')?.textContent === '请拆解这份小说')
+  const imgBubble = bubbles.find((node) => node.querySelector('p')?.textContent === '参考这张图')
+  expect(docBubble, '文档消息气泡未水合').toBeTruthy()
+  expect(imgBubble, '旧图片消息气泡未水合').toBeTruthy()
+
+  const fileThumb = docBubble!.querySelector('.msg-ref-thumb-file')
+  expect(fileThumb, '历史 kind:file 引用因缺 src 被跳过 = 水合没还原文件卡').toBeTruthy()
+  expect(fileThumb?.querySelector('use')?.getAttribute('href')).toBe('#i-file')
+  expect(fileThumb?.querySelector('img')).toBeNull()
+  expect(docBubble!.querySelector('.msg-ref-copy b')?.textContent).toBe('DOCUMENT 1')
+  expect(docBubble!.querySelector('.msg-ref-copy small')?.textContent).toBe('novel.txt')
+
+  const oldImage = imgBubble!.querySelector('.msg-ref-thumb img')
+  expect(oldImage, '缺省 kind 的旧图片引用应按图片渲染').toBeTruthy()
+  expect(oldImage?.getAttribute('src')).toBe('data:image/png;base64,AAAA')
+  expect(imgBubble!.querySelector('.msg-ref-thumb-file')).toBeNull()
 })

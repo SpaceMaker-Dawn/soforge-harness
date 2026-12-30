@@ -48,20 +48,29 @@ export function WorkspaceUserMessage({ message, operator, avatarUrl, onCopy }: W
         </span>
       </div>
       <div className="msg-bubble">
-        <p className={clamped ? 'is-clamped' : undefined}>{message.text}</p>
+        {message.text ? <p className={clamped ? 'is-clamped' : undefined}>{message.text}</p> : null}
         {references.length > 0 ? (
           <div className="msg-refs">
-            {references.map((reference, index) => (
-              <div className="msg-ref" key={`${reference.src}-${index}`}>
-                <span className="msg-ref-thumb">
-                  <img src={reference.src} alt={reference.alt} />
-                </span>
-                <span className="msg-ref-copy">
-                  <b>{reference.label}</b>
-                  <small>{reference.note}</small>
-                </span>
-              </div>
-            ))}
+            {references.map((reference, index) => {
+              const isFile = reference.kind === 'file'
+              return (
+                <div className="msg-ref" key={`${reference.kind ?? 'image'}-${reference.note}-${index}`}>
+                  <span className={`msg-ref-thumb${isFile ? ' msg-ref-thumb-file' : ''}`}>
+                    {isFile ? (
+                      <svg className="icon" aria-hidden="true">
+                        <use href="#i-file" />
+                      </svg>
+                    ) : (
+                      <img src={reference.src} alt={reference.alt} />
+                    )}
+                  </span>
+                  <span className="msg-ref-copy">
+                    <b>{reference.label}</b>
+                    <small>{reference.note}</small>
+                  </span>
+                </div>
+              )
+            })}
           </div>
         ) : null}
         <div className="msg-actions">

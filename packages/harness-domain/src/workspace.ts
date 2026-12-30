@@ -97,6 +97,8 @@ export interface WorkspaceReference {
   alt: string
   label: string
   note: string
+  /** 1133：引用类型；缺省按 image 解释，file 为文件附件卡（不渲染 img） */
+  kind?: 'image' | 'file'
   /** 图库引用名；存在时优先于内嵌副本 */
   thumbRef?: string
   thumbDataUrl?: string
