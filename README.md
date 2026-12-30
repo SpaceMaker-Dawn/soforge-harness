@@ -3,7 +3,7 @@
 SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepSeek Harness（DSH）架构范式），
 所有预设 Agent 都支持 Agent Long Task Spec。**在册客户端两枚：桌面端 `apps/desktop`（唯一已全面落地并可验证的形态）与移动端 `apps/phone`（2026-12-19 经用户授权在册，真机臂与单元层未执行）**：
 桌面形态＝一个 Cordis 内核＋可插拔能力包＋宿主层＋瘦客户端；手机形态＝同一 Agent Long Task Spec 口径下的独立 Kotlin/Compose 实现（不复用 TS `core/`，见 `apps/phone/README.md`）；Web／CLI 不在本版本路线内
-（`design/*` 旧移动端设计稿与旧桌面设计稿已归档，见 [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md)；`apps/phone` 不属该批，判定收口见 `docs/VERSION-NEXT-BACKLOG.md` 的 `NX-08`）。
+（`design/*` 旧移动端设计稿与旧桌面设计稿已归档，归档登记见 [docs/ULTIMATE.md](docs/ULTIMATE.md) §29；`apps/phone` 不属该批，判定收口见同文件 §28.2 的 `NX-08`）。
 
 ## 架构总览
 
@@ -47,16 +47,16 @@ SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepS
 `config.local.yaml` 为本地/开发覆盖层（已忽略，可含本机密钥），加载优先级为
 内置默认 → config.yaml → config.local.yaml → 进程环境变量；模板见 `config/config.local.example.yaml`。
 
-## 本期范围（2026-12-18 目标态）
+## 本期范围（2026-12-30）
 
 | 面 | 现状 |
 | --- | --- |
-| 桌面端 | `apps/desktop`（Electron 45.4.1 + React 19 + electron-vite）；三语 zh-CN／en-US／ko-KR |
+| 桌面端 | `apps/desktop`（Electron 45.8.3 + React 19 + electron-vite）；三语 zh-CN／en-US／ko-KR |
 | Agent 预设 | 7 枚 dedicated 预设（`agent-artist`、`agent-novelist` 等）；全部声明 `longTask` 并走 `runAgentLoop` |
 | Skill | 3 枚内置图像技能（`t2i`／`edit`／`archive`）＋ 8 枚角色 Skill（character／scene／monster／weapon／vehicle／ecommerce／food／furniture） |
 | 长任务 | `ctx.runs` 调度、`ctx.checkpoints` 台账、逐单元 `conclusion` 与终态摘要、启动前预算提示、`read_workspace` 白名单、单元边界确认门 |
 | 插件与目录包 | `ctx.plugins` 描述符目录（29 id／24 实现／5 空槽）；`ctx.packages` 统一技能＋预设目录包；`preset:*` 六条管理通道 |
-| 不在本版本 | Web／CLI 形态、跨端同步通道与桌面侧现场镜像（手机侧现场已落码，桌面腿只登记）、B4a 策略空槽、B4b 第三方可执行插件、B5 遥测与真机全臂（含手机真机臂，见 [docs/VERSION-NEXT-BACKLOG.md](docs/VERSION-NEXT-BACKLOG.md)） |
+| 不在本版本 | Web／CLI 形态、跨端同步通道与桌面侧现场镜像（手机侧现场已落码，桌面腿只登记）、B4a 策略空槽、B4b 第三方可执行插件、B5 遥测与真机全臂（含手机真机臂，见 [docs/ULTIMATE.md](docs/ULTIMATE.md) §28） |
 
 ## 工程命令
 
@@ -92,13 +92,11 @@ npm run dist:desktop             # 只出 desktop 轨（NSIS 安装包）
 
 ## 文档
 
-- [docs/README.md](docs/README.md) — 现行文档索引（当前盘面逐枚清单）
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 现行架构（分层、插件、宿主、客户端核心、门禁）
-- [docs/CONTRACTS.md](docs/CONTRACTS.md) — 契约事实源（MCP 四工具、错误分类、IPC 投影）
-- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — 需求台账
-- [docs/DESIGN-LONG-TASK-SPEC.md](docs/DESIGN-LONG-TASK-SPEC.md) — Agent Long Task Spec 唯一规范
-- [docs/DESIGN-PRESET-SPEC.md](docs/DESIGN-PRESET-SPEC.md) — Agent 预设规范
-- [docs/ARCHIVE-REGISTER.md](docs/ARCHIVE-REGISTER.md) — 2026-12-18 旧稿归档登记（`apps/phone` 不在该批出仓结果里）
+- [docs/README.md](docs/README.md) — 现行文档索引（只列现存文档；旧文档归档与恢复见其 §5）
+- [docs/ULTIMATE.md](docs/ULTIMATE.md) — 终极合订版（2026-12-30 前全部仓内文档合订：需求、架构事实、长任务/预设/AI 约束/UI 规范、待办、归档、取证）
+- [docs/REFACTOR-ROADMAP.md](docs/REFACTOR-ROADMAP.md) — 架构演进与重构路线图（现状基线、差距矩阵、ADR、M0–M3 波次、验收矩阵）
+- [docs/new-version/README.md](docs/new-version/README.md) — 垂类 AI Harness 目标态文档集（00 总览 + 01–42）
+- [docs/monorepo/README.md](docs/monorepo/README.md) — monorepo 与渲染层 FSD 规范（P0–P3 迁移路线）
 - [.agents/skills/release-packaging/SKILL.md](.agents/skills/release-packaging/SKILL.md) — 本仓发布包口径（在册档位、实测读数、未执行臂与偏离表）；descriptor 在 `config/packaging.yml`，命名骨架与闭合表固化在 `scripts/release-pack.cjs`
 - [apps/phone/README.md](apps/phone/README.md) — 手机形态工程现状、构建臂与未执行臂登记
 - [AGENTS.md](AGENTS.md) — AI 代理协作约定

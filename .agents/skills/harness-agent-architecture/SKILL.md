@@ -20,13 +20,14 @@ description: >-
 
 事实源在这些地方，本文件只给判定顺序，不复制细节：
 
-- 需求真值：[docs/REQUIREMENTS.md](../../../docs/REQUIREMENTS.md)（终极需求 N1–N5、`REQ-*`、`GAP-*`、`OPEN-*`）
-- 分层现状：[docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md)
-- 契约闭集：[docs/CONTRACTS.md](../../../docs/CONTRACTS.md)
-- 长任务规范：[docs/DESIGN-LONG-TASK-SPEC.md](../../../docs/DESIGN-LONG-TASK-SPEC.md)
-- 预设规范：[docs/DESIGN-PRESET-SPEC.md](../../../docs/DESIGN-PRESET-SPEC.md)
-- 智能体/技能职责划分：[docs/DESIGN-AGENTS-SKILLS.md](../../../docs/DESIGN-AGENTS-SKILLS.md)
-- `AGENT.md` / `SKILL.md` 写作规则：[docs/AI-CONSTRAINTS.md](../../../docs/AI-CONSTRAINTS.md)
+- 需求真值：[docs/ULTIMATE.md](../../../docs/ULTIMATE.md) §1–§7（终极需求 N1–N5、`REQ-*`、`GAP-*`、验收基线）
+- 分层现状：[docs/ULTIMATE.md](../../../docs/ULTIMATE.md) §8–§21
+- 契约闭集：[docs/ULTIMATE.md](../../../docs/ULTIMATE.md) §19（或 `packages/harness-protocol`）
+- 长任务规范：[docs/ULTIMATE.md](../../../docs/ULTIMATE.md) §15／§22
+- 预设规范：[docs/ULTIMATE.md](../../../docs/ULTIMATE.md) §13／§23
+- 智能体/技能职责划分：[docs/ULTIMATE.md](../../../docs/ULTIMATE.md) §1／§13／§14
+- `AGENT.md` / `SKILL.md` 写作规则：[docs/ULTIMATE.md](../../../docs/ULTIMATE.md) §24
+- 演进与重构路线图：[docs/REFACTOR-ROADMAP.md](../../../docs/REFACTOR-ROADMAP.md)（旧专项文档已于 2026-12-30 归档，合订入 ULTIMATE）
 
 ## 1. 十条架构标准（DSH → 本仓落点）
 
@@ -59,7 +60,7 @@ description: >-
 7. **轮次与步骤**。一个步骤 = 一次模型请求 + 它触发的工具；一个轮次在领取首条输入前打开、
    在不再欠工作时关闭。步骤数与顺序由运行期决定（一轮无调用即判完成），不由计划固定；
    计划、目标相位与任务清单是会话内一等数据。改循环行为必须同步
-   `docs/ARCHITECTURE.md` 与本文件第 2 条的归属表。
+   `docs/ULTIMATE.md` §15／§8–§21 与本文件第 2 条的归属表。
 8. **模型可见 ⟺ 已记录**。凡是进入模型请求的内容，都必须能从会话日志重建；新增模型可见输入
    就要新增对应会话事件（投影见 `packages/harness-domain/src/session-projection.ts` 的
    `foldSessionEvents`）。不满足这条的「顺手注入上下文」一律拒绝。
@@ -87,15 +88,15 @@ description: >-
 | 添加客户端可见数据 | `packages/harness-protocol` 定义单一事实源，桌面 IPC 投影；MCP 只在四工具语义内 |
 | 添加界面 | `apps/desktop` renderer + 公共包 `soforge-design` 组件（覆写只落 app 自有样式表），只消费协议，不直连能力层 |
 
-新增一行判定的前提是它对应**已落码**的扩展点；规划中的机制写进 `docs/REQUIREMENTS.md` 的
-`OPEN-*` / `GAP-*`，不要伪装成现状。
+新增一行判定的前提是它对应**已落码**的扩展点；规划中的机制写进 `docs/ULTIMATE.md` §6／§28 的
+`GAP-*` / `NX-*` 或 `docs/REFACTOR-ROADMAP.md`，不要伪装成现状。
 
 ## 3. 动代码前的五个判定
 
 1. **层次归属**：内核 / 能力包 / 宿主绑定 / 客户端——写不出归属就不要开工。
 2. **谁保证不变量**：运行状态、隔离、授权、取消必须由内核服务或纯校验保证，并能被测试或判据固定；
    靠界面按钮或调用方自觉的实现不通过。
-3. **契约影响**：动方法、字段或错误分类前对齐 `docs/CONTRACTS.md`；字段只增不删、枚举只增不改义；
+3. **契约影响**：动方法、字段或错误分类前对齐 `docs/ULTIMATE.md` §19；字段只增不删、枚举只增不改义；
    改契约同批更新协议、桌面类型与文档，并跑 `node scripts/contract-snapshot.mjs --check`。
 4. **是否已存在同类 seam**：先复用既有服务与事件面；并行的同类值不对称通常意味着漏了一次抽取。
 5. **包装器是否真挂上**：改装饰器/透传类代码，必须回查唯一生产调用点并配装配锁——
@@ -106,8 +107,8 @@ description: >-
 本仓参照 DSH 的**架构范式**，但不是它的移植，以下差异按当前 checkout 复算：
 
 - DSH 的 `ctx.commands`、`ctx.jobs`、subagent、sandbox、terminal/PTY、computer-use 等 seam
-  在本仓**不存在**；本仓的宿主服务面是 `ctx.provide` 的 14 枚：`ctx.{agents,auth,audit,comfy,confirm,
-  engine,harness,llm,mcp,models,skillPackages,skills,store,tools}`。
+  在本仓**不存在**；本仓的宿主服务面是 17 枚根服务：`ctx.{store,auth,audit,confirm,skills,tools,packages,harness,llm,models,
+  comfy,engine,mcp,agents,plugins,runs,checkpoints}`（2026-12-30 现读；`skillPackages` 已随 1127 改名 `packages`）。
 - DSH 用 `agent/pre-step`、`tools/pre-execute` 等 **waterfall 事件**做拦截点（监听器必须调 `next()`）；
   本仓的拦截点是 `ToolExecutionPipeline` 内部的 `policy → approval → guard → exec` 三段与
   `ctx.confirm`，总线事件面薄得多。不要把 DSH 的事件名写进本仓代码或文档当作既有扩展点。
@@ -141,6 +142,6 @@ node scripts/smoke-desktop.mjs        # 先 npm run build -w @soforge/desktop
 - 本文件与 `docs/` 一样遵守「引用给符号不给行号」：写「`harness-agent-host.ts` 的
   `policyOverride`」，不要写 `:219`。
 - 不把计划写成实测；未执行的判据显式标「未执行」。
-- 新增或修改受约束包的 `AGENT.md` / `SKILL.md` 按 `docs/AI-CONSTRAINTS.md`，
+- 新增或修改受约束包的 `AGENT.md` / `SKILL.md` 按 `docs/ULTIMATE.md` §24，
   并由 `scripts/check-ai-constraints.mjs` 复算；本技能自身不在该门禁射程内。
 - 未经用户明确要求不提交、不推送；只改被要求的部分。
