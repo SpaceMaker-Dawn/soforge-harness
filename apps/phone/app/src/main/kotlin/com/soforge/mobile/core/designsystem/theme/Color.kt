@@ -87,6 +87,15 @@ internal val KairoLimeLineLight = Color(0x6B688808L)
 internal val KairoAccentText = Color(0xFFD4F65BL)
 internal val KairoAccentTextLight = Color(0xFF405900L)
 
+/**
+ * tab 栏激活态专用绿（本包自造档，原型 CSS 无对应变量）。
+ * 暗色沿用 [KairoAccentText]——它本就与 `--lime` 同值 `#D4F65B`，无需新档；
+ * 亮色按 2026-12-23 用户裁定走 lime 色相（`#C3E94A` 的 H≈74°）但压暗到 `#627C0E`：
+ * 直接用 `--lime` 在实测亮色导航底 `#F9FAF4` 上只有 **1.33:1**，10sp 标签远不过 WCAG AA 的 4.5:1，
+ * 压暗后 **4.54:1**。刻意**不复用** [KairoAccentTextLight]，是怕连带翻掉它在 12 个文件里的其余消费点。
+ */
+internal val KairoTabActiveTextLight = Color(0xFF627C0EL)
+
 /** `--amber` — `tone=amber`：待审批 / 风险 */
 internal val KairoAmber = Color(0xFFFFB45EL)
 internal val KairoAmberLight = Color(0xFF9D5607L)
@@ -258,6 +267,8 @@ class SoforgeColors(
     val limeSoft: Color,
     val limeLine: Color,
     val accentText: Color,
+    /** tab 栏激活态绿，见 [KairoTabActiveTextLight]；暗色恰与 `accentText` 同值，亮色更深。 */
+    val tabActiveText: Color,
     val amber: Color,
     val amberSoft: Color,
     val amberLine: Color,
@@ -308,6 +319,7 @@ internal val DarkSoforgeColors = SoforgeColors(
     limeSoft = KairoLimeSoft,
     limeLine = KairoLimeLine,
     accentText = KairoAccentText,
+    tabActiveText = KairoAccentText,
     amber = KairoAmber,
     amberSoft = KairoAmberSoft,
     amberLine = KairoAmberLine,
@@ -358,6 +370,7 @@ internal val LightSoforgeColors = SoforgeColors(
     limeSoft = KairoLimeSoftLight,
     limeLine = KairoLimeLineLight,
     accentText = KairoAccentTextLight,
+    tabActiveText = KairoTabActiveTextLight,
     amber = KairoAmberLight,
     amberSoft = KairoAmberSoftLight,
     amberLine = KairoAmberLineLight,

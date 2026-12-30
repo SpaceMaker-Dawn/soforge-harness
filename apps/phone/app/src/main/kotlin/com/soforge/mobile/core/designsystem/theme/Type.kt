@@ -56,8 +56,6 @@ class SoforgeTypography(
     val toast: TextStyle = TextStyle(fontSize = 11.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.W600),
     /** `.tab-item` 10px / 500 / 0.01em。 */
     val tabLabel: TextStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.W500, letterSpacing = 0.01.em),
-    /** `.tab-fab-label` 9.5px / 600。 */
-    val fabLabel: TextStyle = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.W600, lineHeight = 12.sp),
     /** `.agent-card p` 10px / 1.45（卡内弱说明）。 */
     val cardMeta: TextStyle = TextStyle(fontSize = 10.sp, lineHeight = 15.sp),
     /** `.task-card-meta` 9px mono / text-3（点分隔元信息行）。 */

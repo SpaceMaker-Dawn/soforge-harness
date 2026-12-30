@@ -229,9 +229,14 @@ private object TabBarMetrics {
     val fab = 48.dp
     val fabIcon = 24.dp
 
-    /** `.tab-fab { margin-top: -14px }`。 */
-    val fabRise = (-14).dp
-    val wrapGap = 2.dp
+    /**
+     * FAB 的上探量，取「方块底边 = tab 标签底边」反解，**不再沿用**原型 `.tab-fab { margin-top: -14px }`：
+     * 那 -14px 是给「方块 + 下方标签」整列让位的，标签已退场（见 [CreateFab] 头注），照抄会把方块抬得过高。
+     * [TabItem] 的内容列在 `itemHeight` 盒内居中，列高 = icon 21 + itemGap 4 + `tabLabel` 行盒 12 = 37dp，
+     * 故列底留白 slack = (48 − 37) / 2 = 5.5dp；方块底 = fabRise + fab、标签底 = itemHeight − slack，
+     * 令二者相等 ⇒ fabRise = −slack。真机 1280×2800@560dpi 复测见 README。
+     */
+    val fabRise = (-5.5).dp
     val itemGap = 4.dp
 }
 
@@ -243,30 +248,33 @@ private object TabBarMetrics {
  *   不移植（RISK-07），`--nav-bg` 本身带透明度，所以底是「半透明实色」而非模糊。
  * · 用 [Row] + `weight(1f)` 复刻 5 等分（原型固定 5 列，列数即参数长度，故传 4 条 + FAB 恰 5 列）。
  * · `.tab-item` 48dp / r12 / 列向 gap 4 / 图标 21 / 文本 10px 500 0.01em；
- *   未选 `--text-3`、选中 `--accent-text`（`SoforgeColors.accentText`）——**激活态只靠这一档着色表达**。
+ *   未选 `--text-3`、选中 `SoforgeColors.tabActiveText`——**激活态只靠这一档着色表达**。
+ *   该档是本包自造档（暗色恰等于 `--accent-text` 的 `#D4F65B`，亮色取 lime 色相压暗到 `#627C0E`），
+ *   **不**等同 `--accent-text`：亮色若直接用 `--lime` 只有 1.33:1，过不了 AA 小字的 4.5:1。
  *   原型 CSS 还在选中项底部画一枚 `::after` 4×4 圆点（`bottom: 1px`、`background: currentColor`），
  *   该圆点已按 2026-12-18 用户反馈（「去掉底部 tab bar 激活态的那枚高亮小圆点」）**整块删除**，
  *   连同样只服务它的 `TabBarMetrics.dot` 常量一起退场（现扫全模块该常量除被删的那处外 0 引用）；
  *   这是对本原型的**刻意偏离**，非激活项的图标 / 文字 / 按压缩暗不变。
  * · **`:active` 是 opacity 0.65**（styles.css:466），不是缩放——所以这里用 [rememberPress] 的
  *   布尔态配 `alpha`，与 `.link-btn` 同一处理。
- * · `.tab-fab` 48dp / **r17** / `--lime` 底 + `--lime-ink` 图标 24 / `margin-top: -14px`（上探），
+ * · `.tab-fab` 48dp / **r17** / `--lime` 底 + `--lime-ink` 图标 24，
  *   `:active` scale 0.93；`box-shadow` 的外发光与内高光不移植（RISK-07）。
- *   `.tab-fab-label` 9.5px / 600 / `--text-2`。
+ *   上探量**偏离**原型 `margin-top: -14px`，改按 [TabBarMetrics.fabRise] 的「方块底 = 标签底」取值。
+ *   `.tab-fab-label` 9.5px / 600 / `--text-2` **不渲染**，理由见 [CreateFab] 头注。
  * · FAB 恒定在第 3 列（原型次序），故取 `tabs.take(2)` 与 `tabs.drop(2)` 两侧插入。
  *
- * @param createDescription FAB 的无障碍名（原型「发起新任务」）；null 时退化为 [createLabel]。
+ * @param createDescription FAB 的无障碍名（原型「发起新任务」）。FAB 没有可见文字，
+ *   这是它唯一的名称出口，故必填。
  */
 @Composable
 fun KairoTabBar(
     tabs: List<TabItemSpec>,
     activeId: String?,
     onSelect: (String) -> Unit,
-    createLabel: String,
+    createDescription: String,
     onCreate: () -> Unit,
     modifier: Modifier = Modifier,
-    createIcon: String = "plus",
-    createDescription: String? = null
+    createIcon: String = "plus"
 ) {
     val colors = SoforgeTheme.colors
     val hairline = colors.border
@@ -299,10 +307,9 @@ fun KairoTabBar(
                 contentAlignment = Alignment.TopCenter
             ) {
                 CreateFab(
-                    label = createLabel,
                     onClick = onCreate,
                     icon = createIcon,
-                    contentDescription = createDescription ?: createLabel
+                    contentDescription = createDescription
                 )
             }
             tabs.drop(2).forEach { tab ->
@@ -328,7 +335,7 @@ private fun TabItem(
     val shapes = SoforgeTheme.shapes
     val type = SoforgeTheme.typography
     val press = rememberPress(pressedScale = 1f)
-    val tint = if (active) colors.accentText else colors.text3
+    val tint = if (active) colors.tabActiveText else colors.text3
     val shape = shapes.tabItem
 
     Box(
@@ -360,51 +367,43 @@ private fun TabItem(
 }
 
 /**
- * `.tab-fab-wrap`：48dp 的 lime 方块 + 下方 9.5px 标签，列间 gap 2。
+ * `.tab-fab`：48dp 的 lime 方块 + 24dp 图标。
+ *
+ * 原型 `.tab-fab-wrap` 下方那行 9.5px 标签**不渲染**：栏体是 `height(76.dp)` 定高、
+ * `navigationBarsPadding()` 在其**内**扣，而 FAB 列（48 + 2 + 12sp 行盒）比 tab 项
+ * （21 + 4 + 10sp）高，当时的 `fabRise` -14dp 又只挪绘制不挪测量 ⇒ 真机 1280×2800@560dpi
+ * 实测标签只剩 3 行着墨（2692..2694）。2026-12-23 用户裁定去掉该文本，连带退场
+ * `TabBarMetrics.wrapGap`、`Type.fabLabel` 与 `R.string.tab_create`；外层 wrap 列随之拆除。
  * 外发光阴影（`0 12px 24px -10px rgba(146,186,24,.6)`）与内高光不移植（RISK-07）。
  */
 @Composable
 private fun CreateFab(
-    label: String,
     onClick: () -> Unit,
     icon: String,
     contentDescription: String
 ) {
     val colors = SoforgeTheme.colors
     val shapes = SoforgeTheme.shapes
-    val type = SoforgeTheme.typography
     val press = rememberPress(pressedScale = 0.93f)
     val shape = shapes.fab
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(TabBarMetrics.wrapGap)
+    Box(
+        modifier = press.modifier
+            .size(TabBarMetrics.fab)
+            .clip(shape)
+            .background(colors.lime, shape)
+            .clickable(
+                interactionSource = press.interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = press.modifier
-                .size(TabBarMetrics.fab)
-                .clip(shape)
-                .background(colors.lime, shape)
-                .clickable(
-                    interactionSource = press.interactionSource,
-                    indication = null,
-                    onClick = onClick
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            SoforgeIcon(
-                name = icon,
-                size = TabBarMetrics.fabIcon,
-                tint = colors.limeInk,
-                contentDescription = contentDescription
-            )
-        }
-        Text(
-            text = label,
-            color = colors.text2,
-            style = type.fabLabel,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        SoforgeIcon(
+            name = icon,
+            size = TabBarMetrics.fabIcon,
+            tint = colors.limeInk,
+            contentDescription = contentDescription
         )
     }
 }

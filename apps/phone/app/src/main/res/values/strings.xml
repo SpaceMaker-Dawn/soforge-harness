@@ -53,7 +53,6 @@
     <string name="tab_settings">设置</string>
     <!-- 第 4 枚 tab 的现用标签（README §5 行 19）：页面内容仍是设置页，只换显示标签与图标。 -->
     <string name="tab_mine">我的</string>
-    <string name="tab_create">新建</string>
     <string name="nav_aria">主导航</string>
     <string name="tab_create_aria">发起新任务</string>
 

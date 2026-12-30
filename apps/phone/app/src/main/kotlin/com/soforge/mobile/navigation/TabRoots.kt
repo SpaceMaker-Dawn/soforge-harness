@@ -72,9 +72,8 @@ fun SoforgeTabBar(
         tabs = TabRoot.ORDER.map { TabItemSpec(it.route, stringResource(it.labelRes), it.icon) },
         activeId = active?.route,
         onSelect = { id -> TabRoot.of(id)?.let(onSelect) },
-        createLabel = stringResource(R.string.tab_create),
-        onCreate = onCreate,
         createDescription = stringResource(R.string.tab_create_aria),
+        onCreate = onCreate,
         // js 的 <nav aria-label="主导航">：容器加描述、**不** clearAndSetSemantics（否则会吞掉子项）
         modifier = modifier.semantics { contentDescription = navLabel }
     )
