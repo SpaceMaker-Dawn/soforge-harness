@@ -72,8 +72,8 @@ test('内核装载、可逆注册与上下文隔离', async () => {
   })
 
   assert.deepEqual(kernel.issues, [])
-  assert.equal(kernel.states()['runtime-core'], 2)
-  assert.equal(kernel.states()['tool-llm-text'], 2)
+  assert.equal(kernel.states()['runtime-core'], 'ACTIVE')
+  assert.equal(kernel.states()['tool-llm-text'], 'ACTIVE')
 
   const context = kernel.context as any
   context.emit('ping')
@@ -108,12 +108,12 @@ test('依赖缺失保持 PENDING，提供后自动激活', async () => {
     settleMs: 30,
   })
 
-  assert.equal(kernel.states()['store-workspace-db'], 0)
+  assert.equal(kernel.states()['store-workspace-db'], 'PENDING')
   assert.ok(kernel.issues.some((issue) => issue.code === 'plugin_pending'))
 
   ;(kernel.context as any).provide('late-service', { ok: true })
   await new Promise((resolve) => setTimeout(resolve, 20))
-  assert.equal(kernel.states()['store-workspace-db'], 2)
+  assert.equal(kernel.states()['store-workspace-db'], 'ACTIVE')
 
   await kernel.dispose()
 })
@@ -143,15 +143,15 @@ test('disposePlugin 卸载提供方后依赖方自动 PENDING，reloadPlugin 后
     settleMs: 50,
   })
 
-  assert.equal(kernel.states()['runtime-core'], 2)
+  assert.equal(kernel.states()['runtime-core'], 'ACTIVE')
 
   await kernel.disposePlugin('store-workspace-db')
   assert.equal(kernel.fibers.has('store-workspace-db'), false, '卸载后 fiber 必须移出索引')
-  await waitForState(kernel, 'runtime-core', 0, '依赖方必须随提供方卸载而回到 PENDING')
+  await waitForState(kernel, 'runtime-core', 'PENDING', '依赖方必须随提供方卸载而回到 PENDING')
 
   const state = await kernel.reloadPlugin('store-workspace-db')
-  assert.equal(state, 2)
-  await waitForState(kernel, 'runtime-core', 2, '重新提供后依赖方必须自动重载')
+  assert.equal(state, 'ACTIVE')
+  await waitForState(kernel, 'runtime-core', 'ACTIVE', '重新提供后依赖方必须自动重载')
   assert.deepEqual((kernel.context as any).get('demo-store'), { ok: true })
 
   await kernel.dispose()
@@ -186,7 +186,7 @@ test('reloadPlugin 重载后副作用与监听器回基线', async () => {
   assert.deepEqual(log, ['enter', 'ping'])
 
   await kernel.reloadPlugin('runtime-core')
-  assert.equal(kernel.states()['runtime-core'], 2)
+  assert.equal(kernel.states()['runtime-core'], 'ACTIVE')
 
   context.emit('ping')
   assert.equal(log.filter((item) => item === 'enter').length, 2, '旧副作用必须先撤销再重入')
@@ -231,7 +231,7 @@ test('并发 reload 串行执行，不产生重复实例', async () => {
   assert.equal(maxActive, 1, '旧实例撤销前不能创建新实例')
   assert.equal(active, 1, '最终只能有一个活跃实例')
   assert.equal(entered, 3, '初始装配 + 两次重载')
-  assert.equal(kernel.states()['runtime-core'], 2)
+  assert.equal(kernel.states()['runtime-core'], 'ACTIVE')
 
   await kernel.dispose()
   assert.equal(active, 0, '退出后不能残留实例')
@@ -288,7 +288,7 @@ test('reloadPlugin/disposePlugin 对无实现或未装配的插件抛错', async
 async function waitForState(
   kernel: HarnessKernel,
   id: string,
-  expected: number,
+  expected: string,
   message?: string,
   timeoutMs = 1000,
 ): Promise<void> {

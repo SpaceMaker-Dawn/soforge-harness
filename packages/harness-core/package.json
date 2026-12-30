@@ -21,12 +21,9 @@
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
-    "cordis": "4.0.0-rc.14"
+    "cordis": "4.0.0-rc.16"
   },
   "engines": {
     "node": ">=22"
-  },
-  "dependencies": {
-    "cordis": "4.0.0-rc.14"
   }
 }

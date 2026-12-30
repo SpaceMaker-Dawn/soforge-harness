@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "warn"
+  },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/out/**",
+    "**/coverage/**",
+    "**/.vite/**",
+    "apps/phone/**",
+    "docs/**",
+    "design/**",
+    "deliverables/**",
+    "tmp/**"
+  ]
+}

@@ -90,7 +90,7 @@ function deps(db: { listSkills: () => unknown[]; listCustomSkills: () => unknown
 async function waitForState(
   kernel: Awaited<ReturnType<typeof createHarnessKernel>>,
   id: string,
-  expected: number,
+  expected: string,
   timeoutMs = 1500,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs
@@ -111,8 +111,8 @@ describe('插件级联（一切皆插件）', () => {
     })
 
     expect(kernel.issues).toEqual([])
-    expect(kernel.states()['runtime-core']).toBe(2)
-    expect(kernel.states()['tool-comfy-image']).toBe(2)
+    expect(kernel.states()['runtime-core']).toBe('ACTIVE')
+    expect(kernel.states()['tool-comfy-image']).toBe('ACTIVE')
     expect(kernel.context.tools?.list().map((tool) => tool.name)).toEqual([
       'comfy.probe',
       'comfy.upload',
@@ -122,13 +122,13 @@ describe('插件级联（一切皆插件）', () => {
     ])
 
     await kernel.disposePlugin('comfy-gateway')
-    await waitForState(kernel, 'runtime-core', 0, 'runtime-core 必须随 comfy 卸载级联 PENDING')
-    await waitForState(kernel, 'tool-comfy-image', 0)
+    await waitForState(kernel, 'runtime-core', 'PENDING', 'runtime-core 必须随 comfy 卸载级联 PENDING')
+    await waitForState(kernel, 'tool-comfy-image', 'PENDING')
     expect(kernel.context.tools?.list()).toEqual([])
 
     await kernel.reloadPlugin('comfy-gateway')
-    await waitForState(kernel, 'runtime-core', 2, '重新提供 comfy 后 runtime-core 必须自动重载')
-    await waitForState(kernel, 'tool-comfy-image', 2)
+    await waitForState(kernel, 'runtime-core', 'ACTIVE', '重新提供 comfy 后 runtime-core 必须自动重载')
+    await waitForState(kernel, 'tool-comfy-image', 'ACTIVE')
     expect(kernel.context.tools?.list().map((tool) => tool.name)).toEqual([
       'comfy.probe',
       'comfy.upload',
@@ -149,10 +149,10 @@ describe('插件级联（一切皆插件）', () => {
     })
 
     await kernel.disposePlugin('skill-registry')
-    await waitForState(kernel, 'runtime-core', 0)
+    await waitForState(kernel, 'runtime-core', 'PENDING')
 
     await kernel.reloadPlugin('skill-registry')
-    await waitForState(kernel, 'runtime-core', 2)
+    await waitForState(kernel, 'runtime-core', 'ACTIVE')
     expect(kernel.context.skills).toBeDefined()
     expect(kernel.context.harness).toBeDefined()
 
@@ -204,7 +204,7 @@ describe('插件级联（一切皆插件）', () => {
     })
 
     expect(kernel.issues).toEqual([])
-    expect(kernel.states()['agent-runtime'], 'agent-runtime 未进入 ACTIVE').toBe(2)
+    expect(kernel.states()['agent-runtime'], 'agent-runtime 未进入 ACTIVE').toBe('ACTIVE')
     expect(kernel.context.agents, '`agents` 服务未随 agent-runtime 注册').toBeDefined()
     expect(kernel.context.models).toBe(hostDeps.models)
     // 会话腿要能在真装配上取数：解析面确实带 `resolvedFor` / `adapterFor`

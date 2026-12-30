@@ -18,6 +18,9 @@
     "dist:client": "node scripts/release-pack.cjs client",
     "dist:desktop": "node scripts/release-pack.cjs desktop",
     "check:ai": "node scripts/check-ai-constraints.mjs",
+    "check:fsd": "node scripts/check-renderer-fsd.mjs",
+    "lint": "oxlint",
+    "lint:renderer": "oxlint apps/desktop/src/renderer/src",
     "check:docs": "node scripts/check-five-piece.mjs && node scripts/check-doc-refs.mjs && node scripts/check-package-boundaries.mjs && node scripts/check-agent-keywords.mjs"
   },
   "engines": {
@@ -25,6 +28,10 @@
   },
   "description": "SoForge Harness —— 一套核心执行体、多形态客户端即插即用的 AI 工作台工程",
   "devDependencies": {
+    "oxlint": "^1.100.0",
     "yaml": "2.9.1"
+  },
+  "overrides": {
+    "vite": "^8.4.6"
   }
 }

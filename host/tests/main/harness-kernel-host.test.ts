@@ -176,8 +176,8 @@ describe('内核宿主生命周期', () => {
 
     await host.start()
     const state = await host.reloadPlugin('store-workspace-db')
-    expect(state).toBe(2)
-    expect(host.pluginStates()).toMatchObject({ 'store-workspace-db': 2 })
+    expect(state).toBe('ACTIVE')
+    expect(host.pluginStates()).toMatchObject({ 'store-workspace-db': 'ACTIVE' })
     expect(host.status().services.store).toBe(true)
 
     await host.stop()

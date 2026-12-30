@@ -19,14 +19,16 @@ import {
   type PluginKind,
 } from './plugin-descriptor.ts'
 
-/** Cordis 的 FiberState 是 const enum，运行时不可导入；这里按数值镜像。 */
+/** Cordis 的 FiberState 是 const enum，运行时不可导入；这里按字符串值镜像（cordis rc.16 起为字符串枚举）。 */
 const FIBER_STATE = {
-  PENDING: 0,
-  LOADING: 1,
-  ACTIVE: 2,
-  FAILED: 3,
-  DISPOSED: 4,
-  UNLOADING: 5,
+  PENDING: 'PENDING',
+  VALIDATING: 'VALIDATING',
+  LOADING: 'LOADING',
+  ACTIVE: 'ACTIVE',
+  UPDATING: 'UPDATING',
+  UNLOADING: 'UNLOADING',
+  FAILED: 'FAILED',
+  DISPOSED: 'DISPOSED',
 } as const
 
 export interface HarnessPluginModule {
@@ -52,11 +54,11 @@ export interface HarnessKernel {
   assembly: AssemblyResult
   fibers: ReadonlyMap<HarnessPluginId, Fiber>
   issues: readonly AssemblyIssue[]
-  states: () => Readonly<Record<string, number>>
+  states: () => Readonly<Record<string, string>>
   /** 按插件 id 卸载单个插件；cordis 在 provide 清理时会等待其依赖方先卸载。 */
   disposePlugin: (id: HarnessPluginId) => Promise<void>
   /** 按插件 id 卸载并重新装配（沿用装配期 config）；返回新 fiber 的状态值。 */
-  reloadPlugin: (id: HarnessPluginId) => Promise<number>
+  reloadPlugin: (id: HarnessPluginId) => Promise<string>
   dispose: () => Promise<void>
 }
 
@@ -114,9 +116,9 @@ export async function createHarnessKernel(options: HarnessKernelOptions): Promis
   await settle(fibers, settleMs)
 
   for (const [id, fiber] of fibers) {
-    if (fiber.state === FIBER_STATE.FAILED) {
+    if (String(fiber.state) === FIBER_STATE.FAILED) {
       issues.push({ code: 'plugin_failed', pluginId: id, message: `插件加载失败：${id}` })
-    } else if (fiber.state === FIBER_STATE.PENDING) {
+    } else if (String(fiber.state) === FIBER_STATE.PENDING) {
       issues.push({ code: 'plugin_pending', pluginId: id, message: `插件等待依赖：${id}` })
     }
   }
@@ -152,7 +154,7 @@ export async function createHarnessKernel(options: HarnessKernelOptions): Promis
       const fiber = context.use(definition.component, definition.config)
       fibers.set(id, fiber)
       await settle(new Map([[id, fiber]]), settleMs)
-      return fiber.state
+      return String(fiber.state)
     }),
     dispose: () => {
       if (disposePromise) return disposePromise
@@ -173,13 +175,15 @@ export async function createHarnessKernel(options: HarnessKernelOptions): Promis
   }
 }
 
-const FIBER_STATE_NAME: Readonly<Record<number, PluginFiberStateView>> = {
-  0: 'pending',
-  1: 'loading',
-  2: 'active',
-  3: 'failed',
-  4: 'disposed',
-  5: 'unloading',
+const FIBER_STATE_NAME: Readonly<Record<string, PluginFiberStateView>> = {
+  PENDING: 'pending',
+  VALIDATING: 'pending',
+  LOADING: 'loading',
+  ACTIVE: 'active',
+  UPDATING: 'active',
+  UNLOADING: 'unloading',
+  FAILED: 'failed',
+  DISPOSED: 'disposed',
 }
 
 function createPluginCatalog(
@@ -194,7 +198,7 @@ function createPluginCatalog(
     return {
       descriptor: base,
       enabled,
-      state: fiber ? FIBER_STATE_NAME[fiber.state] ?? 'absent' : 'absent',
+      state: fiber ? FIBER_STATE_NAME[String(fiber.state)] ?? 'absent' : 'absent',
       configKeys: Object.keys(config ?? {}),
     }
   })
@@ -214,7 +218,10 @@ function createPluginCatalog(
 async function settle(fibers: ReadonlyMap<HarnessPluginId, Fiber>, timeoutMs: number): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const loading = [...fibers.values()].some((fiber) => fiber.state === FIBER_STATE.LOADING)
+    const loading = [...fibers.values()].some((fiber) => {
+      const state = String(fiber.state)
+      return state === FIBER_STATE.LOADING || state === FIBER_STATE.VALIDATING || state === FIBER_STATE.UPDATING
+    })
     if (!loading) return
     await new Promise((resolve) => setTimeout(resolve, 5))
   }

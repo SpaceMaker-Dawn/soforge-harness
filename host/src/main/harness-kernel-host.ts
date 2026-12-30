@@ -49,9 +49,9 @@ export interface HarnessKernelHost {
   stop(): Promise<void>
   status(): KernelHostStatus
   /** 逐插件 Fiber 状态（kernel.states()）；未运行时返回 null。 */
-  pluginStates(): Record<string, number> | null
+  pluginStates(): Record<string, string> | null
   /** 按 id 卸载并重新装配插件（仅内核运行中可用）。 */
-  reloadPlugin(id: HarnessPluginId): Promise<number>
+  reloadPlugin(id: HarnessPluginId): Promise<string>
   /** 按 id 卸载插件（不重装）；仅内核运行中可用。 */
   disposePlugin(id: HarnessPluginId): Promise<void>
   getService<T>(name: string): T | undefined
@@ -104,10 +104,10 @@ export function createHarnessKernelHost(
       (issue) => issue.code !== 'plugin_pending' && issue.code !== 'plugin_failed',
     )
     for (const [pluginId, fiber] of current.fibers) {
-      if (fiber.state === 0 && !issues.some((issue) => issue.code === 'plugin_pending' && issue.pluginId === pluginId)) {
+      if (String(fiber.state) === 'PENDING' && !issues.some((issue) => issue.code === 'plugin_pending' && issue.pluginId === pluginId)) {
         issues.push({ code: 'plugin_pending', pluginId, message: `插件等待依赖：${pluginId}` })
       }
-      if (fiber.state === 3 && !issues.some((issue) => issue.code === 'plugin_failed' && issue.pluginId === pluginId)) {
+      if (String(fiber.state) === 'FAILED' && !issues.some((issue) => issue.code === 'plugin_failed' && issue.pluginId === pluginId)) {
         issues.push({ code: 'plugin_failed', pluginId, message: `插件加载失败：${pluginId}` })
       }
     }
@@ -116,7 +116,7 @@ export function createHarnessKernelHost(
     return {
       state: failed || (failClosed && pending) ? 'failed' : pending ? 'degraded' : 'running',
       plugins: current.assembly.plugins.length,
-      active: [...current.fibers.values()].filter((fiber) => fiber.state === 2).length,
+      active: [...current.fibers.values()].filter((fiber) => String(fiber.state) === 'ACTIVE').length,
       services: {
         store: Boolean(current.context.store),
         auth: Boolean(current.context.auth),

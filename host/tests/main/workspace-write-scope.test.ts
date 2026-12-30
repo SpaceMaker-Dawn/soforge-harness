@@ -143,6 +143,13 @@ const LEGS: ScopedLeg[] = [
     needles: [['scripts/contract-snapshot.mjs', 'writeFileSync(SNAPSHOT']],
     absent: [],
   },
+  {
+    file: 'scripts/check-renderer-fsd.mjs',
+    code: 'E',
+    rootSource: '仓内基线件常量（非运行期；仅 --write-baseline 迁移批写 scripts/renderer-fsd-baseline.json）',
+    needles: [['scripts/check-renderer-fsd.mjs', 'writeFileSync(BASELINE_PATH']],
+    absent: [],
+  },
 ]
 
 const WRITE_PRIMITIVES = [

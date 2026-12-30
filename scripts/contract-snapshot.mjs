@@ -17,7 +17,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import ts from 'typescript'
 
 const ROOT = process.cwd()
 const SOURCE = join(ROOT, 'packages/harness-runtime/src/mcp.ts')
@@ -36,56 +35,73 @@ function sha256(text) {
 if (!existsSync(SOURCE)) fail(`未找到源文件：${SOURCE}`)
 if (!existsSync(PROTOCOL_INDEX)) fail(`未找到源文件：${PROTOCOL_INDEX}`)
 
+/**
+ * 从 `start`（指向开引号/开括号）起找匹配的闭括号，跳过字符串与注释。
+ * TS 7 移除了旧编译器 API（`ts.createSourceFile` 等），契约快照改用纯文本括号扫描提取源形状。
+ */
+function findMatching(source, start, openChar, closeChar) {
+  let depth = 0
+  let quote = null
+  for (let i = start; i < source.length; i += 1) {
+    const char = source[i]
+    if (quote) {
+      if (char === '\\') {
+        i += 1
+        continue
+      }
+      if (char === quote) quote = null
+      continue
+    }
+    if (char === '/' && source[i + 1] === '/') {
+      const end = source.indexOf('\n', i)
+      i = end === -1 ? source.length : end
+      continue
+    }
+    if (char === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2)
+      i = end === -1 ? source.length : end + 1
+      continue
+    }
+    if (char === '\'' || char === '"' || char === '`') {
+      quote = char
+      continue
+    }
+    if (char === openChar) depth += 1
+    else if (char === closeChar) {
+      depth -= 1
+      if (depth === 0) return i
+    }
+  }
+  fail(`源码括号未闭合：${start}`)
+}
+
 /** 从 TS 源码中取 `export const NAME = [ ... ]` 的字面量字符串数组（不执行产品代码）。 */
 function extractStringArray(file, name) {
   const sourceText = readFileSync(file, 'utf8')
-  const sourceFile = ts.createSourceFile(file, sourceText, ts.ScriptTarget.ES2022, true)
-  const unwrap = (node) => {
-    let current = node
-    while (
-      current &&
-      (ts.isAsExpression(current) ||
-        ts.isParenthesizedExpression(current) ||
-        (typeof ts.isSatisfiesExpression === 'function' && ts.isSatisfiesExpression(current)))
-    ) {
-      current = current.expression
-    }
-    return current
-  }
-  let values = null
-  const visit = (node) => {
-    if (values) return
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name) {
-      const initializer = unwrap(node.initializer)
-      if (initializer && ts.isArrayLiteralExpression(initializer)) {
-        values = initializer.elements.map((element) => {
-          const literal = unwrap(element)
-          return literal && ts.isStringLiteral(literal) ? literal.text : null
-        })
-        if (values.some((value) => value === null)) fail(`${name} 含非字符串字面量元素`)
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sourceFile)
-  if (!values) fail(`未找到 ${name} 的字符串数组定义：${file}`)
+  const declaration = new RegExp(`(?:export\\s+)?const\\s+${name}\\s*=\\s*\\[`).exec(sourceText)
+  if (!declaration) fail(`未找到 ${name} 的字符串数组定义：${file}`)
+  const open = declaration.index + declaration[0].length - 1
+  const close = findMatching(sourceText, open, '[', ']')
+  const body = sourceText.slice(open + 1, close)
+  const elements = body.split(',').map((part) => part.trim()).filter(Boolean)
+  if (elements.length === 0) fail(`${name} 的字符串数组为空：${file}`)
+  const values = elements.map((element) => {
+    const match = /^(['"])([\s\S]*)\1$/.exec(element)
+    if (!match) fail(`${name} 含非字符串字面量元素`)
+    return match[2]
+  })
   return values
 }
 
 const sourceText = readFileSync(SOURCE, 'utf8')
-const sourceFile = ts.createSourceFile(SOURCE, sourceText, ts.ScriptTarget.ES2022, true)
+const fnMatch = /function\s+toolDefinitions\s*\(/.exec(sourceText)
+if (!fnMatch) fail('未找到 toolDefinitions() 函数')
+const returnMatch = /return\s*\[/.exec(sourceText.slice(fnMatch.index))
+if (!returnMatch) fail('未找到 toolDefinitions() 的返回数组')
+const arrayOpen = fnMatch.index + returnMatch.index + returnMatch[0].length - 1
+const arrayClose = findMatching(sourceText, arrayOpen, '[', ']')
+const inner = `return ${sourceText.slice(arrayOpen, arrayClose + 1)}`
 
-let body = null
-for (const statement of sourceFile.statements) {
-  if (ts.isFunctionDeclaration(statement) && statement.name?.text === 'toolDefinitions' && statement.body) {
-    body = statement.body
-    break
-  }
-}
-
-if (!body) fail('未找到 toolDefinitions() 函数')
-
-const inner = sourceText.slice(body.getStart(sourceFile) + 1, body.getEnd() - 1)
 let tools
 try {
   tools = new Function(inner)()

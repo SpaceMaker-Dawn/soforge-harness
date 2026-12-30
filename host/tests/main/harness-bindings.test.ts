@@ -51,7 +51,7 @@ describe('基础设施插件（store/auth/audit/confirm）', () => {
     })
 
     expect(kernel.issues).toEqual([])
-    expect([...kernel.fibers.values()].every((fiber) => fiber.state === 2)).toBe(true)
+    expect([...kernel.fibers.values()].every((fiber) => String(fiber.state) === 'ACTIVE')).toBe(true)
 
     const ctx = kernel.context
     // ctx.store 直接暴露宿主存储读取面：技能目录与 IPC handler 消费同一形状

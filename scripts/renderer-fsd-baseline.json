@@ -1,0 +1,395 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "file": "apps/desktop/src/renderer/src/assets",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：assets/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/LoginRequiredModal.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/MembershipNoticeModal.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/PresetPackagesSection.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsAgentsPanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsAppearancePanel.tsx",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsAppearancePanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsAuthTierSection.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsConnectionPanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsGeneralPanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsModelPanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsPromptPresetsPanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsSkillsPanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingsWorkflowsPanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SkillPackagesSection.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SkillStageControls.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/skillStageDraft.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/SignInScreen.tsx",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/auth"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/SignInScreen.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/workspace/AgentLockModal.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/workspace/ArchiveUploadModal.tsx",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/website"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/workspace/ArchiveUploadModal.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/workspace/DeleteSessionModal.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/workspace/PlanReviewModal.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/workspace/SessionPlanCard.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/workspace/ToolApprovalDialog.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/workspace/WorkspaceEditModal.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/WorkspaceView.tsx",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/request"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：components/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/useQrcodeLogin.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/identity"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：hooks/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/i18n/index.ts",
+      "rule": "R-FSD-09",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：slice/层根 index.ts 只做 re-export，不写定义：export function"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/i18n",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：i18n/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/layouts",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：layouts/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/locales",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：locales/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/main.tsx",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/media"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/main.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/account.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/adapters/electron/auth-store.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/adapters/electron/bridge.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/adapters/electron/workspace.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/adapters/storage/local-storage.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/adapters/system.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/index.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/index.ts",
+      "rule": "R-FSD-09",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：slice/层根 index.ts 只做 re-export，不写定义：export const"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/api.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/request"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/auth.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/request"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/commands.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/files.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/font-size.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/i18n.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/notify.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/platform.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/plugins.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/prefs.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/shells.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/slots.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/soforge-locale.ts",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/theme.ts",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/services/ui-scale.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：runtime/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/services/avatar-url.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/media"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/services/avatar.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/media"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/services/prompt-presets.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/services/skills.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/services",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：services/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/styles",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：styles/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/ui/PluginsPanel.tsx",
+      "rule": "R-FSD-08",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/ui",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：ui/"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/workspace/data/config.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/workspace/data/outputGuard.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/workspace/data/skillWorkflow.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/workspace/promptDraft.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/workspace/syncNotice.ts",
+      "rule": "R-FSD-06",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/workspace/data/workspaceSync"
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/workspace",
+      "rule": "R-FSD-04",
+      "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：workspace/"
+    }
+  ]
+}

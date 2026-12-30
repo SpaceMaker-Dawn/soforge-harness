@@ -118,8 +118,8 @@ async function boot() {
     settleMs: 200,
   })
   expect(kernel.issues).toEqual([])
-  expect(kernel.states()['runtime-core']).toBe(2)
-  expect(kernel.states()['auth-bridge']).toBe(2)
+  expect(kernel.states()['runtime-core']).toBe('ACTIVE')
+  expect(kernel.states()['auth-bridge']).toBe('ACTIVE')
   return kernel
 }
 
