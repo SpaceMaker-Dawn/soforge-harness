@@ -8,7 +8,7 @@ import type {
   PolicyService,
   TerminationService,
 } from '@soforge/harness-core'
-import { evaluateToolPolicy } from '@soforge/harness-tool'
+import { evaluateToolPolicy, resolveToolRiskTier, type ToolRiskTier } from '@soforge/harness-tool'
 import {
   DEFAULT_CONTEXT_ACTIVE_WINDOW,
   DEFAULT_CONTEXT_BUDGET_TOKENS,
@@ -39,18 +39,57 @@ const EVALUATOR_FAILED_REF = 'policy.evaluator.error'
 export interface PolicyServiceOptions {
   /** 可注入额外评估器（测试/宿主扩展）；返回撤销句柄。 */
   evaluators?: readonly PolicyEvaluator[]
+  /** 1135：`tools.riskTier` 覆盖表（只升不降；降级由 `resolveToolRiskTier` 拒绝并回落声明等级）。 */
+  riskTiers?: Readonly<Record<string, string>>
+  /** 1135：覆盖尝试降级被拒绝时的回调（同一 `toolId + requested` 只回调一次；回调失败不打断求值）。 */
+  onRiskTierRejected?: (info: {
+    toolId: string
+    declared: ToolRiskTier
+    requested: ToolRiskTier
+    client: string
+  }) => void
 }
+
+/** 1135：治理插件装配选项（与 `PolicyServiceOptions` 同形；零参仍可调用）。 */
+export type GovernancePluginOptions = PolicyServiceOptions
 
 /** 构造 `ctx.policy`：基础分层求值 + 治理评估器（allow 视为不参与，取最强决策）。 */
 export function createPolicyService(options: PolicyServiceOptions = {}): PolicyService {
   const evaluators: PolicyEvaluator[] = [...(options.evaluators ?? [])]
+  // 1135 D-01：降级拒绝回调按 `toolId + requested` 去重（同一组合只回调一次；服务实例内闭包）。
+  const rejectedNotified = new Set<string>()
   return {
     evaluate(request: PolicyEvaluationRequest): PolicyEvaluationResult {
+      // 1135 D-01：声明等级叠加 `tools.riskTier` 覆盖，得到有效风险等级（升级生效、降级拒绝）。
+      const resolution = resolveToolRiskTier({
+        toolId: request.toolId,
+        declared: request.riskTier,
+        overrides: options.riskTiers,
+      })
+      const effective = resolution.riskTier
+      if (resolution.rejected) {
+        const key = `${request.toolId}\u0000${resolution.rejected.requested}`
+        if (!rejectedNotified.has(key)) {
+          rejectedNotified.add(key)
+          try {
+            options.onRiskTierRejected?.({
+              toolId: request.toolId,
+              declared: resolution.rejected.declared,
+              requested: resolution.rejected.requested,
+              client: request.client,
+            })
+          } catch {
+            // 回调失败不打断求值
+          }
+        }
+      }
+      // 1135：治理评估器按有效风险等级求值（`policy-egress` 等按有效等级的 `send` 判断）。
+      const effectiveRequest: PolicyEvaluationRequest = { ...request, riskTier: effective }
       const governance: { decision: 'allow' | 'ask' | 'deny'; policyRef: string }[] = []
       for (const evaluator of evaluators) {
         let outcome: PolicyEvaluationResult | null | undefined
         try {
-          outcome = evaluator(request)
+          outcome = evaluator(effectiveRequest)
         } catch {
           outcome = { decision: 'deny', policyRef: EVALUATOR_FAILED_REF }
         }
@@ -60,14 +99,14 @@ export function createPolicyService(options: PolicyServiceOptions = {}): PolicyS
       const evaluated = evaluateToolPolicy({
         toolId: request.toolId,
         declared: request.declared,
-        ...(request.riskTier ? { riskTier: request.riskTier } : {}),
+        riskTier: effective,
         ...(request.planReadOnly ? { planReadOnly: true } : {}),
         ...(request.override ? { override: request.override } : {}),
         ...(request.overrideReason ? { overrideReason: request.overrideReason } : {}),
         ...(request.sessionGrant ? { sessionGrant: true } : {}),
         governance,
       })
-      return { decision: evaluated.decision, policyRef: evaluated.policyRef }
+      return { decision: evaluated.decision, policyRef: evaluated.policyRef, riskTier: effective }
     },
     register(evaluator: PolicyEvaluator): () => void {
       evaluators.push(evaluator)
@@ -231,14 +270,14 @@ function configOf(config: unknown): Record<string, unknown> {
     : {}
 }
 
-/** 5 枚治理插件的宿主实现（governance-core bundle）。 */
-export function createGovernancePlugins(): HarnessPluginTable {
+/** 5 枚治理插件的宿主实现（governance-core bundle）；1135：可接 `riskTiers`/`onRiskTierRejected`，零参仍可调用。 */
+export function createGovernancePlugins(options: PolicyServiceOptions = {}): HarnessPluginTable {
   return {
     'policy-approval': {
       component: {
         name: 'policy-approval',
         apply(ctx: HarnessContext) {
-          ctx.provide('policy', createPolicyService())
+          ctx.provide('policy', createPolicyService(options))
         },
       },
     },

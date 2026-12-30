@@ -33,7 +33,7 @@ import type { LongTaskCheckpointStore } from './workspace-long-task'
 import type { EngineManager } from './engine-manager'
 import { createModelRouter, type ModelConnectionService } from './model-connection-service'
 import { effectiveComfyEndpoint } from '@soforge/harness-protocol'
-import type { AgentRunSnapshot, AgentTokenDelta, AppAgentConfig, ComfyEngineConfig, ComfyEngineSaveResult, ComfyEngineStatus, ExternalConfirmPolicy } from '@soforge/harness-protocol'
+import type { AgentRunSnapshot, AgentTokenDelta, AppAgentConfig, AppRunConfig, AppToolsConfig, ComfyEngineConfig, ComfyEngineSaveResult, ComfyEngineStatus, ExternalConfirmPolicy } from '@soforge/harness-protocol'
 
 export interface HarnessPluginDeps extends InfrastructureBindings {
   db: WorkspaceDb
@@ -55,6 +55,13 @@ export interface HarnessPluginDeps extends InfrastructureBindings {
    * 经 `resolveAgentHistoryLimits` 校跨字段下界后才进网关。
    */
   agent?: Partial<AppAgentConfig>
+  /**
+   * 1135：`config` 的 `run` 段（自主循环预算两轴：Token 与时长；缺省＝不设预算，行为与旧版逐字一致）。
+   * 仅宿主消费（透传 `createAgentHostPlugins` → `AgentExecutor`），不进渲染层投影。
+   */
+  run?: Partial<AppRunConfig>
+  /** 1135：`config` 的 `tools` 段（`tools.riskTier` 覆盖表；只升不降，降级拒绝经治理插件回调记审计）。 */
+  tools?: Partial<AppToolsConfig>
   /**
    * 1093 I-03：技能目录三类根。1117 I-13 起为必填且**不得在此处回落 `process.cwd()`**——
    * 打包态的 cwd 不保证指向应用目录，回落会把随包携带的目录包扫成「0 枚」并静默通过（方案评估 C-5）。
@@ -133,7 +140,23 @@ export function appendToolObservation(
  */
 export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTable {
   return {
-    ...createGovernancePlugins(),
+    ...createGovernancePlugins({
+      ...(deps.tools?.riskTier ? { riskTiers: deps.tools.riskTier } : {}),
+      onRiskTierRejected: (info) => {
+        deps.auditStore.audit({
+          time: new Date().toISOString(),
+          client: info.client,
+          tool: info.toolId,
+          kind: 'policy',
+          policyRef: 'policy.risk-tier.downgrade-rejected',
+          decision: 'deny',
+          reason: 'risk-tier-downgrade',
+        })
+        console.warn(
+          `[harness] risk tier downgrade rejected: tool=${info.toolId} declared=${info.declared} requested=${info.requested}`,
+        )
+      },
+    }),
     ...createInfrastructurePlugins(deps),
     'llm-gateway': {
       component: {
@@ -345,6 +368,7 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
       // 1114 I-05 装配锁：配置段只在**在场**时解析并透传——缺省不挂历史腿，现网测试装配行为逐字不变；
       // 生产装配（index.ts 带 `agent: appConfig.agent`）漏传时 `harness-plugin-history-leg.test.ts` 变红。
       ...(deps.agent ? { historyLimits: resolveAgentHistoryLimits(deps.agent) } : {}),
+      ...(deps.run ? { run: deps.run } : {}),
       ...(deps.presetRoots ? { presetRoots: deps.presetRoots } : {}),
       ...(deps.presetStatePath ? { presetStatePath: deps.presetStatePath } : {}),
     }),

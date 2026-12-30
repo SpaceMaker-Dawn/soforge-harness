@@ -141,7 +141,7 @@ describe('HarnessAuditStore', () => {
     expect(lines[1]).toMatchObject({ tool: 'skills.invoke', confirmation: 'denied', status: 'failed' })
   })
 
-  it('1134 16 闭键：全部字段走同一清洗管道，非闭键丢弃，逐字段脱敏', () => {
+  it('1134／1135 17 闭键：全部字段走同一清洗管道，非闭键丢弃，逐字段脱敏', () => {
     const directory = tempDirectory()
     const store = new HarnessAuditStore(directory, () => [TOKEN])
     const fields = [
@@ -161,6 +161,7 @@ describe('HarnessAuditStore', () => {
       'policyRef',
       'decision',
       'terminationReason',
+      'reason',
     ] as const
     const entry: Record<string, unknown> = { prompt: `extra-${TOKEN}`, token: TOKEN }
     for (const field of fields) entry[field] = `${field}-${TOKEN}`
@@ -169,13 +170,65 @@ describe('HarnessAuditStore', () => {
     const raw = readFileSync(join(directory, 'harness-audit.jsonl'), 'utf8')
     expect(raw).not.toContain(TOKEN)
     expect(raw).not.toContain('extra-')
-    expect(raw.match(/\[redacted\]/g)?.length).toBe(16)
+    expect(raw.match(/\[redacted\]/g)?.length).toBe(17)
     const parsed = JSON.parse(raw.trim()) as Record<string, unknown>
     expect(Object.keys(parsed).sort()).toEqual([...fields].sort())
     expect(parsed.kind).toBe('kind-[redacted]')
     expect(parsed.policyRef).toBe('policyRef-[redacted]')
     expect(parsed.decision).toBe('decision-[redacted]')
     expect(parsed.terminationReason).toBe('terminationReason-[redacted]')
+    expect(parsed.reason).toBe('reason-[redacted]')
+  })
+
+  it('audit() 透传 reason 机器原因码；非闭键与空 reason 丢弃', () => {
+    const directory = tempDirectory()
+    const store = new HarnessAuditStore(directory, () => [TOKEN])
+    store.audit({
+      time: '2026-12-11T00:00:00.000Z',
+      client: 'desktop',
+      tool: 'skills.invoke',
+      confirmation: 'denied',
+      kind: 'approval',
+      decision: 'unavailable',
+      reason: 'timeout',
+      prompt: 'private prompt',
+      token: TOKEN,
+      unexpected: 'extra-value',
+    } as HarnessAuditEntry & { token: string; prompt: string; unexpected: string })
+    store.audit({
+      time: '2026-12-11T00:00:01.000Z',
+      client: 'desktop',
+      tool: 'skills.invoke',
+      reason: '',
+      prompt: 'private prompt',
+    } as HarnessAuditEntry & { prompt: string })
+
+    const raw = readFileSync(join(directory, 'harness-audit.jsonl'), 'utf8')
+    expect(raw).not.toContain(TOKEN)
+    expect(raw).not.toContain('private prompt')
+    expect(raw).not.toContain('extra-value')
+    const lines = raw.trimEnd().split(/\r?\n/).map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toMatchObject({
+      time: '2026-12-11T00:00:00.000Z',
+      client: 'desktop',
+      tool: 'skills.invoke',
+      confirmation: 'denied',
+      kind: 'approval',
+      decision: 'unavailable',
+      reason: 'timeout',
+    })
+    expect(Object.keys(lines[0] ?? {}).sort()).toEqual([
+      'client',
+      'confirmation',
+      'decision',
+      'kind',
+      'reason',
+      'time',
+      'tool',
+    ])
+    expect(Object.keys(lines[1] ?? {}).sort()).toEqual(['client', 'time', 'tool'])
+    expect('reason' in (lines[1] ?? {})).toBe(false)
   })
 
   it('audit() 写失败只记录 console.error 不抛错（auditRequired 才抛）', () => {

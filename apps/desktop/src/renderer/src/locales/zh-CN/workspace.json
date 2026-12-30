@@ -451,7 +451,8 @@
       "allowOnce": "仅本次允许",
       "allowSession": "本次会话允许",
       "reject": "拒绝",
-      "rejectedNotice": "已拒绝本次工具调用；该工具未执行，可在需要时重新发起。"
+      "rejectedNotice": "已拒绝本次工具调用；该工具未执行，可在需要时重新发起。",
+      "sendNotice": "发送类工具每次调用都需要单独确认，不能设为本次会话允许。"
     }
   },
   "authTier": {

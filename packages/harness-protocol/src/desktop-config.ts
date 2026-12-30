@@ -6,6 +6,8 @@
  * `PublicAppConfig` 投影（剥离 llm 密钥与 dev 专属配置）。字段只增不改，改义走 schema 递增。
  */
 
+import { isRiskTierValue, type RiskTierValue } from './desktop-ipc.ts'
+
 export interface AppBackendConfig {
   /** 业务后端 API 前缀 */
   apiBase: string
@@ -48,12 +50,36 @@ export interface AppDevProxyConfig {
   business?: string
 }
 
+/** 1135：工具审批等待上限（毫秒；默认 300000，整数 1–86,400,000） */
+export interface AppApprovalConfig {
+  timeoutMs: number
+}
+
+/** 1135：自主循环预算（Token 与时长两轴可选；缺省＝该轴不限） */
+export interface AppRunConfig {
+  /** Token 上限（整数 1–1,000,000,000） */
+  maxTokens?: number
+  /** 时长上限（毫秒，整数 1–86,400,000） */
+  maxDurationMs?: number
+}
+
+/** 1135：工具配置（风险等级覆盖：`toolId → riskTier`，只升不降） */
+export interface AppToolsConfig {
+  riskTier: Record<string, RiskTierValue>
+}
+
 export interface AppConfig {
   schema: number
   backend: AppBackendConfig
   llm: AppLlmConfig
   comfy: AppComfyConfig
   agent: AppAgentConfig
+  /** 1135：工具审批等待上限（毫秒） */
+  approval: AppApprovalConfig
+  /** 1135：自主循环预算（Token / 时长轴） */
+  run: AppRunConfig
+  /** 1135：工具配置（风险等级覆盖） */
+  tools: AppToolsConfig
   /** 仅本地/开发层使用，基线不携带 */
   dev: { proxy: AppDevProxyConfig }
 }
@@ -94,6 +120,11 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     historyRounds: 6,
     historyMaxChars: 8000,
   },
+  approval: {
+    timeoutMs: 300_000,
+  },
+  run: {},
+  tools: { riskTier: {} },
   dev: { proxy: {} },
 }
 
@@ -103,6 +134,9 @@ export interface AppConfigPatch {
   llm?: Partial<AppLlmConfig>
   comfy?: Partial<AppComfyConfig>
   agent?: Partial<AppAgentConfig>
+  approval?: Partial<AppApprovalConfig>
+  run?: Partial<AppRunConfig>
+  tools?: Partial<AppToolsConfig>
   dev?: { proxy?: AppDevProxyConfig }
 }
 
@@ -143,6 +177,10 @@ export function normalizeAppConfigPatch(value: unknown): AppConfigPatch {
   const llmSource = pickRecord(value, 'llm')
   const comfySource = pickRecord(value, 'comfy')
   const agentSource = pickRecord(value, 'agent')
+  const approvalSource = pickRecord(value, 'approval')
+  const runSource = pickRecord(value, 'run')
+  const toolsSource = pickRecord(value, 'tools')
+  const riskTierSource = pickRecord(toolsSource, 'riskTier')
   const devSource = pickRecord(value, 'dev')
   const proxySource = pickRecord(devSource, 'proxy')
   const patch: AppConfigPatch = {}
@@ -177,6 +215,26 @@ export function normalizeAppConfigPatch(value: unknown): AppConfigPatch {
   const historyMaxChars = intValue(agentSource.historyMaxChars, 256, 200_000)
   if (historyMaxChars !== undefined) agent.historyMaxChars = historyMaxChars
   if (Object.keys(agent).length > 0) patch.agent = agent
+  // 1135：审批等待上限（毫秒，整数 1–86,400,000）；越界/非整数整键丢弃回落默认。
+  const approval: Partial<AppApprovalConfig> = {}
+  const timeoutMs = intValue(approvalSource.timeoutMs, 1, 86_400_000)
+  if (timeoutMs !== undefined) approval.timeoutMs = timeoutMs
+  if (Object.keys(approval).length > 0) patch.approval = approval
+  // 1135：预算两轴（`run.maxTurns` 等未知键忽略；回合轴仍由预设 longTask.maxTurns 承担）。
+  const run: Partial<AppRunConfig> = {}
+  const maxTokens = intValue(runSource.maxTokens, 1, 1_000_000_000)
+  if (maxTokens !== undefined) run.maxTokens = maxTokens
+  const maxDurationMs = intValue(runSource.maxDurationMs, 1, 86_400_000)
+  if (maxDurationMs !== undefined) run.maxDurationMs = maxDurationMs
+  if (Object.keys(run).length > 0) patch.run = run
+  // 1135：工具风险等级覆盖——键 trim 后非空、值须通过词表校验；过滤后空 map 不产出。
+  const riskTier: Record<string, RiskTierValue> = {}
+  for (const [rawKey, rawValue] of Object.entries(riskTierSource)) {
+    const key = rawKey.trim()
+    if (!key || !isRiskTierValue(rawValue)) continue
+    riskTier[key] = rawValue
+  }
+  if (Object.keys(riskTier).length > 0) patch.tools = { riskTier }
   const proxy: AppDevProxyConfig = {}
   const proxyFields = ['account', 'oauth2', 'business'] as const
   for (const field of proxyFields) {
@@ -195,6 +253,9 @@ export function mergeAppConfigs(...patches: AppConfigPatch[]): AppConfig {
     llm: { ...DEFAULT_APP_CONFIG.llm },
     comfy: { ...DEFAULT_APP_CONFIG.comfy },
     agent: { ...DEFAULT_APP_CONFIG.agent },
+    approval: { ...DEFAULT_APP_CONFIG.approval },
+    run: { ...DEFAULT_APP_CONFIG.run },
+    tools: { riskTier: { ...DEFAULT_APP_CONFIG.tools.riskTier } },
     dev: { proxy: { ...DEFAULT_APP_CONFIG.dev.proxy } },
   }
   for (const patch of patches) {
@@ -203,6 +264,9 @@ export function mergeAppConfigs(...patches: AppConfigPatch[]): AppConfig {
     Object.assign(config.llm, patch.llm)
     Object.assign(config.comfy, patch.comfy)
     Object.assign(config.agent, patch.agent)
+    Object.assign(config.approval, patch.approval)
+    Object.assign(config.run, patch.run)
+    if (patch.tools?.riskTier) Object.assign(config.tools.riskTier, patch.tools.riskTier)
     if (patch.dev?.proxy) Object.assign(config.dev.proxy, patch.dev.proxy)
   }
   return config

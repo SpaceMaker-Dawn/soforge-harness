@@ -221,6 +221,7 @@ export {
   type AgentPlanStep,
   type AgentPolicy,
   type AgentPreset,
+  type AgentRunBudget,
   type AgentRunRecord,
   type AgentSessionEventInput,
   type AgentSkillStep,
@@ -229,5 +230,6 @@ export {
   type AgentStepImage,
   type AgentTextCompletion,
   type AgentTextDeltaHandler,
+  type AgentTextUsage,
   type AgentToolCallToken,
 } from './preset.ts'

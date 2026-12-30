@@ -197,11 +197,17 @@ describe('1097 第 14 轮 · 接线链源码锁（少一环就是「改了不生
 })
 
 describe('1097 第 14 轮 · 红线未被触碰', () => {
-  test('预算来自偏好而非常量：`never` 档不挂计时器，到点结算值仍是既有的 `cancelled`', () => {
+  test('预算来自偏好而非常量：`never` 档不挂计时器，到点结算 `unavailable`+`timeout`，用户拒绝/异常仍 `cancelled`', () => {
     expect(NATIVE).toContain('deadlineMs: number | null = externalConfirmDeadlineMs()')
-    expect(NATIVE).toContain(
-      "const timer = deadlineMs === null ? null : setTimeout(() => resolve('cancelled'), deadlineMs)",
+    // 1135 D-03：外部原生确认到点与工具审批桥超时同口径——`{ outcome: 'unavailable', reason: 'timeout' }`
+    const flat = NATIVE.replace(/\s+/g, ' ')
+    expect(flat).toContain(
+      'const timer = deadlineMs === null ? null : setTimeout(() => resolve({ outcome: \'unavailable\', reason: \'timeout\' }), deadlineMs)',
     )
+    // 旧字面（到点 `'cancelled'`）不得回流
+    expect(flat).not.toContain("setTimeout(() => resolve('cancelled')")
+    // 用户拒绝/异常仍按 `cancelled` 结算
+    expect(flat).toContain("ask.then(settle, () => settle('cancelled'))")
     // V5-04 的路由字面量走原文串锁：集合化会把 `confirm-native.ts` 的本行搬红
     expect(NATIVE).toContain("if (request.client === 'desktop' || request.client === 'agent') {")
   })

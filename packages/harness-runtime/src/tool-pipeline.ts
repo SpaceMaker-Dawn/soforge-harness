@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   evaluateToolPolicy,
+  isToolRiskTier,
   TOOL_ERROR_CODES,
   ToolSessionGrants,
   type ToolDefinition,
@@ -67,6 +68,10 @@ export class ToolExecutionPipeline {
         })
     const policy = evaluation.decision
     const policyRef = evaluation.policyRef
+    // 1135：策略服务可回传覆盖后的有效风险等级（升级生效、降级已拒绝）；非法/缺省回落声明等级。
+    const effectiveRiskTier: ToolRiskTier = evaluation.riskTier && isToolRiskTier(evaluation.riskTier)
+      ? evaluation.riskTier
+      : riskTier
     const call: ToolCallRecord = {
       callId: randomUUID(),
       toolId: run.tool.id,
@@ -75,7 +80,7 @@ export class ToolExecutionPipeline {
       // 分层命中的机器码由 `policyRef` 与 `riskTier` 补齐，不改变既有事件形状。
       policy: run.tool.policy,
       policyRef,
-      riskTier,
+      riskTier: effectiveRiskTier,
       client: run.client,
       status: 'pending',
       startedAt: new Date().toISOString(),
@@ -90,7 +95,7 @@ export class ToolExecutionPipeline {
         toolName: call.toolName,
         policy: call.policy,
         policyRef,
-        riskTier,
+        riskTier: effectiveRiskTier,
         client: run.client,
         startedAt: call.startedAt,
       },
@@ -107,7 +112,7 @@ export class ToolExecutionPipeline {
           decision: 'deny',
           policy: call.policy,
           policyRef,
-          riskTier,
+          riskTier: effectiveRiskTier,
           ...(run.policyReason ? { reason: run.policyReason } : {}),
         },
       }, run.sessionId)
@@ -129,6 +134,8 @@ export class ToolExecutionPipeline {
         toolName: run.tool.name,
         reason: 'policy.ask',
         client: run.client,
+        riskTier: effectiveRiskTier,
+        sessionGrantAllowed: effectiveRiskTier !== 'send',
         ...(run.sessionId ? { sessionId: run.sessionId } : {}),
         ...(run.agentRunId ? { agentRunId: run.agentRunId } : {}),
         ...(run.detail ? { detail: run.detail } : {}),
@@ -138,37 +145,69 @@ export class ToolExecutionPipeline {
         call.errorCode = TOOL_ERROR_CODES.approvalUnavailable
         emit(run.events, {
           kind: 'tool/approval',
-          payload: { callId: call.callId, decision: 'unavailable', policy: call.policy, policyRef, riskTier },
+          payload: { callId: call.callId, decision: 'unavailable', policy: call.policy, policyRef, riskTier: effectiveRiskTier },
         }, run.sessionId)
         throw new HarnessToolError('TOOL_APPROVAL_UNAVAILABLE', `工具 ${run.tool.name} 没有可用的审批应答者`, { policyRef, toolCallId: call.callId, approvalDecision: 'unavailable' })
       }
+      let approvalReason: string | undefined
       try {
-        decision = await run.consent(request)
+        const normalized = normalizeToolApprovalReply(await run.consent(request))
+        decision = normalized.outcome
+        approvalReason = normalized.reason
+        if (approvalReason) call.approvalReason = approvalReason
       } catch (error) {
         call.status = 'cancelled'
         throw error
       }
       // 1134：send 风险工具每次调用必须逐次审批；`allowed-session` 降级为 `allowed-once` 且不写放行表。
-      if (decision === 'allowed-session' && riskTier === 'send') decision = 'allowed-once'
+      let sessionGrantDowngraded = false
+      if (decision === 'allowed-session' && effectiveRiskTier === 'send') {
+        decision = 'allowed-once'
+        sessionGrantDowngraded = true
+        call.sessionGrantDowngraded = true
+      }
       call.decision = decision
       emit(run.events, {
         kind: 'tool/approval',
-        payload: { callId: call.callId, decision, policy: call.policy, policyRef, riskTier },
+        payload: {
+          callId: call.callId,
+          decision,
+          policy: call.policy,
+          policyRef,
+          riskTier: effectiveRiskTier,
+          ...(approvalReason ? { reason: approvalReason } : {}),
+          ...(sessionGrantDowngraded ? { sessionGrantDowngraded: true } : {}),
+        },
       }, run.sessionId)
       if (decision === 'rejected') {
         call.status = 'rejected'
         call.errorCode = TOOL_ERROR_CODES.approvalRejected
-        throw new HarnessToolError('TOOL_APPROVAL_REJECTED', `用户拒绝执行工具 ${run.tool.name}`, { policyRef, toolCallId: call.callId, approvalDecision: 'rejected' })
+        throw new HarnessToolError('TOOL_APPROVAL_REJECTED', `用户拒绝执行工具 ${run.tool.name}`, {
+          policyRef,
+          toolCallId: call.callId,
+          approvalDecision: 'rejected',
+          ...(approvalReason ? { approvalReason } : {}),
+        })
       }
       if (decision === 'cancelled') {
         call.status = 'cancelled'
         call.errorCode = TOOL_ERROR_CODES.approvalCancelled
-        throw new HarnessToolError('TOOL_APPROVAL_CANCELLED', `工具 ${run.tool.name} 的审批已取消`, { policyRef, toolCallId: call.callId, approvalDecision: 'cancelled' })
+        throw new HarnessToolError('TOOL_APPROVAL_CANCELLED', `工具 ${run.tool.name} 的审批已取消`, {
+          policyRef,
+          toolCallId: call.callId,
+          approvalDecision: 'cancelled',
+          ...(approvalReason ? { approvalReason } : {}),
+        })
       }
       if (decision === 'unavailable') {
         call.status = 'unavailable'
         call.errorCode = TOOL_ERROR_CODES.approvalUnavailable
-        throw new HarnessToolError('TOOL_APPROVAL_UNAVAILABLE', `工具 ${run.tool.name} 的审批暂无应答者`, { policyRef, toolCallId: call.callId, approvalDecision: 'unavailable' })
+        throw new HarnessToolError('TOOL_APPROVAL_UNAVAILABLE', `工具 ${run.tool.name} 的审批暂无应答者`, {
+          policyRef,
+          toolCallId: call.callId,
+          approvalDecision: 'unavailable',
+          ...(approvalReason ? { approvalReason } : {}),
+        })
       }
       if (decision === 'allowed-session') grants.grant(scope, run.tool.id)
     }
@@ -291,6 +330,38 @@ export type ToolApprovalOutcome =
   | 'cancelled'
   | 'unavailable'
 
+/**
+ * 1135：审批回复——兼容既有 5 值闭集字符串与结构化回复（可携带机器原因码，如超时 `timeout`）。
+ * 与 `@soforge/harness-core` 的 `ConfirmResult`/`ConfirmReply` 同构——runtime 不依赖 core，故本地定义。
+ */
+export type ToolApprovalReply = ToolApprovalOutcome | { outcome: ToolApprovalOutcome; reason?: string }
+
+const TOOL_APPROVAL_OUTCOMES: readonly ToolApprovalOutcome[] = [
+  'allowed-once',
+  'allowed-session',
+  'rejected',
+  'cancelled',
+  'unavailable',
+]
+
+function isToolApprovalOutcome(value: unknown): value is ToolApprovalOutcome {
+  return typeof value === 'string' && (TOOL_APPROVAL_OUTCOMES as readonly string[]).includes(value)
+}
+
+/** 1135：把审批回复归一成结构化结果；非法输入回落 `unavailable`（失败关闭）。 */
+export function normalizeToolApprovalReply(reply: ToolApprovalReply | unknown): { outcome: ToolApprovalOutcome; reason?: string } {
+  if (typeof reply === 'string') {
+    return isToolApprovalOutcome(reply) ? { outcome: reply } : { outcome: 'unavailable' }
+  }
+  if (typeof reply !== 'object' || reply === null || Array.isArray(reply)) {
+    return { outcome: 'unavailable' }
+  }
+  const candidate = reply as { outcome?: unknown; reason?: unknown }
+  if (!isToolApprovalOutcome(candidate.outcome)) return { outcome: 'unavailable' }
+  const reason = typeof candidate.reason === 'string' ? candidate.reason.trim() : ''
+  return reason ? { outcome: candidate.outcome, reason } : { outcome: candidate.outcome }
+}
+
 /** 审批请求：工具名 + 机器原因码 + 展示摘要（摘要只含审批面需要的信息，不含凭据） */
 export interface ToolConsentRequest<Detail = unknown> {
   requestId: string
@@ -298,6 +369,10 @@ export interface ToolConsentRequest<Detail = unknown> {
   toolName: string
   reason: string
   client: string
+  /** 1135：本次调用的有效风险等级 */
+  riskTier?: ToolRiskTier
+  /** 1135：是否允许会话放行（`send` 恒 false） */
+  sessionGrantAllowed?: boolean
   sessionId?: string
   agentRunId?: string
   detail?: Detail
@@ -306,7 +381,7 @@ export interface ToolConsentRequest<Detail = unknown> {
 /** 审批端口：桌面实现走渲染层对话框，其他客户端走原生确认；无应答者返回 `unavailable` */
 export type ToolConsentPort<Detail = unknown> = (
   request: ToolConsentRequest<Detail>,
-) => Promise<ToolApprovalOutcome>
+) => Promise<ToolApprovalReply>
 
 export interface ToolPipelineEvent {
   /** `skill/load` 由运行时在装载成功后补发，管道自身只发前三种 */
@@ -334,6 +409,10 @@ export interface ToolCallRecord {
   sessionId?: string
   agentRunId?: string
   decision?: ToolApprovalOutcome
+  /** 1135：`send` 的 `allowed-session` 被降级为 `allowed-once` 时为 true（未写入会话放行表） */
+  sessionGrantDowngraded?: boolean
+  /** 1135：审批回复携带的原因码（如超时 `timeout`） */
+  approvalReason?: string
   errorCode?: string
 }
 
@@ -341,6 +420,8 @@ export interface ToolCallRecord {
 export interface ToolPolicyEvaluation {
   decision: ToolPolicy
   policyRef: string
+  /** 1135：策略服务解析后的有效风险等级（缺省/非法回落声明等级） */
+  riskTier?: ToolRiskTier
 }
 
 export interface ToolPolicyRequest {

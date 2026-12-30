@@ -1,5 +1,5 @@
 import { BrowserWindow, dialog } from 'electron'
-import type { ConfirmOutcome, ConfirmationRequest } from '@soforge/harness-core'
+import type { ConfirmOutcome, ConfirmReply, ConfirmationRequest } from '@soforge/harness-core'
 import { tNative } from '../locale'
 import { EXTERNAL_CONFIRM_DEADLINE_MS, externalConfirmDeadlineMs } from '../confirm-prefs'
 
@@ -7,17 +7,17 @@ import { EXTERNAL_CONFIRM_DEADLINE_MS, externalConfirmDeadlineMs } from '../conf
  * 原生确认绑定（B2 显式化；1093 I-02 起是 approval 段的非桌面实现）。
  * 管道的 approval 段只在这里和桌面渲染层对话框两处应答：
  * - 应用内应答面（1097 第 8 轮 V5-04 把 `agent` 与 `desktop` 并轨）：由渲染层 `ToolApprovalDialog` 应答、经 `tool:approval-decide` 回传；没有应答者按 R-05 落 `unavailable`，**不回落原生框**；
- * - 其余来源（MCP 等）：逐次原生确认，允许 = `allowed-once`，拒绝 = `rejected`，等待预算由 `externalConfirmWait` 偏好决定（1097 第 14 轮；`never` = 永等即 HEAD 旧行为），到点按闭集内的 `cancelled` 结算，主窗不被 OS 模态长期堵死。
+ * - 其余来源（MCP 等）：逐次原生确认，允许 = `allowed-once`，拒绝 = `rejected`，等待预算由 `externalConfirmWait` 偏好决定（1097 第 14 轮；`never` = 永等即 HEAD 旧行为），到点按 `unavailable` + `timeout` 结算（与工具审批桥超时同口径，用户拒绝/异常仍 `cancelled`），主窗不被 OS 模态长期堵死。
  */
 export interface NativeConfirmOptions {
   onPermissionRequest?(request: ConfirmationRequest): void
   /** 应用内审批面（V5-04 起也服务智能体链）：渲染层对话框的实现；缺失表示当前没有可应答的窗口 */
-  requestDesktopApproval?(request: ConfirmationRequest): Promise<ConfirmOutcome>
+  requestDesktopApproval?(request: ConfirmationRequest): Promise<ConfirmReply>
 }
 
 export function createNativeConfirmBinding(
   options: NativeConfirmOptions = {},
-): (request: ConfirmationRequest) => Promise<ConfirmOutcome> {
+): (request: ConfirmationRequest) => Promise<ConfirmReply> {
   return (request) => {
     // V5-04：写成两条字面量而不是集合是刻意的——`external-confirm-wait.test.ts` 对本行有原文串锁，集合化即红
     if (request.client === 'desktop' || request.client === 'agent') {
@@ -66,7 +66,8 @@ async function confirmHarnessInvocation(request: ConfirmationRequest): Promise<C
 
 /**
  * V5-04 起原生框有兜底；1097 第 14 轮起兜底时长由 `externalConfirmWait` 偏好决定、弹框那一刻取值：
- * `5m`（默认档）/ `2m` 到点按闭集内的 `cancelled` 结算（不新增决策值、也不静默放行），运行侧因此可结算；
+ * `5m`（默认档）/ `2m` 到点按 `{ outcome: 'unavailable', reason: 'timeout' }` 结算（与工具审批桥超时同口径，
+ * 不新增决策值、也不静默放行），运行侧因此可结算；用户拒绝/ask 异常仍按 `cancelled` 结算；
  * `never` = 无上限永等（HEAD 旧行为）⇒ 不挂计时器，代价是未应答期间宿主队列一直被占住，由用户在设置页
  * 知情选择。到点后残留框的点击一律丢弃、不再给第二次机会（Electron 没有程序化关闭消息框的 API，故只绑时间界）。
  */
@@ -80,12 +81,15 @@ export const NATIVE_CONFIRM_DEADLINE_MS = EXTERNAL_CONFIRM_DEADLINE_MS['2m'] // 
 function withinNativeConfirmDeadline(
   ask: Promise<ConfirmOutcome>,
   deadlineMs: number | null = externalConfirmDeadlineMs(),
-): Promise<ConfirmOutcome> {
-  return new Promise((resolve) => {
-    const timer = deadlineMs === null ? null : setTimeout(() => resolve('cancelled'), deadlineMs)
-    const settle = (outcome: ConfirmOutcome) => {
+): Promise<ConfirmReply> {
+  return new Promise<ConfirmReply>((resolve) => {
+    const timer =
+      deadlineMs === null
+        ? null
+        : setTimeout(() => resolve({ outcome: 'unavailable', reason: 'timeout' }), deadlineMs)
+    const settle = (reply: ConfirmReply) => {
       if (timer) clearTimeout(timer)
-      resolve(outcome)
+      resolve(reply)
     }
     ask.then(settle, () => settle('cancelled'))
   })

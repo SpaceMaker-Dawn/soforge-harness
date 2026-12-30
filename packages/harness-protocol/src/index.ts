@@ -462,6 +462,17 @@ export interface AgentTokenDelta {
   text: string
 }
 
+/**
+ * 1135：一次运行的累计用量快照（只进内存快照与返回、不落库）。
+ * 缺失字段不伪造：模型未返回用量时 `promptTokens`/`completionTokens` 缺席。
+ */
+export interface AgentRunUsage {
+  turns: number
+  promptTokens?: number
+  completionTokens?: number
+  durationMs?: number
+}
+
 export interface AgentRunSnapshot {
   agentRunId: string
   presetId: string
@@ -477,6 +488,8 @@ export interface AgentRunSnapshot {
   verifierId?: string
   /** 1134：验证器证据（只读不透明对象；禁止携带凭据） */
   evidence?: Readonly<Record<string, unknown>>
+  /** 1135：运行累计用量（只进内存快照与返回，不落库；取消/中断不保证携带） */
+  usage?: AgentRunUsage
 }
 
 /** 1134：运行终态原因闭集（`verified` 完成、`budget_exhausted` 回合耗尽、`circuit_broken` 熔断、`human_required` 需人工介入）。 */

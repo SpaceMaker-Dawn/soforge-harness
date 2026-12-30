@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createHarnessKernel,
   type HarnessBundle,
+  type PolicyEvaluationRequest,
 } from '@soforge/harness-core'
 import {
   createCompactionPort,
@@ -49,14 +50,19 @@ describe('1134 治理插件：策略服务与评估器', () => {
         ...patch,
       })
 
-    expect(evaluate()).toEqual({ decision: 'allow', policyRef: 'policy.declared.allow' })
-    expect(evaluate()).toEqual({ decision: 'allow', policyRef: 'policy.declared.allow' })
-    expect(evaluate()).toEqual({ decision: 'deny', policyRef: 'policy.quota.run-calls' })
+    expect(evaluate()).toEqual({ decision: 'allow', policyRef: 'policy.declared.allow', riskTier: 'write' })
+    expect(evaluate()).toEqual({ decision: 'allow', policyRef: 'policy.declared.allow', riskTier: 'write' })
+    expect(evaluate()).toEqual({ decision: 'deny', policyRef: 'policy.quota.run-calls', riskTier: 'write' })
     expect(evaluate({ override: 'allow', overrideReason: 'test' })).toEqual({
       decision: 'deny',
       policyRef: 'policy.quota.run-calls',
+      riskTier: 'write',
     })
-    expect(evaluate({ agentRunId: 'run-2' })).toEqual({ decision: 'allow', policyRef: 'policy.declared.allow' })
+    expect(evaluate({ agentRunId: 'run-2' })).toEqual({
+      decision: 'allow',
+      policyRef: 'policy.declared.allow',
+      riskTier: 'write',
+    })
     // 无 agentRunId 不参与计数
     expect(evaluate({ agentRunId: undefined, override: 'allow' }).decision).toBe('allow')
     // 非法配置＝不启用（返回 null）
@@ -78,10 +84,22 @@ describe('1134 治理插件：策略服务与评估器', () => {
         ...patch,
       })
 
-    expect(evaluate()).toEqual({ decision: 'ask', policyRef: 'policy.egress.send-denied' })
-    expect(evaluate({ override: 'allow' })).toEqual({ decision: 'ask', policyRef: 'policy.egress.send-denied' })
-    expect(evaluate({ override: 'ask' })).toEqual({ decision: 'ask', policyRef: 'policy.egress.send-denied' })
-    expect(evaluate({ riskTier: 'write' })).toEqual({ decision: 'ask', policyRef: 'policy.declared.ask' })
+    expect(evaluate()).toEqual({ decision: 'ask', policyRef: 'policy.egress.send-denied', riskTier: 'send' })
+    expect(evaluate({ override: 'allow' })).toEqual({
+      decision: 'ask',
+      policyRef: 'policy.egress.send-denied',
+      riskTier: 'send',
+    })
+    expect(evaluate({ override: 'ask' })).toEqual({
+      decision: 'ask',
+      policyRef: 'policy.egress.send-denied',
+      riskTier: 'send',
+    })
+    expect(evaluate({ riskTier: 'write' })).toEqual({
+      decision: 'ask',
+      policyRef: 'policy.declared.ask',
+      riskTier: 'write',
+    })
     expect(createEgressEvaluator(false)).toBeNull()
     expect(createEgressEvaluator('true')).toBeNull()
   })
@@ -96,18 +114,20 @@ describe('1134 治理插件：策略服务与评估器', () => {
     })
     expect(
       failing.evaluate({ toolId: 't', declared: 'allow', client: 'test', override: 'allow' }),
-    ).toEqual({ decision: 'deny', policyRef: 'policy.evaluator.error' })
+    ).toEqual({ decision: 'deny', policyRef: 'policy.evaluator.error', riskTier: 'write' })
 
     const policy = createPolicyService()
     const unregister = policy.register(() => ({ decision: 'deny', policyRef: 'policy.custom' }))
     expect(policy.evaluate({ toolId: 't', declared: 'allow', client: 'test' })).toEqual({
       decision: 'deny',
       policyRef: 'policy.custom',
+      riskTier: 'write',
     })
     unregister()
     expect(policy.evaluate({ toolId: 't', declared: 'allow', client: 'test' })).toEqual({
       decision: 'allow',
       policyRef: 'policy.declared.allow',
+      riskTier: 'write',
     })
   })
 })
@@ -249,11 +269,12 @@ describe('1134 治理插件：内核装配与配置生效', () => {
     expect(policy!.evaluate({ ...base, declared: 'allow', override: 'allow' })).toEqual({
       decision: 'deny',
       policyRef: 'policy.quota.run-calls',
+      riskTier: 'write',
     })
     // egress denySend=true：send 风险级 ask
     expect(
       policy!.evaluate({ ...base, agentRunId: 'run-other', declared: 'allow', riskTier: 'send' }),
-    ).toEqual({ decision: 'ask', policyRef: 'policy.egress.send-denied' })
+    ).toEqual({ decision: 'ask', policyRef: 'policy.egress.send-denied', riskTier: 'send' })
 
     const termination = kernel.context.get('termination') as ReturnType<typeof createTerminationService> | undefined
     expect(termination?.defaultVerifierId()).toBe('default-no-tool-call')
@@ -276,5 +297,225 @@ describe('1134 治理插件：内核装配与配置生效', () => {
       override: 'allow',
     }).decision).toBe('allow')
     await kernel.dispose()
+  })
+})
+
+
+describe('1135 治理插件：风险等级覆盖与降级拒绝（AC-02）', () => {
+  it('升级生效：声明 read 的工具经 tools.riskTier 升到 send，评估器收到有效等级并命中出口 denySend', () => {
+    const seen: PolicyEvaluationRequest[] = []
+    const policy = createPolicyService({
+      riskTiers: { 'upgrade-tool': 'send' },
+      evaluators: [
+        (request) => {
+          seen.push(request)
+          return null
+        },
+        createEgressEvaluator(true)!,
+      ],
+    })
+
+    expect(
+      policy.evaluate({
+        toolId: 'upgrade-tool',
+        declared: 'allow',
+        riskTier: 'read',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'ask', policyRef: 'policy.egress.send-denied', riskTier: 'send' })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.toolId).toBe('upgrade-tool')
+    expect(seen[0]?.riskTier).toBe('send')
+    expect(seen[0]?.declared).toBe('allow')
+
+    // 无出口策略时，升级后的 send 仍触发 send 风险兜底（逐次 ask）
+    const plain = createPolicyService({ riskTiers: { 'upgrade-tool': 'send' } })
+    expect(
+      plain.evaluate({
+        toolId: 'upgrade-tool',
+        declared: 'allow',
+        riskTier: 'read',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'ask', policyRef: 'risk.send', riskTier: 'send' })
+  })
+
+  it('降级被拒：声明 write 的工具被配成 read 时回落 write，仅按 toolId+requested 回调一次', () => {
+    const calls: Array<{ toolId: string; declared: string; requested: string; client: string }> = []
+    const policy = createPolicyService({
+      riskTiers: { 'down-tool': 'read', 'down-other': 'read' },
+      onRiskTierRejected: (info) => {
+        calls.push(info)
+      },
+    })
+    const request = {
+      toolId: 'down-tool',
+      declared: 'ask' as const,
+      riskTier: 'write' as const,
+      client: 'desktop',
+    }
+
+    expect(policy.evaluate(request)).toEqual({
+      decision: 'ask',
+      policyRef: 'policy.declared.ask',
+      riskTier: 'write',
+    })
+    expect(calls).toEqual([
+      { toolId: 'down-tool', declared: 'write', requested: 'read', client: 'desktop' },
+    ])
+
+    // 同一 toolId + requested 再来一次（即使 client 不同）仍不重复回调，结果仍回落声明等级
+    expect(policy.evaluate(request)).toEqual({
+      decision: 'ask',
+      policyRef: 'policy.declared.ask',
+      riskTier: 'write',
+    })
+    expect(policy.evaluate({ ...request, client: 'mobile' })).toEqual({
+      decision: 'ask',
+      policyRef: 'policy.declared.ask',
+      riskTier: 'write',
+    })
+    expect(calls).toHaveLength(1)
+
+    // 另一枚工具的同形降级各自回调一次
+    expect(policy.evaluate({ ...request, toolId: 'down-other' })).toEqual({
+      decision: 'ask',
+      policyRef: 'policy.declared.ask',
+      riskTier: 'write',
+    })
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toEqual({
+      toolId: 'down-other',
+      declared: 'write',
+      requested: 'read',
+      client: 'desktop',
+    })
+  })
+
+  it('非法覆盖、缺省工具、同级与升级覆盖都不触发降级回调', () => {
+    const calls: unknown[] = []
+    const policy = createPolicyService({
+      riskTiers: {
+        'bogus-tool': 'bogus',
+        'same-tool': 'write',
+        'up-tool': 'send',
+        'missing-entry': '',
+      },
+      onRiskTierRejected: (info) => {
+        calls.push(info)
+      },
+    })
+
+    expect(
+      policy.evaluate({
+        toolId: 'bogus-tool',
+        declared: 'ask',
+        riskTier: 'write',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'ask', policyRef: 'policy.declared.ask', riskTier: 'write' })
+    expect(
+      policy.evaluate({
+        toolId: 'same-tool',
+        declared: 'ask',
+        riskTier: 'write',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'ask', policyRef: 'policy.declared.ask', riskTier: 'write' })
+    expect(
+      policy.evaluate({
+        toolId: 'up-tool',
+        declared: 'allow',
+        riskTier: 'read',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'ask', policyRef: 'risk.send', riskTier: 'send' })
+    expect(
+      policy.evaluate({
+        toolId: 'missing-entry',
+        declared: 'allow',
+        riskTier: 'write',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'allow', policyRef: 'policy.declared.allow', riskTier: 'write' })
+    expect(
+      policy.evaluate({
+        toolId: 'not-in-table',
+        declared: 'allow',
+        riskTier: 'read',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'allow', policyRef: 'policy.declared.allow', riskTier: 'read' })
+    expect(calls).toEqual([])
+  })
+
+  it('降级回调抛错不打断求值，结果仍回落声明等级', () => {
+    const policy = createPolicyService({
+      riskTiers: { 'down-tool': 'draft' },
+      onRiskTierRejected: () => {
+        throw new Error('callback boom')
+      },
+    })
+    expect(
+      policy.evaluate({
+        toolId: 'down-tool',
+        declared: 'allow',
+        riskTier: 'send',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'ask', policyRef: 'risk.send', riskTier: 'send' })
+    // send 声明被降级到 draft → 回落 send（不是回落 write）
+    expect(
+      policy.evaluate({
+        toolId: 'down-write',
+        declared: 'allow',
+        riskTier: 'write',
+        client: 'desktop',
+      }),
+    ).toEqual({ decision: 'allow', policyRef: 'policy.declared.allow', riskTier: 'write' })
+  })
+
+  it('createGovernancePlugins({ riskTiers }) 把覆盖表带进内核服务且降级回调透传', async () => {
+    const rejected: unknown[] = []
+    const kernel = await createHarnessKernel({
+      profile: 'desktop',
+      bundles,
+      plugins: createGovernancePlugins({
+        riskTiers: { 'upgrade-tool': 'send', 'down-tool': 'read' },
+        onRiskTierRejected: (info) => {
+          rejected.push(info)
+        },
+      }),
+    })
+    try {
+      expect(kernel.issues).toEqual([])
+      const policy = kernel.context.get('policy') as ReturnType<typeof createPolicyService> | undefined
+      expect(policy).toBeDefined()
+
+      expect(
+        policy!.evaluate({
+          toolId: 'upgrade-tool',
+          declared: 'allow',
+          riskTier: 'read',
+          client: 'desktop',
+          agentRunId: 'run-tier',
+        }),
+      ).toEqual({ decision: 'ask', policyRef: 'policy.egress.send-denied', riskTier: 'send' })
+
+      expect(
+        policy!.evaluate({
+          toolId: 'down-tool',
+          declared: 'ask',
+          riskTier: 'write',
+          client: 'desktop',
+          agentRunId: 'run-tier-2',
+        }),
+      ).toEqual({ decision: 'ask', policyRef: 'policy.declared.ask', riskTier: 'write' })
+      expect(rejected).toEqual([
+        { toolId: 'down-tool', declared: 'write', requested: 'read', client: 'desktop' },
+      ])
+    } finally {
+      await kernel.dispose()
+    }
   })
 })

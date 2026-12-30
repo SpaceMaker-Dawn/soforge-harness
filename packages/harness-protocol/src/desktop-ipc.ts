@@ -108,6 +108,21 @@ export type ToolPolicy = 'allow' | 'ask' | 'deny'
 
 export type ToolApprovalDecision = 'allow-once' | 'allow-session' | 'reject'
 
+/**
+ * 1135：协议侧工具风险等级词表（read / draft / write / send 四值闭集）。
+ *
+ * 与 `@soforge/harness-tool` 的 `ToolRiskTier` 同值；协议包不依赖能力包（五层闸门规则 7），
+ * 故独立声明一份。`read` 只读无副作用；`draft` 草稿；`write` 写入需逐次确认；
+ * `send` 发送类工具每次调用必须逐次审批、不可会话放行。
+ */
+export const RISK_TIER_VALUES = ['read', 'draft', 'write', 'send'] as const
+
+export type RiskTierValue = (typeof RISK_TIER_VALUES)[number]
+
+export function isRiskTierValue(value: unknown): value is RiskTierValue {
+  return typeof value === 'string' && (RISK_TIER_VALUES as readonly string[]).includes(value)
+}
+
 /** 一次调用级审批请求（推送载荷）：工具名 + 本地化理由的来源 */
 export interface ToolApprovalRequest {
   requestId: string
@@ -117,6 +132,10 @@ export interface ToolApprovalRequest {
   reason: string
   sessionId?: string
   agentRunId?: string
+  /** 1135：本次调用的有效风险等级（缺省时渲染层按普通写入类请求处理） */
+  riskTier?: RiskTierValue
+  /** 1135：是否允许「本次会话允许」；`send` 恒 false */
+  sessionGrantAllowed?: boolean
 }
 
 /** 工具调用记录（事件与审计共用的观测形状；不承载凭据与提示词正文） */

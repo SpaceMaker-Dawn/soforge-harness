@@ -65,6 +65,7 @@ export function imageTool(id: string): ImageToolDefinition | undefined {
 interface ImageToolManifest {
   readonly inputSchema: Readonly<Record<string, unknown>>
   readonly policy: 'allow' | 'ask' | 'deny'
+  readonly riskTier: 'write'
   readonly available: boolean
 }
 
@@ -82,7 +83,7 @@ function manifestOf(id: ImageToolId): ImageToolManifest {
   })
   switch (id) {
     case IMAGE_TOOL_IDS.t2i:
-      return { inputSchema: schema({ count: { type: 'integer', minimum: 1, maximum: 4 }, ratio: { type: 'string' } }), policy: 'ask', available: true }
+      return { inputSchema: schema({ count: { type: 'integer', minimum: 1, maximum: 4 }, ratio: { type: 'string' } }), policy: 'ask', riskTier: 'write', available: true }
     case IMAGE_TOOL_IDS.edit:
       return {
         inputSchema: schema({
@@ -96,11 +97,12 @@ function manifestOf(id: ImageToolId): ImageToolManifest {
           },
         }),
         policy: 'ask',
+        riskTier: 'write',
         available: true,
       }
     case IMAGE_TOOL_IDS.archive:
       // 工作台直连（档案上传）由用户点击发起，不需要二次审批；智能体面由 skill.agentCallable 关死。
-      return { inputSchema: schema({ stagePrompts: { type: 'object' } }), policy: 'allow', available: true }
+      return { inputSchema: schema({ stagePrompts: { type: 'object' } }), policy: 'allow', riskTier: 'write', available: true }
     case IMAGE_TOOL_IDS.custom:
       return {
         inputSchema: {
@@ -110,6 +112,7 @@ function manifestOf(id: ImageToolId): ImageToolManifest {
           additionalProperties: false,
         },
         policy: 'ask',
+        riskTier: 'write',
         available: true,
       }
   }

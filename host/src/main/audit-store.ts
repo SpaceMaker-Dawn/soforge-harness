@@ -18,7 +18,7 @@ export const AUDIT_RETENTION_DAYS = 90
 const AUDIT_ROTATED_FILE = /^harness-audit-(\d{4})-(\d{2})\.jsonl$/
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** 1134：16 闭键中除 `time`/`client`/`tool` 外的可选键（全键清洗，非闭键不落盘）。 */
+/** 1134／1135：17 闭键中除 `time`/`client`/`tool` 外的可选键（全键清洗，非闭键不落盘）。 */
 const OPTIONAL_AUDIT_KEYS = [
   'skillId',
   'presetId',
@@ -33,6 +33,7 @@ const OPTIONAL_AUDIT_KEYS = [
   'policyRef',
   'decision',
   'terminationReason',
+  'reason',
 ] as const
 
 export interface HarnessAuditStoreOptions {
@@ -63,7 +64,7 @@ function monthKeyOf(date: Date): string {
  * Harness 审计的 JSONL 追加写入器（B14 职责拆分：与 MCP 传输凭据存储分离）。
  *
  * 脱敏名单由 `secrets()` 现取（已配置的模型 apiKey + MCP token），避免持有存储引用；
- * 名单只用于 `split/join`，不回写、不打印。1134 D-08：16 闭键全键走同一清洗管道——
+ * 名单只用于 `split/join`，不回写、不打印。1134 D-08／1135 D-04：17 闭键全键走同一清洗管道——
  * 审计记录里没有「免检字段」。`audit()` 尽力而为（失败只打印），`auditRequired()` 失败抛出；
  * 自然月切换时把活跃文件轮转为 `harness-audit-<YYYY-MM>.jsonl`，超过保留天数的轮转件清掉，
  * 活跃文件 `harness-audit.jsonl` 永不删除。

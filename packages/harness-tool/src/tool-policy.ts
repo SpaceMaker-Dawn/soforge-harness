@@ -16,6 +16,55 @@ export type ToolPolicy = 'allow' | 'ask' | 'deny'
 export const TOOL_RISK_TIERS = ['read', 'draft', 'write', 'send'] as const
 export type ToolRiskTier = (typeof TOOL_RISK_TIERS)[number]
 
+/** 1135：未声明或未知工具的风险等级默认值。 */
+export const DEFAULT_TOOL_RISK_TIER: ToolRiskTier = 'write'
+
+export function isToolRiskTier(value: unknown): value is ToolRiskTier {
+  return typeof value === 'string' && (TOOL_RISK_TIERS as readonly string[]).includes(value)
+}
+
+/** 1135：风险等级序号（read 0 / draft 1 / write 2 / send 3），供「覆盖只升不降」比较。 */
+export function toolRiskTierRank(tier: ToolRiskTier): number {
+  return TOOL_RISK_TIERS.indexOf(tier)
+}
+
+export interface ToolRiskTierRejection {
+  requested: ToolRiskTier
+  declared: ToolRiskTier
+}
+
+export interface ToolRiskTierResolution {
+  riskTier: ToolRiskTier
+  declared: ToolRiskTier
+  rejected?: ToolRiskTierRejection
+}
+
+/**
+ * 1135：解析工具的有效风险等级（纯函数、零依赖）。
+ *
+ * - `declared` 非法或未声明 → 默认 `write`；
+ * - `overrides[toolId]` 合法且 rank ≥ 声明等级 → 升级生效（`riskTier = requested`）；
+ * - 覆盖尝试降级（rank < 声明等级）→ 回落声明等级并给出 `rejected`；
+ * - 覆盖缺省或非法 → 回落声明等级、无 `rejected`。
+ */
+export function resolveToolRiskTier(input: {
+  toolId: string
+  declared?: unknown
+  overrides?: Readonly<Record<string, unknown>>
+}): ToolRiskTierResolution {
+  const declared: ToolRiskTier = isToolRiskTier(input.declared) ? input.declared : DEFAULT_TOOL_RISK_TIER
+  const requested = input.overrides?.[input.toolId]
+  if (!isToolRiskTier(requested)) return { riskTier: declared, declared }
+  if (toolRiskTierRank(requested) >= toolRiskTierRank(declared)) {
+    return { riskTier: requested, declared }
+  }
+  return {
+    riskTier: declared,
+    declared,
+    rejected: { requested, declared },
+  }
+}
+
 export interface ToolPolicyLayerDecision {
   decision: ToolPolicy
   policyRef: string

@@ -38,6 +38,7 @@ export const WORKSPACE_READ_TOOL: ToolDefinition = {
     additionalProperties: false,
   },
   policy: 'allow',
+  riskTier: 'read',
   available: true,
 }
 

@@ -7,7 +7,7 @@ import {
   ToolRegistry,
   type ToolDefinition,
 } from '@soforge/harness-tool'
-import type { AgentRunDocument, AgentRunInput, AgentRunPolicy, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
+import type { AgentRunDocument, AgentRunInput, AgentRunPolicy, AgentRunUsage, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
 import {
   DEFAULT_LONG_TASK_MAX_TURNS,
   longTaskRulesOf,
@@ -34,8 +34,10 @@ import {
   type AgentHistoryTurn,
   type AgentPlanStep,
   type AgentPreset,
+  type AgentRunBudget,
   type AgentSessionEventInput,
   type AgentSuggestedCall,
+  type AgentTextUsage,
 } from './preset.ts'
 
 /**
@@ -73,6 +75,8 @@ export interface AgentLoopOptions {
   hooks?: AgentHookRegistry
   /** 1134：上下文压缩端口（缺省不压缩，既有测试消息形状逐字不变） */
   compaction?: AgentCompactionPort
+  /** 1135：预算三轴（Token/时长，均可选；缺省不检查对应轴） */
+  budget?: AgentRunBudget
 }
 
 /** 内环终态：`completed` 是 loop 的完成语义；运行快照仍映射到既有 `succeeded`（枚举不增）。 */
@@ -83,6 +87,8 @@ export interface AgentLoopResult {
   /** 1134：作出完成判定的验证器 id 与其证据 */
   verifierId?: string
   evidence?: Readonly<Record<string, unknown>>
+  /** 1135：本次运行的累计用量 */
+  usage?: AgentRunUsage
 }
 
 type LoopMessage = { role: 'system' | 'user' | 'assistant'; content: string }
@@ -189,6 +195,24 @@ export function suggestedCallsOf(preset: AgentPreset): AgentSuggestedCall[] {
 export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const { gateway, preset, input, agentRunId, signal } = options
   const longTask = resolveLongTaskPolicy(preset.descriptor.longTask)
+  // 1135：预算三轴——上限只接受正有限数（否则视为未配置，不检查该轴）；时钟可注入供测试。
+  const budget = options.budget
+  const now = budget?.now ?? Date.now
+  const startedAt = now()
+  const maxTokens = typeof budget?.maxTokens === 'number' && Number.isFinite(budget.maxTokens) && budget.maxTokens > 0
+    ? budget.maxTokens
+    : undefined
+  const maxDurationMs = typeof budget?.maxDurationMs === 'number' && Number.isFinite(budget.maxDurationMs) && budget.maxDurationMs > 0
+    ? budget.maxDurationMs
+    : undefined
+  let promptTotal: number | undefined
+  let completionTotal: number | undefined
+  const usageOf = (turns: number): AgentRunUsage => ({
+    turns,
+    ...(promptTotal !== undefined ? { promptTokens: promptTotal } : {}),
+    ...(completionTotal !== undefined ? { completionTokens: completionTotal } : {}),
+    durationMs: Math.max(0, Math.round(now() - startedAt)),
+  })
   const documents = normalizeRunDocuments(input.documents)
   const surface = capabilitySurfaceOf(preset, documents)
   const suggested = suggestedCallsOf(preset)
@@ -217,6 +241,20 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   }
   const emitLoopState = (state: AgentLoopState, turn: number): void => {
     emitSessionEvents([loopStateEvent(agentRunId, state, turn, longTask.maxTurns)])
+  }
+  // 1135：预算超限先落 settled 事件再抛错；判定与消息读同一个解析后的上限值。
+  const failBudget = (turn: number, message: string): never => {
+    emitLoopState('settled', turn)
+    throw new AgentError('execution_failed', message, 'budget_exhausted', { usage: usageOf(turn) })
+  }
+  const checkDuration = (turn: number): void => {
+    if (maxDurationMs === undefined) return
+    if (now() - startedAt > maxDurationMs) failBudget(turn, `自主循环超过时长预算上限（${maxDurationMs}）`)
+  }
+  const checkToken = (turn: number): void => {
+    if (maxTokens === undefined) return
+    if (promptTotal === undefined && completionTotal === undefined) return
+    if ((promptTotal ?? 0) + (completionTotal ?? 0) > maxTokens) failBudget(turn, `自主循环超过 Token 预算上限（${maxTokens}）`)
   }
   const auditCompactionSkip = (policyRef: string): void => {
     try {
@@ -327,15 +365,20 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       calls: totalCalls,
       verifierId: verifier.id,
       ...(outcome.evidence ? { evidence: outcome.evidence } : {}),
+      usage: usageOf(turn),
     }
   }
 
-  const humanRequiredError = (outcome: AgentVerifyOutcome): AgentError =>
+  const humanRequiredError = (outcome: AgentVerifyOutcome, turn: number): AgentError =>
     new AgentError(
       'execution_failed',
       `验证器 ${verifier.id} 判定需人工介入：${outcome.reason ?? '完成候选未通过且不可重试'}`,
       'human_required',
-      { verifierId: verifier.id, ...(outcome.evidence ? { evidence: outcome.evidence } : {}) },
+      {
+        verifierId: verifier.id,
+        ...(outcome.evidence ? { evidence: outcome.evidence } : {}),
+        usage: usageOf(turn),
+      },
     )
   // Agent Long Task：确认门落单元边界判据的运行水位——由本循环成功调用 `report_unit` 推进。
   let activeUnitKey: string | null = null
@@ -344,6 +387,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   // Agent Long Task：循环上界与超限文案读同一个解析结果（单源＝预设 longTask.maxTurns）。
   for (let turn = 1; turn <= longTask.maxTurns; turn += 1) {
     throwIfAborted(signal)
+    checkDuration(turn)
     emitLoopState('thinking', turn)
     const turnStep = recordOf(`turn-${turn}`, 'llm', `第 ${turn} 轮`, turn)
     await emitAndPersist(options, turnStep)
@@ -365,6 +409,8 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     let streamed = ''
     let streamedReasoning = ''
     let turnIncomplete = false
+    // 1135：在 try 块外接本轮用量（不改变流式/解析逻辑），回合步骤落盘后再累计与判预算。
+    let turnUsage: AgentTextUsage | undefined
     const onDelta = (delta: { channel: AgentTokenChannel; text: string }): void => {
       if (delta.channel === 'content') streamed += delta.text
       else streamedReasoning += delta.text
@@ -376,6 +422,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       text = completion.text
       if (completion.reasoning) streamedReasoning = completion.reasoning
       turnIncomplete = completion.incomplete === true
+      turnUsage = completion.usage
       throwIfAborted(signal)
     } catch (error) {
       settleStep(turnStep, signal.aborted ? 'cancelled' : 'failed', error, signal.aborted)
@@ -407,11 +454,23 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     stampStep(turnStep)
     await emitAndPersist(options, turnStep)
 
+    // 1135：模型回复且回合步骤已持久化后，先累计本轮用量（字段仅有限数时累计，缺失不伪造），再判 Token/时长预算。
+    if (turnUsage) {
+      if (typeof turnUsage.promptTokens === 'number' && Number.isFinite(turnUsage.promptTokens)) {
+        promptTotal = (promptTotal ?? 0) + turnUsage.promptTokens
+      }
+      if (typeof turnUsage.completionTokens === 'number' && Number.isFinite(turnUsage.completionTokens)) {
+        completionTotal = (completionTotal ?? 0) + turnUsage.completionTokens
+      }
+    }
+    checkToken(turn)
+    checkDuration(turn)
+
     if (parsed.calls.length === 0) {
       // 1116：被截断的调用块不是「纯文本完成」——先要求缩小本轮交付体量重发，超过补救上限才按失败收口。
       if (parsed.sawBrokenBlock) {
         if (brokenRecoveries >= BROKEN_BLOCK_RECOVERIES) {
-          throw new AgentError('execution_failed', BROKEN_BLOCK_EXHAUSTED)
+          throw new AgentError('execution_failed', BROKEN_BLOCK_EXHAUSTED, undefined, { usage: usageOf(turn) })
         }
         brokenRecoveries += 1
         messages.push({ role: 'assistant', content: text.slice(0, ARG_PREVIEW_LIMIT) })
@@ -427,7 +486,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         continue
       }
       emitLoopState('settled', turn)
-      throw humanRequiredError(verdict)
+      throw humanRequiredError(verdict, turn)
     }
     messages.push({ role: 'assistant', content: text.slice(0, ARG_PREVIEW_LIMIT) })
     emitLoopState('acting', turn)
@@ -532,6 +591,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         }
         stampStep(callStep)
         await emitAndPersist(options, callStep)
+        checkDuration(turn)
         await hooks?.emit('tools/result', {
           agentRunId,
           presetId: preset.descriptor.presetId,
@@ -560,9 +620,12 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
           ...(outcome.content ? { content: outcome.content.slice(0, RESULT_CONTENT_LIMIT) } : {}),
         }))
       } catch (error) {
+        // 1135：成功步骤落盘后的时长预算超限只抛错，不再回写已落步骤状态（钩子等其它异常仍走工具失败结算）。
+        if (error instanceof AgentError && error.terminationReason === 'budget_exhausted') throw error
         settleStep(callStep, signal.aborted ? 'cancelled' : 'failed', error, signal.aborted)
         await emitAndPersist(options, callStep)
         if (signal.aborted) throw error
+        checkDuration(turn)
         // 1134（D-06）：同一工具连续失败计数/即时拒绝熔断；未熔断的失败作为可恢复结果回喂模型。
         const verdict = breaker.recordFailure(call.tool, error)
         const code = errorCodeOf(error)
@@ -582,6 +645,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
             'execution_failed',
             `工具 ${call.tool} 连续失败触发熔断（${verdict.count}/${verdict.threshold}${verdict.immediate ? '，即时熔断' : ''}）：${message}`,
             'circuit_broken',
+            { usage: usageOf(turn) },
           )
         }
         results.push(JSON.stringify({
@@ -605,12 +669,14 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         continue
       }
       emitLoopState('settled', turn)
-      throw humanRequiredError(verdict)
+      throw humanRequiredError(verdict, turn)
     }
     messages.push({ role: 'user', content: `第 ${turn} 轮工具结果：\n${results.join('\n')}` })
   }
   emitLoopState('settled', longTask.maxTurns)
-  throw new AgentError('execution_failed', `自主循环超过最大轮次（${longTask.maxTurns}）`, 'budget_exhausted')
+  throw new AgentError('execution_failed', `自主循环超过最大轮次（${longTask.maxTurns}）`, 'budget_exhausted', {
+    usage: usageOf(longTask.maxTurns),
+  })
 }
 
 function verificationRetryNote(verifierId: string, reason?: string): string {

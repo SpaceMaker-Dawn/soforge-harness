@@ -69,6 +69,8 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
   // 快照来自遮罩 ⇒ 这张框的按钮态与 `title` 停在弹出时刻，改档不会把它改形。
   const grantState = grant ?? toolApprovalGrantState(request.sessionId)
   const sessionGrantUnread = grantState.unread
+  // 1135 D-02：发送类工具逐次审批——隐藏「本次会话允许」并说明原因（宿主侧另有降级保底）。
+  const sendBlocked = request.riskTier === 'send' || request.sessionGrantAllowed === false
 
   return (
     <SoModal
@@ -90,17 +92,19 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
           >
             {t('tools.approval.allowOnce')}
           </SoButton>
-          <SoButton
-            variant="secondary"
-            size="small"
-            disabled={busy || sessionGrantUnread}
-            data-testid="tool-approval-allow-session"
-            data-session-grant={sessionGrantUnread ? 'unread' : undefined}
-            title={sessionGrantUnread && grantState.descKey ? t(grantState.descKey) : undefined}
-            onClick={() => onDecide('allow-session')}
-          >
-            {t('tools.approval.allowSession')}
-          </SoButton>
+          {!sendBlocked && (
+            <SoButton
+              variant="secondary"
+              size="small"
+              disabled={busy || sessionGrantUnread}
+              data-testid="tool-approval-allow-session"
+              data-session-grant={sessionGrantUnread ? 'unread' : undefined}
+              title={sessionGrantUnread && grantState.descKey ? t(grantState.descKey) : undefined}
+              onClick={() => onDecide('allow-session')}
+            >
+              {t('tools.approval.allowSession')}
+            </SoButton>
+          )}
           <SoButton
             variant="danger"
             size="small"
@@ -117,6 +121,11 @@ export function ToolApprovalDialog({ request, busy = false, grant, onDecide }: T
       <div className="ws-tool-approval-body" data-testid="tool-approval-dialog">
         <p className="ws-tool-approval-tool">{t('tools.approval.toolLabel', { name: request.toolName })}</p>
         <p className="ws-tool-approval-reason" data-testid="tool-approval-reason">{reason}</p>
+        {sendBlocked && (
+          <p className="ws-tool-approval-reason" data-testid="tool-approval-send-notice">
+            {t('tools.approval.sendNotice')}
+          </p>
+        )}
       </div>
     </SoModal>
   )

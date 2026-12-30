@@ -5,6 +5,7 @@ import type {
   AgentPresetDescriptor,
   AgentRunDocument, AgentRunInput, AgentRunPolicy,
   AgentRunStatus,
+  AgentRunUsage,
   AgentTerminationReason,
   AgentSkillBinding,
   AgentSkillResponsibility,
@@ -307,11 +308,17 @@ export class AgentError extends Error {
   /** 1134：验证器判定需人工介入时携带作出判定的验证器 id 与证据。 */
   readonly verifierId?: string
   readonly evidence?: Readonly<Record<string, unknown>>
+  /** 1135：预算超限等失败终态携带的运行累计用量 */
+  readonly usage?: AgentRunUsage
   constructor(
     code: HarnessErrorCode,
     message: string,
     terminationReason?: AgentTerminationReason,
-    meta?: { verifierId?: string; evidence?: Readonly<Record<string, unknown>> },
+    meta?: {
+      verifierId?: string
+      evidence?: Readonly<Record<string, unknown>>
+      usage?: AgentRunUsage
+    },
   ) {
     super(message)
     this.name = 'AgentError'
@@ -319,6 +326,7 @@ export class AgentError extends Error {
     if (terminationReason) this.terminationReason = terminationReason
     if (meta?.verifierId) this.verifierId = meta.verifierId
     if (meta?.evidence) this.evidence = meta.evidence
+    if (meta?.usage) this.usage = meta.usage
   }
 }
 
@@ -339,6 +347,8 @@ export interface AgentRunRecord {
     verifierId?: string
     /** 1134：验证器证据（不得含凭据） */
     evidence?: Readonly<Record<string, unknown>>
+    /** 1135：运行累计用量（只进内存快照与返回，不落库） */
+    usage?: AgentRunUsage
   }
   userId: string
   client: string
@@ -379,16 +389,31 @@ export interface AgentPolicy {
 /** 1114 D-06：一次补全的增量回调——正文道与推理道分开送达，调用方不 await 其返回值。 */
 export type AgentTextDeltaHandler = (delta: { channel: AgentTokenChannel; text: string }) => void
 
+/** 1135：单次文本补全的用量读数（字段缺失不伪造）。 */
+export interface AgentTextUsage {
+  promptTokens?: number
+  completionTokens?: number
+}
+
 /**
  * 1114 D-05／R-05：文本补全的结算读数。
  *
  * `text` 仍是整段终稿（与改前的字符串返回逐字同义）；`reasoning` 与 `incomplete` **缺席即不写键**——
  * 上游没给推理字段时不该在界面凭空长出空的思考区，流完整收满时也不该给正常回复打上残缺标记。
+ * 1135：`usage`（可选）为上游返回的用量读数，缺失不写键。
  */
 export interface AgentTextCompletion {
   text: string
   reasoning?: string
   incomplete?: boolean
+  usage?: AgentTextUsage
+}
+
+/** 1135：自主循环预算（Token/时长轴各可选；未配置轴不检查；`now` 供测试注入时钟）。 */
+export interface AgentRunBudget {
+  maxTokens?: number
+  maxDurationMs?: number
+  now?: () => number
 }
 
 /**

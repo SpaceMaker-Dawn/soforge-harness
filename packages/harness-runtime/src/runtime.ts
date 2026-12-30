@@ -29,6 +29,7 @@ import {
   WORKSPACE_READ_TOOL,
   WORKSPACE_WRITE_TOOL,
   type ToolPolicy,
+  type ToolRiskTier,
 } from '@soforge/harness-tool'
 import {
   SkillFsError,
@@ -37,7 +38,7 @@ import {
 } from '@soforge/harness-skill'
 import {
   ToolExecutionPipeline,
-  type ToolApprovalOutcome,
+  type ToolApprovalReply,
   type ToolConsentPort,
   type ToolEventSink,
   type ToolExecution,
@@ -89,6 +90,10 @@ export interface HarnessConfirmationRequest extends HarnessConfirmationDetail {
   reason: string
   sessionId?: string
   agentRunId?: string
+  /** 1135：本次调用的有效风险等级 */
+  riskTier?: ToolRiskTier
+  /** 1135：是否允许会话放行（`send` 恒 false） */
+  sessionGrantAllowed?: boolean
 }
 
 export interface HarnessComfyGateway {
@@ -152,8 +157,8 @@ interface HarnessRuntimeOptions {
   comfy: HarnessComfyGateway
   store: { audit(entry: HarnessAuditEntry): void; auditRequired(entry: HarnessAuditEntry): void }
   endpoint(): string
-  /** approval 端口（桌面渲染层对话框 / 其他客户端原生确认）；返回审批结果闭集 */
-  confirm(request: HarnessConfirmationRequest): Promise<ToolApprovalOutcome>
+  /** approval 端口（桌面渲染层对话框 / 其他客户端原生确认）；返回审批回复（5 值闭集字符串或带原因码的结构化结果） */
+  confirm(request: HarnessConfirmationRequest): Promise<ToolApprovalReply>
   /** `tool/call`、审批、`tool/result` 与 `skill/load` 的落账入口；宿主映射到 session_events */
   events?: ToolEventSink
   /** 1127（1119 B1）：统一目录包服务 `ctx.packages`；缺失时 `skill_load` 以环境不可用拒绝 */
@@ -196,7 +201,7 @@ export class HarnessRuntime {
   private readonly comfy: HarnessComfyGateway
   private readonly store: { audit(entry: HarnessAuditEntry): void; auditRequired(entry: HarnessAuditEntry): void }
   private readonly endpoint: () => string
-  private readonly confirm: (request: HarnessConfirmationRequest) => Promise<ToolApprovalOutcome>
+  private readonly confirm: (request: HarnessConfirmationRequest) => Promise<ToolApprovalReply>
   private readonly events: ToolEventSink | undefined
   private readonly packages: HarnessPackagesService | undefined
   private readonly workspaceArticles: WorkspaceArticlePort | undefined
@@ -266,6 +271,8 @@ export class HarnessRuntime {
           skillId: name,
           skillName: name,
           reason: request.reason,
+          ...(request.riskTier ? { riskTier: request.riskTier } : {}),
+          ...(request.sessionGrantAllowed !== undefined ? { sessionGrantAllowed: request.sessionGrantAllowed } : {}),
           ...(request.sessionId ? { sessionId: request.sessionId } : {}),
           ...(request.agentRunId ? { agentRunId: request.agentRunId } : {}),
           prompt: '',
@@ -305,6 +312,7 @@ export class HarnessRuntime {
           ...(error.toolCallId ? { toolCallId: error.toolCallId } : {}),
           ...(error.policyRef ? { policyRef: error.policyRef } : {}),
           ...(error.approvalDecision ? { decision: error.approvalDecision } : {}),
+          ...(error.approvalReason ? { reason: error.approvalReason } : {}),
         })
       }
       throw error
@@ -321,6 +329,7 @@ export class HarnessRuntime {
         toolCallId: execution.call.callId,
         ...(execution.call.policyRef ? { policyRef: execution.call.policyRef } : {}),
         decision: execution.decision ?? 'allow',
+        ...(execution.call.sessionGrantDowngraded === true ? { reason: 'session-grant-downgraded' } : {}),
         ...(context.sessionId ? { sessionId: context.sessionId } : {}),
       })
     } catch {
@@ -411,6 +420,8 @@ export class HarnessRuntime {
           skillId: relPath,
           skillName: `${WORKSPACE_WRITE_TOOL.name}（${relPath}）`,
           reason: request.reason,
+          ...(request.riskTier ? { riskTier: request.riskTier } : {}),
+          ...(request.sessionGrantAllowed !== undefined ? { sessionGrantAllowed: request.sessionGrantAllowed } : {}),
           sessionId,
           ...(context.agentRunId ? { agentRunId: context.agentRunId } : {}),
           prompt: '',
@@ -446,6 +457,7 @@ export class HarnessRuntime {
           ...(error.toolCallId ? { toolCallId: error.toolCallId } : {}),
           ...(error.policyRef ? { policyRef: error.policyRef } : {}),
           ...(error.approvalDecision ? { decision: error.approvalDecision } : {}),
+          ...(error.approvalReason ? { reason: error.approvalReason } : {}),
         })
       }
       throw error
@@ -464,6 +476,7 @@ export class HarnessRuntime {
         toolCallId: execution.call.callId,
         ...(execution.call.policyRef ? { policyRef: execution.call.policyRef } : {}),
         decision: execution.decision ?? 'allow',
+        ...(execution.call.sessionGrantDowngraded === true ? { reason: 'session-grant-downgraded' } : {}),
       })
     } catch {
       execution.settle('failed', 'execution_failed')
@@ -559,6 +572,8 @@ export class HarnessRuntime {
           skillId: plan.skill.skillId,
           skillName: plan.skill.name,
           reason: request.reason,
+          ...(request.riskTier ? { riskTier: request.riskTier } : {}),
+          ...(request.sessionGrantAllowed !== undefined ? { sessionGrantAllowed: request.sessionGrantAllowed } : {}),
           ...(request.sessionId ? { sessionId: request.sessionId } : {}),
           ...(request.agentRunId ? { agentRunId: request.agentRunId } : {}),
           ...(request.detail ?? {
@@ -616,6 +631,7 @@ export class HarnessRuntime {
             ...(error.toolCallId ? { toolCallId: error.toolCallId } : {}),
             ...(error.policyRef ? { policyRef: error.policyRef } : {}),
             ...(error.approvalDecision ? { decision: error.approvalDecision } : {}),
+            ...(error.approvalReason ? { reason: error.approvalReason } : {}),
           })
         }
         throw error
@@ -630,6 +646,7 @@ export class HarnessRuntime {
         toolCallId: execution.call.callId,
         ...(execution.call.policyRef ? { policyRef: execution.call.policyRef } : {}),
         decision: execution.decision ?? 'allow',
+        ...(execution.call.sessionGrantDowngraded === true ? { reason: 'session-grant-downgraded' } : {}),
         ...(context.sessionId ? { sessionId: context.sessionId } : {}),
       }
       try {

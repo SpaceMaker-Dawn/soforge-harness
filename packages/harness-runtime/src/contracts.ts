@@ -64,7 +64,7 @@ export interface HarnessAuditEntry {
   confirmation?: 'allowed' | 'denied'
   status?: HarnessRunStatus
   errorCode?: HarnessErrorCode | string
-  /** 1134：16 闭键扩展（归因/策略/终态）。 */
+  /** 1134：闭键扩展（归因/策略/终态）；1135：16→17。 */
   kind?: HarnessAuditKind
   sessionId?: string
   toolCallId?: string
@@ -72,6 +72,8 @@ export interface HarnessAuditEntry {
   policyRef?: string
   decision?: HarnessAuditDecision
   terminationReason?: string
+  /** 1135：审批/风险归因原因码（如 `timeout`、`session-grant-downgraded`）；可选——历史审计行没有该键。 */
+  reason?: string
 }
 
 export class HarnessToolError extends Error {
@@ -80,11 +82,18 @@ export class HarnessToolError extends Error {
   readonly policyRef?: string
   readonly toolCallId?: string
   readonly approvalDecision?: HarnessAuditDecision
+  /** 1135：审批原因码（如超时 `timeout`）；进入审计行 `reason` */
+  readonly approvalReason?: string
 
   constructor(
     code: HarnessErrorCode,
     message: string,
-    details?: { policyRef?: string; toolCallId?: string; approvalDecision?: HarnessAuditDecision },
+    details?: {
+      policyRef?: string
+      toolCallId?: string
+      approvalDecision?: HarnessAuditDecision
+      approvalReason?: string
+    },
   ) {
     super(message)
     this.name = 'HarnessToolError'
@@ -92,5 +101,6 @@ export class HarnessToolError extends Error {
     if (details?.policyRef) this.policyRef = details.policyRef
     if (details?.toolCallId) this.toolCallId = details.toolCallId
     if (details?.approvalDecision) this.approvalDecision = details.approvalDecision
+    if (details?.approvalReason) this.approvalReason = details.approvalReason
   }
 }

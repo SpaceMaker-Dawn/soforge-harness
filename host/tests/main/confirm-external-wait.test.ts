@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ConfirmOutcome, ConfirmationRequest } from '@soforge/harness-core'
+import type { ConfirmOutcome, ConfirmReply, ConfirmationRequest } from '@soforge/harness-core'
 import { DEFAULT_EXTERNAL_CONFIRM_WAIT } from '@soforge/harness-protocol'
 
 /**
@@ -164,10 +164,10 @@ describe('1097 第 14 轮 外部确认框按当前档位收口', () => {
     const box = deferredBox()
     fake.showMessageBox.mockReturnValue(box.promise)
     const confirm = m.createNativeConfirmBinding({})
-    let settled: ConfirmOutcome | 'pending' = 'pending'
+    let settled: ConfirmReply | 'pending' = 'pending'
     const asked = confirm(request())
-    void asked.then((outcome) => {
-      settled = outcome
+    void asked.then((reply) => {
+      settled = reply
     })
     await vi.advanceTimersByTimeAsync(365 * 24 * 60 * 60 * 1000)
     expect(settled).toBe('pending')
@@ -177,38 +177,38 @@ describe('1097 第 14 轮 外部确认框按当前档位收口', () => {
     expect(settled).toBe('allowed-once')
   })
 
-  it('默认 `5m` 档：到点按闭集内的 `cancelled` 结算；同一进程内改档即刻生效，不必重启', async () => {
+  it('默认 `5m` 档：到点按闭集内的 unavailable + timeout 结算；同一进程内改档即刻生效，不必重启', async () => {
     const m = await load()
     fake.showMessageBox.mockReturnValue(new Promise<never>(() => {}))
     const confirm = m.createNativeConfirmBinding({})
     const first = confirm(request({ requestId: 'approval-default-5m' }))
-    let settled: ConfirmOutcome | 'pending' = 'pending'
-    void first.then((outcome) => {
-      settled = outcome
+    let settled: ConfirmReply | 'pending' = 'pending'
+    void first.then((reply) => {
+      settled = reply
     })
     await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 1000)
     expect(settled).toBe('pending')
     await vi.advanceTimersByTimeAsync(1000)
-    await expect(first).resolves.toBe('cancelled')
+    await expect(first).resolves.toEqual({ outcome: 'unavailable', reason: 'timeout' })
 
     m.setConfirmPrefs({ externalConfirmWait: '2m' })
     const second = confirm(request({ requestId: 'approval-switched-2m' }))
     settled = 'pending'
-    void second.then((outcome) => {
-      settled = outcome
+    void second.then((reply) => {
+      settled = reply
     })
     await vi.advanceTimersByTimeAsync(2 * 60 * 1000 - 1000)
     expect(settled).toBe('pending')
     await vi.advanceTimersByTimeAsync(1000)
-    await expect(second).resolves.toBe('cancelled')
+    await expect(second).resolves.toEqual({ outcome: 'unavailable', reason: 'timeout' })
     expect(fake.showMessageBox).toHaveBeenCalledTimes(2)
   })
 
-  it('结算值仍在这五枚之内：到点档落 `cancelled`、永等档由应答收口，本轮不新增第六值', async () => {
+  it('结算值仍在这五枚之内：到点档落 unavailable + timeout、永等档由应答收口，本轮不新增第六值', async () => {
     const m = await load()
     expect(CLOSED_SET).toHaveLength(5)
     const confirm = m.createNativeConfirmBinding({})
-    const outcomes: ConfirmOutcome[] = []
+    const outcomes: ConfirmReply[] = []
     for (const wait of ['never', '5m', '2m'] as const) {
       m.setConfirmPrefs({ externalConfirmWait: wait })
       const box = deferredBox()
@@ -223,8 +223,13 @@ describe('1097 第 14 轮 外部确认框按当前档位收口', () => {
       }
       outcomes.push(await asked)
     }
-    expect(outcomes).toEqual(['rejected', 'cancelled', 'cancelled'])
-    for (const outcome of outcomes) expect(CLOSED_SET).toContain(outcome)
+    expect(outcomes[0]).toBe('rejected')
+    expect(outcomes[1]).toEqual({ outcome: 'unavailable', reason: 'timeout' })
+    expect(outcomes[2]).toEqual({ outcome: 'unavailable', reason: 'timeout' })
+    for (const reply of outcomes) {
+      const outcome = typeof reply === 'string' ? reply : reply.outcome
+      expect(CLOSED_SET).toContain(outcome)
+    }
     expect(fake.showMessageBox).toHaveBeenCalledTimes(3)
   })
 

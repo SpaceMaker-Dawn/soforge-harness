@@ -451,7 +451,8 @@
       "allowOnce": "Allow once",
       "allowSession": "Allow for session",
       "reject": "Reject",
-      "rejectedNotice": "Rejected this tool call. The tool did not run; you can retry when needed."
+      "rejectedNotice": "Rejected this tool call. The tool did not run; you can retry when needed.",
+      "sendNotice": "Send-type tools require confirmation on every call and cannot be allowed for the session."
     }
   },
   "authTier": {

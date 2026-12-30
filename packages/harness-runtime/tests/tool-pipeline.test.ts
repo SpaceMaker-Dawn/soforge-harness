@@ -2,6 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { TOOL_ERROR_CODES, evaluateToolPolicy, type ToolDefinition, type ToolPolicy } from '@soforge/harness-tool'
 import {
   ToolExecutionPipeline,
+  normalizeToolApprovalReply,
+  type ToolApprovalReply,
   type ToolPipelineEvent,
   type ToolPolicyPort,
   type ToolPolicyRequest,
@@ -497,33 +499,43 @@ describe('1134 工具管道：分层求值、send 降级与细节透出', () => 
     const first = await run()
     expect(first.policy).toBe('ask')
     expect(first.decision).toBe('allowed-once')
+    expect(first.call.decision).toBe('allowed-once')
+    expect(first.call.sessionGrantDowngraded).toBe(true)
     await first.execute(async () => 'first')
     const second = await run()
     expect(second.policy).toBe('ask')
     expect(second.decision).toBe('allowed-once')
+    expect(second.call.sessionGrantDowngraded).toBe(true)
     await second.execute(async () => 'second')
     expect(consent).toHaveBeenCalledTimes(2)
     const approvals = events.filter((event) => event.kind === 'tool/approval')
     expect(approvals).toHaveLength(2)
     expect(approvals.every((event) => event.payload.decision === 'allowed-once')).toBe(true)
     expect(approvals.every((event) => event.payload.policyRef === 'risk.send')).toBe(true)
+    expect(approvals.every((event) => event.payload.sessionGrantDowngraded === true)).toBe(true)
   })
 
   test('非 send 工具 allowed-session 写入会话放行表：第二次命中 session.grant 且不弹审批', async () => {
     const pipeline = new ToolExecutionPipeline()
     const consent = vi.fn(async () => 'allowed-session' as const)
+    const firstEvents = collector()
     const run = () => pipeline.begin({
       tool: fakeTool({ policy: 'ask', riskTier: 'write' }),
       input: {},
       client: 'desktop',
       sessionId: 'sess-grant',
-      events: collector().sink,
+      events: firstEvents.sink,
       consent,
       prepare: () => 'prepared',
     })
     const first = await run()
     expect(first.policy).toBe('ask')
+    expect(first.decision).toBe('allowed-session')
     expect(first.call.policyRef).toBe('policy.declared.ask')
+    expect('sessionGrantDowngraded' in first.call).toBe(false)
+    const firstApproval = firstEvents.events.find((event) => event.kind === 'tool/approval')
+    expect(firstApproval?.payload.decision).toBe('allowed-session')
+    expect('sessionGrantDowngraded' in (firstApproval?.payload ?? {})).toBe(false)
     await first.execute(async () => 'first')
     const secondEvents = collector()
     const second = await pipeline.begin({
@@ -592,5 +604,372 @@ describe('1134 工具管道：分层求值、send 降级与细节透出', () => 
     expect((quotaError as HarnessToolError).policyRef).toBe('policy.quota.run-calls')
     expect((quotaError as HarnessToolError).approvalDecision).toBe('deny')
     expect(seen[1]?.override).toBe('allow')
+  })
+})
+
+
+/**
+ * 1135（AC-03）：风险等级/审批矩阵、send 降级在管道上的接线、结构化审批回复与原因码。
+ */
+describe('1135 工具管道：审批矩阵、有效风险等级与结构化回复', () => {
+  test('ask 请求透传 riskTier 与 sessionGrantAllowed：send 恒不可会话放行，write 允许', async () => {
+    const pipeline = new ToolExecutionPipeline()
+    const sendConsent = vi.fn(async () => 'allowed-once' as const)
+    const sendExecution = await pipeline.begin({
+      tool: fakeTool({ policy: 'ask', riskTier: 'send' }),
+      input: {},
+      client: 'desktop',
+      sessionId: 'sess-matrix-send',
+      agentRunId: 'run-matrix-send',
+      detail: { hint: 'send-detail' },
+      consent: sendConsent,
+      prepare: () => 'prepared',
+    })
+    expect(sendConsent).toHaveBeenCalledTimes(1)
+    const sendRequest = sendConsent.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(sendRequest).toEqual({
+      requestId: expect.any(String),
+      toolId: 'tool.test',
+      toolName: '测试工具',
+      reason: 'policy.ask',
+      client: 'desktop',
+      riskTier: 'send',
+      sessionGrantAllowed: false,
+      sessionId: 'sess-matrix-send',
+      agentRunId: 'run-matrix-send',
+      detail: { hint: 'send-detail' },
+    })
+    expect(Object.keys(sendRequest).sort()).toEqual([
+      'agentRunId',
+      'client',
+      'detail',
+      'reason',
+      'requestId',
+      'riskTier',
+      'sessionGrantAllowed',
+      'sessionId',
+      'toolId',
+      'toolName',
+    ])
+    expect(sendExecution.policy).toBe('ask')
+    await sendExecution.execute(async () => 'ok')
+
+    const writeConsent = vi.fn(async () => 'allowed-once' as const)
+    await pipeline.begin({
+      tool: fakeTool({ policy: 'ask', riskTier: 'write' }),
+      input: {},
+      client: 'desktop',
+      consent: writeConsent,
+      prepare: () => 'prepared',
+    })
+    expect(writeConsent).toHaveBeenCalledTimes(1)
+    const writeRequest = writeConsent.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(writeRequest).toEqual({
+      requestId: expect.any(String),
+      toolId: 'tool.test',
+      toolName: '测试工具',
+      reason: 'policy.ask',
+      client: 'desktop',
+      riskTier: 'write',
+      sessionGrantAllowed: true,
+    })
+    expect(Object.keys(writeRequest).sort()).toEqual([
+      'client',
+      'reason',
+      'requestId',
+      'riskTier',
+      'sessionGrantAllowed',
+      'toolId',
+      'toolName',
+    ])
+  })
+
+  test('策略端口升级有效等级到 send：调用/事件/审批请求全链用 send，allowed-session 被降级', async () => {
+    const policy: ToolPolicyPort = {
+      evaluate() {
+        return { decision: 'ask', policyRef: 'policy.egress.send-denied', riskTier: 'send' }
+      },
+    }
+    const pipeline = new ToolExecutionPipeline({ policy })
+    const consent = vi.fn(async () => 'allowed-session' as const)
+    const { events, sink } = collector()
+    const run = () => pipeline.begin({
+      tool: fakeTool({ policy: 'allow', riskTier: 'read' }),
+      input: {},
+      client: 'desktop',
+      sessionId: 'sess-upgrade',
+      events: sink,
+      consent,
+      prepare: () => 'prepared',
+    })
+
+    const first = await run()
+    expect(first.policy).toBe('ask')
+    expect(first.decision).toBe('allowed-once')
+    expect(first.call.riskTier).toBe('send')
+    expect(first.call.policyRef).toBe('policy.egress.send-denied')
+    expect(first.call.sessionGrantDowngraded).toBe(true)
+    expect(consent).toHaveBeenCalledTimes(1)
+    expect(consent.mock.calls[0]?.[0]).toMatchObject({
+      riskTier: 'send',
+      sessionGrantAllowed: false,
+    })
+    expect(events[0]?.kind).toBe('tool/call')
+    expect(events[0]?.payload).toMatchObject({
+      policy: 'allow',
+      policyRef: 'policy.egress.send-denied',
+      riskTier: 'send',
+    })
+    expect(events[1]?.kind).toBe('tool/approval')
+    expect(events[1]?.payload).toMatchObject({
+      decision: 'allowed-once',
+      policy: 'allow',
+      policyRef: 'policy.egress.send-denied',
+      riskTier: 'send',
+      sessionGrantDowngraded: true,
+    })
+    await first.execute(async () => 'first')
+
+    // 降级后未写入会话放行表：同会话第二次仍须审批
+    const second = await run()
+    expect(second.policy).toBe('ask')
+    expect(second.call.sessionGrantDowngraded).toBe(true)
+    expect(consent).toHaveBeenCalledTimes(2)
+    await second.execute(async () => 'second')
+  })
+
+  test('策略端口返回非法等级回落声明等级；端口缺省 riskTier 时按声明等级走 send 兜底/会话放行', async () => {
+    const invalid: ToolPolicyPort = {
+      evaluate() {
+        return { decision: 'ask', policyRef: 'override.ask', riskTier: 'bogus' as never }
+      },
+    }
+    const invalidConsent = vi.fn(async () => 'allowed-session' as const)
+    const invalidEvents = collector()
+    const invalidPipeline = new ToolExecutionPipeline({ policy: invalid })
+    const invalidRun = await invalidPipeline.begin({
+      tool: fakeTool({ policy: 'allow', riskTier: 'read' }),
+      input: {},
+      client: 'desktop',
+      sessionId: 'sess-invalid-tier',
+      events: invalidEvents.sink,
+      consent: invalidConsent,
+      prepare: () => 'prepared',
+    })
+    expect(invalidRun.call.riskTier).toBe('read')
+    expect(invalidRun.decision).toBe('allowed-session')
+    expect('sessionGrantDowngraded' in invalidRun.call).toBe(false)
+    expect(invalidConsent.mock.calls[0]?.[0]).toMatchObject({
+      riskTier: 'read',
+      sessionGrantAllowed: true,
+    })
+    expect(invalidEvents.events[0]?.payload).toMatchObject({ riskTier: 'read' })
+    expect(invalidEvents.events[1]?.payload).toMatchObject({
+      decision: 'allowed-session',
+      riskTier: 'read',
+    })
+
+    const missing: ToolPolicyPort = {
+      evaluate() {
+        return { decision: 'ask', policyRef: 'policy.declared.ask' }
+      },
+    }
+    const missingConsent = vi.fn(async () => 'allowed-once' as const)
+    const missingPipeline = new ToolExecutionPipeline({ policy: missing })
+    const missingRun = await missingPipeline.begin({
+      tool: fakeTool({ policy: 'allow', riskTier: 'send' }),
+      input: {},
+      client: 'desktop',
+      consent: missingConsent,
+      prepare: () => 'prepared',
+    })
+    expect(missingRun.call.riskTier).toBe('send')
+    expect(missingConsent.mock.calls[0]?.[0]).toMatchObject({
+      riskTier: 'send',
+      sessionGrantAllowed: false,
+    })
+
+    const omittedToolTier = await new ToolExecutionPipeline().begin({
+      tool: fakeTool({ policy: 'allow' }),
+      input: {},
+      client: 'desktop',
+      prepare: () => 'prepared',
+    })
+    expect(omittedToolTier.call.riskTier).toBe('write')
+  })
+
+  test('结构化 timeout：unavailable + reason 进入错误 approvalReason 与 tool/approval 事件', async () => {
+    const pipeline = new ToolExecutionPipeline()
+    const prepare = vi.fn()
+    const { events, sink } = collector()
+    const error = await pipeline.begin({
+      tool: fakeTool({ policy: 'ask', riskTier: 'write' }),
+      input: {},
+      client: 'desktop',
+      events: sink,
+      consent: async () => ({ outcome: 'unavailable', reason: 'timeout' }),
+      prepare,
+    }).catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(HarnessToolError)
+    const toolError = error as HarnessToolError
+    expect(toolError.code).toBe(TOOL_ERROR_CODES.approvalUnavailable)
+    expect(toolError.message).toBe('工具 测试工具 的审批暂无应答者')
+    expect(toolError.policyRef).toBe('policy.declared.ask')
+    expect(toolError.toolCallId).toBe(events[0]?.payload.callId)
+    expect(toolError.approvalDecision).toBe('unavailable')
+    expect(toolError.approvalReason).toBe('timeout')
+    expect(prepare).not.toHaveBeenCalled()
+    expect(events.map((event) => event.kind)).toEqual(['tool/call', 'tool/approval'])
+    expect(events[0]?.payload).toMatchObject({ riskTier: 'write', policyRef: 'policy.declared.ask' })
+    expect(events[1]?.payload).toMatchObject({
+      decision: 'unavailable',
+      policy: 'ask',
+      policyRef: 'policy.declared.ask',
+      riskTier: 'write',
+      reason: 'timeout',
+    })
+    expect('sessionGrantDowngraded' in (events[1]?.payload ?? {})).toBe(false)
+  })
+
+  test('结构化 rejected/cancelled 保留并裁剪 reason；错误码与事件对齐', async () => {
+    const cases = [
+      {
+        reply: { outcome: 'rejected' as const, reason: '  user-denied  ' },
+        code: TOOL_ERROR_CODES.approvalRejected,
+        decision: 'rejected' as const,
+        message: '用户拒绝执行工具 测试工具',
+        reason: 'user-denied',
+      },
+      {
+        reply: { outcome: 'cancelled' as const, reason: 'window-closed' },
+        code: TOOL_ERROR_CODES.approvalCancelled,
+        decision: 'cancelled' as const,
+        message: '工具 测试工具 的审批已取消',
+        reason: 'window-closed',
+      },
+    ]
+    for (const entry of cases) {
+      const pipeline = new ToolExecutionPipeline()
+      const prepare = vi.fn()
+      const { events, sink } = collector()
+      const error = await pipeline.begin({
+        tool: fakeTool({ policy: 'ask' }),
+        input: {},
+        client: 'desktop',
+        events: sink,
+        consent: async () => entry.reply,
+        prepare,
+      }).catch((reason: unknown) => reason)
+      expect(error).toBeInstanceOf(HarnessToolError)
+      const toolError = error as HarnessToolError
+      expect(toolError.code).toBe(entry.code)
+      expect(toolError.message).toBe(entry.message)
+      expect(toolError.approvalDecision).toBe(entry.decision)
+      expect(toolError.approvalReason).toBe(entry.reason)
+      expect(toolError.policyRef).toBe('policy.declared.ask')
+      expect(toolError.toolCallId).toBe(events[0]?.payload.callId)
+      expect(prepare).not.toHaveBeenCalled()
+      expect(events.map((event) => event.kind)).toEqual(['tool/call', 'tool/approval'])
+      expect(events[1]?.payload).toMatchObject({
+        decision: entry.decision,
+        reason: entry.reason,
+        policyRef: 'policy.declared.ask',
+        riskTier: 'write',
+      })
+    }
+  })
+
+  test('字符串回复或无 reason 的结构化回复：错误与事件都不携带 approvalReason/reason 键', async () => {
+    const cases: Array<{ reply: ToolApprovalReply; code: string; decision: string }> = [
+      { reply: 'rejected', code: TOOL_ERROR_CODES.approvalRejected, decision: 'rejected' },
+      { reply: 'cancelled', code: TOOL_ERROR_CODES.approvalCancelled, decision: 'cancelled' },
+      { reply: 'unavailable', code: TOOL_ERROR_CODES.approvalUnavailable, decision: 'unavailable' },
+      { reply: { outcome: 'rejected' }, code: TOOL_ERROR_CODES.approvalRejected, decision: 'rejected' },
+      {
+        reply: { outcome: 'cancelled', reason: '   ' },
+        code: TOOL_ERROR_CODES.approvalCancelled,
+        decision: 'cancelled',
+      },
+      {
+        reply: { outcome: 'unavailable', reason: '' },
+        code: TOOL_ERROR_CODES.approvalUnavailable,
+        decision: 'unavailable',
+      },
+    ]
+    for (const entry of cases) {
+      const pipeline = new ToolExecutionPipeline()
+      const { events, sink } = collector()
+      const error = await pipeline.begin({
+        tool: fakeTool({ policy: 'ask' }),
+        input: {},
+        client: 'desktop',
+        events: sink,
+        consent: async () => entry.reply,
+        prepare: () => 'prepared',
+      }).catch((reason: unknown) => reason)
+      expect(error).toBeInstanceOf(HarnessToolError)
+      const toolError = error as HarnessToolError
+      expect(toolError.code).toBe(entry.code)
+      expect(toolError.approvalDecision).toBe(entry.decision)
+      expect(toolError.approvalReason).toBeUndefined()
+      const approval = events.find((event) => event.kind === 'tool/approval')
+      expect(approval?.payload.decision).toBe(entry.decision)
+      expect('reason' in (approval?.payload ?? {})).toBe(false)
+    }
+  })
+
+  test('normalizeToolApprovalReply：五值字符串、结构化裁剪、非法输入失败关闭', () => {
+    for (const outcome of ['allowed-once', 'allowed-session', 'rejected', 'cancelled', 'unavailable'] as const) {
+      const normalized = normalizeToolApprovalReply(outcome)
+      expect(normalized).toEqual({ outcome })
+      expect('reason' in normalized).toBe(false)
+    }
+
+    expect(normalizeToolApprovalReply({ outcome: 'unavailable', reason: 'timeout' })).toEqual({
+      outcome: 'unavailable',
+      reason: 'timeout',
+    })
+    expect(normalizeToolApprovalReply({ outcome: 'rejected', reason: '  timeout  ' })).toEqual({
+      outcome: 'rejected',
+      reason: 'timeout',
+    })
+    expect(normalizeToolApprovalReply({ outcome: 'allowed-session', reason: 'policy-ticket' })).toEqual({
+      outcome: 'allowed-session',
+      reason: 'policy-ticket',
+    })
+
+    const withoutReason: Array<{ reply: unknown; outcome: string }> = [
+      { reply: { outcome: 'allowed-once' }, outcome: 'allowed-once' },
+      { reply: { outcome: 'cancelled', reason: '' }, outcome: 'cancelled' },
+      { reply: { outcome: 'cancelled', reason: '   ' }, outcome: 'cancelled' },
+      { reply: { outcome: 'unavailable', reason: 123 }, outcome: 'unavailable' },
+      { reply: { outcome: 'rejected', reason: null }, outcome: 'rejected' },
+      { reply: { outcome: 'rejected', reason: ['timeout'] }, outcome: 'rejected' },
+    ]
+    for (const { reply, outcome } of withoutReason) {
+      const normalized = normalizeToolApprovalReply(reply)
+      expect(normalized).toEqual({ outcome })
+      expect('reason' in normalized).toBe(false)
+    }
+
+    const invalid: unknown[] = [
+      'bogus',
+      '',
+      'APPROVE',
+      null,
+      undefined,
+      42,
+      true,
+      [],
+      ['rejected'],
+      {},
+      { reason: 'timeout' },
+      { outcome: 'bogus', reason: 'timeout' },
+    ]
+    for (const reply of invalid) {
+      const normalized = normalizeToolApprovalReply(reply)
+      expect(normalized).toEqual({ outcome: 'unavailable' })
+      expect('reason' in normalized).toBe(false)
+    }
   })
 })

@@ -1,7 +1,7 @@
 import type {
   AuditService,
   AuthService,
-  ConfirmOutcome,
+  ConfirmReply,
   ConfirmService,
   ConfirmationRequest,
   HarnessAuditEntry,
@@ -17,7 +17,7 @@ export interface InfrastructureBindings {
   authStore: { currentUserId(): string | null }
   license: { requireAccess(userId: string): { userId: string } }
   auditStore: Pick<HarnessAuditStore, 'audit' | 'auditRequired'>
-  confirm(request: ConfirmationRequest): Promise<ConfirmOutcome>
+  confirm(request: ConfirmationRequest): Promise<ConfirmReply>
 }
 
 /** ctx.store 的宿主端口：技能目录消费的存储读取面；B5 接入 IPC handler 后在此加宽。 */
@@ -90,6 +90,7 @@ export function createInfrastructurePlugins(bindings: InfrastructureBindings): H
   }
 }
 
+/** 1135 D-04：审计闭键 16→17（+ `reason`）。 */
 function toAppEntry(entry: HarnessAuditEntry): AppAuditEntry {
   return {
     time: entry.time,
@@ -102,7 +103,7 @@ function toAppEntry(entry: HarnessAuditEntry): AppAuditEntry {
     ...(entry.confirmation === undefined ? {} : { confirmation: entry.confirmation }),
     ...(entry.status === undefined ? {} : { status: entry.status }),
     ...(entry.errorCode === undefined ? {} : { errorCode: entry.errorCode as AppAuditEntry['errorCode'] }),
-    // 1134 D-08：16 闭键剩余 7 枚归因/策略/终态键原样透传（落盘侧仍全键清洗）。
+    // 1134 D-08／1135 D-04：审计闭键 16→17，归因/策略/终态/原因键原样透传（落盘侧仍全键清洗）。
     ...(entry.kind === undefined ? {} : { kind: entry.kind }),
     ...(entry.sessionId === undefined ? {} : { sessionId: entry.sessionId }),
     ...(entry.toolCallId === undefined ? {} : { toolCallId: entry.toolCallId }),
@@ -110,5 +111,6 @@ function toAppEntry(entry: HarnessAuditEntry): AppAuditEntry {
     ...(entry.policyRef === undefined ? {} : { policyRef: entry.policyRef }),
     ...(entry.decision === undefined ? {} : { decision: entry.decision }),
     ...(entry.terminationReason === undefined ? {} : { terminationReason: entry.terminationReason }),
+    ...(entry.reason === undefined ? {} : { reason: entry.reason }),
   }
 }

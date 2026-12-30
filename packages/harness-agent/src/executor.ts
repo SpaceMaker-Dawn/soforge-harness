@@ -13,6 +13,7 @@ import {
   splitPlaceholder,
   type AgentGateway,
   type AgentPreset,
+  type AgentRunBudget,
   type AgentRunRecord,
 } from './preset.ts'
 import {
@@ -35,6 +36,8 @@ export interface AgentExecutorDeps {
   compaction?: AgentCompactionPort
   /** 1134：未声明验证器的预设回落到的默认验证器 id（缺省 default-no-tool-call） */
   defaultVerifierId?: string
+  /** 1135：预算三轴（Token/时长；至少一轴配置时由宿主传入） */
+  budget?: AgentRunBudget
 }
 
 /**
@@ -55,6 +58,7 @@ export class AgentExecutor {
   readonly #hooks: AgentHookRegistry | undefined
   readonly #compaction: AgentCompactionPort | undefined
   readonly #defaultVerifierId: string | undefined
+  readonly #budget: AgentRunBudget | undefined
 
   constructor(deps: AgentExecutorDeps) {
     this.#gateway = deps.gateway
@@ -62,6 +66,7 @@ export class AgentExecutor {
     this.#verifiers = deps.verifiers ?? createDefaultVerifierRegistry()
     this.#hooks = deps.hooks
     this.#compaction = deps.compaction
+    this.#budget = deps.budget
     const fallback = typeof deps.defaultVerifierId === 'string' ? deps.defaultVerifierId.trim() : ''
     this.#defaultVerifierId = fallback || undefined
   }
@@ -122,6 +127,7 @@ export class AgentExecutor {
         verifier,
         ...(this.#hooks ? { hooks: this.#hooks } : {}),
         ...(this.#compaction ? { compaction: this.#compaction } : {}),
+        ...(this.#budget ? { budget: this.#budget } : {}),
         agentRunId: record.snapshot.agentRunId,
         signal: record.controller.signal,
         emitStep: (step: AgentStepSnapshot) => {
@@ -146,9 +152,13 @@ export class AgentExecutor {
         record.snapshot.terminationReason = 'verified'
         if (result.verifierId) record.snapshot.verifierId = result.verifierId
         if (result.evidence) record.snapshot.evidence = result.evidence
+        // 1135：用量只进内存快照（不落库），结算事件与持久化之前写入。
+        if (result.usage) record.snapshot.usage = result.usage
         record.snapshot.outputs = buildOutputs(record)
       }
     } catch (error) {
+      // 1135：预算超限等失败终态携带的用量写入内存快照（结算/审计/持久化之前）。
+      if (error instanceof AgentError && error.usage) record.snapshot.usage = error.usage
       if (record.snapshot.status === 'cancelled') {
         // 已由调度器 `#cancelRecord`（reject／cancel／账号切换／退出）落态：跳过 status/error 覆写，
         // 仍走审计＋持久化；随后由调度器在 execute 返回后拉起排队运行

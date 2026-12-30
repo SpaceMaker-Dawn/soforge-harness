@@ -51,6 +51,7 @@ export const WORKSPACE_WRITE_TOOL: ToolDefinition = {
   },
   // 1114 OPEN-12（用户 2026-12-16 裁定）：每枚文件一次确认——写盘是副作用，不静默发生。
   policy: 'ask',
+  riskTier: 'write',
   available: true,
 }
 

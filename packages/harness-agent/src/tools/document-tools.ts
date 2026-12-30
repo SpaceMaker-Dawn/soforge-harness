@@ -68,5 +68,6 @@ export const READ_DOCUMENT_TOOL: ToolDefinition = {
     additionalProperties: false,
   },
   policy: 'allow',
+  riskTier: 'read',
   available: true,
 }

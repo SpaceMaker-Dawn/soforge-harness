@@ -92,5 +92,6 @@ export const REPORT_LONG_TASK_UNIT_TOOL: ToolDefinition = {
     additionalProperties: false,
   },
   policy: 'allow',
+  riskTier: 'read',
   available: true,
 }

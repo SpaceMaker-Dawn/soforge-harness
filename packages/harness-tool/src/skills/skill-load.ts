@@ -26,6 +26,7 @@ export const SKILL_LOAD_TOOL: ToolDefinition = {
     additionalProperties: false,
   },
   policy: 'allow',
+  riskTier: 'read',
   available: true,
 }
 

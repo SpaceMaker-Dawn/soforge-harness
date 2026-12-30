@@ -29,6 +29,7 @@ import { SKILL_LOAD_TOOL_ID, WORKSPACE_READ_TOOL_ID, WORKSPACE_WRITE_TOOL_ID } f
 import {
   IPC,
   type AgentTokenDelta,
+  type AppRunConfig,
   type HarnessInvokeArguments,
 } from '@soforge/harness-protocol'
 import type { HarnessAuditEntry, HarnessRuntime } from '@soforge/harness-runtime'
@@ -70,6 +71,8 @@ export interface AgentHostDeps {
    * **不静默换一套默认值**。
    */
   historyLimits?: AgentHistoryLimits
+  /** 1135：`config` 的 `run` 段（预算两轴）；缺省＝不设预算，行为与旧版逐字一致。 */
+  run?: Partial<AppRunConfig>
   /**
    * Agent Long Task：进度台账端口（缺省时按真库自动构造；测试假库没有会话/工作区方法时自动跳过，
    * 保持既有用例的事件谱逐字不变）。
@@ -318,10 +321,26 @@ export function createAgentGateway(
           { messages, signal, ...(model ? { model } : {}) },
           (delta) => options?.onDelta?.({ channel: delta.channel, text: delta.text }),
         )
+        const promptTokens =
+          typeof result.usage?.promptTokens === 'number' && Number.isFinite(result.usage.promptTokens)
+            ? result.usage.promptTokens
+            : undefined
+        const completionTokens =
+          typeof result.usage?.completionTokens === 'number' && Number.isFinite(result.usage.completionTokens)
+            ? result.usage.completionTokens
+            : undefined
         return {
           text: result.text,
           ...(result.reasoning ? { reasoning: result.reasoning } : {}),
           ...(result.incomplete ? { incomplete: true } : {}),
+          ...(promptTokens !== undefined || completionTokens !== undefined
+            ? {
+                usage: {
+                  ...(promptTokens !== undefined ? { promptTokens } : {}),
+                  ...(completionTokens !== undefined ? { completionTokens } : {}),
+                },
+              }
+            : {}),
         }
       } catch (error) {
         // 槽位解析失败等已归一为 AgentError 的错不再被改写成 provider_offline
@@ -890,12 +909,20 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
           // 1127（1119 B2-T1）：执行体（runner）与调度器（RunScheduler）分体装配。
           // 执行体只剩目录 `list()` 与单 run 执行；队列/占用槽/确认门/取消/预算都在 `ctx.runs`。
           // 1134：治理服务按需懒读取（未装配治理插件时回落内置默认验证器/不压缩；不把治理变成硬依赖）。
+          const runBudget =
+            deps.run && (typeof deps.run.maxTokens === 'number' || typeof deps.run.maxDurationMs === 'number')
+              ? {
+                  ...(typeof deps.run.maxTokens === 'number' ? { maxTokens: deps.run.maxTokens } : {}),
+                  ...(typeof deps.run.maxDurationMs === 'number' ? { maxDurationMs: deps.run.maxDurationMs } : {}),
+                }
+              : undefined
           const executor = new AgentExecutor({
             gateway,
             registry,
             verifiers: createVerifierLookup(() => ctx.get('termination')),
             hooks: new AgentHookRegistry(),
             compaction: createCompactionPort(() => ctx.get('compaction')),
+            ...(runBudget ? { budget: runBudget } : {}),
           })
           // 1093 I-06：审批统一在工具管道的 approval 事件内完成，调度器不再有确认门开关。
           const policy = {

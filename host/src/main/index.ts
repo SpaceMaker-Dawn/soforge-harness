@@ -815,6 +815,7 @@ if (!singleInstance) {
       // ⇒ 应用切到后台时审批只在等待表里静默到点。这里补一条 waiting-answer 唤回（正文复用既有三语宿主词条，
       // 不新增词条）；`waitingAnswer` 偏好开关与「点击把工作区带到前台」都在 `NotificationController` 里。
       onApprovalPending: () => notifications?.notify('waiting-answer'),
+      timeoutMs: appConfig.approval.timeoutMs,
     })
     // IPC 投影按域拆分在 bindings/ipc/*；transport-ipc 插件装配并在卸载时撤销全部 handler。
     const ipcModules: IpcModule[] = [
@@ -889,6 +890,8 @@ if (!singleInstance) {
         // 1114 I-05：会话历史的轮数与字符上限取统一配置（跨字段下界在 `resolveAgentHistoryLimits` 校）；
         // 渲染层不拿这份数（`PublicAppConfig` 不含 `agent` 段），上下文只在宿主侧算。
         agent: appConfig.agent,
+        run: appConfig.run,
+        tools: appConfig.tools,
         broadcastStep: broadcastAgentStep,
         broadcastToken: broadcastAgentToken,
         notifyRunSettled: (snapshot) => {

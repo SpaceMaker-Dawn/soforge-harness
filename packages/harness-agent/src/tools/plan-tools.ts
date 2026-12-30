@@ -33,6 +33,7 @@ export const ENTER_PLAN_TOOL: ToolDefinition = {
     additionalProperties: false,
   },
   policy: 'allow',
+  riskTier: 'read',
   available: true,
 }
 
@@ -58,6 +59,7 @@ export const EXIT_PLAN_TOOL: ToolDefinition = {
     additionalProperties: false,
   },
   policy: 'allow',
+  riskTier: 'read',
   available: true,
 }
 

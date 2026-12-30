@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import type { ConfirmOutcome, ConfirmationRequest } from '@soforge/harness-core'
+import type { ConfirmOutcome, ConfirmReply, ConfirmationRequest } from '@soforge/harness-core'
 import type { ToolApprovalDecision, ToolApprovalRequest } from '@soforge/harness-protocol'
 import { IPC } from '@soforge/harness-protocol'
 import { imageTool } from '@soforge/harness-tool'
@@ -24,7 +24,7 @@ import { activeWindow, type IpcHandle } from './transport'
  * 「事件已推出 + 等待表确有待审批 + 主窗隐藏/失焦」三件同时成立时投一条后台唤回通知。
  */
 interface PendingApproval {
-  resolve(outcome: ConfirmOutcome): void
+  resolve(reply: ConfirmReply): void
   cleanup(): void
 }
 
@@ -55,8 +55,10 @@ function shouldAnnounce(window: BrowserWindow, requestId: string): boolean {
 
 /** 宿主注入的后台唤回面（N1）：偏好开关与「点击把工作区带到前台」由 `NotificationController` 负责 */
 export interface ToolApprovalBridgeOptions {
-  /** 存在待审批且主窗在后台时投递一次系统通知；调用方不应答即不改等待表语义（300s 到点仍 `unavailable`） */
+  /** 存在待审批且主窗在后台时投递一次系统通知；调用方不应答即不改等待表语义（到点仍 `unavailable`） */
   onApprovalPending?(): void
+  /** 1135：应用内审批等待上限（宿主按 `approval.timeoutMs` 传入）；缺省回落 `APPROVAL_WAIT_MS`。 */
+  timeoutMs?: number
 }
 
 function approvalPayload(request: ConfirmationRequest): ToolApprovalRequest {
@@ -68,6 +70,8 @@ function approvalPayload(request: ConfirmationRequest): ToolApprovalRequest {
     reason: request.reason,
     ...(request.sessionId ? { sessionId: request.sessionId } : {}),
     ...(request.agentRunId ? { agentRunId: request.agentRunId } : {}),
+    ...(request.riskTier ? { riskTier: request.riskTier } : {}),
+    ...(request.sessionGrantAllowed !== undefined ? { sessionGrantAllowed: request.sessionGrantAllowed } : {}),
   }
 }
 
@@ -78,22 +82,26 @@ function approvalPayload(request: ConfirmationRequest): ToolApprovalRequest {
  */
 export function createToolApprovalBridge(
   options: ToolApprovalBridgeOptions = {},
-): (request: ConfirmationRequest) => Promise<ConfirmOutcome> {
+): (request: ConfirmationRequest) => Promise<ConfirmReply> {
+  const waitMs =
+    typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : APPROVAL_WAIT_MS
   return (request) => {
     const window = activeWindow()
     if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
       return Promise.resolve('unavailable')
     }
-    return new Promise<ConfirmOutcome>((resolve) => {
+    return new Promise<ConfirmReply>((resolve) => {
       let settled = false
       let timer: ReturnType<typeof setTimeout> | undefined
-      const finish = (outcome: ConfirmOutcome) => {
+      const finish = (reply: ConfirmReply) => {
         if (settled) return
         settled = true
         if (timer) clearTimeout(timer)
         pendingApprovals.delete(request.requestId)
         window.removeListener('closed', onClosed)
-        resolve(outcome)
+        resolve(reply)
       }
       const onClosed = () => finish('cancelled')
       pendingApprovals.set(request.requestId, {
@@ -101,7 +109,7 @@ export function createToolApprovalBridge(
         cleanup: () => window.removeListener('closed', onClosed),
       })
       window.once('closed', onClosed)
-      timer = setTimeout(() => finish('unavailable'), APPROVAL_WAIT_MS)
+      timer = setTimeout(() => finish({ outcome: 'unavailable', reason: 'timeout' }), waitMs)
       try {
         window.webContents.send(IPC.toolApprovalEvent, approvalPayload(request))
         // N1：推出事件后等待表里确实有一条待审批，主窗又在后台才唤回；通知不改变结算路径。

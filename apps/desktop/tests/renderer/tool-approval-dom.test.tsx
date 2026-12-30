@@ -154,6 +154,58 @@ describe('ToolApprovalDialog', () => {
     await userEvent.setup().click(session)
     expect(onDecide.mock.calls.map(([decision]) => decision)).toEqual(['allow-session'])
   })
+
+  /**
+   * 1135 D-02（AC-09）：发送类工具逐次审批——弹窗隐藏「本次会话允许」并说明原因。
+   * 判据是 `sendBlocked = request.riskTier === 'send' || request.sessionGrantAllowed === false`。
+   */
+  test('1135 D-02：riskTier=send 只留 allow-once / reject 两钮，隐藏 allow-session 并显示 zh-CN sendNotice', async () => {
+    const sendRequest: ToolApprovalRequest = { ...request, riskTier: 'send' }
+    const onDecide = vi.fn()
+    render(<ToolApprovalDialog request={sendRequest} onDecide={onDecide} />)
+    expect(screen.getByTestId('tool-approval-allow-once')).toBeEnabled()
+    expect(screen.getByTestId('tool-approval-reject')).toBeEnabled()
+    expect(screen.queryByTestId('tool-approval-allow-session')).toBeNull()
+    const notice = screen.getByTestId('tool-approval-send-notice')
+    expect(notice).toBeVisible()
+    expect(notice.textContent).toBe('发送类工具每次调用都需要单独确认，不能设为本次会话允许。')
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('tool-approval-allow-once'))
+    await user.click(screen.getByTestId('tool-approval-reject'))
+    expect(onDecide.mock.calls.map(([decision]) => decision)).toEqual(['allow-once', 'reject'])
+  })
+
+  test('1135 D-02：sessionGrantAllowed=false（riskTier 缺省）同样隐藏 allow-session 并显示 sendNotice', () => {
+    const blockedRequest: ToolApprovalRequest = { ...request, sessionGrantAllowed: false }
+    render(<ToolApprovalDialog request={blockedRequest} onDecide={() => undefined} />)
+    expect(screen.getByTestId('tool-approval-allow-once')).toBeEnabled()
+    expect(screen.getByTestId('tool-approval-reject')).toBeEnabled()
+    expect(screen.queryByTestId('tool-approval-allow-session')).toBeNull()
+    expect(screen.getByTestId('tool-approval-send-notice')).toBeVisible()
+    expect(screen.getByTestId('tool-approval-send-notice').textContent).toBe(
+      '发送类工具每次调用都需要单独确认，不能设为本次会话允许。',
+    )
+  })
+
+  test('1135 D-02 对照：riskTier=write 且 sessionGrantAllowed=true 的普通请求仍三钮、无 sendNotice', () => {
+    const writeRequest: ToolApprovalRequest = {
+      ...request,
+      riskTier: 'write',
+      sessionGrantAllowed: true,
+    }
+    const { unmount } = render(<ToolApprovalDialog request={writeRequest} onDecide={() => undefined} />)
+    expect(screen.getByTestId('tool-approval-allow-once')).toBeEnabled()
+    expect(screen.getByTestId('tool-approval-allow-session')).toBeEnabled()
+    expect(screen.getByTestId('tool-approval-reject')).toBeEnabled()
+    expect(screen.queryByTestId('tool-approval-send-notice')).toBeNull()
+    unmount()
+    // 两字段都缺省的既有请求形状同样保持三钮、无 notice
+    render(<ToolApprovalDialog request={request} onDecide={() => undefined} />)
+    expect(screen.getByTestId('tool-approval-allow-once')).toBeInTheDocument()
+    expect(screen.getByTestId('tool-approval-allow-session')).toBeInTheDocument()
+    expect(screen.getByTestId('tool-approval-reject')).toBeInTheDocument()
+    expect(screen.queryByTestId('tool-approval-send-notice')).toBeNull()
+  })
 })
 
 /** 阶段头位的消费面（`WorkspaceView` 内部用它驱动 `awaitingApproval`） */
