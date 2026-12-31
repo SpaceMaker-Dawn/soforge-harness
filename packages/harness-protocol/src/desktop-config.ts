@@ -70,6 +70,30 @@ export interface AppToolsConfig {
   riskTier: Record<string, RiskTierValue>
 }
 
+/** 1138（W2.4）：领域策略规则（声明式硬约束；缺省空表＝不启用自定义规则）。 */
+export interface AppPolicyRuleMatchConfig {
+  toolId?: string
+  toolPrefix?: string
+  riskTier?: RiskTierValue
+  client?: string
+}
+
+export interface AppPolicyRuleConfig {
+  id: string
+  version: string
+  owner: string
+  severity: 'hard'
+  effect: 'deny' | 'ask'
+  match: AppPolicyRuleMatchConfig
+  message: string
+  citation: string
+  policyRef?: string
+}
+
+export interface AppPolicyConfig {
+  rules: AppPolicyRuleConfig[]
+}
+
 export interface AppConfig {
   schema: number
   backend: AppBackendConfig
@@ -82,6 +106,8 @@ export interface AppConfig {
   run: AppRunConfig
   /** 1135：工具配置（风险等级覆盖） */
   tools: AppToolsConfig
+  /** 1138：领域策略规则（`policy.rules`，只增配置段） */
+  policy: AppPolicyConfig
   /** 仅本地/开发层使用，基线不携带 */
   dev: { proxy: AppDevProxyConfig }
 }
@@ -129,6 +155,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   },
   run: {},
   tools: { riskTier: {} },
+  policy: { rules: [] },
   dev: { proxy: {} },
 }
 
@@ -141,6 +168,7 @@ export interface AppConfigPatch {
   approval?: Partial<AppApprovalConfig>
   run?: Partial<AppRunConfig>
   tools?: Partial<AppToolsConfig>
+  policy?: { rules?: AppPolicyRuleConfig[] }
   dev?: { proxy?: AppDevProxyConfig }
 }
 
@@ -171,6 +199,44 @@ function pickRecord(source: Record<string, unknown>, key: string): Record<string
   return isRecord(source[key]) ? (source[key] as Record<string, unknown>) : {}
 }
 
+/** 1138：单条领域规则归一化；非法条目整条丢弃（宿主 domain 校验会再报告警）。 */
+function normalizePolicyRuleConfig(raw: unknown): AppPolicyRuleConfig | undefined {
+  if (!isRecord(raw)) return undefined
+  const id = trimText(raw.id)
+  const version = trimText(raw.version)
+  const owner = trimText(raw.owner)
+  const message = trimText(raw.message)
+  const citation = trimText(raw.citation)
+  if (!id || !version || !owner || !message || !citation) return undefined
+  if (raw.severity !== 'hard') return undefined
+  if (raw.effect !== 'deny' && raw.effect !== 'ask') return undefined
+  if (!isRecord(raw.match)) return undefined
+  const match: AppPolicyRuleMatchConfig = {}
+  const toolId = trimText(raw.match.toolId)
+  if (toolId) match.toolId = toolId
+  const toolPrefix = trimText(raw.match.toolPrefix)
+  if (toolPrefix) match.toolPrefix = toolPrefix
+  const client = trimText(raw.match.client)
+  if (client) match.client = client
+  if (raw.match.riskTier !== undefined) {
+    if (!isRiskTierValue(raw.match.riskTier)) return undefined
+    match.riskTier = raw.match.riskTier
+  }
+  if (Object.keys(match).length === 0) return undefined
+  const policyRef = trimText(raw.policyRef)
+  return {
+    id,
+    version,
+    owner,
+    severity: 'hard',
+    effect: raw.effect,
+    match,
+    message,
+    citation,
+    ...(policyRef ? { policyRef } : {}),
+  }
+}
+
 /**
  * 归一化一层配置载荷（yaml 解析结果或 JSON 注入值）；只认已知字段，缺失与非法字段
  * 返回 undefined，由合并层决定回落值。未知键忽略。
@@ -185,6 +251,7 @@ export function normalizeAppConfigPatch(value: unknown): AppConfigPatch {
   const runSource = pickRecord(value, 'run')
   const toolsSource = pickRecord(value, 'tools')
   const riskTierSource = pickRecord(toolsSource, 'riskTier')
+  const policySource = pickRecord(value, 'policy')
   const devSource = pickRecord(value, 'dev')
   const proxySource = pickRecord(devSource, 'proxy')
   const patch: AppConfigPatch = {}
@@ -242,6 +309,13 @@ export function normalizeAppConfigPatch(value: unknown): AppConfigPatch {
     riskTier[key] = rawValue
   }
   if (Object.keys(riskTier).length > 0) patch.tools = { riskTier }
+  // 1138：领域策略规则（`policy.rules` 数组）；非数组忽略，非法条目整条丢弃。
+  if (Array.isArray(policySource.rules)) {
+    const rules = policySource.rules
+      .map((item) => normalizePolicyRuleConfig(item))
+      .filter((item): item is AppPolicyRuleConfig => item !== undefined)
+    patch.policy = { rules }
+  }
   const proxy: AppDevProxyConfig = {}
   const proxyFields = ['account', 'oauth2', 'business'] as const
   for (const field of proxyFields) {
@@ -263,6 +337,7 @@ export function mergeAppConfigs(...patches: AppConfigPatch[]): AppConfig {
     approval: { ...DEFAULT_APP_CONFIG.approval },
     run: { ...DEFAULT_APP_CONFIG.run },
     tools: { riskTier: { ...DEFAULT_APP_CONFIG.tools.riskTier } },
+    policy: { rules: [...DEFAULT_APP_CONFIG.policy.rules] },
     dev: { proxy: { ...DEFAULT_APP_CONFIG.dev.proxy } },
   }
   for (const patch of patches) {
@@ -274,6 +349,7 @@ export function mergeAppConfigs(...patches: AppConfigPatch[]): AppConfig {
     Object.assign(config.approval, patch.approval)
     Object.assign(config.run, patch.run)
     if (patch.tools?.riskTier) Object.assign(config.tools.riskTier, patch.tools.riskTier)
+    if (patch.policy?.rules) config.policy = { rules: [...patch.policy.rules] }
     if (patch.dev?.proxy) Object.assign(config.dev.proxy, patch.dev.proxy)
   }
   return config

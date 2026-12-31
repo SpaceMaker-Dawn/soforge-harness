@@ -8,6 +8,7 @@ import type {
   SaveDialogOptions,
   SaveDialogReturnValue,
 } from 'electron'
+import { describeError } from '@soforge/harness-protocol'
 import type { AuthService, HarnessContext } from '@soforge/harness-core'
 import type { AgentExecutor, RunSchedulerService } from '@soforge/harness-agent'
 import { AgentError } from '@soforge/harness-agent'
@@ -167,11 +168,26 @@ export function createIpcTransportPlugin(bindings: IpcHostBindings, modules: rea
                 error instanceof AgentError ||
                 error instanceof LlmError ||
                 error instanceof WorkspaceBoundaryError
+              if (!structured) {
+                return {
+                  ok: false,
+                  error: { code: 'desktop_error', message: error instanceof Error ? error.message : '桌面操作失败' },
+                }
+              }
+              // 1137：结构化错误信封只增可操作字段（错误自身覆盖优先，缺省走协议全码映射表）。
+              const code = rawCode as string
+              const record = error as { retryable?: unknown; hint?: unknown }
+              const described = describeError(code, {
+                ...(typeof record.retryable === 'boolean' ? { retryable: record.retryable } : {}),
+                ...(typeof record.hint === 'string' && record.hint.trim() ? { hint: record.hint } : {}),
+              })
               return {
                 ok: false,
                 error: {
-                  code: structured ? rawCode as string : 'desktop_error',
+                  code,
                   message: error instanceof Error ? error.message : '桌面操作失败',
+                  retryable: described.retryable,
+                  hint: described.hint,
                 },
               }
             } finally {

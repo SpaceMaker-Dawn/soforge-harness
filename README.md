@@ -67,6 +67,7 @@ npm run build                # 各 workspace 构建（桌面含 electron-vite）
 npm run smoke:desktop        # 桌面冒烟：装配/窗口/退出顺序 + 插件数断言
 npm run check:docs           # 四段文档与边界门禁
 npm run check:ai             # AGENT.md/SKILL.md 与预设长任务声明门禁
+npm run check:eval           # 离线评测集（黄金/对抗/长程）与基线快照回归门禁（1140）
 node scripts/check-package-boundaries.mjs   # 分层门禁（见上）
 node scripts/contract-snapshot.mjs --check  # MCP 四工具契约快照比对
 npm run dist                     # 发布包：按范式改名＋形制核验＋记账（collect 轨，不重打包）

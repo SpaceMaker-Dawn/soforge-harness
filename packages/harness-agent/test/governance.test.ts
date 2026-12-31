@@ -479,7 +479,7 @@ test('执行器：不可重试验证失败落快照 human_required 并审计 ter
 
 test('熔断：同一工具连续失败 3 次触发 circuit_broken，已落步/事件保留', async () => {
   assert.equal(CIRCUIT_BREAKER_THRESHOLD, 3)
-  assert.deepEqual([...CIRCUIT_BREAKER_IMMEDIATE_CODES], ['TOOL_APPROVAL_REJECTED', 'invalid_arguments'])
+  assert.deepEqual([...CIRCUIT_BREAKER_IMMEDIATE_CODES], ['TOOL_APPROVAL_REJECTED', 'invalid_arguments', 'CONSTRAINT_VIOLATION'])
   const breaker = new AgentCircuitBreaker()
   assert.equal(breaker.recordFailure('t', new AgentError('execution_failed', 'x')).tripped, false)
   assert.equal(breaker.recordFailure('t', new AgentError('execution_failed', 'x')).tripped, false)

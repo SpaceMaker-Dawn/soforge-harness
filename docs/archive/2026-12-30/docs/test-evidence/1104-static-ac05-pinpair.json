@@ -1,0 +1,172 @@
+{
+ "at": "2026-12-15T02:22:56.671Z",
+ "pinLine": 23,
+ "pinEndLine": 60,
+ "pins": {
+  "ironcore": {
+   "count": 5,
+   "toks": [
+    "--so-color-success",
+    "--so-color-danger",
+    "--so-color-on-overlay",
+    "--so-shadow-card-hover",
+    "--so-shadow-button-hover"
+   ]
+  },
+  "nexus": {
+   "count": 6,
+   "toks": [
+    "--so-color-danger",
+    "--so-color-on-overlay",
+    "--so-shadow-card-hover",
+    "--so-shadow-button",
+    "--so-shadow-button-hover",
+    "--so-focus-ring"
+   ]
+  },
+  "daylight": {
+   "count": 9,
+   "toks": [
+    "--so-color-primary",
+    "--so-color-primary-hover",
+    "--so-color-primary-active",
+    "--so-color-focus",
+    "--so-color-success",
+    "--so-color-warning",
+    "--so-color-danger",
+    "--so-color-info",
+    "--so-shadow-button-hover"
+   ]
+  }
+ },
+ "pkgPresetPrimary": {
+  "ironcore": "#f0a030",
+  "nexus": "#00f0ff",
+  "daylight": "#155e75"
+ },
+ "runs": {
+  "1024": {
+   "viewport": {
+    "vW": 1024,
+    "vH": 702,
+    "dpr": 1.5,
+    "reqW": 1039,
+    "reqH": 709
+   },
+   "rows": [
+    {
+     "skin": "ironcore",
+     "soTheme": "sf-ironcore",
+     "style": "ironcore",
+     "mode": "dark",
+     "primary": "#f0a030",
+     "primaryPinned": null,
+     "clause1_ok": true,
+     "pins": 5,
+     "eq": 5,
+     "ne": []
+    },
+    {
+     "skin": "nexus",
+     "soTheme": "sf-nexus",
+     "style": "nexus",
+     "mode": "dark",
+     "primary": "#00f0ff",
+     "primaryPinned": null,
+     "clause1_ok": true,
+     "pins": 6,
+     "eq": 5,
+     "ne": [
+      {
+       "key": "--so-focus-ring",
+       "pin": "0 0 0 2px var(--so-color-bg-page), 0 0 0 4px var(--so-color-focus), 0 0 12px rgb(0 240 255 / 25%)",
+       "live": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px rgb(0 240 255 / 25%)"
+      }
+     ]
+    },
+    {
+     "skin": "daylight",
+     "soTheme": "sf-daylight",
+     "style": "daylight",
+     "mode": "light",
+     "primary": "#0e7490",
+     "primaryPinned": "#0e7490",
+     "clause1_ok": true,
+     "pins": 9,
+     "eq": 9,
+     "ne": []
+    }
+   ]
+  },
+  "1320": {
+   "viewport": {
+    "vW": 1320,
+    "vH": 860,
+    "dpr": 1.5,
+    "reqW": 1335,
+    "reqH": 868
+   },
+   "rows": [
+    {
+     "skin": "ironcore",
+     "soTheme": "sf-ironcore",
+     "style": "ironcore",
+     "mode": "dark",
+     "primary": "#f0a030",
+     "primaryPinned": null,
+     "clause1_ok": true,
+     "pins": 5,
+     "eq": 5,
+     "ne": []
+    },
+    {
+     "skin": "nexus",
+     "soTheme": "sf-nexus",
+     "style": "nexus",
+     "mode": "dark",
+     "primary": "#00f0ff",
+     "primaryPinned": null,
+     "clause1_ok": true,
+     "pins": 6,
+     "eq": 5,
+     "ne": [
+      {
+       "key": "--so-focus-ring",
+       "pin": "0 0 0 2px var(--so-color-bg-page), 0 0 0 4px var(--so-color-focus), 0 0 12px rgb(0 240 255 / 25%)",
+       "live": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px rgb(0 240 255 / 25%)"
+      }
+     ]
+    },
+    {
+     "skin": "daylight",
+     "soTheme": "sf-daylight",
+     "style": "daylight",
+     "mode": "light",
+     "primary": "#0e7490",
+     "primaryPinned": "#0e7490",
+     "clause1_ok": true,
+     "pins": 9,
+     "eq": 8,
+     "ne": [
+      {
+       "key": "--so-color-info",
+       "pin": "#0e7490",
+       "live": ""
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "parseSelfCheck": {
+  "skins": [
+   "ironcore",
+   "nexus",
+   "daylight"
+  ],
+  "decl": 20,
+  "uniq": 13,
+  "perSkin": "ironcore:5,nexus:6,daylight:9",
+  "ok": true
+ }
+}

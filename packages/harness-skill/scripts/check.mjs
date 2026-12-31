@@ -20,6 +20,7 @@ import { checkSkillDocs } from '../../../scripts/lib/ai-doc-checks.mjs'
 import {
   BUILTIN_SKILL_SPECS,
   SKILL_FRONTMATTER_KEYS,
+  findSkillOverreachClaims,
   readSkillBody,
   scanSkillRoot,
 } from '../src/index.ts'
@@ -50,10 +51,20 @@ for (const spec of BUILTIN_SKILL_SPECS) {
 
 const scanned = scanSkillRoot('project', join(root, skillsDirRel))
 const scannedIds = new Set()
+let overreachHits = 0
 for (const record of scanned) {
   if (scannedIds.has(record.id)) problems.push(`扫描结果重复 id：${record.id}`)
   scannedIds.add(record.id)
-  if (record.error) problems.push(`${record.entryPath}：${record.error}`)
+  if (record.error) {
+    problems.push(`${record.entryPath}：${record.error}`)
+    continue
+  }
+  // 1138（W2.4）：Skill 只能声明软约束——正文越权声明（调起另一 Agent/绕过审批等）机检即红。
+  const claims = findSkillOverreachClaims(readSkillBody(record))
+  overreachHits += claims.length
+  for (const claim of claims) {
+    problems.push(`技能 ${record.id} 正文含越权声明（${claim.id}）：${claim.excerpt}`)
+  }
 }
 
 for (const id of specIds) {
@@ -124,7 +135,7 @@ if (problems.length) {
 }
 
 console.log(
-  `内置技能扫描通过：扫描 ${scannedIds.size} = 内置 ${specIds.size} ∪ 角色 ${roleIds.length}（${[...union].join('/')}），无重复 id；archive agentCallable=false；角色技能 8 枚无 tool、字段清单对账通过。`,
+  `内置技能扫描通过：扫描 ${scannedIds.size} = 内置 ${specIds.size} ∪ 角色 ${roleIds.length}（${[...union].join('/')}），无重复 id；archive agentCallable=false；角色技能 8 枚无 tool、字段清单对账通过；越权声明扫描 ${scanned.length} 枚 ${overreachHits} 命中。`,
 )
 process.exitCode = checkSkillDocs({
   root,

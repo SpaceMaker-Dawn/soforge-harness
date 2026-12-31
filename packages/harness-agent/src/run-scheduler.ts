@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { describeError } from '@soforge/harness-protocol'
 import type {
   AgentRunInput,
   AgentRunPolicy,
@@ -336,7 +337,7 @@ export class RunScheduler implements RunSchedulerService {
       } catch {
         // 预设插件在排队期间被卸载：直接失败，不阻塞队列
         record.snapshot.status = 'failed'
-        record.snapshot.error = { code: 'plugin_unavailable', message: '智能体已卸载，排队运行无法执行' }
+        record.snapshot.error = { code: 'plugin_unavailable', message: '智能体已卸载，排队运行无法执行', ...describeError('plugin_unavailable') }
         this.#starting.delete(agentRunId!)
         void this.#persistSnapshot(record)
         continue
@@ -349,6 +350,7 @@ export class RunScheduler implements RunSchedulerService {
           message: preset.descriptor.unavailableReason
             ? `智能体不可用：${preset.descriptor.unavailableReason}`
             : '智能体不可用',
+          ...describeError('plugin_unavailable'),
         }
         this.#starting.delete(agentRunId!)
         void this.#persistSnapshot(record)
@@ -372,9 +374,14 @@ export class RunScheduler implements RunSchedulerService {
       // 执行体自身已兜底；此处防执行体异常导致槽位永不释放。
       if (isActive(record.snapshot.status)) {
         record.snapshot.status = 'failed'
+        const code = error instanceof AgentError ? error.code : 'execution_failed'
         record.snapshot.error = {
-          code: error instanceof AgentError ? error.code : 'execution_failed',
+          code,
           message: (error instanceof Error ? error.message : '智能体运行失败').slice(0, 500),
+          ...describeError(code, {
+            ...(error instanceof AgentError && typeof error.retryable === 'boolean' ? { retryable: error.retryable } : {}),
+            ...(error instanceof AgentError && error.hint ? { hint: error.hint } : {}),
+          }),
         }
         for (const step of record.snapshot.steps) {
           if (isActive(step.status)) step.status = 'cancelled'

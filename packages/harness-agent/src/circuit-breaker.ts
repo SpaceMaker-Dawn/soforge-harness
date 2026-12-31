@@ -11,7 +11,7 @@
 export const CIRCUIT_BREAKER_THRESHOLD = 3
 
 /** 即时熔断的错误码闭集：权限拒绝与约束违例（AgentError／HarnessToolError 的 code 同形取字面）。 */
-export const CIRCUIT_BREAKER_IMMEDIATE_CODES = ['TOOL_APPROVAL_REJECTED', 'invalid_arguments'] as const
+export const CIRCUIT_BREAKER_IMMEDIATE_CODES = ['TOOL_APPROVAL_REJECTED', 'invalid_arguments', 'CONSTRAINT_VIOLATION'] as const
 
 export interface CircuitBreakerFailureVerdict {
   tripped: boolean

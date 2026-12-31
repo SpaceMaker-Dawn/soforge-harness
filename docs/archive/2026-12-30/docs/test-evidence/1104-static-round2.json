@@ -1,0 +1,330 @@
+{
+ "AC14": {
+  "appExclRendererDist": {
+   "files": 9,
+   "hits": 172
+  },
+  "appInclRendererDist": {
+   "files": 12,
+   "hits": 374
+  },
+  "pkgDist": {
+   "styles.css": {
+    "data-theme-style": 25,
+    "data-so-theme": 8,
+    "data-theme-mode": 0,
+    "data-ui-theme": 0
+   },
+   "tokens.css": {
+    "data-theme-style": 4,
+    "data-so-theme": 0,
+    "data-theme-mode": 2,
+    "data-ui-theme": 0
+   },
+   "theme.js": {
+    "data-theme-style": 3,
+    "data-so-theme": 3,
+    "data-theme-mode": 3,
+    "data-ui-theme": 0
+   },
+   "preset-tokens.js": {
+    "data-theme-style": 0,
+    "data-so-theme": 0,
+    "data-theme-mode": 0,
+    "data-ui-theme": 0
+   },
+   "theme-config.js": {
+    "data-theme-style": 0,
+    "data-so-theme": 0,
+    "data-theme-mode": 0,
+    "data-ui-theme": 0
+   }
+  },
+  "threeAttrs": {
+   "data-ui-theme": {
+    "codeFiles": 0,
+    "codeHits": 0,
+    "codePer": {},
+    "docsFiles": 4,
+    "docsHits": 9
+   },
+   "data-so-theme": {
+    "codeFiles": 2,
+    "codeHits": 4,
+    "codePer": {
+     "apps/desktop/tests/renderer/setup.ts": 1,
+     "apps/desktop/tests/renderer/soforge-theme-dom.test.tsx": 3
+    },
+    "docsFiles": 5,
+    "docsHits": 10
+   },
+   "data-theme-mode": {
+    "codeFiles": 2,
+    "codeHits": 3,
+    "codePer": {
+     "apps/desktop/tests/renderer/setup.ts": 1,
+     "apps/desktop/tests/renderer/soforge-theme-dom.test.tsx": 2
+    },
+    "docsFiles": 5,
+    "docsHits": 11
+   }
+  },
+  "styleVals": {
+   "nexus": 24,
+   "ironcore": 122,
+   "daylight": 14
+  },
+  "sixTableHooks": {
+   "desktop.css": {
+    "soTheme": 0,
+    "themeMode": 0,
+    "themeStyle": 14
+   },
+   "theme.css": {
+    "soTheme": 0,
+    "themeMode": 0,
+    "themeStyle": 48
+   },
+   "ui-kit.css": {
+    "soTheme": 0,
+    "themeMode": 0,
+    "themeStyle": 36
+   },
+   "website.css": {
+    "soTheme": 0,
+    "themeMode": 0,
+    "themeStyle": 59
+   },
+   "workspace.css": {
+    "soTheme": 0,
+    "themeMode": 0,
+    "themeStyle": 4
+   },
+   "soforge-patch.css": {
+    "soTheme": 0,
+    "themeMode": 0,
+    "themeStyle": 0
+   }
+  },
+  "appTablesThemeStyle": 161
+ },
+ "AC18": {
+  "sixTable": {
+   "desktop.css": {
+    "literal": 7,
+    "stripped": 6,
+    "rmBlocks": 1,
+    "rmImportant": 4
+   },
+   "theme.css": {
+    "literal": 10,
+    "stripped": 10,
+    "rmBlocks": 1,
+    "rmImportant": 3
+   },
+   "ui-kit.css": {
+    "literal": 0,
+    "stripped": 0,
+    "rmBlocks": 1,
+    "rmImportant": 0
+   },
+   "website.css": {
+    "literal": 7,
+    "stripped": 7,
+    "rmBlocks": 1,
+    "rmImportant": 4
+   },
+   "workspace.css": {
+    "literal": 5,
+    "stripped": 5,
+    "rmBlocks": 1,
+    "rmImportant": 4
+   },
+   "soforge-patch.css": {
+    "literal": 2,
+    "stripped": 0,
+    "rmBlocks": 0,
+    "rmImportant": 0
+   }
+  },
+  "totalLiteral": 31,
+  "totalStripped": 28,
+  "totalInReducedMotion": 15,
+  "noAnimHits": [
+   "apps/desktop/src/renderer/src/styles/theme.css:622:.no-animations *, .no-animations *::before, .no-animations ",
+   "apps/desktop/src/renderer/src/styles/theme.css:628:.no-animations .xp-bar-fill::after {"
+  ],
+  "pkgRmBlocks": 1
+ },
+ "AC05": {
+  "pinsPerSkin": {
+   "ironcore": {
+    "count": 5,
+    "toks": [
+     "--so-color-success",
+     "--so-color-danger",
+     "--so-color-on-overlay",
+     "--so-shadow-card-hover",
+     "--so-shadow-button-hover"
+    ]
+   },
+   "nexus": {
+    "count": 6,
+    "toks": [
+     "--so-color-danger",
+     "--so-color-on-overlay",
+     "--so-shadow-card-hover",
+     "--so-shadow-button",
+     "--so-shadow-button-hover",
+     "--so-focus-ring"
+    ]
+   },
+   "daylight": {
+    "count": 9,
+    "toks": [
+     "--so-color-primary",
+     "--so-color-primary-hover",
+     "--so-color-primary-active",
+     "--so-color-focus",
+     "--so-color-success",
+     "--so-color-warning",
+     "--so-color-danger",
+     "--so-color-info",
+     "--so-shadow-button-hover"
+    ]
+   }
+  },
+  "unique": 13,
+  "declarations": 20,
+  "pkgPreset": {
+   "ironcore:dark": {
+    "primary": "#f0a030",
+    "danger": "#ff8f8f",
+    "warning": "#f39c12",
+    "success": "#2ecc71",
+    "overlay": "#1a1a1a",
+    "focus": "#f0a030"
+   },
+   "ironcore:light": {
+    "primary": "#854d0e",
+    "danger": "#991b1b",
+    "warning": "#92400e",
+    "success": "#166534",
+    "overlay": "#fff",
+    "focus": "#854d0e"
+   },
+   "nexus:dark": {
+    "primary": "#00f0ff",
+    "danger": "#f87171",
+    "warning": "#f59e0b",
+    "success": "#22c55e",
+    "overlay": "#0a0a14",
+    "focus": "#00f0ff"
+   },
+   "nexus:light": {
+    "primary": "#005b66",
+    "danger": "#991b1b",
+    "warning": "#92400e",
+    "success": "#166534",
+    "overlay": "#fff",
+    "focus": "#005b66"
+   },
+   "daylight:light": {
+    "primary": "#155e75",
+    "danger": "#991b1b",
+    "warning": "#92400e",
+    "success": "#166534",
+    "overlay": "#fff",
+    "focus": "#155e75"
+   },
+   "daylight:dark": {
+    "primary": "#155e75",
+    "danger": "#991b1b",
+    "warning": "#92400e",
+    "success": "#166534",
+    "overlay": "#fff",
+    "focus": "#155e75"
+   }
+  }
+ },
+ "focusRing": {
+  "artifactOccurrences": 4,
+  "artifactVarUse": 0,
+  "pkgFiles": {
+   "styles.css": {
+    "def": 0,
+    "occurrences": 0,
+    "use": 0
+   },
+   "tokens.css": {
+    "def": 4,
+    "occurrences": 4,
+    "use": 0
+   },
+   "preset-tokens.js": {
+    "def": 0,
+    "occurrences": 6,
+    "use": 0
+   },
+   "theme.js": {
+    "def": 0,
+    "occurrences": 0,
+    "use": 0
+   },
+   "theme-config.js": {
+    "def": 0,
+    "occurrences": 0,
+    "use": 0
+   },
+   "components/SoButton.js": {
+    "def": 0,
+    "occurrences": 0,
+    "use": 0
+   },
+   "components/SoInput.js": {
+    "def": 0,
+    "occurrences": 0,
+    "use": 0
+   },
+   "components/SoSelect.js": {
+    "def": 0,
+    "occurrences": 0,
+    "use": 0
+   }
+  },
+  "pkgAllFiles": {
+   "jsCss": 53,
+   "defs": 4,
+   "uses": 0
+  },
+  "appSixTablesUse": 0,
+  "appSrcUse": 1,
+  "soColorFocusValuesInArtifact": {
+   "#f0a030": 1,
+   "#00f0ff": 1,
+   "#155e75": 1,
+   "#854d0e": 1,
+   "#005b66": 1
+  }
+ },
+ "AC16": {
+  "targets": [
+   "join(ROOT",
+   "file"
+  ],
+  "pkgPathHits": [],
+  "negLockAnchorHits": 1
+ },
+ "AC28": {
+  "conditionalBackdrop": [
+   {
+    "f": "apps\\desktop\\src\\renderer\\src\\components\\settings\\SettingsModelPanel.tsx",
+    "cob": [
+     "closeOnBackdrop={!dirty}"
+    ],
+    "docKeydown": 1,
+    "esc": true
+   }
+  ]
+ }
+}

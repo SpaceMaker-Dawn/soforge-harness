@@ -20,7 +20,8 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "check:ai": "node ./scripts/check.mjs"
+    "check:ai": "node ./scripts/check.mjs",
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
     "@soforge/harness-protocol": "*",

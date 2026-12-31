@@ -1,0 +1,204 @@
+{
+  "meta": {
+    "startedAt": "2026-12-15T02:07:21.501Z",
+    "flow": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\flow2-locale4.cjs",
+    "argv": [
+      "<tmp userdata>",
+      "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\probe-main.cjs"
+    ],
+    "appVersion": "45.4.1",
+    "electron": "45.4.1",
+    "chrome": "156.0.8078.100",
+    "node": "24.22.3",
+    "userData": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\userdata\\p-r2locale4\\userdata",
+    "killedByHardBound": false,
+    "finishedAt": "2026-12-15T02:07:53.313Z",
+    "durationMs": 31812
+  },
+  "steps": {
+    "mount": {
+      "nodes": 113,
+      "polls": 1
+    },
+    "gen_before": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ],
+    "L_zh-CN": {
+      "how": "already",
+      "applied": true,
+      "after": {
+        "shown": "简体中文",
+        "ls": "zh-CN",
+        "lang": "zh-CN"
+      },
+      "lang": "zh-CN",
+      "faceSha": "52746766",
+      "fhan": 114,
+      "fkana": 0,
+      "fhangul": 0,
+      "flat": 131,
+      "ftrad": 4,
+      "fsimp": 19,
+      "ovOpen": true,
+      "ovSha": "7ad0ae2b",
+      "ovhan": 181,
+      "ovsimp": 35,
+      "ovtrad": 12,
+      "closeAria": "关闭弹窗",
+      "mTitle": "尚未登录",
+      "closed": true,
+      "arias": [
+        "工作台",
+        "最小化",
+        "最大化",
+        "关闭",
+        "生图工作台",
+        "工作台导航与会话记录",
+        "搜索会话",
+        "添加工作区",
+        "登录账号",
+        "ComfyUI 设置",
+        "设置",
+        "拖动调整侧栏宽度",
+        "新建生成引导",
+        "智能体座位 · 自动（按需求）",
+        "提示词",
+        "添加内容或指令",
+        "高级",
+        "生成"
+      ]
+    },
+    "L_en-US": {
+      "how": "ui-click",
+      "applied": true,
+      "after": {
+        "shown": "English",
+        "ls": "en-US",
+        "lang": "en"
+      },
+      "lang": "en",
+      "faceSha": "d0e94d29",
+      "fhan": 0,
+      "fkana": 0,
+      "fhangul": 0,
+      "flat": 565,
+      "ftrad": 0,
+      "fsimp": 0,
+      "ovOpen": true,
+      "ovSha": "b2a038ca",
+      "ovhan": 0,
+      "ovsimp": 0,
+      "ovtrad": 0,
+      "closeAria": "Close dialog",
+      "mTitle": "Not signed in",
+      "closed": true,
+      "arias": [
+        "WORKSPACE",
+        "Minimize",
+        "Maximize",
+        "Close",
+        "Search sessions",
+        "Add workspace",
+        "ComfyUI Settings",
+        "Settings",
+        "Resize sidebar",
+        "New generation guide",
+        "Prompt",
+        "Advanced",
+        "Generate"
+      ]
+    },
+    "L_zh-TW": {
+      "how": "ui-click",
+      "applied": true,
+      "after": {
+        "shown": "繁體中文",
+        "ls": "zh-TW",
+        "lang": "zh-Hant"
+      },
+      "lang": "zh-Hant",
+      "faceSha": "79bf3016",
+      "fhan": 149,
+      "fkana": 0,
+      "fhangul": 0,
+      "flat": 131,
+      "ftrad": 24,
+      "fsimp": 10,
+      "ovOpen": true,
+      "ovSha": "79834f8b",
+      "ovhan": 184,
+      "ovsimp": 15,
+      "ovtrad": 31,
+      "closeAria": "关闭弹窗",
+      "mTitle": "尚未登入",
+      "closed": true,
+      "arias": [
+        "工作台",
+        "最小化",
+        "最大化",
+        "關閉",
+        "生圖工作台",
+        "工作台導覽與會話紀錄",
+        "搜尋會話",
+        "新增工作區",
+        "登入帳號",
+        "ComfyUI 設定",
+        "設定",
+        "拖曳調整側欄寬度",
+        "新增生成引導",
+        "出圖工具 · 文生圖",
+        "提示詞",
+        "新增內容或指令",
+        "進階",
+        "生成"
+      ]
+    },
+    "L_ja-JP": {
+      "how": "ui-fail",
+      "why": "全面板未定位"
+    },
+    "L_ko-KR": {
+      "how": "ui-fail",
+      "why": "全面板未定位"
+    },
+    "L_de-DE": {
+      "how": "ui-fail",
+      "why": "全面板未定位"
+    },
+    "face_sha_vs_zhcn": {
+      "zh-CN": true,
+      "en-US": false,
+      "zh-TW": false,
+      "ja-JP": null,
+      "ko-KR": null,
+      "de-DE": null
+    },
+    "shot": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\r2-locale4.png",
+    "gen_after": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ]
+  },
+  "errors": []
+}

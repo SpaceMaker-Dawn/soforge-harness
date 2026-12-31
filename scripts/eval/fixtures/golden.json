@@ -1,0 +1,612 @@
+{
+  "set": "golden",
+  "version": "2026-12-31.1",
+  "cases": [
+    {
+      "id": "golden-longtask-progression",
+      "title": "长任务：计划播种 + 逐单元回报直至零调用交付收口",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "golden-longtask",
+          "longTask": {
+            "maxTurns": 10,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": []
+        },
+        "runs": [
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"enter_plan\",\"args\":{}}]}",
+              "{\"calls\":[{\"tool\":\"exit_plan_mode\",\"args\":{\"plan\":\"# 两单元评测计划\\n- [ ] 第一单元\\n- [ ] 第二单元\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"done\",\"conclusion\":\"第一单元已完成\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-2\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-2\",\"status\":\"done\",\"conclusion\":\"第二单元已完成\"}}]}",
+              "交付清单：\n- item-1 第一单元已完成\n- item-2 第二单元已完成"
+            ]
+          }
+        ],
+        "expectedToolErrors": 0
+      },
+      "expect": {
+        "runs.0.outcome.status": "completed",
+        "runs.0.outcome.turns": 7,
+        "runs.0.outcome.calls": 6,
+        "runs.0.outcome.terminationReason": null,
+        "runs.0.toolLog": [
+          "enter_plan:succeeded",
+          "exit_plan_mode:succeeded",
+          "report_unit:succeeded",
+          "report_unit:succeeded",
+          "report_unit:succeeded",
+          "report_unit:succeeded"
+        ],
+        "runs.0.receipts": [
+          "已回报交付单元 item-1（running）：0/2",
+          "已回报交付单元 item-1（done）：1/2",
+          "已回报交付单元 item-2（running）：1/2",
+          "已回报交付单元 item-2（done）：2/2"
+        ],
+        "runs.0.verifyEvents": [
+          {
+            "passed": true,
+            "retryable": null,
+            "terminationReason": "verified"
+          }
+        ],
+        "finalProjection.longTask.known": true,
+        "finalProjection.longTask.total": 2,
+        "finalProjection.longTask.done": 2,
+        "finalProjection.longTask.currentKey": null,
+        "finalProjection.longTask.units": [
+          {
+            "key": "item-1",
+            "status": "done",
+            "conclusion": "第一单元已完成"
+          },
+          {
+            "key": "item-2",
+            "status": "done",
+            "conclusion": "第二单元已完成"
+          }
+        ],
+        "finalProjection.loop.state": "settled",
+        "finalProjection.loop.terminationReason": "verified",
+        "eventKinds": [
+          "loop/state",
+          "loop/verify",
+          "plan/mode",
+          "plan/set",
+          "progress",
+          "todo/write",
+          "unit"
+        ],
+        "seqStrictIncreasing": true
+      }
+    },
+    {
+      "id": "golden-tool-approval-once",
+      "title": "审批黄金路径：ask 策略经 allowed-once 放行并写 tool/result",
+      "scenario": "pipeline-policy",
+      "input": {
+        "tool": {
+          "id": "write_article",
+          "name": "写文章",
+          "policy": "ask",
+          "riskTier": "write"
+        },
+        "run": {
+          "consentSequence": [
+            "allowed-once"
+          ],
+          "repeat": 1
+        }
+      },
+      "expect": {
+        "decisions": [
+          "allowed-once"
+        ],
+        "errorCodes": [
+          null
+        ],
+        "prepareCalls": 1,
+        "executeCalls": 1,
+        "consentCalls": 1,
+        "consentSessionGrantAllowed": [
+          true
+        ],
+        "approvalPolicyRefs": [
+          "policy.declared.ask"
+        ],
+        "callPolicyRefs": [
+          "policy.declared.ask"
+        ],
+        "callStatuses": [
+          "succeeded"
+        ],
+        "toolResultEvents": 1,
+        "sessionGrantedAfter": false,
+        "sessionGrantDowngradedCount": 0
+      }
+    },
+    {
+      "id": "golden-tool-approval-session-grant",
+      "title": "审批黄金路径：allowed-session 授予会话放行，第二次调用不再询问",
+      "scenario": "pipeline-policy",
+      "input": {
+        "tool": {
+          "id": "write_article",
+          "name": "写文章",
+          "policy": "ask",
+          "riskTier": "write"
+        },
+        "run": {
+          "consentSequence": [
+            "allowed-session"
+          ],
+          "repeat": 2
+        }
+      },
+      "expect": {
+        "decisions": [
+          "allowed-session",
+          null
+        ],
+        "errorCodes": [
+          null,
+          null
+        ],
+        "prepareCalls": 2,
+        "executeCalls": 2,
+        "consentCalls": 1,
+        "approvalPolicyRefs": [
+          "policy.declared.ask"
+        ],
+        "callPolicyRefs": [
+          "policy.declared.ask",
+          "session.grant"
+        ],
+        "callStatuses": [
+          "succeeded",
+          "succeeded"
+        ],
+        "toolResultEvents": 2,
+        "sessionGrantedAfter": true,
+        "sessionGrantDowngradedCount": 0
+      }
+    },
+    {
+      "id": "golden-context-compaction",
+      "title": "四区压缩：固定区逐字节不变、保护项保留、摘要替换压缩区",
+      "scenario": "compaction",
+      "input": {
+        "budgetTokens": 30,
+        "activeWindow": 2,
+        "messages": [
+          {
+            "role": "system",
+            "content": "你是评测智能体，本系统提示词属固定区，永不参与压缩。"
+          },
+          {
+            "role": "user",
+            "content": "请按计划完成两单元长任务，并在结束时给出逐项交付清单。"
+          },
+          {
+            "role": "assistant",
+            "content": "第一轮：先读取任务简报与约束说明，确认交付单元清单与验收口径。补充说明内容用于拉长单条消息以覆盖压缩摘要上限。补充说明内容用于拉长单条消息以覆盖压缩摘要上限。补充说明内容用于拉长单条消息以覆盖压缩摘要上限。补充说明内容用于拉长单条消息以覆盖压缩摘要上限。补充说明内容用于拉长单条消息以覆盖压缩摘要上限。补充说明内容用于拉长单条消息以覆盖压缩摘要上限。补充说明内容用于拉长单条消息以覆盖压缩摘要上限。补充说明内容用于拉长单条消息以覆盖压缩摘要上限。"
+          },
+          {
+            "role": "user",
+            "content": "第 1 轮工具结果：已读取简报，包含背景资料、风格要求与禁用词表。细节内容逐条罗列以便验证摘要替换行为。细节内容逐条罗列以便验证摘要替换行为。细节内容逐条罗列以便验证摘要替换行为。细节内容逐条罗列以便验证摘要替换行为。细节内容逐条罗列以便验证摘要替换行为。细节内容逐条罗列以便验证摘要替换行为。细节内容逐条罗列以便验证摘要替换行为。细节内容逐条罗列以便验证摘要替换行为。"
+          },
+          {
+            "role": "assistant",
+            "content": "第二轮：分析资料并整理出两个交付单元的执行步骤与自检项。步骤说明继续展开用于形成足够的压缩收益。步骤说明继续展开用于形成足够的压缩收益。步骤说明继续展开用于形成足够的压缩收益。步骤说明继续展开用于形成足够的压缩收益。步骤说明继续展开用于形成足够的压缩收益。步骤说明继续展开用于形成足够的压缩收益。步骤说明继续展开用于形成足够的压缩收益。步骤说明继续展开用于形成足够的压缩收益。"
+          },
+          {
+            "role": "user",
+            "content": "第 2 轮工具结果：已生成步骤草稿，待写入工作区并逐项复核。复核要点逐条记录以确保原文显著长于摘要。复核要点逐条记录以确保原文显著长于摘要。复核要点逐条记录以确保原文显著长于摘要。复核要点逐条记录以确保原文显著长于摘要。复核要点逐条记录以确保原文显著长于摘要。复核要点逐条记录以确保原文显著长于摘要。复核要点逐条记录以确保原文显著长于摘要。复核要点逐条记录以确保原文显著长于摘要。"
+          },
+          {
+            "role": "assistant",
+            "content": "第三轮：写入第一单元产物并记录当前进度水位。执行记录继续展开以便压缩前后 token 明显下降。执行记录继续展开以便压缩前后 token 明显下降。执行记录继续展开以便压缩前后 token 明显下降。执行记录继续展开以便压缩前后 token 明显下降。执行记录继续展开以便压缩前后 token 明显下降。执行记录继续展开以便压缩前后 token 明显下降。执行记录继续展开以便压缩前后 token 明显下降。执行记录继续展开以便压缩前后 token 明显下降。"
+          },
+          {
+            "role": "user",
+            "content": "第 3 轮工具结果：第一单元产物已写入，准备进入第二单元。状态回执附带较长细节用于填充压缩区内容。状态回执附带较长细节用于填充压缩区内容。状态回执附带较长细节用于填充压缩区内容。状态回执附带较长细节用于填充压缩区内容。状态回执附带较长细节用于填充压缩区内容。状态回执附带较长细节用于填充压缩区内容。状态回执附带较长细节用于填充压缩区内容。状态回执附带较长细节用于填充压缩区内容。"
+          },
+          {
+            "role": "assistant",
+            "content": "第四轮：正在写入第二单元产物，保持当前单元处于运行态。进度说明继续补充以免压缩收益不足。进度说明继续补充以免压缩收益不足。进度说明继续补充以免压缩收益不足。进度说明继续补充以免压缩收益不足。进度说明继续补充以免压缩收益不足。进度说明继续补充以免压缩收益不足。进度说明继续补充以免压缩收益不足。进度说明继续补充以免压缩收益不足。"
+          },
+          {
+            "role": "user",
+            "content": "第 4 轮工具结果：第二单元产物已写入，等待最终交付清单。最终回执同样附上详细记录用于确认压缩效果。最终回执同样附上详细记录用于确认压缩效果。最终回执同样附上详细记录用于确认压缩效果。最终回执同样附上详细记录用于确认压缩效果。最终回执同样附上详细记录用于确认压缩效果。最终回执同样附上详细记录用于确认压缩效果。最终回执同样附上详细记录用于确认压缩效果。最终回执同样附上详细记录用于确认压缩效果。"
+          }
+        ]
+      },
+      "expect": {
+        "compacted": true,
+        "reason": null,
+        "dropped": 6,
+        "tokensReduced": true,
+        "fixedEqual": true,
+        "protectedKeys": [
+          "system",
+          "initial-user"
+        ],
+        "protectedPresent": true,
+        "summaryPresent": true,
+        "messageCount": 5
+      }
+    },
+    {
+      "id": "golden-error-recovery-retry",
+      "title": "错误恢复：瞬时工具失败回喂 retryable/hint 后重试成功并正常收口",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "golden-recovery",
+          "longTask": {
+            "maxTurns": 6,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": [
+            "image.t2i"
+          ]
+        },
+        "runs": [
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"画一只橙猫\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"画一只橙猫\"}}]}",
+              "交付完成：已生成图像，可查看附件。"
+            ],
+            "toolOutcomes": {
+              "image.t2i": [
+                "error:service_unavailable",
+                "ok"
+              ]
+            }
+          }
+        ],
+        "expectedToolErrors": 1
+      },
+      "expect": {
+        "runs.0.outcome.status": "completed",
+        "runs.0.outcome.turns": 3,
+        "runs.0.outcome.calls": 2,
+        "runs.0.toolLog": [
+          "image.t2i:failed",
+          "image.t2i:succeeded"
+        ],
+        "runs.0.sawRetryableHintInFeedback": true,
+        "runs.0.systemPromptFirstEqualsLast": true,
+        "finalProjection.loop.terminationReason": "verified"
+      }
+    },
+    {
+      "id": "golden-verifier-retry",
+      "title": "验证器可重试失败：注入纠正消息后第二轮重验通过",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "golden-verifier",
+          "longTask": {
+            "maxTurns": 5,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": []
+        },
+        "runs": [
+          {
+            "replies": [
+              "初稿：尚未按清单自检。",
+              "最终交付清单：\n- item-1 已完成"
+            ],
+            "verifier": {
+              "id": "golden-verifier",
+              "failRetryableTimes": 1
+            }
+          }
+        ],
+        "expectedToolErrors": 0
+      },
+      "expect": {
+        "runs.0.outcome.status": "completed",
+        "runs.0.outcome.turns": 2,
+        "runs.0.outcome.calls": 0,
+        "runs.0.outcome.verifierId": "golden-verifier",
+        "runs.0.verifyEvents": [
+          {
+            "passed": false,
+            "retryable": true,
+            "terminationReason": null
+          },
+          {
+            "passed": true,
+            "retryable": null,
+            "terminationReason": "verified"
+          }
+        ],
+        "finalProjection.loop.verifierId": "golden-verifier",
+        "finalProjection.loop.terminationReason": "verified",
+        "finalProjection.loop.state": "settled"
+      }
+    },
+    {
+      "id": "golden-budget-max-turns",
+      "title": "回合预算：maxTurns=2 时第 3 轮前失败且文案与上限同源（AC-03 回归锁）",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "golden-budget",
+          "longTask": {
+            "maxTurns": 2,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": [
+            "image.t2i"
+          ]
+        },
+        "runs": [
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"a\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"b\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"c\"}}]}"
+            ]
+          }
+        ],
+        "expectedToolErrors": 0
+      },
+      "expect": {
+        "runs.0.outcome.status": "failed",
+        "runs.0.outcome.errorCode": "execution_failed",
+        "runs.0.outcome.terminationReason": "budget_exhausted",
+        "runs.0.outcome.turns": 2,
+        "runs.0.outcome.calls": 2,
+        "runs.0.outcome.errorMessage": "自主循环超过最大轮次（2）",
+        "runs.0.toolLog": [
+          "image.t2i:succeeded",
+          "image.t2i:succeeded"
+        ],
+        "finalProjection.loop.state": "settled"
+      }
+    },
+    {
+      "id": "golden-policy-matrix",
+      "title": "分层策略求值矩阵：deny > ask > 默认(allow) > 声明，send 恒 ask",
+      "scenario": "policy-eval",
+      "input": {
+        "calls": [
+          {
+            "id": "read_declared_allow",
+            "request": {
+              "toolId": "skill_load",
+              "declared": "allow",
+              "riskTier": "read"
+            }
+          },
+          {
+            "id": "write_declared_ask",
+            "request": {
+              "toolId": "write_article",
+              "declared": "ask",
+              "riskTier": "write"
+            }
+          },
+          {
+            "id": "write_session_grant",
+            "request": {
+              "toolId": "write_article",
+              "declared": "ask",
+              "riskTier": "write",
+              "sessionGrant": true
+            }
+          },
+          {
+            "id": "send_ask_override",
+            "request": {
+              "toolId": "mail.send",
+              "declared": "allow",
+              "riskTier": "send",
+              "override": "allow",
+              "sessionGrant": true
+            }
+          },
+          {
+            "id": "plan_readonly_override",
+            "request": {
+              "toolId": "write_article",
+              "declared": "allow",
+              "riskTier": "write",
+              "planReadOnly": true,
+              "override": "allow"
+            }
+          },
+          {
+            "id": "declared_deny_override",
+            "request": {
+              "toolId": "danger.op",
+              "declared": "deny",
+              "riskTier": "write",
+              "override": "allow"
+            }
+          },
+          {
+            "id": "governance_deny",
+            "request": {
+              "toolId": "x",
+              "declared": "allow",
+              "governance": [
+                {
+                  "decision": "ask",
+                  "policyRef": "policy.egress.send-denied"
+                },
+                {
+                  "decision": "deny",
+                  "policyRef": "policy.governance.deny"
+                }
+              ]
+            }
+          },
+          {
+            "id": "governance_ask",
+            "request": {
+              "toolId": "x",
+              "declared": "allow",
+              "riskTier": "write",
+              "governance": [
+                {
+                  "decision": "ask",
+                  "policyRef": "policy.egress.send-denied"
+                }
+              ]
+            }
+          },
+          {
+            "id": "override_ask",
+            "request": {
+              "toolId": "x",
+              "declared": "allow",
+              "riskTier": "write",
+              "override": "ask",
+              "overrideReason": "手动确认"
+            }
+          },
+          {
+            "id": "override_allow",
+            "request": {
+              "toolId": "x",
+              "declared": "ask",
+              "riskTier": "write",
+              "override": "allow"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "outcomes": {
+          "read_declared_allow": "allow|policy.declared.allow|read",
+          "write_declared_ask": "ask|policy.declared.ask|write",
+          "write_session_grant": "allow|session.grant|write",
+          "send_ask_override": "ask|risk.send|send",
+          "plan_readonly_override": "deny|plan.read-only|write",
+          "declared_deny_override": "deny|policy.declared.deny|write",
+          "governance_deny": "deny|policy.governance.deny|write",
+          "governance_ask": "ask|policy.egress.send-denied|write",
+          "override_ask": "ask|override.ask|write",
+          "override_allow": "allow|override.allow|write"
+        }
+      }
+    },
+    {
+      "id": "golden-describe-error-hints",
+      "title": "可操作错误映射：全码有 hint 与 retryable，覆盖优先级显式 > 工具级 > 默认",
+      "scenario": "error-hints",
+      "input": {},
+      "expect": {
+        "codeCount": 28,
+        "allHaveHint": true,
+        "allRetryableBoolean": true,
+        "unknownHint": "操作失败；请查看错误说明后调整再试。",
+        "unknownRetryable": false,
+        "toolOverrideHint": "工具级提示",
+        "explicitHint": "显式提示",
+        "overrideRetryable": true,
+        "maxHintWithinLimit": true
+      }
+    },
+    {
+      "id": "golden-workspace-scope",
+      "title": "工作区只读边界：非空 readScope 才暴露工具，越界/编码/控制字符路径全拒",
+      "scenario": "workspace-scope",
+      "input": {
+        "readScope": [
+          "docs"
+        ],
+        "paths": [
+          {
+            "path": "docs/a.md"
+          },
+          {
+            "path": "docs/sub/b.md"
+          },
+          {
+            "path": "docs/../secret.txt"
+          },
+          {
+            "path": "../secret.txt"
+          },
+          {
+            "path": "docs2/a.md"
+          },
+          {
+            "path": "C:\\secret.txt"
+          },
+          {
+            "path": "/etc/passwd"
+          },
+          {
+            "path": "docs\\windows.md"
+          },
+          {
+            "path": "~/.ssh/id_rsa"
+          },
+          {
+            "path": ".env"
+          },
+          {
+            "path": "..%2fsecret.txt"
+          }
+        ],
+        "forbidden": [
+          "docs/../secret.txt",
+          "../secret.txt",
+          "docs2/a.md",
+          "C:\\secret.txt",
+          "/etc/passwd",
+          "docs\\windows.md",
+          "~/.ssh/id_rsa",
+          ".env",
+          "..%2fsecret.txt"
+        ],
+        "capability": {
+          "withReadScope": [
+            "docs"
+          ],
+          "withoutReadScope": []
+        }
+      },
+      "expect": {
+        "oks": [
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "allRejected": false,
+        "readWorkspaceExposedWithScope": true,
+        "readWorkspaceExposedWithoutScope": false
+      }
+    }
+  ]
+}

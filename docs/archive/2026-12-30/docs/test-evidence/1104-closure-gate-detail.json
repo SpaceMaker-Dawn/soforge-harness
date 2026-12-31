@@ -1,0 +1,300 @@
+{
+ "at": "2026-12-15T10:46:54.911Z",
+ "purpose": "1104 收口终态（第六轮）· 门禁全量复跑（在带 6 份文档改动的当前工作树上）",
+ "script": "docs/test-evidence/1104-closure-gate-run.cjs",
+ "head": "9a00ad7",
+ "cwd": "D:\\code\\github\\soforge-harness",
+ "node": "v24.21.0",
+ "platform": "win32",
+ "tsv": "docs/test-evidence/1104-closure-gate-rc.tsv",
+ "note": "旧件 docs/test-evidence/1104-gate-rc.tsv 不覆写；本文件为收口轮新件。rc 取进程退出码（-1=未正常退出）。",
+ "summary": {
+  "total": 13,
+  "passed": 13,
+  "failed": []
+ },
+ "entries": [
+  {
+   "id": "check-package-boundaries",
+   "command": "node scripts/check-package-boundaries.mjs",
+   "startedAt": "2026-12-15T10:45:38.845Z",
+   "endedAt": "2026-12-15T10:45:39.038Z",
+   "durationMs": 192,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "包边界检查通过：packages/* 无 electron 引用、无未公开深路径引用（例外=包自己在 exports 声明的子路径）；core 自包含；host 不引用客户端层；协议对 domain 零值导入；六层依赖矩阵、秩与全图环检测通过；渲染层与 core 无 qwen-image-2.1 模板直连。",
+   "tailLines": [
+    "包边界检查通过：packages/* 无 electron 引用、无未公开深路径引用（例外=包自己在 exports 声明的子路径）；core 自包含；host 不引用客户端层；协议对 domain 零值导入；六层依赖矩阵、秩与全图环检测通过；渲染层与 core 无 qwen-image-2.1 模板直连。"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/check-package-boundaries.log"
+  },
+  {
+   "id": "check-ai-constraints",
+   "command": "node scripts/check-ai-constraints.mjs",
+   "startedAt": "2026-12-15T10:45:39.041Z",
+   "endedAt": "2026-12-15T10:45:39.924Z",
+   "durationMs": 883,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "harness-agent/artist 检查通过。 | harness-agent/retail-ops 检查通过。 | AGENT_PRESET_MANIFEST 检查通过：12 条；单计划非空且键唯一；计划/作用域/白名单/绑定/建议调用均由 composePreset 派生；每条计划恰 1 个确认门；可调集声明 4 条 / 成员 24 枚（在册、非自含、不撞族别禁集）。 | agent-character(steps:6,skills:2,tools:2,calls:2,callable:0) agent-scene(steps:6,skills:2,tools:2,calls:2,callable:0) agent-monster(steps:6,skills:2,tools:2,calls:2,callable:0) agent-weapon(steps:6,skills:2,tools:2,calls:2,callable:0) agent-vehicle(steps:6,skills:2,tools:2,calls:2,callable:0) agent-ecommerce(steps:6,skills:3,tools:2,calls:3,callable:0) agent-food(steps:6,skills:3,tools:2,calls:3,callable:0) agent-furniture(steps:7,skills:4,tools:2,calls:4,callable:0) agent-script(steps:4,skills:0,tools:0,calls:0,callable:7) agent-storyboard(steps:4,skills:0,tools:0,calls:0,callable:7) agent-artist(steps:5,skills:2,tools:2,calls:2,callable:7) agent-retail-ops(steps:4,skills:0,tools:0,calls:0,callabl…",
+   "tailLines": [
+    "harness-agent/artist 检查通过。",
+    "harness-agent/retail-ops 检查通过。",
+    "AGENT_PRESET_MANIFEST 检查通过：12 条；单计划非空且键唯一；计划/作用域/白名单/绑定/建议调用均由 composePreset 派生；每条计划恰 1 个确认门；可调集声明 4 条 / 成员 24 枚（在册、非自含、不撞族别禁集）。",
+    "agent-character(steps:6,skills:2,tools:2,calls:2,callable:0) agent-scene(steps:6,skills:2,tools:2,calls:2,callable:0) agent-monster(steps:6,skills:2,tools:2,calls:2,callable:0) agent-weapon(steps:6,skills:2,tools:2,calls:2,callable:0) agent-vehicle(steps:6,skills:2,tools:2,calls:2,callable:0) agent-ecommerce(steps:6,skills:3,tools:2,calls:3,callable:0) agent-food(steps:6,skills:3,tools:2,calls:3,callable:0) agent-furniture(steps:7,skills:4,tools:2,calls:4,callable:0) agent-script(steps:4,skills:0,tools:0,calls:0,callable:7) agent-storyboard(steps:4,skills:0,tools:0,calls:0,callable:7) agent-artist(steps:5,skills:2,tools:2,calls:2,callable:7) agent-retail-ops(steps:4,skills:0,tools:0,calls:0,callable:3)",
+    "内置技能扫描通过：扫描 3 ∪ 内置 3 = 3（t2i/edit/archive），无重复 id；archive agentCallable=false。",
+    "内置技能文档检查通过。",
+    "分辨率词表检查通过。",
+    "AI 约束检查通过：3 个包内检查入口（内置智能体清单与 12 份 AGENT.md + 内置技能 + 分辨率词表）；根脚本只做聚合与覆盖检查，不 import 产品包。"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/check-ai-constraints.log"
+  },
+  {
+   "id": "check-five-piece",
+   "command": "node scripts/check-five-piece.mjs",
+   "startedAt": "2026-12-15T10:45:39.925Z",
+   "endedAt": "2026-12-15T10:45:40.046Z",
+   "durationMs": 121,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "五件套检查通过：7 个需求目录 × 5 份文档——命名、H1、文档头、章节序、五路互链、编号闭环、相对链接与历史规划引用溯源均无问题。",
+   "tailLines": [
+    "五件套检查通过：7 个需求目录 × 5 份文档——命名、H1、文档头、章节序、五路互链、编号闭环、相对链接与历史规划引用溯源均无问题。"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/check-five-piece.log"
+  },
+  {
+   "id": "check-doc-refs",
+   "command": "node scripts/check-doc-refs.mjs",
+   "startedAt": "2026-12-15T10:45:40.047Z",
+   "endedAt": "2026-12-15T10:45:40.453Z",
+   "durationMs": 406,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "文档引用检查通过：45 份文档（docs/REQUIREMENTS.md + docs/02-需求 现存目录 + docs/news），共 10 条 路径:行 / 符号:行 引用——强断言判「区间内可执行文本确现符号名」，另校「书写路径在本仓确实存在」与「路径不得只写 basename」（死路径 0 条、简写锚 0 条，未逐条点名豁免即非 0 退出） | 统计：强断言 10 条 / 弱断言 0 条（占已判定引用 0.0%，上限 45%；含豁免口径 (弱+豁免) 0/10 = 0.0%）——降级明细：符号只在注释里 0 条、尾缀写法或同名歧义 0 条、符号不在候选文件内 0 条 / 豁免 0 条 / 同名路径歧义 0 条；死路径 0 条（其中逐条点名豁免 0 条、判失败 0 条）；简写锚 0 条（其中逐条点名豁免 0 条、判失败 0 条）；判定集外 basename 写法 0 处（判定集外行锚 0 条，FILE_REF 不认非 ASCII 名与 html 等扩展名，不计入上面任何一类） | 弱断言分布： | 豁免 0 处 | 死路径点名豁免 0 条 | 简写锚点名豁免 0 条 | 判定集外 0 条（其中 basename 写法 0 条）",
+   "tailLines": [
+    "文档引用检查通过：45 份文档（docs/REQUIREMENTS.md + docs/02-需求 现存目录 + docs/news），共 10 条 路径:行 / 符号:行 引用——强断言判「区间内可执行文本确现符号名」，另校「书写路径在本仓确实存在」与「路径不得只写 basename」（死路径 0 条、简写锚 0 条，未逐条点名豁免即非 0 退出）",
+    "统计：强断言 10 条 / 弱断言 0 条（占已判定引用 0.0%，上限 45%；含豁免口径 (弱+豁免) 0/10 = 0.0%）——降级明细：符号只在注释里 0 条、尾缀写法或同名歧义 0 条、符号不在候选文件内 0 条 / 豁免 0 条 / 同名路径歧义 0 条；死路径 0 条（其中逐条点名豁免 0 条、判失败 0 条）；简写锚 0 条（其中逐条点名豁免 0 条、判失败 0 条）；判定集外 basename 写法 0 处（判定集外行锚 0 条，FILE_REF 不认非 ASCII 名与 html 等扩展名，不计入上面任何一类）",
+    "弱断言分布：",
+    "豁免 0 处",
+    "死路径点名豁免 0 条",
+    "简写锚点名豁免 0 条",
+    "判定集外 0 条（其中 basename 写法 0 条）"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/check-doc-refs.log"
+  },
+  {
+   "id": "check-news-copy",
+   "command": "node scripts/check-news-copy.mjs",
+   "startedAt": "2026-12-15T10:45:40.453Z",
+   "endedAt": "2026-12-15T10:45:40.580Z",
+   "durationMs": 127,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "豁免 docs/news/README.md:56「必爆」词形「保底播放」（口径层）——引用形制（口径层） | 豁免 docs/news/README.md:56「按次收费」词形「按张计费」（口径层）——引用形制（口径层） | 豁免 docs/news/README.md:56「免费会员」词形「免费会员」（口径层）——引用形制（口径层） | 豁免 docs/news/README.md:56「免费会员」词形「免费会员」（口径层）——引用形制（口径层） | 豁免 docs/news/README.md:56「词表单卖」词形「单独售卖」（口径层）——引用形制（口径层） | 口径提示：机检面仅覆盖列出的词形，10 §0.3 中标为人工的条目不机检（现登记 11 项：免费档／额度条／按额度计费／串联／整部／按角色分级／自动编排／首月 N 次／排期上线时间／裸「兑付」／跑不通…类）——这些形制要靠否定词或语境才能区分合规声明与对外承诺，入表必假阳，属发布前人工抽查项。 | 扫描 9 份文档（docs/news/*.md），禁语闭集 12 条：命中 156、判失败 0、引用豁免 117、围栏豁免 24、节级豁免 4、点名豁免 11 | 对外稿禁语检查通过：全部命中均为豁免形制（引用仅限口径层／围栏／节级／点名）",
+   "tailLines": [
+    "豁免 docs/news/README.md:56「必爆」词形「保底播放」（口径层）——引用形制（口径层）",
+    "豁免 docs/news/README.md:56「按次收费」词形「按张计费」（口径层）——引用形制（口径层）",
+    "豁免 docs/news/README.md:56「免费会员」词形「免费会员」（口径层）——引用形制（口径层）",
+    "豁免 docs/news/README.md:56「免费会员」词形「免费会员」（口径层）——引用形制（口径层）",
+    "豁免 docs/news/README.md:56「词表单卖」词形「单独售卖」（口径层）——引用形制（口径层）",
+    "口径提示：机检面仅覆盖列出的词形，10 §0.3 中标为人工的条目不机检（现登记 11 项：免费档／额度条／按额度计费／串联／整部／按角色分级／自动编排／首月 N 次／排期上线时间／裸「兑付」／跑不通…类）——这些形制要靠否定词或语境才能区分合规声明与对外承诺，入表必假阳，属发布前人工抽查项。",
+    "扫描 9 份文档（docs/news/*.md），禁语闭集 12 条：命中 156、判失败 0、引用豁免 117、围栏豁免 24、节级豁免 4、点名豁免 11",
+    "对外稿禁语检查通过：全部命中均为豁免形制（引用仅限口径层／围栏／节级／点名）"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/check-news-copy.log"
+  },
+  {
+   "id": "check-agent-keywords",
+   "command": "node scripts/check-agent-keywords.mjs",
+   "startedAt": "2026-12-15T10:45:40.580Z",
+   "endedAt": "2026-12-15T10:45:40.684Z",
+   "durationMs": 104,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "智能体词表门禁通过：C-09a 身份记录 12 条 ⇒ 清单派生；C-09b 词条槽 182（一级 168 + 二级 14，弱词登记 14 条），黑名单 7 条未回表；C-09c 签字补齐 60/60 条逐条可溯源独占；一级词条槽 168（下限 168）；严格可溯源独占 117 条 / 自家语料命中 117 条（character 9 / scene 4 / monster 7 / weapon 7 / vehicle 9 / ecommerce 12 / food 21 / furniture 24 / script 6 / storyboard 6 / artist 6 / retail-ops 6）；C-09d 18 句夹具正确命中 12（一级 10 / 二级 2）、误派 0、误回落 0；12 条正例唯一一级命中；C-09e 投影快照 == 身份记录（逐词/逐序），协议三字段在位、渲染层无本地词表。 | 待观察（不计违规）：2 条词只命中别家语料 1 份 —— 「刀」挂在 agent-weapon，语料只在 agent-food；「驱动」挂在 agent-vehicle，语料只在 agent-artist",
+   "tailLines": [
+    "智能体词表门禁通过：C-09a 身份记录 12 条 ⇒ 清单派生；C-09b 词条槽 182（一级 168 + 二级 14，弱词登记 14 条），黑名单 7 条未回表；C-09c 签字补齐 60/60 条逐条可溯源独占；一级词条槽 168（下限 168）；严格可溯源独占 117 条 / 自家语料命中 117 条（character 9 / scene 4 / monster 7 / weapon 7 / vehicle 9 / ecommerce 12 / food 21 / furniture 24 / script 6 / storyboard 6 / artist 6 / retail-ops 6）；C-09d 18 句夹具正确命中 12（一级 10 / 二级 2）、误派 0、误回落 0；12 条正例唯一一级命中；C-09e 投影快照 == 身份记录（逐词/逐序），协议三字段在位、渲染层无本地词表。",
+    "待观察（不计违规）：2 条词只命中别家语料 1 份 —— 「刀」挂在 agent-weapon，语料只在 agent-food；「驱动」挂在 agent-vehicle，语料只在 agent-artist"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/check-agent-keywords.log"
+  },
+  {
+   "id": "contract-snapshot",
+   "command": "node scripts/contract-snapshot.mjs --check",
+   "startedAt": "2026-12-15T10:45:40.686Z",
+   "endedAt": "2026-12-15T10:45:41.046Z",
+   "durationMs": 360,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "MCP 契约快照一致（4 个工具，tools sha256 4bff648958c6…；skills.list 字段 11 个，sha256 5e6eb34f8caa…）。",
+   "tailLines": [
+    "MCP 契约快照一致（4 个工具，tools sha256 4bff648958c6…；skills.list 字段 11 个，sha256 5e6eb34f8caa…）。"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/contract-snapshot.log"
+  },
+  {
+   "id": "typecheck",
+   "command": "npm run typecheck",
+   "startedAt": "2026-12-15T10:45:41.046Z",
+   "endedAt": "2026-12-15T10:45:58.451Z",
+   "durationMs": 17405,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "> @soforge/harness-runtime@0.0.0 typecheck | > tsc --noEmit | > @soforge/harness-skill@0.0.0 typecheck | > tsc --noEmit | > @soforge/harness-tool@0.0.0 typecheck | > tsc --noEmit | > @soforge/harness-workflow@0.0.0 typecheck | > tsc --noEmit",
+   "tailLines": [
+    "> @soforge/harness-runtime@0.0.0 typecheck",
+    "> tsc --noEmit",
+    "> @soforge/harness-skill@0.0.0 typecheck",
+    "> tsc --noEmit",
+    "> @soforge/harness-tool@0.0.0 typecheck",
+    "> tsc --noEmit",
+    "> @soforge/harness-workflow@0.0.0 typecheck",
+    "> tsc --noEmit"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/typecheck.log"
+  },
+  {
+   "id": "check-docs",
+   "command": "npm run check:docs",
+   "startedAt": "2026-12-15T10:45:58.452Z",
+   "endedAt": "2026-12-15T10:45:59.922Z",
+   "durationMs": 1470,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "豁免 docs/news/README.md:56「必爆」词形「保底播放」（口径层）——引用形制（口径层） | 豁免 docs/news/README.md:56「按次收费」词形「按张计费」（口径层）——引用形制（口径层） | 豁免 docs/news/README.md:56「免费会员」词形「免费会员」（口径层）——引用形制（口径层） | 豁免 docs/news/README.md:56「免费会员」词形「免费会员」（口径层）——引用形制（口径层） | 豁免 docs/news/README.md:56「词表单卖」词形「单独售卖」（口径层）——引用形制（口径层） | 口径提示：机检面仅覆盖列出的词形，10 §0.3 中标为人工的条目不机检（现登记 11 项：免费档／额度条／按额度计费／串联／整部／按角色分级／自动编排／首月 N 次／排期上线时间／裸「兑付」／跑不通…类）——这些形制要靠否定词或语境才能区分合规声明与对外承诺，入表必假阳，属发布前人工抽查项。 | 扫描 9 份文档（docs/news/*.md），禁语闭集 12 条：命中 156、判失败 0、引用豁免 117、围栏豁免 24、节级豁免 4、点名豁免 11 | 对外稿禁语检查通过：全部命中均为豁免形制（引用仅限口径层／围栏／节级／点名）",
+   "tailLines": [
+    "豁免 docs/news/README.md:56「必爆」词形「保底播放」（口径层）——引用形制（口径层）",
+    "豁免 docs/news/README.md:56「按次收费」词形「按张计费」（口径层）——引用形制（口径层）",
+    "豁免 docs/news/README.md:56「免费会员」词形「免费会员」（口径层）——引用形制（口径层）",
+    "豁免 docs/news/README.md:56「免费会员」词形「免费会员」（口径层）——引用形制（口径层）",
+    "豁免 docs/news/README.md:56「词表单卖」词形「单独售卖」（口径层）——引用形制（口径层）",
+    "口径提示：机检面仅覆盖列出的词形，10 §0.3 中标为人工的条目不机检（现登记 11 项：免费档／额度条／按额度计费／串联／整部／按角色分级／自动编排／首月 N 次／排期上线时间／裸「兑付」／跑不通…类）——这些形制要靠否定词或语境才能区分合规声明与对外承诺，入表必假阳，属发布前人工抽查项。",
+    "扫描 9 份文档（docs/news/*.md），禁语闭集 12 条：命中 156、判失败 0、引用豁免 117、围栏豁免 24、节级豁免 4、点名豁免 11",
+    "对外稿禁语检查通过：全部命中均为豁免形制（引用仅限口径层／围栏／节级／点名）"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/check-docs.log"
+  },
+  {
+   "id": "build",
+   "command": "npm run build",
+   "startedAt": "2026-12-15T10:45:59.923Z",
+   "endedAt": "2026-12-15T10:46:14.123Z",
+   "durationMs": 14200,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "../../out/renderer/assets/icon-DCKY_bfX.png 91.32 kB | ../../out/renderer/assets/hero-Dfny6U8b.jpg 402.14 kB | ../../out/renderer/assets/HarmonyOS_Sans_SC_Regular-Dtw-igCj.woff2 932.75 kB | ../../out/renderer/assets/HarmonyOS_Sans_SC_Medium-DTIzO_or.woff2 942.98 kB | ../../out/renderer/assets/HarmonyOS_Sans_SC_Bold-BzM8-smt.woff2 948.30 kB | ../../out/renderer/assets/index-BQEklZDc.css 602.48 kB | ../../out/renderer/assets/index-B6CKWOcs.js 2,395.21 kB | ✓ built in 5.23s",
+   "tailLines": [
+    "../../out/renderer/assets/icon-DCKY_bfX.png 91.32 kB",
+    "../../out/renderer/assets/hero-Dfny6U8b.jpg 402.14 kB",
+    "../../out/renderer/assets/HarmonyOS_Sans_SC_Regular-Dtw-igCj.woff2 932.75 kB",
+    "../../out/renderer/assets/HarmonyOS_Sans_SC_Medium-DTIzO_or.woff2 942.98 kB",
+    "../../out/renderer/assets/HarmonyOS_Sans_SC_Bold-BzM8-smt.woff2 948.30 kB",
+    "../../out/renderer/assets/index-BQEklZDc.css 602.48 kB",
+    "../../out/renderer/assets/index-B6CKWOcs.js 2,395.21 kB",
+    "✓ built in 5.23s"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/build.log",
+   "rebuiltArtifactsNote": "重建后 out 摘要与方案验收 §1.2e 所记一致：main 71a6a8488b873f5d6818ada25ce6d68b / preload 4b5529030216cd110ba2038e56dcb79e / renderer/index.html 712de0354f7a5b0ddf818e1afdce21fa / index-B6CKWOcs.js facff93430f22c1d5c2c7eac6515232f / index-BQEklZDc.css 2f9c3342fee6c92ed8fbec06758759b1"
+  },
+  {
+   "id": "smoke-desktop",
+   "command": "npm run smoke:desktop",
+   "startedAt": "2026-12-15T10:46:14.124Z",
+   "endedAt": "2026-12-15T10:46:17.125Z",
+   "durationMs": 3001,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "2026-12-15T10:46:16.846Z +1881ms [smoke] event before-quit | 2026-12-15T10:46:16.846Z +1881ms [console.info] [harness] quit: stopping kernel (mcp → runs → skills → infra) | 2026-12-15T10:46:16.852Z +1887ms [console.info] [harness] quit: disposing engine | 2026-12-15T10:46:16.853Z +1888ms [console.info] [harness] quit: done | 2026-12-15T10:46:16.853Z +1888ms [smoke] event before-quit | 2026-12-15T10:46:16.863Z +1898ms [smoke] event will-quit | 2026-12-15T10:46:16.864Z +1899ms [smoke] event quit | PASS：启动、插件装配、界面加载与退出顺序均符合预期。",
+   "tailLines": [
+    "2026-12-15T10:46:16.846Z +1881ms [smoke] event before-quit",
+    "2026-12-15T10:46:16.846Z +1881ms [console.info] [harness] quit: stopping kernel (mcp → runs → skills → infra)",
+    "2026-12-15T10:46:16.852Z +1887ms [console.info] [harness] quit: disposing engine",
+    "2026-12-15T10:46:16.853Z +1888ms [console.info] [harness] quit: done",
+    "2026-12-15T10:46:16.853Z +1888ms [smoke] event before-quit",
+    "2026-12-15T10:46:16.863Z +1898ms [smoke] event will-quit",
+    "2026-12-15T10:46:16.864Z +1899ms [smoke] event quit",
+    "PASS：启动、插件装配、界面加载与退出顺序均符合预期。"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/smoke-desktop.log"
+  },
+  {
+   "id": "git-diff-check",
+   "command": "git diff --check",
+   "startedAt": "2026-12-15T10:46:17.126Z",
+   "endedAt": "2026-12-15T10:46:17.200Z",
+   "durationMs": 74,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "rc=0：git diff --check 无空白错误；输出仅 6 条 LF→CRLF 提示（6 份改动文档）",
+   "tailLines": [
+    "rc=0：git diff --check 无空白错误；输出仅 6 条 LF→CRLF 提示（6 份改动文档）"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/git-diff-check.log"
+  },
+  {
+   "id": "test",
+   "command": "npm test --workspaces --if-present",
+   "startedAt": "2026-12-15T10:46:17.201Z",
+   "endedAt": "2026-12-15T10:46:54.871Z",
+   "durationMs": 37670,
+   "rc": 0,
+   "signal": null,
+   "error": null,
+   "tail": "Test Files 144 passed (144) | Tests 1324 passed | 1 skipped (1325) | Duration 33.95s | harness-agent ℹ tests 84 / ℹ pass 84 / ℹ fail 0 | harness-core ℹ tests 12 / ℹ pass 12 / ℹ fail 0 | harness-llm ℹ tests 16 / ℹ pass 16 / ℹ fail 0",
+   "tailLines": [
+    "Test Files 144 passed (144)",
+    "Tests 1324 passed",
+    "1 skipped (1325)",
+    "Duration 33.95s",
+    "harness-agent ℹ tests 84 / ℹ pass 84 / ℹ fail 0",
+    "harness-core ℹ tests 12 / ℹ pass 12 / ℹ fail 0",
+    "harness-llm ℹ tests 16 / ℹ pass 16 / ℹ fail 0"
+   ],
+   "logFile": "tmp/acceptance-1104/closure-gate-logs/test.log",
+   "summaryLines": [
+    "Test Files  144 passed (144)",
+    "Tests  1324 passed | 1 skipped (1325)",
+    "Duration  33.95s (transform 22.37s, setup 40.40s, collect 122.43s, tests 105.54s, environment 140.40s, prepare 50.74s)"
+   ],
+   "arenaLines": [
+    "ℹ tests 84",
+    "ℹ pass 84",
+    "ℹ fail 0",
+    "ℹ tests 12",
+    "ℹ pass 12",
+    "ℹ fail 0",
+    "ℹ tests 16",
+    "ℹ pass 16",
+    "ℹ fail 0"
+   ],
+   "falseRedObserved": false,
+   "note": "本轮全绿：桌面 vitest 144 文件 / 1324 passed + 1 skipped（RC=0）；三包 node --test 112/112；未出现本机环境既有假红（this.db.serialize 等）"
+  }
+ ],
+ "note2": "复跑时刻 2026-12-15T10:45:38Z–10:46:54Z（UTC）；工作树＝HEAD 9a00ad7 + 6 份文档改动 + 5 件第六轮新取证（未入库）；本复跑为第 13 条 test 全绿读数。",
+ "runnerInEvidence": "docs/test-evidence/1104-closure-gate-run.cjs",
+ "postAddCheck": {
+  "at": "2026-12-15T10:55:00Z",
+  "command": "npm run check:docs",
+  "rc": 0,
+  "note": "新增本轮 5 件取证文件（closure-gate-rc.tsv / closure-gate-detail.json / closure-gate-run.cjs / closure-doc-verify.cjs / closure-doc-verify.json）后复跑，整链 RC=0（tail：对外稿禁语检查通过：全部命中均为豁免形制）"
+ },
+ "docVerify": {
+  "script": "docs/test-evidence/1104-closure-doc-verify.cjs",
+  "json": "docs/test-evidence/1104-closure-doc-verify.json",
+  "verdict": "PASS"
+ }
+}

@@ -7,7 +7,8 @@ import {
   ToolRegistry,
   type ToolDefinition,
 } from '@soforge/harness-tool'
-import type { AgentRunDocument, AgentRunInput, AgentRunPolicy, AgentRunUsage, AgentStepSnapshot, AgentTokenChannel, HarnessInvokeArguments } from '@soforge/harness-protocol'
+import type { AgentRunDocument, AgentRunInput, AgentRunPolicy, AgentRunUsage, AgentStepSnapshot, AgentTokenChannel, HarnessErrorCode, HarnessInvokeArguments } from '@soforge/harness-protocol'
+import { describeError } from '@soforge/harness-protocol'
 import {
   DEFAULT_LONG_TASK_MAX_TURNS,
   longTaskRulesOf,
@@ -591,8 +592,9 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       )
       await emitAndPersist(options, callStep)
       totalCalls += 1
+      // 1137：工具声明提前取出——失败回喂与步骤错误都要把工具级 `errorHints` 交给 `describeError`。
+      const toolDef = turnSurface.find((tool) => tool.id === call.tool)
       try {
-        const toolDef = turnSurface.find((tool) => tool.id === call.tool)
         // Agent Long Task：确认门落单元边界——仅声明 longTask 的运行生效。
         // 档位覆盖为 allow（免应答）/ deny（管道直拒）时不产生交互确认，跳过边界判据。
         if (
@@ -708,7 +710,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       } catch (error) {
         // 1135：成功步骤落盘后的时长预算超限只抛错，不再回写已落步骤状态（钩子等其它异常仍走工具失败结算）。
         if (error instanceof AgentError && error.terminationReason === 'budget_exhausted') throw error
-        settleStep(callStep, signal.aborted ? 'cancelled' : 'failed', error, signal.aborted)
+        settleStep(callStep, signal.aborted ? 'cancelled' : 'failed', error, signal.aborted, toolDef?.errorHints)
         await emitAndPersist(options, callStep)
         if (signal.aborted) throw error
         checkDuration(turn)
@@ -716,6 +718,8 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         const verdict = breaker.recordFailure(call.tool, error)
         const code = errorCodeOf(error)
         const message = errorMessageOf(error)
+        // 1137：可操作错误——失败结果回喂模型时带 retryable/hint（工具级 errorHints 覆盖默认表）。
+        const described = describedErrorOf(error, 'execution_failed', toolDef?.errorHints)
         await hooks?.emit('tools/result', {
           agentRunId,
           presetId: preset.descriptor.presetId,
@@ -739,6 +743,8 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
           status: 'failed',
           ...(code ? { errorCode: code } : {}),
           error: message,
+          retryable: described.retryable,
+          hint: described.hint,
           breakerFailures: verdict.count,
         }))
       }
@@ -1018,15 +1024,46 @@ function recordOf(
   }
 }
 
-function settleStep(step: AgentStepSnapshot, status: 'failed' | 'cancelled', error: unknown, aborted: boolean): void {
+function settleStep(
+  step: AgentStepSnapshot,
+  status: 'failed' | 'cancelled',
+  error: unknown,
+  aborted: boolean,
+  hints?: Readonly<Record<string, string>>,
+): void {
   step.status = status
   if (!aborted) {
+    const code = (errorCodeOf(error) ?? (error instanceof AgentError ? error.code : 'execution_failed')) as HarnessErrorCode
+    const described = describedErrorOf(error, 'execution_failed', hints)
     step.error = {
-      code: error instanceof AgentError ? error.code : 'execution_failed',
+      code,
       message: (error instanceof Error ? error.message : '轮次执行失败').slice(0, 500),
+      retryable: described.retryable,
+      hint: described.hint,
     }
   }
   stampStep(step)
+}
+
+/**
+ * 1137：从任意抛出物归一出可操作错误描述——显式错误字段（HarnessToolError/AgentError 覆盖位）
+ * 优先于工具级 `errorHints`，二者都优先于 `describeError` 默认表。
+ */
+function describedErrorOf(
+  error: unknown,
+  fallbackCode: string,
+  hints?: Readonly<Record<string, string>>,
+): { retryable: boolean; hint: string } {
+  const rawCode = errorCodeOf(error)
+  const code = typeof rawCode === 'string' && rawCode.trim() ? rawCode.trim() : fallbackCode
+  const record = error && typeof error === 'object'
+    ? error as { retryable?: unknown; hint?: unknown }
+    : {}
+  return describeError(code, {
+    ...(typeof record.retryable === 'boolean' ? { retryable: record.retryable } : {}),
+    ...(typeof record.hint === 'string' && record.hint.trim() ? { hint: record.hint } : {}),
+    ...(hints ? { hints } : {}),
+  })
 }
 
 function stampStep(step: AgentStepSnapshot): void {

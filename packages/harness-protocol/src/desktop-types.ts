@@ -10,7 +10,7 @@
 
 export type IpcResult<T> =
   | { ok: true; data: T }
-  | { ok: false; error: { code: string; message: string } }
+  | { ok: false; error: { code: string; message: string; retryable?: boolean; hint?: string } }
 
 export interface AuthUser {
   id: string

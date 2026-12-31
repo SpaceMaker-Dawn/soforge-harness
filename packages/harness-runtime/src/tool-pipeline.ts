@@ -103,8 +103,10 @@ export class ToolExecutionPipeline {
 
     // tools/pre-execute：策略求值（分层：deny > ask > default(allow) > declaration；会话级放行只在 default 层生效）。
     if (policy === 'deny') {
+      // 1138：领域规则命中产出 CONSTRAINT_VIOLATION（熔断即时码）；普通策略拒绝仍是 TOOL_APPROVAL_REJECTED。
+      const ruleViolation = policyRef.startsWith('rule.')
       call.status = 'rejected'
-      call.errorCode = TOOL_ERROR_CODES.approvalRejected
+      call.errorCode = ruleViolation ? TOOL_ERROR_CODES.constraintViolation : TOOL_ERROR_CODES.approvalRejected
       emit(run.events, {
         kind: 'tool/approval',
         payload: {
@@ -117,10 +119,12 @@ export class ToolExecutionPipeline {
         },
       }, run.sessionId)
       throw new HarnessToolError(
-        'TOOL_APPROVAL_REJECTED',
-        run.policyReason
-          ? `工具 ${run.tool.name} 已被拒绝：${run.policyReason}`
-          : `工具 ${run.tool.name} 的策略为拒绝，调用未执行`,
+        ruleViolation ? 'CONSTRAINT_VIOLATION' : 'TOOL_APPROVAL_REJECTED',
+        ruleViolation
+          ? `工具 ${run.tool.name} 违反策略规则 ${policyRef}，调用未执行`
+          : run.policyReason
+            ? `工具 ${run.tool.name} 已被拒绝：${run.policyReason}`
+            : `工具 ${run.tool.name} 的策略为拒绝，调用未执行`,
         { policyRef, toolCallId: call.callId, approvalDecision: 'deny' },
       )
     }

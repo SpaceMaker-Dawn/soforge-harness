@@ -1,4 +1,5 @@
 import { runAgentLoop } from './executor-deps.ts'
+import { describeError } from '@soforge/harness-protocol'
 import type {
   AgentPresetDescriptor,
   AgentRunInput,
@@ -174,9 +175,15 @@ export class AgentExecutor {
         record.snapshot.status = 'cancelled'
       } else {
         record.snapshot.status = 'failed'
+        // 1137：失败终态的错误对象带可重试性与可操作建议（显式覆盖优先，缺省走协议映射表）。
+        const code = error instanceof AgentError ? error.code : 'execution_failed'
         record.snapshot.error = {
-          code: error instanceof AgentError ? error.code : 'execution_failed',
+          code,
           message: (error instanceof Error ? error.message : '智能体运行失败').slice(0, 500),
+          ...describeError(code, {
+            ...(error instanceof AgentError && typeof error.retryable === 'boolean' ? { retryable: error.retryable } : {}),
+            ...(error instanceof AgentError && error.hint ? { hint: error.hint } : {}),
+          }),
         }
         if (error instanceof AgentError) {
           if (error.terminationReason) record.snapshot.terminationReason = error.terminationReason

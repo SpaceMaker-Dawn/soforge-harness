@@ -1,7 +1,7 @@
 /**
  * 1127（1119 D-02／B1）：技能包与预设包的统一描述符脊柱与聚合服务。
  *
- * 两套目录 provider 保持各自的盘格式与 frontmatter 扩展键（SKILL 9 键 / AGENT 11 键，
+ * 两套目录 provider 保持各自的盘格式与 frontmatter 扩展键（SKILL 10 键 / AGENT 11 键，
  * 不改盘格式）；本文件只统一「对外读法、启停、信任、对账」一条逻辑，供 `ctx.packages` 提供。
  * `harness-skill` 不 import `harness-agent`；`agent-preset` 的 `longTask` 只做类型投影。
  */
@@ -24,6 +24,8 @@ export interface PackageDescriptor {
   description: string
   /** 目录包 frontmatter version；内置技能未声明时缺省。 */
   version?: string
+  /** 1138：目录包 frontmatter compat（主版本兼容范围）；内置与未声明时缺省。 */
+  compat?: string
   hash: string
   enabled: boolean
   trusted: boolean

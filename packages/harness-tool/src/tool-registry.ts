@@ -20,6 +20,8 @@ export interface ToolDefinition {
   readonly policy: ToolPolicy
   /** 1134：风险等级（缺省 `write`；`send` 每次调用必须逐次审批） */
   readonly riskTier?: ToolRiskTier
+  /** 1137：工具级错误提示覆盖（按错误码给专属 `hint`；缺省走协议 `describeError` 默认表） */
+  readonly errorHints?: Readonly<Record<string, string>>
   readonly available: boolean
 }
 

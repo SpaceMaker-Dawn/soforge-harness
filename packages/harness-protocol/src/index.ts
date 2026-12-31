@@ -59,15 +59,15 @@ export type HarnessErrorCode =
   | 'execution_failed'
   | 'service_unavailable'
   | 'plugin_unavailable'
-  | 'forbidden' | 'TOOL_APPROVAL_REJECTED' | 'TOOL_APPROVAL_CANCELLED' | 'TOOL_APPROVAL_UNAVAILABLE' | 'TOOL_ABORTED' | 'TOOL_UNKNOWN' | 'TOOL_ARGS_INVALID' | 'TOOL_ENVIRONMENT_UNAVAILABLE' | 'SKILL_NOT_FOUND' | 'SKILL_BODY_TOO_LARGE' // 1093 I-02：DSH 工具调用失败实名，取值只增
+  | 'forbidden' | 'TOOL_APPROVAL_REJECTED' | 'TOOL_APPROVAL_CANCELLED' | 'TOOL_APPROVAL_UNAVAILABLE' | 'TOOL_ABORTED' | 'TOOL_UNKNOWN' | 'TOOL_ARGS_INVALID' | 'TOOL_ENVIRONMENT_UNAVAILABLE' | 'SKILL_NOT_FOUND' | 'SKILL_BODY_TOO_LARGE' | 'CONSTRAINT_VIOLATION' // 1093 I-02：DSH 工具调用失败实名，取值只增；1138：增 CONSTRAINT_VIOLATION（硬约束违规，熔断即时码）
 
 export type HostKind = 'desktop' | 'headless' | 'remote'
 
-const HARNESS_ERROR_CODES: readonly HarnessErrorCode[] = [
+export const HARNESS_ERROR_CODES: readonly HarnessErrorCode[] = [
   'invalid_arguments', 'not_authenticated', 'access_denied', 'skill_disabled',
   'permission_denied', 'capability_denied', 'extension_disabled', 'confirmation_denied',
   'run_limit', 'quota_exceeded', 'engine_offline', 'provider_offline', 'run_not_found',
-  'parent_cancelled', 'execution_failed', 'service_unavailable', 'plugin_unavailable', 'forbidden', 'TOOL_APPROVAL_REJECTED', 'TOOL_APPROVAL_CANCELLED', 'TOOL_APPROVAL_UNAVAILABLE', 'TOOL_ABORTED', 'TOOL_UNKNOWN', 'TOOL_ARGS_INVALID', 'TOOL_ENVIRONMENT_UNAVAILABLE', 'SKILL_NOT_FOUND', 'SKILL_BODY_TOO_LARGE',
+  'parent_cancelled', 'execution_failed', 'service_unavailable', 'plugin_unavailable', 'forbidden', 'TOOL_APPROVAL_REJECTED', 'TOOL_APPROVAL_CANCELLED', 'TOOL_APPROVAL_UNAVAILABLE', 'TOOL_ABORTED', 'TOOL_UNKNOWN', 'TOOL_ARGS_INVALID', 'TOOL_ENVIRONMENT_UNAVAILABLE', 'SKILL_NOT_FOUND', 'SKILL_BODY_TOO_LARGE', 'CONSTRAINT_VIOLATION',
 ]
 
 export function isHarnessErrorCode(value: unknown): value is HarnessErrorCode {
@@ -181,6 +181,10 @@ export interface RunImage {
 export interface RunError {
   code: HarnessErrorCode
   message: string
+  /** 1137：是否值得重试（缺省＝未提供；由序列化边界按 `describeError` 填充） */
+  retryable?: boolean
+  /** 1137：下一步可操作建议（中文短句，不含凭据/路径/堆栈；缺省＝未提供） */
+  hint?: string
 }
 
 export interface RunSnapshot {
@@ -771,3 +775,9 @@ export interface AgentRunParams {
 
 /** 1097 L2-②：宿主收口后一路透传的形状（执行器 → 自主循环 → 网关 token） */
 export type AgentRunPolicy = Pick<AgentRunParams, 'policyOverride' | 'policyReason'>
+
+/**
+ * 1137（W2.3 可操作错误）：全码默认可重试性与可操作建议的唯一映射面。
+ * 放在文件末尾导出，避免上方被文档/测试钉住的锚段整体位移。
+ */
+export * from './error-hints.ts'

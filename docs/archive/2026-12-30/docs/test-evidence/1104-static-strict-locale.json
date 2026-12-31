@@ -1,0 +1,182 @@
+{
+ "at": "2026-12-15T02:28:13.169Z",
+ "tiers": {
+  "zh-CN": {
+   "strings": 20,
+   "simpRows": [
+    {
+     "field": "r2locale4.aria",
+     "txt": "关闭",
+     "simp": "关→關,闭→閉"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "生图工作台",
+     "simp": "图→圖"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "工作台导航与会话记录",
+     "simp": "导→導,会→會,话→話,记→記,录→錄"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "搜索会话",
+     "simp": "会→會,话→話"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "添加工作区",
+     "simp": "区→區"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "登录账号",
+     "simp": "录→錄,号→號"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "ComfyUI 设置",
+     "simp": "设→設"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "设置",
+     "simp": "设→設"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "拖动调整侧栏宽度",
+     "simp": "调→調"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "新建生成引导",
+     "simp": "导→導"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "提示词",
+     "simp": "词→詞"
+    },
+    {
+     "field": "r2locale4.aria",
+     "txt": "高级",
+     "simp": "级→級"
+    },
+    {
+     "field": "r2locale4.modalTitle",
+     "txt": "尚未登录",
+     "simp": "录→錄"
+    },
+    {
+     "field": "r2locale4.closeAria",
+     "txt": "关闭弹窗",
+     "simp": "关→關,闭→閉"
+    }
+   ],
+   "pkgRows": [
+    {
+     "field": "r2locale4.closeAria",
+     "txt": "关闭弹窗",
+     "pkgLabel": "关闭弹窗"
+    }
+   ],
+   "simpCount": 14,
+   "pkgCount": 1
+  },
+  "en-US": {
+   "strings": 15,
+   "simpRows": [],
+   "pkgRows": [],
+   "simpCount": 0,
+   "pkgCount": 0
+  },
+  "zh-TW": {
+   "strings": 41,
+   "simpRows": [
+    {
+     "field": "r2locale4.closeAria",
+     "txt": "关闭弹窗",
+     "simp": "关→關,闭→閉"
+    },
+    {
+     "field": "r2locale5.closeAria",
+     "txt": "关闭弹窗",
+     "simp": "关→關,闭→閉"
+    }
+   ],
+   "pkgRows": [
+    {
+     "field": "r2locale4.closeAria",
+     "txt": "关闭弹窗",
+     "pkgLabel": "关闭弹窗"
+    },
+    {
+     "field": "r2locale5.closeAria",
+     "txt": "关闭弹窗",
+     "pkgLabel": "关闭弹窗"
+    }
+   ],
+   "simpCount": 2,
+   "pkgCount": 2
+  },
+  "ja-JP": {
+   "strings": 20,
+   "simpRows": [
+    {
+     "field": "r2locale5.closeAria",
+     "txt": "关闭弹窗",
+     "simp": "关→關,闭→閉"
+    }
+   ],
+   "pkgRows": [
+    {
+     "field": "r2locale5.closeAria",
+     "txt": "关闭弹窗",
+     "pkgLabel": "关闭弹窗"
+    }
+   ],
+   "simpCount": 1,
+   "pkgCount": 1
+  },
+  "ko-KR": {
+   "strings": 21,
+   "simpRows": [
+    {
+     "field": "r2locale5.closeAria",
+     "txt": "关闭弹窗",
+     "simp": "关→關,闭→閉"
+    }
+   ],
+   "pkgRows": [
+    {
+     "field": "r2locale5.closeAria",
+     "txt": "关闭弹窗",
+     "pkgLabel": "关闭弹窗"
+    }
+   ],
+   "simpCount": 1,
+   "pkgCount": 1
+  },
+  "de-DE": {
+   "strings": 15,
+   "simpRows": [
+    {
+     "field": "r2locale5.closeAria",
+     "txt": "关闭弹窗",
+     "simp": "关→關,闭→閉"
+    }
+   ],
+   "pkgRows": [
+    {
+     "field": "r2locale5.closeAria",
+     "txt": "关闭弹窗",
+     "pkgLabel": "关闭弹窗"
+    }
+   ],
+   "simpCount": 1,
+   "pkgCount": 1
+  }
+ }
+}

@@ -10,6 +10,7 @@ import {
   statSync,
 } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { isValidSkillCompat, parseSkillVersion } from './skill-compat.ts'
 
 /**
  * 1093 I-03：磁盘技能包的文件面。
@@ -30,8 +31,8 @@ export type SkillPackageSource = 'builtin' | SkillRootName
 
 /**
  * frontmatter 闭集。内置文档的七个键（kind/id/name/tool/acceptsReference/maxCount/
- * agentCallable）必须保留；`description` 与 `version` 只增，供目录包描述自己。
- * 新增键必须同批更新本常量与 `scripts/lib/ai-doc-checks.mjs` 的检查。
+ * agentCallable）必须保留；`description`、`version`（语义版本）与 `compat`（1138 主版本范围）
+ * 只增，供目录包描述自己；新增键必须同批更新本常量与 `scripts/lib/ai-doc-checks.mjs` 的检查。
  */
 export const SKILL_FRONTMATTER_KEYS = [
   'kind',
@@ -43,6 +44,7 @@ export const SKILL_FRONTMATTER_KEYS = [
   'maxCount',
   'agentCallable',
   'version',
+  'compat',
 ] as const
 
 export type SkillFrontmatterKey = (typeof SKILL_FRONTMATTER_KEYS)[number]
@@ -57,6 +59,8 @@ export interface SkillFrontmatter {
   maxCount?: number
   agentCallable?: boolean
   version?: string
+  /** 1138：主版本兼容范围（如 `^1`、`>=1`、`1.x`、`1.2.3`、`*`） */
+  compat?: string
 }
 
 /** 单个技能正文的上限（字节，UTF-8）。 */
@@ -369,6 +373,7 @@ function assignFrontmatter(
     case 'description':
     case 'tool':
     case 'version':
+    case 'compat':
       if (typeof value !== 'string') throw new SkillFsError('SKILL_FRONTMATTER_INVALID', `${key} 必须是字符串`)
       frontmatter[key] = value
       return
@@ -395,5 +400,12 @@ function validateFrontmatter(frontmatter: SkillFrontmatter): void {
   }
   if (frontmatter.name !== undefined && !frontmatter.name.trim()) {
     throw new SkillFsError('SKILL_FRONTMATTER_INVALID', 'name 不能为空')
+  }
+  // 1138：版本与兼容范围格式非法一律 fail closed（整包不可用），不静默当未声明。
+  if (frontmatter.version !== undefined && !parseSkillVersion(frontmatter.version)) {
+    throw new SkillFsError('SKILL_FRONTMATTER_INVALID', `version 必须是语义版本 MAJOR.MINOR.PATCH：${frontmatter.version}`)
+  }
+  if (frontmatter.compat !== undefined && !isValidSkillCompat(frontmatter.compat)) {
+    throw new SkillFsError('SKILL_FRONTMATTER_INVALID', `compat 格式不合法：${frontmatter.compat}`)
   }
 }

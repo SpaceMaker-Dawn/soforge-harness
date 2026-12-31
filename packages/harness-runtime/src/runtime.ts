@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { describeError } from '@soforge/harness-protocol'
 import {
   HarnessToolError,
   type HarnessAuditEntry,
@@ -795,6 +796,7 @@ export class HarnessRuntime {
           record.snapshot.error = {
             code: 'execution_failed',
             message: error instanceof Error ? error.message.slice(0, 500) : '取消任务失败',
+            ...describeError('execution_failed'),
           }
           this.auditTerminal(record)
         }
@@ -907,6 +909,7 @@ export class HarnessRuntime {
       record.snapshot.error = {
         code: 'execution_failed',
         message: error instanceof Error ? error.message.slice(0, 500) : '技能执行失败',
+        ...describeError('execution_failed'),
       }
       this.auditTerminal(record)
     } finally {

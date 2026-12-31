@@ -1,0 +1,567 @@
+{
+ "at": "2026-12-15T11:00:09.903Z",
+ "purpose": "1104 收口 · 修订轮定向复验（只验受影响面）：6 份文档文档措辞修订核验 + 受影响面门禁复跑",
+ "script": "docs/test-evidence/1104-closure-fix-recheck.cjs",
+ "head": "9a00ad7632113a5db3827fa1540ac3ec74506a0c",
+ "headShort": "9a00ad7",
+ "git": {
+  "diffStat": "6 files changed, 251 insertions(+), 128 deletions(-)",
+  "diffNameOnly": [
+   "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-前端对接文档.md",
+   "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-实施方案.md",
+   "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案评估.md",
+   "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案验收.md",
+   "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-需求清单.md",
+   "docs/news/03-项目全新规划与需求版本迭代.md"
+  ],
+  "statusModified": 6,
+  "statusUntracked": 10,
+  "statusUntrackedNames": [
+   "1104-closure-doc-verify.cjs",
+   "1104-closure-doc-verify.json",
+   "1104-closure-gate-detail.json",
+   "1104-closure-gate-rc.tsv",
+   "1104-closure-gate-run.cjs",
+   "1104-probe-post-unpin-skins.cjs",
+   "1104-read-post-unpin-skins-1024.json",
+   "1104-read-post-unpin-skins-1320.json",
+   "1104-static-ac07-post-unpin.cjs",
+   "1104-static-ac07-post-unpin.json"
+  ],
+  "selfEvidenceExcludedFromStatusCount": 2,
+  "protectedPathsDiff": []
+ },
+ "gates": [
+  {
+   "id": "check-five-piece",
+   "rc": 0,
+   "endedAt": "2026-12-15T11:00:10.535Z",
+   "durationMs": 180,
+   "tail": "五件套检查通过：7 个需求目录 × 5 份文档——命名、H1、文档头、章节序、五路互链、编号闭环、相对链接与历史规划引用溯源均无问题。",
+   "observed": {
+    "dirs": 7,
+    "filesPerDir": 5
+   }
+  },
+  {
+   "id": "check-doc-refs",
+   "rc": 0,
+   "endedAt": "2026-12-15T11:00:11.286Z",
+   "durationMs": 750,
+   "tail": "简写锚点名豁免 0 条 | 判定集外 0 条（其中 basename 写法 0 条）",
+   "observed": {
+    "docs": 45,
+    "strong": 10,
+    "weak": 0,
+    "deadPaths": 0,
+    "shortAnchors": 0
+   }
+  },
+  {
+   "id": "check-news-copy",
+   "rc": 0,
+   "endedAt": "2026-12-15T11:00:11.484Z",
+   "durationMs": 197,
+   "tail": "扫描 9 份文档（docs/news/*.md），禁语闭集 12 条：命中 156、判失败 0、引用豁免 117、围栏豁免 24、节级豁免 4、点名豁免 11 | 对外稿禁语检查通过：全部命中均为豁免形制（引用仅限口径层／围栏／节级／点名）",
+   "observed": {
+    "scannedDocs": 9,
+    "hits": 156,
+    "failed": 0
+   }
+  },
+  {
+   "id": "check-package-boundaries",
+   "rc": 0,
+   "endedAt": "2026-12-15T11:00:11.753Z",
+   "durationMs": 268,
+   "tail": "包边界检查通过：packages/* 无 electron 引用、无未公开深路径引用（例外=包自己在 exports 声明的子路径）；core 自包含；host 不引用客户端层；协议对 domain 零值导入；六层依赖矩阵、秩与全图环检测通过；渲染层与 core 无 qwen-image-2.1 模板直连。",
+   "observed": {
+    "passed": true
+   }
+  },
+  {
+   "id": "check-ai-constraints",
+   "rc": 0,
+   "endedAt": "2026-12-15T11:00:13.040Z",
+   "durationMs": 1287,
+   "tail": "分辨率词表检查通过。 | AI 约束检查通过：3 个包内检查入口（内置智能体清单与 12 份 AGENT.md + 内置技能 + 分辨率词表）；根脚本只做聚合与覆盖检查，不 import 产品包。",
+   "observed": {
+    "passed": true
+   }
+  },
+  {
+   "id": "check-agent-keywords",
+   "rc": 0,
+   "endedAt": "2026-12-15T11:00:13.206Z",
+   "durationMs": 166,
+   "tail": "智能体词表门禁通过：C-09a 身份记录 12 条 ⇒ 清单派生；C-09b 词条槽 182（一级 168 + 二级 14，弱词登记 14 条），黑名单 7 条未回表；C-09c 签字补齐 60/60 条逐条可溯源独占；一级词条槽 168（下限 168）；严格可溯源独占 117 条 / 自家语料命中 117 条（character 9 / scene 4 / monster 7 / weapon 7 / vehicle 9 / ecommerce 12 / food 21 / furniture 24 / script 6 / storyboard 6 / artist 6 / retail-ops 6）；C-09d 18 句夹具正确命中 12（一级 10 / 二级 2）、误派 0、误回落 0；12 条正例唯一一级命中；C-09e 投影快照 == 身份记录（逐词/逐序），协议三字段在位、渲染层无本地词表。 | 待观察（不计违规）：2 条词只命中别家语料 1 份 —— 「刀」挂在 agent-weapon，语料只在 agent-food；「驱动」挂在 agent-vehicle，语料只在 agent-artist",
+   "observed": {
+    "passed": true,
+    "slots": 182
+   }
+  },
+  {
+   "id": "npm-run-check-docs",
+   "rc": 0,
+   "endedAt": "2026-12-15T11:00:15.526Z",
+   "durationMs": 2320,
+   "tail": "扫描 9 份文档（docs/news/*.md），禁语闭集 12 条：命中 156、判失败 0、引用豁免 117、围栏豁免 24、节级豁免 4、点名豁免 11 | 对外稿禁语检查通过：全部命中均为豁免形制（引用仅限口径层／围栏／节级／点名）"
+  },
+  {
+   "id": "git-diff-check-docs",
+   "rc": 0,
+   "endedAt": "2026-12-15T11:00:15.619Z",
+   "durationMs": 93,
+   "tail": "warning: in the working copy of 'docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-需求清单.md', LF will be replaced by CRLF the next time Git touches it | warning: in the working copy of 'docs/news/03-项目全新规划与需求版本迭代.md', LF will be replaced by CRLF the next time Git touches it",
+   "observed": {
+    "crlfWarnings": 6,
+    "whitespaceErrors": 0
+   }
+  }
+ ],
+ "gatesAllZero": true,
+ "docsMdCount": 58,
+ "revisionChecks": [
+  {
+   "id": "pg.reversibility-note",
+   "ok": true,
+   "evidence": "L26: | 可逆性 | 高。基线提交 `8ce3198` 可逐文件 `git show` 还原；每阶段有独立出口判据（实施方案 §6）。**第二轮现状**：批次截至本轮**尚未提交**（`ui/react-ui` 66 个文件在 `git ls-files` 里仍在册、磁盘已无），所以\"可逆\"目前依赖 `git show 8c…"
+  },
+  {
+   "id": "pg.s2.2-realhalf-note",
+   "ok": true,
+   "evidence": "L50: 收口注（2026-12-15）**：收口后 AC-12 已通过（`docs/test-evidence/1104-read-skins-1320.json`／`docs/test-evidence/1104-read-skins-1024.json` 在册）；AC-13 可达半通过、无效值半为客观不可执行腿（方案验收 §1.1b）；见方案验收 §6.2 |"
+  },
+  {
+   "id": "pg.s2.3-realhalf-note",
+   "ok": true,
+   "evidence": "L58: 收口注（2026-12-15）**：真机皮肤读数已由独立验收取到——`docs/test-evidence/1104-read-skins-1320.json`／`docs/test-evidence/1104-read-skins-1024.json`；摘钉后 `docs/test-evidence/1104-read-post-unpin-skins-1320.json`／`docs/test…"
+  },
+  {
+   "id": "pg.g7-walk-record",
+   "ok": true,
+   "evidence": "L82: 收口轮定稿**：真机键盘走查记录在册（Tab 焦点序 `docs/test-evidence/1104-read-ac28-tab.json` 14 步、文档级/面板内 Esc `docs/test-evidence/1104-read-ac28-backdrop.json`），按 `AC-21` 收口补偿 | 三枚黄档调用点（§5.3）里含容器属性透传，ARIA 落点可能随之变，须一并走查。**第二轮新增同族锁**：`soforge-esc-fallback-dom.test.tsx` 的第 ④ 条按目录扫「条件…"
+  },
+  {
+   "id": "pg.s6.4-heading-G3-G7",
+   "ok": true,
+   "evidence": {
+    "headingLine": 229,
+    "subLine": 252,
+    "sub": "**AC-21（G5／G6／G8 接受理由与 G3／G7 真机走查记录引用）**"
+   }
+  },
+  {
+   "id": "pg.s6.4-g7-bullet",
+   "ok": true,
+   "evidence": "L258: - **G7**：转真机键盘走查；走查记录见独立验收读数 `docs/test-evidence/1104-read-ac28-tab.json`（Tab 焦点序 14 步、`atBody:false`）与 `docs/test-evidence/1104-read-ac28-backdrop.json`（文档级 Esc 与面板内 Esc 关闭）。"
+  },
+  {
+   "id": "pg.s6.4-g3-bullet",
+   "ok": true,
+   "evidence": "L257: - **G3**：转真机走查；走查记录见独立验收读数（legs5／rm／skins／ac28 系列：`docs/test-evidence/1104-read-legs5.json`、`docs/test-evidence/1104-read-rm.json`、`docs/test-evidence/1104-read-rm3.json`、`docs/test-evidence/1104-read…"
+  },
+  {
+   "id": "pg.s6.3-3-limit-and-lists",
+   "ok": true,
+   "evidence": "L227: namesOk=true limitOk=true"
+  },
+  {
+   "id": "pg.s6.4-crossref",
+   "ok": true,
+   "evidence": "L247: - 与本文 §6.1 区间估算（口径见实施方案 §2.3；净 −178~−201）之差为估算口径：区间估算按整包删除的体量外推，未按本批实际仅删除 `business` 整块与挂点改写后的实测记账；实测以本表为准（方案验收 `AC-25` 同数）。"
+  },
+  {
+   "id": "ys.s6.3-crossref",
+   "ok": true,
+   "evidence": {
+    "line": 281,
+    "hitLines": [
+     148,
+     281
+    ]
+   }
+  },
+  {
+   "id": "ys.ac25-crossrefs",
+   "ok": true,
+   "evidence": "L148: | AC-25 | 净增/净减行数与决策表口径可对账 | 按阶段提交，每段提交后跑 `git diff --stat 8ce3198 -- apps/desktop/src/renderer/src/styles`，把各段增删行按方案评估 §6.1 的表逐行归位；**允许区间不符，不允许无解释**：差值须写明是区间估算还是判据未落地 | **部分执行（第二轮现读，未提交态下改判）**：`git d"
+  },
+  {
+   "id": "ys.g3-g7-unified",
+   "ok": true,
+   "evidence": {
+    "rows": [
+     {
+      "line": 176,
+      "has": true
+     },
+     {
+      "line": 270,
+      "has": true
+     }
+    ],
+    "bulletLine": 282
+   }
+  },
+  {
+   "id": "ys.s6.5-two-groups",
+   "ok": true,
+   "evidence": {
+    "line": 295,
+    "namesOk": true
+   }
+  },
+  {
+   "id": "ys.s1.2e-conclusion-ref",
+   "ok": true,
+   "evidence": "L104: in.json`）只读、未入库、未改；独立验收第六轮另有 5 件，见 §6.5 | 静态件 `verdict.overall = PASS` | `AC-05`、`AC-07` |"
+  },
+  {
+   "id": "ss.i05-stage-and-note",
+   "ok": true,
+   "evidence": "L114: > - **残余（未收口，第二轮时点）**：上面那句成因只在 **app 覆写面**成立。包样式表对调色板令牌的消费点是真实的（第二轮现读，口径 = 包 `di … 收口注（2026-12-15）**：本段为第二轮时点现读（「残余（未收口）」「本轮尚未执行」均为当时状态）；收口后 AC-07 真机读数在册（`docs/test-evidence/1104-read-post-unpin-skins-13…"
+  },
+  {
+   "id": "ss.i28-final-state",
+   "ok": true,
+   "evidence": "L156: **真机半（第四轮时点现读）**：切到 `ja-JP` 读 `SoSelect` 空态与清空按钮文本（本批裁定下的预期是**仍中文**，因该档显式落 `zhCN`）——第四轮记为未执行；**收口轮终态：仍属未执行登记（见方案验收 §3）**（本行不在 28 条 AC 内，不得写成通过）。**用例半（第四轮现读文件面，已落码）**：`apps/desktop/tests/renderer/sofor…"
+  },
+  {
+   "id": "ss.i18-i31-final-state",
+   "ok": true,
+   "evidence": {
+    "i18": "L138",
+    "i31": "L143"
+   }
+  },
+  {
+   "id": "ss.p5-crossrefs",
+   "ok": true,
+   "evidence": {
+    "line": 224,
+    "countInP5": 2,
+    "hasCaliber": true,
+    "badCount": 0
+   }
+  },
+  {
+   "id": "news.worktree-limit-rewrites",
+   "ok": true,
+   "evidence": {
+    "claimLines": [
+     472,
+     647,
+     673,
+     1466,
+     1529
+    ],
+    "allQualified": true,
+    "unqualifiedRaw": 0
+   }
+  },
+  {
+   "id": "news.1106-facts",
+   "ok": true,
+   "evidence": {
+    "has34b": true,
+    "hasLsFiles5": true
+   }
+  },
+  {
+   "id": "news.s10.4-rerun-row",
+   "ok": true,
+   "evidence": "L1529"
+  }
+ ],
+ "factChecks": [
+  {
+   "id": "fact.ac28-tab-14steps",
+   "ok": true,
+   "evidence": {
+    "steps": 14,
+    "traceLen": 14,
+    "atBody": false
+   }
+  },
+  {
+   "id": "fact.ac28-backdrop-esc",
+   "ok": true,
+   "evidence": {
+    "docLevelEsc": true,
+    "panelLevelEsc": true,
+    "legs": [
+     "A_clean_backdrop",
+     "B_dirty_backdrop",
+     "C_esc_on_body",
+     "D_dirty_inpanel_esc"
+    ]
+   }
+  },
+  {
+   "id": "fact.1106-five-piece-tracked",
+   "ok": true,
+   "evidence": {
+    "count": 5
+   }
+  },
+  {
+   "id": "fact.1106-commits-exist",
+   "ok": true,
+   "evidence": {
+    "a68d286": {
+     "exists": true,
+     "subject": "feat(protocol): 1106 协议只增可选字段与外部确认策略读回通道"
+    },
+    "a5365bf": {
+     "exists": true,
+     "subject": "feat(1106): 落码调度持久化与授权收口五卡（DISPATCH-P/C、AUTH-1/2/3）"
+    },
+    "81122dc": {
+     "exists": true,
+     "subject": "test(1106): 新增 7 个测试并扩既有回归锁"
+    },
+    "34b3165": {
+     "exists": true,
+     "subject": "docs(1106): 五件套与状态面按独立验收同步，附抬版前副本清单"
+    }
+   }
+  },
+  {
+   "id": "fact.round6-evidence-10-exist",
+   "ok": true,
+   "evidence": {
+    "1104-probe-post-unpin-skins.cjs": true,
+    "1104-read-post-unpin-skins-1320.json": true,
+    "1104-read-post-unpin-skins-1024.json": true,
+    "1104-static-ac07-post-unpin.cjs": true,
+    "1104-static-ac07-post-unpin.json": true,
+    "1104-closure-gate-rc.tsv": true,
+    "1104-closure-gate-detail.json": true,
+    "1104-closure-gate-run.cjs": true,
+    "1104-closure-doc-verify.cjs": true,
+    "1104-closure-doc-verify.json": true
+   }
+  },
+  {
+   "id": "fact.old-evidence-md5-unchanged",
+   "ok": true,
+   "evidence": {
+    "checked": 13,
+    "mismatches": []
+   }
+  },
+  {
+   "id": "fact.q09-unpin-19-12",
+   "ok": true,
+   "evidence": {
+    "decl": 19,
+    "unique": 12,
+    "perSkin": {
+     "ironcore": 5,
+     "nexus": 5,
+     "daylight": 9
+    },
+    "focusRingDecl": 0
+   }
+  },
+  {
+   "id": "fact.requirements-v5",
+   "ok": true,
+   "evidence": "L5: | 文档版本 | v5（2026-12-14 第三轮：**1098 落码后的现态同步**——`REQ-G-10`…`REQ-G-16` 状态词按实况核对、§7 …"
+  }
+ ],
+ "residual": {
+  "implPlanRef61": [],
+  "unqualifiedWorktreeClaim": [],
+  "onlyFiveLeft": [],
+  "e2ePass": [
+   {
+    "file": "1104-UI框架全面适配为soforge-design-方案验收.md",
+    "line": 243,
+    "match": "端到端通过",
+    "excerpt": "C-12`、GAP-07 保持未执行登记，不写成通过；不写「端到端通过」。",
+    "context": "- **硬边界**：真机 T6 全条件、`1101a AC-12`、GAP-07 保持未执行登记，不写成通过；不写「端到端通过」。",
+    "negated": true
+   },
+   {
+    "file": "1104-UI框架全面适配为soforge-design-方案验收.md",
+    "line": 293,
+    "match": "端到端通过",
+    "excerpt": "- 不写「端到端通过」。",
+    "context": "- 不写「端到端通过」。",
+    "negated": true
+   },
+   {
+    "file": "03-项目全新规划与需求版本迭代.md",
+    "line": 422,
+    "match": "端到端通过",
+    "excerpt": "行腿不计入通过集、不得读成已通过；未执行项不写成通过，不写「端到端通过」；v6 仍未冻结（待用户授权改版本行）；OPEN-09 仍",
+    "context": "围放行）；Q 项全部收口（逐条见 1104 需求清单 §8.2）；三条客观不可执行腿不计入通过集、不得读成已通过；未执行项不写成通过，不写「端到端通过」；v6 仍未冻结（待用户授权改版本行）；OPEN-09 仍待授权 |",
+    "negated": true
+   },
+   {
+    "file": "03-项目全新规划与需求版本迭代.md",
+    "line": 559,
+    "match": "端到端通过",
+    "excerpt": "、`1101a AC-12`、GAP-07）保持登记；不写「端到端通过」 |",
+    "context": "S；三条客观不可执行腿不计入通过集、不得读成已通过；未执行项（真机 T6 全条件、`1101a AC-12`、GAP-07）保持登记；不写「端到端通过」 |",
+    "negated": true
+   },
+   {
+    "file": "03-项目全新规划与需求版本迭代.md",
+    "line": 565,
+    "match": "端到端通过",
+    "excerpt": "-12`、GAP-07）保持未执行登记，不写成通过，也不写「端到端通过」。RB-UI-05 仍为「已实现」。1104 验收报告 `",
+    "context": "成已通过**。未执行项（真机 T6 全条件＝未执行＋条件缺失、`1101a AC-12`、GAP-07）保持未执行登记，不写成通过，也不写「端到端通过」。RB-UI-05 仍为「已实现」。1104 验收报告 `docs/test-evidence/1104-acceptance-repor",
+    "negated": true
+   },
+   {
+    "file": "03-项目全新规划与需求版本迭代.md",
+    "line": 938,
+    "match": "端到端通过",
+    "excerpt": "a AC-12`、GAP-07）保持登记、不写成通过；不写「端到端通过」；不入 C-DISPATCH–C-STORY |",
+    "context": "两视口钉回面 19/19 等值差 0）；未执行项（真机 T6 全条件、`1101a AC-12`、GAP-07）保持登记、不写成通过；不写「端到端通过」；不入 C-DISPATCH–C-STORY |",
+    "negated": true
+   }
+  ],
+  "unfiled1106": {
+   "total": 23,
+   "with1106": 1,
+   "unqualified1106": 0,
+   "hitsWith1106": [
+    {
+     "file": "03-项目全新规划与需求版本迭代.md",
+     "line": 406,
+     "match": "未入库",
+     "excerpt": "需求/1106-调度持久化与授权收口/` 五件套（时为工作树未入库；后续已随 `34b3165` 入库）；本稿 §7.2 取号",
+     "context": "授权收口」，落五件套文档（未落码、未改源码／测试／配置） | `docs/02-需求/1106-调度持久化与授权收口/` 五件套（时为工作树未入库；后续已随 `34b3165` 入库）；本稿 §7.2 取号记录、§7.6.1／§7.6.2、§7.7、§9.1 表注；`docs/READ",
+     "mentions1106": true,
+     "qualified": true
+    }
+   ],
+   "note": "上下文=命中前后各 70 字符；仅上下文含 1106 判相关；qualifier=当时/时为/后续/已随/已入库/原/曾/过期/此前/取数时/只读/不改/待入库/取证；带限定者判历史时点句或取证只读句"
+  },
+  "ok": true
+ },
+ "immutableChecks": [
+  {
+   "id": "immutable.ac-table-25-3-0-0-0",
+   "ok": true,
+   "evidence": {
+    "total": 28,
+    "pass": 25,
+    "legs": [
+     "AC-13",
+     "AC-17",
+     "AC-26"
+    ],
+    "other": []
+   }
+  },
+  {
+   "id": "immutable.legs-discipline-and-unexecuted",
+   "ok": true,
+   "evidence": {
+    "discipline": true,
+    "t6": true,
+    "others": true
+   }
+  },
+  {
+   "id": "immutable.q-items-closed",
+   "ok": true,
+   "evidence": {
+    "q": {
+     "Q-01": true,
+     "Q-02": true,
+     "Q-03": true,
+     "Q-04": true,
+     "Q-05": true,
+     "Q-06": true,
+     "Q-07": true,
+     "Q-08": true,
+     "Q-09": true
+    },
+    "blockquote": true
+   }
+  },
+  {
+   "id": "immutable.p0-p7-final",
+   "ok": true,
+   "evidence": {
+    "P0": "已完（静态可判面）",
+    "P1": "已完（静态面＋摘钉后真机复读，收口轮）",
+    "P2": "已完",
+    "P3": "**走了改写分支，未走删规则分支**",
+    "P4": "已完（静态面＋真机半，收口轮）",
+    "P5": "**删除面已落；提交形态＝已接受的提交形态偏差（收口轮终稿）**",
+    "P6": "已完（收口轮）",
+    "P7": "已做完（收口轮：含两处口径更正）"
+   }
+  },
+  {
+   "id": "immutable.diff-only-6-docs",
+   "ok": true,
+   "evidence": {
+    "diffNameOnly": [
+     "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-前端对接文档.md",
+     "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-实施方案.md",
+     "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案评估.md",
+     "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-方案验收.md",
+     "docs/02-需求/1104-UI框架全面适配为soforge-design/1104-UI框架全面适配为soforge-design-需求清单.md",
+     "docs/news/03-项目全新规划与需求版本迭代.md"
+    ],
+    "protectedDiff": []
+   }
+  },
+  {
+   "id": "immutable.status-6M-10untracked",
+   "ok": true,
+   "evidence": {
+    "modified": 6,
+    "untracked": 10,
+    "untrackedNames": [
+     "1104-closure-doc-verify.cjs",
+     "1104-closure-doc-verify.json",
+     "1104-closure-gate-detail.json",
+     "1104-closure-gate-rc.tsv",
+     "1104-closure-gate-run.cjs",
+     "1104-probe-post-unpin-skins.cjs",
+     "1104-read-post-unpin-skins-1024.json",
+     "1104-read-post-unpin-skins-1320.json",
+     "1104-static-ac07-post-unpin.cjs",
+     "1104-static-ac07-post-unpin.json"
+    ],
+    "rawSelfFiltered": 2
+   }
+  },
+  {
+   "id": "immutable.md-count-58",
+   "ok": true,
+   "evidence": {
+    "mdCount": 58
+   }
+  }
+ ],
+ "acTable": {
+  "total": 28,
+  "passCount": 25,
+  "legCount": 3,
+  "legs": [
+   "AC-13",
+   "AC-17",
+   "AC-26"
+  ],
+  "other": []
+ },
+ "summary": {
+  "checksTotal": 37,
+  "checksPassed": 37,
+  "checksFailed": [],
+  "gatesTotal": 8,
+  "gatesZero": 8
+ },
+ "verdict": "PASS",
+ "scopeNote": "本轮仅改文档（6 份 docs，无源码/测试/脚本/配置改动，git diff --name-only 仅 6 份 docs），故只复跑受影响面门禁；typecheck／build／smoke:desktop／全量测试未重跑——上一轮（HEAD 同 9a00ad7、代码树未变）已 13/13 RC=0，代码树此后未变。"
+}

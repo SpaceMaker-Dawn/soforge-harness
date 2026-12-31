@@ -1,0 +1,229 @@
+{
+  "meta": {
+    "startedAt": "2026-12-15T01:55:30.501Z",
+    "flow": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\flow2-legs5.cjs",
+    "argv": [
+      "<tmp userdata>",
+      "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\probe-main.cjs"
+    ],
+    "appVersion": "45.4.1",
+    "electron": "45.4.1",
+    "chrome": "156.0.8078.100",
+    "node": "24.22.3",
+    "userData": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\userdata\\p-r2legs5\\userdata",
+    "killedByHardBound": false,
+    "finishedAt": "2026-12-15T01:55:39.161Z",
+    "durationMs": 8660
+  },
+  "steps": {
+    "mount": {
+      "nodes": 113,
+      "polls": 1
+    },
+    "gen_before": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ],
+    "d_open": {
+      "ok": true
+    },
+    "d_patched": {
+      "bg": {
+        "target": "BUTTON.rail-add",
+        "x": 266,
+        "y": 104,
+        "cands": 11,
+        "listenerArmed": true
+      },
+      "leg": {
+        "reachedClosed": true,
+        "atClosed": {
+          "mounted": true,
+          "state": "closed",
+          "overlayPE": "auto",
+          "panelPE": "none",
+          "pnRect": {
+            "x": 902,
+            "y": 38,
+            "w": 420,
+            "h": 822
+          },
+          "efp": "DIV.so-drawer-overlay"
+        },
+        "exitWindowHits": 0,
+        "hitContexts": [],
+        "unmounted": true
+      }
+    },
+    "d_unpatched": {
+      "cut": {
+        "wanted": 2,
+        "removed": 2,
+        "rulesAfter": 3067
+      },
+      "reopen": {
+        "ok": true
+      },
+      "bg": {
+        "target": "BUTTON.rail-add",
+        "x": 266,
+        "y": 104,
+        "cands": 11,
+        "listenerArmed": true
+      },
+      "leg": {
+        "reachedClosed": true,
+        "atClosed": {
+          "mounted": true,
+          "state": "closed",
+          "overlayPE": "none",
+          "panelPE": "none",
+          "pnRect": {
+            "x": 902,
+            "y": 38,
+            "w": 420,
+            "h": 822
+          },
+          "efp": "use."
+        },
+        "exitWindowHits": 1,
+        "hitContexts": [
+          {
+            "t": 106,
+            "ovMounted": true,
+            "state": "closed",
+            "overlayPE": "none",
+            "efp": "use.",
+            "efpIsPick": true
+          }
+        ],
+        "unmounted": true
+      },
+      "restored": {
+        "rules": 3069,
+        "present": [
+          true,
+          true
+        ]
+      }
+    },
+    "m_open": {
+      "ok": true
+    },
+    "m_patched": {
+      "bg": {
+        "target": "INPUT.",
+        "x": 100,
+        "y": 63,
+        "cands": 13,
+        "listenerArmed": true
+      },
+      "leg": {
+        "reachedClosed": true,
+        "atClosed": {
+          "mounted": true,
+          "state": "closed",
+          "overlayPE": "auto",
+          "panelPE": "none",
+          "pnRect": {
+            "x": 470,
+            "y": 393,
+            "w": 380,
+            "h": 74
+          },
+          "efp": "DIV.so-modal-overlay.sf-modal-hit-safe"
+        },
+        "exitWindowHits": 0,
+        "hitContexts": [],
+        "unmounted": true
+      }
+    },
+    "m_unpatched": {
+      "cut": {
+        "wanted": 2,
+        "removed": 2,
+        "rulesAfter": 3067
+      },
+      "reopen": {
+        "ok": true
+      },
+      "bg": {
+        "target": "INPUT.",
+        "x": 100,
+        "y": 63,
+        "cands": 13,
+        "listenerArmed": true
+      },
+      "leg": {
+        "reachedClosed": true,
+        "atClosed": {
+          "mounted": true,
+          "state": "closed",
+          "overlayPE": "none",
+          "panelPE": "none",
+          "pnRect": {
+            "x": 470,
+            "y": 393,
+            "w": 380,
+            "h": 74
+          },
+          "efp": "INPUT."
+        },
+        "exitWindowHits": 1,
+        "hitContexts": [
+          {
+            "t": 106,
+            "ovMounted": true,
+            "state": "closed",
+            "overlayPE": "none",
+            "efp": "INPUT.",
+            "efpIsPick": true
+          }
+        ],
+        "unmounted": true
+      },
+      "restored": {
+        "rules": 3069,
+        "present": [
+          true,
+          true
+        ]
+      }
+    },
+    "final_rules": {
+      "top": 3069,
+      "present": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "shot": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\r2-legs5.png",
+    "gen_after": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ]
+  },
+  "errors": []
+}

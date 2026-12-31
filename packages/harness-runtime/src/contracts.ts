@@ -84,6 +84,10 @@ export class HarnessToolError extends Error {
   readonly approvalDecision?: HarnessAuditDecision
   /** 1135：审批原因码（如超时 `timeout`）；进入审计行 `reason` */
   readonly approvalReason?: string
+  /** 1137：显式覆盖的可重试性（缺省由序列化边界按 `describeError` 填充） */
+  readonly retryable?: boolean
+  /** 1137：显式覆盖的可操作建议（缺省由序列化边界按 `describeError` 填充） */
+  readonly hint?: string
 
   constructor(
     code: HarnessErrorCode,
@@ -93,6 +97,8 @@ export class HarnessToolError extends Error {
       toolCallId?: string
       approvalDecision?: HarnessAuditDecision
       approvalReason?: string
+      retryable?: boolean
+      hint?: string
     },
   ) {
     super(message)
@@ -102,5 +108,7 @@ export class HarnessToolError extends Error {
     if (details?.toolCallId) this.toolCallId = details.toolCallId
     if (details?.approvalDecision) this.approvalDecision = details.approvalDecision
     if (details?.approvalReason) this.approvalReason = details.approvalReason
+    if (typeof details?.retryable === 'boolean') this.retryable = details.retryable
+    if (details?.hint) this.hint = details.hint
   }
 }

@@ -10,6 +10,7 @@ import {
   type SkillRootName,
 } from './skill-fs.ts'
 import { BUILTIN_SKILL_SPECS, type BuiltinSkillSpec } from './skill-specs.ts'
+import { SKILL_PACKAGE_API_VERSION, compatAccepts, incompatibilityReason } from './skill-compat.ts'
 import { watchSkillRoots, type SkillWatchHandle } from './skill-watch.ts'
 import type { PackageDescriptor, PackageRootInfo } from './package-descriptor.ts'
 
@@ -53,6 +54,9 @@ export interface LoadedSkillPackage {
   source: SkillPackageSource
   path: string
   hash: string
+  /** 1138：目录包声明的语义版本与兼容范围（内置/未声明时缺省） */
+  version?: string
+  compat?: string
   content: string
 }
 
@@ -197,6 +201,9 @@ export class SkillPackageProvider {
     if (!record) throw new SkillFsError('SKILL_NOT_FOUND', `技能不存在：${id}`)
     const view = this.#decorate(record)
     if (view.error) throw new SkillFsError('SKILL_FRONTMATTER_INVALID', view.error)
+    // 1138：兼容范围不满足或未启用均 fail closed；原因带出接口版本，便于作者修正 compat。
+    const compatReason = this.#incompatibilityOf(record)
+    if (compatReason) throw new SkillFsError('SKILL_DISABLED', compatReason)
     if (!view.enabled) {
       if (view.executable && !view.trusted) {
         throw new SkillFsError('SKILL_TRUST_REQUIRED', `技能包 ${id} 含可执行内容，启用前需要信任确认`)
@@ -210,6 +217,8 @@ export class SkillPackageProvider {
       source: record.source,
       path: record.path,
       hash: record.hash,
+      ...(record.frontmatter.version ? { version: record.frontmatter.version } : {}),
+      ...(record.frontmatter.compat ? { compat: record.frontmatter.compat } : {}),
       content,
     }
   }
@@ -227,6 +236,8 @@ export class SkillPackageProvider {
       if (!this.#rootEnabled(record.source)) {
         throw new SkillFsError('SKILL_DISABLED', '来源根未启用，请先启用该来源')
       }
+      const compatReason = this.#incompatibilityOf(record)
+      if (compatReason) throw new SkillFsError('SKILL_DISABLED', compatReason)
       if (record.executable && this.#trustedHash(record) !== record.hash) {
         throw new SkillFsError('SKILL_TRUST_REQUIRED', `技能包 ${id} 需要先完成信任确认`)
       }
@@ -336,12 +347,15 @@ export class SkillPackageProvider {
     const rootEnabled = this.#rootEnabled(record.source)
     const state = this.#state.packages[stateKey(record)]
     const trusted = !record.executable || state?.trustedHash === record.hash
+    const compatReason = this.#incompatibilityOf(record)
     const enabled = !record.error
+      && !compatReason
       && rootEnabled
       && state?.enabled !== false
       && trusted
     let unavailableReason: string | undefined
     if (record.error) unavailableReason = record.error
+    else if (compatReason) unavailableReason = compatReason
     else if (!rootEnabled) unavailableReason = `来源根 ${record.source} 未启用`
     else if (record.executable && !trusted) {
       unavailableReason = `含可执行内容，启用前需要信任确认（hash ${record.hash.slice(0, 8)}）`
@@ -352,6 +366,7 @@ export class SkillPackageProvider {
       name: record.name,
       description: record.description,
       ...(record.frontmatter.version ? { version: record.frontmatter.version } : {}),
+      ...(record.frontmatter.compat ? { compat: record.frontmatter.compat } : {}),
       source: record.source,
       path: record.path,
       enabled,
@@ -367,6 +382,14 @@ export class SkillPackageProvider {
 
   #scan(source: SkillRootName): SkillPackageRecord[] {
     return scanSkillRoot(source, this.#rootPath(source))
+  }
+
+  /** 1138：目录包声明的 `compat` 不满足当前技能包接口版本时返回可读原因；未声明/兼容返回 undefined。 */
+  #incompatibilityOf(record: SkillPackageRecord): string | undefined {
+    const compat = record.frontmatter.compat
+    if (!compat) return undefined
+    if (compatAccepts(compat, SKILL_PACKAGE_API_VERSION)) return undefined
+    return incompatibilityReason(compat, SKILL_PACKAGE_API_VERSION)
   }
 
   #findDirectoryRecord(id: string): SkillPackageRecord | undefined {

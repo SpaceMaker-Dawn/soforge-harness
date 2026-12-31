@@ -1,0 +1,365 @@
+{
+  "set": "long-horizon",
+  "version": "2026-12-31.1",
+  "cases": [
+    {
+      "id": "long-horizon-multi-unit-progression",
+      "title": "长程：4 个交付单元逐单元 running→done（带结论）直至交付清单收口",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "long-multi-unit",
+          "longTask": {
+            "maxTurns": 12,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": []
+        },
+        "runs": [
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"enter_plan\",\"args\":{}}]}",
+              "{\"calls\":[{\"tool\":\"exit_plan_mode\",\"args\":{\"plan\":\"# 四单元长程计划\\n- [ ] 第一单元\\n- [ ] 第二单元\\n- [ ] 第三单元\\n- [ ] 第四单元\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"done\",\"conclusion\":\"单元一交付完成\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-2\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-2\",\"status\":\"done\",\"conclusion\":\"单元二交付完成\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-3\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-3\",\"status\":\"done\",\"conclusion\":\"单元三交付完成\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-4\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-4\",\"status\":\"done\",\"conclusion\":\"单元四交付完成\"}}]}",
+              "交付清单：\n- item-1 单元一交付完成\n- item-2 单元二交付完成\n- item-3 单元三交付完成\n- item-4 单元四交付完成"
+            ]
+          }
+        ],
+        "expectedToolErrors": 0
+      },
+      "expect": {
+        "runs.0.outcome.status": "completed",
+        "runs.0.outcome.turns": 11,
+        "runs.0.outcome.calls": 10,
+        "runs.0.receipts.0": "已回报交付单元 item-1（running）：0/4",
+        "runs.0.receipts.7": "已回报交付单元 item-4（done）：4/4",
+        "finalProjection.longTask.total": 4,
+        "finalProjection.longTask.done": 4,
+        "finalProjection.longTask.currentKey": null,
+        "finalProjection.longTask.units": [
+          {
+            "key": "item-1",
+            "status": "done",
+            "conclusion": "单元一交付完成"
+          },
+          {
+            "key": "item-2",
+            "status": "done",
+            "conclusion": "单元二交付完成"
+          },
+          {
+            "key": "item-3",
+            "status": "done",
+            "conclusion": "单元三交付完成"
+          },
+          {
+            "key": "item-4",
+            "status": "done",
+            "conclusion": "单元四交付完成"
+          }
+        ],
+        "finalProjection.loop.state": "settled",
+        "finalProjection.loop.terminationReason": "verified",
+        "seqStrictIncreasing": true
+      }
+    },
+    {
+      "id": "long-horizon-compaction-midrun",
+      "title": "长程：多轮工具结果触发四区压缩，配对事件落会话且固定区不变、运行继续完成",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "long-compaction",
+          "longTask": {
+            "maxTurns": 10,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": [
+            "image.t2i"
+          ]
+        },
+        "runs": [
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"长程任务第1步\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"长程任务第2步\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"长程任务第3步\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"长程任务第4步\"}}]}",
+              "长程任务交付完成：4 张图已生成。"
+            ],
+            "toolContents": {
+              "image.t2i": "工具输出：这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。这是一段用于触发上下文预算压缩的长工具结果内容。"
+            },
+            "compaction": {
+              "budgetTokens": 800,
+              "activeWindow": 2
+            }
+          }
+        ],
+        "expectedToolErrors": 0
+      },
+      "expect": {
+        "runs.0.outcome.status": "completed",
+        "runs.0.outcome.turns": 5,
+        "runs.0.outcome.calls": 4,
+        "runs.0.toolLog": [
+          "image.t2i:succeeded",
+          "image.t2i:succeeded",
+          "image.t2i:succeeded",
+          "image.t2i:succeeded"
+        ],
+        "runs.0.systemPromptFirstEqualsLast": true,
+        "runs.0.compactionEvents.0.kind": "compaction_starting",
+        "runs.0.compactionEvents.1.kind": "compaction_complete",
+        "runs.0.compactionEvents.1.ok": true,
+        "finalProjection.context.pending": false
+      }
+    },
+    {
+      "id": "long-horizon-interrupt-and-resume",
+      "title": "长程：第二单元运行中中断，续跑只收口剩余单元且投影单调不回退",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "long-resume",
+          "longTask": {
+            "maxTurns": 8,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": []
+        },
+        "runs": [
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"enter_plan\",\"args\":{}}]}",
+              "{\"calls\":[{\"tool\":\"exit_plan_mode\",\"args\":{\"plan\":\"# 两单元评测计划\\n- [ ] 第一单元\\n- [ ] 第二单元\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"done\",\"conclusion\":\"第一单元完成\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-2\",\"status\":\"running\"}}]}",
+              "{\"calls\":[]}"
+            ],
+            "abortOnCall": 6
+          },
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-2\",\"status\":\"done\",\"conclusion\":\"第二单元续跑完成\"}}]}",
+              "交付清单：\n- item-1 第一单元完成\n- item-2 第二单元续跑完成"
+            ]
+          }
+        ],
+        "expectedToolErrors": 0
+      },
+      "expect": {
+        "runs.0.outcome.status": "failed",
+        "runs.0.projection.longTask.done": 1,
+        "runs.0.projection.longTask.total": 2,
+        "runs.0.projection.longTask.currentKey": "item-2",
+        "runs.1.outcome.status": "completed",
+        "runs.1.outcome.turns": 2,
+        "runs.1.outcome.calls": 1,
+        "finalProjection.longTask.total": 2,
+        "finalProjection.longTask.done": 2,
+        "finalProjection.longTask.currentKey": null,
+        "finalProjection.longTask.units": [
+          {
+            "key": "item-1",
+            "status": "done",
+            "conclusion": "第一单元完成"
+          },
+          {
+            "key": "item-2",
+            "status": "done",
+            "conclusion": "第二单元续跑完成"
+          }
+        ],
+        "finalProjection.loop.terminationReason": "verified",
+        "seqStrictIncreasing": true
+      }
+    },
+    {
+      "id": "long-horizon-phase-visibility",
+      "title": "长程：按阶段可见集（执行/规划/执行）真子集切换并记录 tool/visible，隐藏工具不进提示词",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "long-phases",
+          "longTask": {
+            "maxTurns": 8,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": [
+            "image.t2i"
+          ]
+        },
+        "runs": [
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"enter_plan\",\"args\":{}}]}",
+              "{\"calls\":[{\"tool\":\"exit_plan_mode\",\"args\":{\"plan\":\"# 两单元评测计划\\n- [ ] 第一单元\\n- [ ] 第二单元\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"done\",\"conclusion\":\"阶段可见集下完成单元一\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-2\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-2\",\"status\":\"done\",\"conclusion\":\"阶段可见集下完成单元二\"}}]}",
+              "交付清单：\n- item-1 阶段可见集下完成单元一\n- item-2 阶段可见集下完成单元二"
+            ],
+            "hooks": {
+              "phases": {
+                "executing": [
+                  "skill_load",
+                  "enter_plan",
+                  "report_unit"
+                ],
+                "planning": [
+                  "skill_load",
+                  "exit_plan_mode"
+                ],
+                "verifying": [
+                  "skill_load"
+                ]
+              },
+              "forbiddenPromptIds": [
+                "image.t2i"
+              ]
+            }
+          }
+        ],
+        "expectedToolErrors": 0
+      },
+      "expect": {
+        "runs.0.outcome.status": "completed",
+        "runs.0.outcome.turns": 7,
+        "runs.0.outcome.calls": 6,
+        "runs.0.hiddenToolLeakedIntoPrompt": false,
+        "runs.0.visibleEvents": [
+          {
+            "phase": "executing",
+            "tools": [
+              "skill_load",
+              "enter_plan",
+              "report_unit"
+            ],
+            "removed": [
+              "exit_plan_mode",
+              "image.t2i"
+            ]
+          },
+          {
+            "phase": "planning",
+            "tools": [
+              "skill_load",
+              "exit_plan_mode"
+            ],
+            "added": [
+              "exit_plan_mode"
+            ],
+            "removed": [
+              "enter_plan",
+              "report_unit"
+            ]
+          },
+          {
+            "phase": "executing",
+            "tools": [
+              "skill_load",
+              "enter_plan",
+              "report_unit"
+            ],
+            "added": [
+              "enter_plan",
+              "report_unit"
+            ],
+            "removed": [
+              "exit_plan_mode"
+            ]
+          }
+        ],
+        "finalProjection.toolVisible.known": true,
+        "finalProjection.toolVisible.phase": "executing",
+        "finalProjection.toolVisible.tools": [
+          "skill_load",
+          "enter_plan",
+          "report_unit"
+        ],
+        "finalProjection.longTask.done": 2
+      }
+    },
+    {
+      "id": "long-horizon-circuit-break-preserves-state",
+      "title": "长程：同工具连续 3 次失败熔断，已完成的单元投影/事件保留可续跑",
+      "scenario": "longtask-session",
+      "input": {
+        "preset": {
+          "presetId": "long-circuit",
+          "longTask": {
+            "maxTurns": 10,
+            "unitChars": 200,
+            "readScope": [],
+            "progressMode": "unit"
+          },
+          "toolWhitelist": [
+            "image.t2i"
+          ]
+        },
+        "runs": [
+          {
+            "replies": [
+              "{\"calls\":[{\"tool\":\"enter_plan\",\"args\":{}}]}",
+              "{\"calls\":[{\"tool\":\"exit_plan_mode\",\"args\":{\"plan\":\"# 两单元评测计划\\n- [ ] 第一单元\\n- [ ] 第二单元\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"running\"}}]}",
+              "{\"calls\":[{\"tool\":\"report_unit\",\"args\":{\"key\":\"item-1\",\"status\":\"done\",\"conclusion\":\"单元一先完成\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"失败尝试1\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"失败尝试2\"}}]}",
+              "{\"calls\":[{\"tool\":\"image.t2i\",\"args\":{\"prompt\":\"失败尝试3\"}}]}"
+            ],
+            "toolOutcomes": {
+              "image.t2i": "error:service_unavailable"
+            }
+          }
+        ],
+        "expectedToolErrors": 3
+      },
+      "expect": {
+        "runs.0.outcome.status": "failed",
+        "runs.0.outcome.errorCode": "execution_failed",
+        "runs.0.outcome.terminationReason": "circuit_broken",
+        "runs.0.outcome.turns": 7,
+        "runs.0.outcome.calls": 7,
+        "runs.0.toolLog": [
+          "enter_plan:succeeded",
+          "exit_plan_mode:succeeded",
+          "report_unit:succeeded",
+          "report_unit:succeeded",
+          "image.t2i:failed",
+          "image.t2i:failed",
+          "image.t2i:failed"
+        ],
+        "runs.0.sawRetryableHintInFeedback": true,
+        "runs.0.projection.longTask.done": 1,
+        "runs.0.projection.longTask.total": 2,
+        "runs.0.projection.longTask.currentKey": null,
+        "runs.0.projection.longTask.units.0": {
+          "key": "item-1",
+          "status": "done",
+          "conclusion": "单元一先完成"
+        },
+        "finalProjection.loop.state": "settled",
+        "seqStrictIncreasing": true
+      }
+    }
+  ]
+}

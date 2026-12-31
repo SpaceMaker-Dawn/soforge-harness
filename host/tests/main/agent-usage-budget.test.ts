@@ -8,6 +8,7 @@ vi.mock('electron', () => ({
 
 import { createAgentGateway, createAgentHostPlugins } from '@host/main/harness-agent-host'
 import type { AgentRunSnapshot } from '@soforge/harness-protocol'
+import { HARNESS_ERROR_HINTS } from '@soforge/harness-protocol'
 
 /**
  * 1135（I-10 · AC-06 宿主侧）：
@@ -280,6 +281,7 @@ describe('1135 宿主装配：run 预算两轴注入 AgentExecutor（AC-06 / AC-
     expect(final.error).toEqual({
       code: 'execution_failed',
       message: '自主循环超过 Token 预算上限（1）',
+      ...HARNESS_ERROR_HINTS.execution_failed,
     })
     expect(completeStreaming).toHaveBeenCalledTimes(1)
     const usage = expectUsageShape(final.usage)
@@ -316,6 +318,7 @@ describe('1135 宿主装配：run 预算两轴注入 AgentExecutor（AC-06 / AC-
     expect(final.error).toEqual({
       code: 'execution_failed',
       message: '自主循环超过时长预算上限（5）',
+      ...HARNESS_ERROR_HINTS.execution_failed,
     })
     expect(completeStreaming).toHaveBeenCalledTimes(1)
     const usage = expectUsageShape(final.usage)

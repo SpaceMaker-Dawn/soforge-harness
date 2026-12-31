@@ -1,0 +1,231 @@
+{
+  "meta": {
+    "startedAt": "2026-12-15T02:09:45.657Z",
+    "flow": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\flow2-locale5.cjs",
+    "argv": [
+      "<tmp userdata>",
+      "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\probe-main.cjs"
+    ],
+    "appVersion": "45.4.1",
+    "electron": "45.4.1",
+    "chrome": "156.0.8078.100",
+    "node": "24.22.3",
+    "userData": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\userdata\\p-r2locale5\\userdata",
+    "killedByHardBound": false,
+    "finishedAt": "2026-12-15T02:10:38.524Z",
+    "durationMs": 52867
+  },
+  "steps": {
+    "mount": {
+      "nodes": 113,
+      "polls": 1
+    },
+    "gen_before": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ],
+    "L_ja-JP": {
+      "how": "ui-click",
+      "applied": true,
+      "after": {
+        "shown": "日本語",
+        "ls": "ja-JP",
+        "lang": "ja"
+      },
+      "faceSha": "7fe63cb3",
+      "fhan": 54,
+      "fkana": 156,
+      "fhangul": 0,
+      "flat": 131,
+      "ftrad": 5,
+      "fsimp": 2,
+      "ovOpen": true,
+      "ovSha": "60ca2f38",
+      "ovhan": 81,
+      "ovsimp": 4,
+      "closeAria": "关闭弹窗",
+      "mTitle": "未ログインです",
+      "mBody": "未ログインです 生成を開始するにはログインが必要です。未ログインの入力内容は保存されません。 後で 今すぐログイン",
+      "closed": true,
+      "arias": [
+        "ワークスペース",
+        "最小化",
+        "最大化",
+        "閉じる",
+        "生成ワークスペース",
+        "セッションを検索",
+        "ワークスペースを追加",
+        "アカウントにログイン",
+        "ComfyUI 設定",
+        "設定",
+        "サイドバーの幅をドラッグで調整",
+        "新規生成ガイド",
+        "エージェント席 · 自動（内容順）",
+        "プロンプト",
+        "コンテンツまたは指令を追加",
+        "詳細設定",
+        "生成"
+      ]
+    },
+    "L_ko-KR": {
+      "how": "ui-click",
+      "applied": true,
+      "after": {
+        "shown": "한국어",
+        "ls": "ko-KR",
+        "lang": "ko"
+      },
+      "faceSha": "c7f1ea46",
+      "fhan": 0,
+      "fkana": 0,
+      "fhangul": 214,
+      "flat": 131,
+      "ftrad": 0,
+      "fsimp": 0,
+      "ovOpen": true,
+      "ovSha": "c8e1664",
+      "ovhan": 0,
+      "ovsimp": 0,
+      "closeAria": "关闭弹窗",
+      "mTitle": "로그인되지 않음",
+      "mBody": "로그인되지 않음 생성을 시작하려면 로그인이 필요합니다. 로그인하지 않은 입력 내용은 저장되지 않습니다. 나중에 지금 로그인",
+      "closed": true,
+      "arias": [
+        "워크스페이스",
+        "최소화",
+        "최대화",
+        "닫기",
+        "이미지 생성 워크스페이스",
+        "워크스페이스 내비게이션과 세션 기록",
+        "세션 검색",
+        "워크스페이스 추가",
+        "계정에 로그인",
+        "ComfyUI 설정",
+        "설정",
+        "사이드바 너비 조정",
+        "새 생성 안내",
+        "생성 도구 · 텍스트→이미지",
+        "프롬프트",
+        "내용 또는 명령 추가",
+        "고급",
+        "생성"
+      ]
+    },
+    "L_de-DE": {
+      "how": "ui-click",
+      "applied": true,
+      "after": {
+        "shown": "Deutsch",
+        "ls": "de-DE",
+        "lang": "de"
+      },
+      "faceSha": "7a774e7f",
+      "fhan": 0,
+      "fkana": 0,
+      "fhangul": 0,
+      "flat": 639,
+      "ftrad": 0,
+      "fsimp": 0,
+      "ovOpen": true,
+      "ovSha": "394869b3",
+      "ovhan": 0,
+      "ovsimp": 0,
+      "closeAria": "关闭弹窗",
+      "mTitle": "Nicht angemeldet",
+      "mBody": "Nicht angemeldet Zum Generieren ist eine Anmeldung erforderlich. Eingaben ohne Anmeldung werden nich",
+      "closed": true,
+      "arias": [
+        "Arbeitsbereich",
+        "Minimieren",
+        "Maximieren",
+        "Schließen",
+        "Generierungskonsole",
+        "Sitzungen durchsuchen",
+        "Bei Konto anmelden",
+        "ComfyUI-Einstellungen",
+        "Einstellungen",
+        "Prompt",
+        "Erweitert",
+        "Generieren"
+      ]
+    },
+    "L_zh-TW": {
+      "how": "ui-click",
+      "applied": true,
+      "after": {
+        "shown": "繁體中文",
+        "ls": "zh-TW",
+        "lang": "zh-Hant"
+      },
+      "faceSha": "79bf3016",
+      "fhan": 149,
+      "fkana": 0,
+      "fhangul": 0,
+      "flat": 131,
+      "ftrad": 32,
+      "fsimp": 10,
+      "ovOpen": true,
+      "ovSha": "79834f8b",
+      "ovhan": 184,
+      "ovsimp": 16,
+      "closeAria": "关闭弹窗",
+      "mTitle": "尚未登入",
+      "mBody": "尚未登入 登入後才能開始生成；未登入時輸入的內容不會被保存。 暫不登入 立即登入",
+      "closed": true,
+      "arias": [
+        "工作台",
+        "最小化",
+        "最大化",
+        "關閉",
+        "生圖工作台",
+        "工作台導覽與會話紀錄",
+        "搜尋會話",
+        "新增工作區",
+        "登入帳號",
+        "ComfyUI 設定",
+        "設定",
+        "拖曳調整側欄寬度",
+        "新增生成引導",
+        "出圖工具 · 文生圖",
+        "提示詞",
+        "新增內容或指令",
+        "進階",
+        "生成"
+      ]
+    },
+    "reset": {
+      "rp": "ui-click",
+      "after": {
+        "shown": "简体中文",
+        "ls": "zh-CN",
+        "lang": "zh-CN"
+      }
+    },
+    "shot": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\r2-locale5.png",
+    "gen_after": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ]
+  },
+  "errors": []
+}

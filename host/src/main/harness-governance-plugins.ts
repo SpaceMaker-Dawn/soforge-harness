@@ -13,6 +13,8 @@ import {
   DEFAULT_CONTEXT_ACTIVE_WINDOW,
   DEFAULT_CONTEXT_BUDGET_TOKENS,
   compactContextMessages,
+  evaluatePolicyRules,
+  normalizePolicyRules,
 } from '@soforge/harness-domain'
 import {
   DEFAULT_VERIFIER_ID,
@@ -48,6 +50,18 @@ export interface PolicyServiceOptions {
     requested: ToolRiskTier
     client: string
   }) => void
+  /** 1138：`policy.rules` 原始配置（domain `normalizePolicyRules` 校验；非法条告警并丢弃）。 */
+  rules?: readonly unknown[]
+  /** 1138：规则命中 deny/ask 时的回调（宿主写审计行，带 `policyRef`；回调失败不打断求值）。 */
+  onRuleViolation?: (info: {
+    ruleId: string
+    policyRef: string
+    effect: 'deny' | 'ask'
+    message: string
+    citation: string
+    toolId: string
+    client: string
+  }) => void
 }
 
 /** 1135：治理插件装配选项（与 `PolicyServiceOptions` 同形；零参仍可调用）。 */
@@ -56,6 +70,11 @@ export type GovernancePluginOptions = PolicyServiceOptions
 /** 构造 `ctx.policy`：基础分层求值 + 治理评估器（allow 视为不参与，取最强决策）。 */
 export function createPolicyService(options: PolicyServiceOptions = {}): PolicyService {
   const evaluators: PolicyEvaluator[] = [...(options.evaluators ?? [])]
+  // 1138：领域规则集归一化（非法条告警并拒绝加载；不静默放行）。规则在评估器链之后参与聚合，deny 优先。
+  const ruleSet = normalizePolicyRules(options.rules)
+  for (const rejection of ruleSet.rejected) {
+    console.warn(`[harness] policy rule rejected at index ${rejection.index}${rejection.id ? ` (${rejection.id})` : ''}: ${rejection.reason}`)
+  }
   // 1135 D-01：降级拒绝回调按 `toolId + requested` 去重（同一组合只回调一次；服务实例内闭包）。
   const rejectedNotified = new Set<string>()
   return {
@@ -95,6 +114,28 @@ export function createPolicyService(options: PolicyServiceOptions = {}): PolicyS
         }
         if (!outcome || outcome.decision === 'allow') continue
         governance.push(outcome)
+      }
+      // 1138：领域规则经同一 `ctx.policy` 求值；命中即写审计回调（带稳定 policyRef），失败不打断求值。
+      const ruleVerdict = evaluatePolicyRules(ruleSet.rules, {
+        toolId: request.toolId,
+        riskTier: effective,
+        ...(request.client ? { client: request.client } : {}),
+      })
+      if (ruleVerdict) {
+        governance.push({ decision: ruleVerdict.decision, policyRef: ruleVerdict.policyRef })
+        try {
+          options.onRuleViolation?.({
+            ruleId: ruleVerdict.ruleId,
+            policyRef: ruleVerdict.policyRef,
+            effect: ruleVerdict.effect,
+            message: ruleVerdict.message,
+            citation: ruleVerdict.citation,
+            toolId: request.toolId,
+            client: request.client,
+          })
+        } catch {
+          // 回调失败不打断求值
+        }
       }
       const evaluated = evaluateToolPolicy({
         toolId: request.toolId,

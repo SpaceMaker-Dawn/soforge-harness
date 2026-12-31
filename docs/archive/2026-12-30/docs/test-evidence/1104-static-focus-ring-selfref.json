@@ -1,0 +1,13 @@
+{
+ "at": "2026-12-15T02:26:47.149Z",
+ "needle": "var(--so-focus-ring",
+ "rows": [
+  {
+   "f": "D:\\code\\github\\soforge-harness\\apps\\desktop\\src\\renderer\\src\\runtime\\services\\theme-definitions.ts",
+   "line": 41,
+   "isComment": true,
+   "text": "// 无消费**——`dist/tokens.css` 定义 4 处、`dist/preset-tokens.js` 定义 6 处，而 `var(--so-focus-ring`"
+  }
+ ],
+ "strippedCodeHits": 0
+}

@@ -33,7 +33,7 @@ import type { LongTaskCheckpointStore } from './workspace-long-task'
 import type { EngineManager } from './engine-manager'
 import { createModelRouter, type ModelConnectionService } from './model-connection-service'
 import { effectiveComfyEndpoint } from '@soforge/harness-protocol'
-import type { AgentRunSnapshot, AgentTokenDelta, AppAgentConfig, AppRunConfig, AppToolsConfig, ComfyEngineConfig, ComfyEngineSaveResult, ComfyEngineStatus, ExternalConfirmPolicy } from '@soforge/harness-protocol'
+import type { AgentRunSnapshot, AgentTokenDelta, AppAgentConfig, AppPolicyConfig, AppRunConfig, AppToolsConfig, ComfyEngineConfig, ComfyEngineSaveResult, ComfyEngineStatus, ExternalConfirmPolicy } from '@soforge/harness-protocol'
 
 export interface HarnessPluginDeps extends InfrastructureBindings {
   db: WorkspaceDb
@@ -62,6 +62,8 @@ export interface HarnessPluginDeps extends InfrastructureBindings {
   run?: Partial<AppRunConfig>
   /** 1135：`config` 的 `tools` 段（`tools.riskTier` 覆盖表；只升不降，降级拒绝经治理插件回调记审计）。 */
   tools?: Partial<AppToolsConfig>
+  /** 1138：`config` 的 `policy` 段（`policy.rules` 领域规则；命中 deny/ask 经治理插件回调写审计行）。 */
+  policy?: Partial<AppPolicyConfig>
   /**
    * 1093 I-03：技能目录三类根。1117 I-13 起为必填且**不得在此处回落 `process.cwd()`**——
    * 打包态的 cwd 不保证指向应用目录，回落会把随包携带的目录包扫成「0 枚」并静默通过（方案评估 C-5）。
@@ -155,6 +157,23 @@ export function createHarnessPlugins(deps: HarnessPluginDeps): HarnessPluginTabl
         console.warn(
           `[harness] risk tier downgrade rejected: tool=${info.toolId} declared=${info.declared} requested=${info.requested}`,
         )
+      },
+      // 1138：领域规则命中 deny/ask 写审计行（带稳定 policyRef 与规则归因）；回调抛错不打断求值。
+      ...(deps.policy?.rules?.length ? { rules: deps.policy.rules } : {}),
+      onRuleViolation: (info) => {
+        try {
+          deps.auditStore.audit({
+            time: new Date().toISOString(),
+            client: info.client,
+            tool: info.toolId,
+            kind: 'policy',
+            policyRef: info.policyRef,
+            decision: info.effect,
+            reason: `policy-rule:${info.ruleId}`,
+          })
+        } catch {
+          // 审计失败不打断求值
+        }
       },
     }),
     ...createInfrastructurePlugins(deps),

@@ -3,6 +3,7 @@ import { HarnessRuntime, type HarnessComfyGateway } from '@soforge/harness-runti
 import { imageTool } from '@soforge/harness-tool'
 import { BuiltinSkillSource, CustomSkillSource, HarnessSkillCatalog } from '@soforge/harness-runtime'
 import { HarnessToolError, type HarnessAuditEntry, type HarnessRunSnapshot } from '@soforge/harness-runtime'
+import { HARNESS_ERROR_HINTS } from '@soforge/harness-protocol'
 import type { ToolApprovalOutcome, ToolEventSink } from '@soforge/harness-runtime'
 import type { HarnessPackagesService } from '@soforge/harness-skill'
 import type { ComfyEvent } from '@desktop/shared/ipc'
@@ -487,6 +488,7 @@ describe('HarnessRuntime', () => {
     expect(cancelled.error).toEqual({
       code: 'execution_failed',
       message: 'targeted cancellation is unavailable',
+      ...HARNESS_ERROR_HINTS.execution_failed,
     })
     expect(comfy.stopCalls).toEqual(['prompt-1'])
     expect(audit).toContainEqual(expect.objectContaining({
@@ -596,7 +598,7 @@ describe('HarnessRuntime', () => {
     const { runtime } = setup({ comfy })
     const run = await runtime.invoke({ skillId: 't2i', prompt: 'a hero' }, context())
     const failed = await waitForStatus(runtime, run.runId, 'failed')
-    expect(failed.error).toEqual({ code: 'execution_failed', message: 'queue rejected' })
+    expect(failed.error).toEqual({ code: 'execution_failed', message: 'queue rejected', ...HARNESS_ERROR_HINTS.execution_failed })
   })
 
   it('reports execution failures without exposing them as successful runs', async () => {
@@ -612,7 +614,7 @@ describe('HarnessRuntime', () => {
     const { runtime } = setup({ comfy })
     const run = await runtime.invoke({ skillId: 't2i', prompt: 'a hero' }, context())
     const failed = await waitForStatus(runtime, run.runId, 'failed')
-    expect(failed.error).toEqual({ code: 'execution_failed', message: 'node failed' })
+    expect(failed.error).toEqual({ code: 'execution_failed', message: 'node failed', ...HARNESS_ERROR_HINTS.execution_failed })
   })
 })
 

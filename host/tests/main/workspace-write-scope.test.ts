@@ -150,6 +150,20 @@ const LEGS: ScopedLeg[] = [
     needles: [['scripts/check-renderer-fsd.mjs', 'writeFileSync(BASELINE_PATH']],
     absent: [],
   },
+  {
+    file: 'scripts/check-hard-constraints.mjs',
+    code: 'E',
+    rootSource: '1138 验收 runner：临时改名仓内 Skill 目录并在 finally 还原（非运行期）',
+    needles: [['scripts/check-hard-constraints.mjs', 'renameSync(SKILLS_DIR, BACKUP_DIR)']],
+    absent: [],
+  },
+  {
+    file: 'scripts/check-eval.mjs',
+    code: 'E',
+    rootSource: '1140 评测门禁：仓内基线件常量（非运行期；仅 --write 重算 scripts/eval/baseline.json）',
+    needles: [['scripts/check-eval.mjs', 'writeFileSync(BASELINE_PATH']],
+    absent: [],
+  },
 ]
 
 const WRITE_PRIMITIVES = [

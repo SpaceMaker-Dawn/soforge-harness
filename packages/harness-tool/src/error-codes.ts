@@ -21,6 +21,8 @@ export const TOOL_ERROR_CODES = {
   environmentUnavailable: 'TOOL_ENVIRONMENT_UNAVAILABLE',
   skillNotFound: 'SKILL_NOT_FOUND',
   skillBodyTooLarge: 'SKILL_BODY_TOO_LARGE',
+  // 1138（W2.4）：违反领域规则/硬约束（由 ctx.policy 规则评估器产出，熔断即时码）。
+  constraintViolation: 'CONSTRAINT_VIOLATION',
 } as const
 
 export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[keyof typeof TOOL_ERROR_CODES]

@@ -310,6 +310,10 @@ export class AgentError extends Error {
   readonly evidence?: Readonly<Record<string, unknown>>
   /** 1135：预算超限等失败终态携带的运行累计用量 */
   readonly usage?: AgentRunUsage
+  /** 1137：显式覆盖的可重试性（缺省由序列化边界按 `describeError` 填充） */
+  readonly retryable?: boolean
+  /** 1137：显式覆盖的可操作建议（缺省由序列化边界按 `describeError` 填充） */
+  readonly hint?: string
   constructor(
     code: HarnessErrorCode,
     message: string,
@@ -318,6 +322,8 @@ export class AgentError extends Error {
       verifierId?: string
       evidence?: Readonly<Record<string, unknown>>
       usage?: AgentRunUsage
+      retryable?: boolean
+      hint?: string
     },
   ) {
     super(message)
@@ -327,6 +333,8 @@ export class AgentError extends Error {
     if (meta?.verifierId) this.verifierId = meta.verifierId
     if (meta?.evidence) this.evidence = meta.evidence
     if (meta?.usage) this.usage = meta.usage
+    if (typeof meta?.retryable === 'boolean') this.retryable = meta.retryable
+    if (meta?.hint) this.hint = meta.hint
   }
 }
 
@@ -338,7 +346,7 @@ export interface AgentRunRecord {
     status: AgentRunStatus
     steps: AgentStepSnapshot[]
     outputs?: Readonly<Record<string, unknown>>
-    error?: { code: HarnessErrorCode; message: string }
+    error?: { code: HarnessErrorCode; message: string; retryable?: boolean; hint?: string }
     /** 排队位次（1 起，仅 queued 时赋值） */
     queuePosition?: number
     /** 1134：运行终态原因（verified / budget_exhausted / circuit_broken / human_required） */

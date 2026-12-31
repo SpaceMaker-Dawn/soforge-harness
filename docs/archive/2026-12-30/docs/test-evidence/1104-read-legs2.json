@@ -1,0 +1,542 @@
+{
+  "meta": {
+    "startedAt": "2026-12-15T01:49:20.211Z",
+    "flow": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\flow2-legs2.cjs",
+    "argv": [
+      "<tmp userdata>",
+      "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\probe-main.cjs"
+    ],
+    "appVersion": "45.4.1",
+    "electron": "45.4.1",
+    "chrome": "156.0.8078.100",
+    "node": "24.22.3",
+    "userData": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\userdata\\p-r2legs2\\userdata",
+    "killedByHardBound": false,
+    "finishedAt": "2026-12-15T01:49:40.099Z",
+    "durationMs": 19888
+  },
+  "steps": {
+    "mount": {
+      "nodes": 113,
+      "polls": 1
+    },
+    "gen_before": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ],
+    "drawer_open": {
+      "ok": true,
+      "found": {
+        "aria": "高级"
+      }
+    },
+    "drawer_bg_target": {
+      "target": "BUTTON.rail-add",
+      "txt": "",
+      "x": 266,
+      "y": 104,
+      "cands": 11
+    },
+    "drawer_patched_window": {
+      "closeBy": "backdrop",
+      "reachedClosed": true,
+      "msToClosedState": 60,
+      "atClosed": {
+        "mounted": true,
+        "state": "closed",
+        "overlayPE": "auto",
+        "panelPE": "none",
+        "pnRect": {
+          "x": 907,
+          "y": 38,
+          "w": 420,
+          "h": 822
+        },
+        "dur": "0.24s",
+        "z": "81"
+      },
+      "bgTarget": {
+        "target": "BUTTON.rail-add",
+        "txt": "",
+        "x": 266,
+        "y": 104,
+        "cands": 11
+      },
+      "elementFromPointInWindow": {
+        "hit": "DIV.so-drawer-overlay",
+        "inOverlay": true
+      },
+      "hitsInWindow": [
+        {
+          "t": 1571,
+          "type": "pointerdown",
+          "target": "SPAN.composer-advanced-label",
+          "inOverlay": false
+        },
+        {
+          "t": 1616,
+          "type": "click",
+          "target": "SPAN.composer-advanced-label",
+          "inOverlay": false
+        },
+        {
+          "t": 1758,
+          "type": "pointerdown",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 1789,
+          "type": "click",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 1820,
+          "type": "pointerdown",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 1852,
+          "type": "click",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        }
+      ],
+      "bgClickCount": 0,
+      "unmounted": true,
+      "msClosedToUnmount": 187
+    },
+    "drawer_esc": {
+      "inPanel": {
+        "focus": {
+          "ok": true,
+          "el": "BUTTON.so-control.so-select__trigger.so-control--small",
+          "inPanel": true
+        },
+        "closed": true,
+        "stateAfter": "closed"
+      },
+      "onBody": {
+        "focus": {
+          "el": "BODY.",
+          "isBody": true,
+          "mounted": true
+        },
+        "closed": false,
+        "stateAfter": "open"
+      }
+    },
+    "drawer_unpatched": {
+      "cut": {
+        "removed": 2,
+        "rulesAfter": 3067,
+        "names": [
+          ".so-drawer-overlay[data-state=\"closed\"] { poin",
+          ".so-drawer-overlay[data-state=\"closed\"] > .so-"
+        ]
+      },
+      "reopen": {
+        "ok": false,
+        "found": {
+          "aria": "高级"
+        }
+      },
+      "bg": null,
+      "window": {
+        "error": "无背层靶"
+      },
+      "restored": {
+        "rules": 3069,
+        "present": [
+          true,
+          true
+        ]
+      }
+    },
+    "modal_open": {
+      "ok": true
+    },
+    "modal_hook": {
+      "cls": "so-modal-overlay sf-modal-hit-safe",
+      "hasHook": true
+    },
+    "modal_bg_target": {
+      "target": "INPUT.",
+      "txt": "",
+      "x": 100,
+      "y": 63,
+      "cands": 13
+    },
+    "modal_patched_window": {
+      "closeBy": ".so-modal__close",
+      "reachedClosed": true,
+      "msToClosedState": 59,
+      "atClosed": {
+        "mounted": true,
+        "state": "closed",
+        "overlayPE": "auto",
+        "panelPE": "none",
+        "pnRect": {
+          "x": 470,
+          "y": 393,
+          "w": 380,
+          "h": 74
+        },
+        "dur": "0.24s, 0.24s",
+        "z": "81"
+      },
+      "bgTarget": {
+        "target": "INPUT.",
+        "txt": "",
+        "x": 100,
+        "y": 63,
+        "cands": 13
+      },
+      "elementFromPointInWindow": {
+        "hit": "DIV.so-modal-overlay.sf-modal-hit-safe",
+        "inOverlay": true
+      },
+      "hitsInWindow": [
+        {
+          "t": 1571,
+          "type": "pointerdown",
+          "target": "SPAN.composer-advanced-label",
+          "inOverlay": false
+        },
+        {
+          "t": 1616,
+          "type": "click",
+          "target": "SPAN.composer-advanced-label",
+          "inOverlay": false
+        },
+        {
+          "t": 1758,
+          "type": "pointerdown",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 1789,
+          "type": "click",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 1820,
+          "type": "pointerdown",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 1852,
+          "type": "click",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 2085,
+          "type": "pointerdown",
+          "target": "SPAN.composer-advanced-label",
+          "inOverlay": false
+        },
+        {
+          "t": 2130,
+          "type": "click",
+          "target": "SPAN.composer-advanced-label",
+          "inOverlay": false
+        },
+        {
+          "t": 2537,
+          "type": "pointerdown",
+          "target": "SPAN.composer-advanced-label",
+          "inOverlay": false
+        },
+        {
+          "t": 2582,
+          "type": "click",
+          "target": "SPAN.composer-advanced-label",
+          "inOverlay": false
+        },
+        {
+          "t": 7030,
+          "type": "pointerdown",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 7077,
+          "type": "click",
+          "target": "DIV.so-drawer-overlay",
+          "inOverlay": true
+        },
+        {
+          "t": 12815,
+          "type": "pointerdown",
+          "target": "path.[object.SVGAnimatedString]",
+          "inOverlay": true
+        },
+        {
+          "t": 12847,
+          "type": "click",
+          "target": "path.[object.SVGAnimatedString]",
+          "inOverlay": true
+        },
+        {
+          "t": 12877,
+          "type": "pointerdown",
+          "target": "DIV.so-modal-overlay.sf-modal-hit-safe",
+          "inOverlay": true
+        },
+        {
+          "t": 12908,
+          "type": "click",
+          "target": "DIV.so-modal-overlay.sf-modal-hit-safe",
+          "inOverlay": true
+        }
+      ],
+      "bgClickCount": 0,
+      "unmounted": true,
+      "msClosedToUnmount": 246
+    },
+    "modal_esc": {
+      "inPanel": {
+        "focus": {
+          "ok": true,
+          "el": "BUTTON.so-icon-button.so-modal__close",
+          "inPanel": true
+        },
+        "closed": true,
+        "stateAfter": "closed"
+      },
+      "onBody": {
+        "focus": {
+          "el": "BODY.",
+          "isBody": true,
+          "mounted": true
+        },
+        "closed": false,
+        "stateAfter": "open"
+      }
+    },
+    "modal_unpatched": {
+      "cut": {
+        "removed": 2,
+        "rulesAfter": 3067,
+        "names": [
+          ".sf-modal-hit-safe[data-state=\"closed\"] { poin",
+          ".sf-modal-hit-safe[data-state=\"closed\"] > .so-"
+        ]
+      },
+      "bg": {
+        "target": "INPUT.",
+        "txt": "",
+        "x": 100,
+        "y": 63,
+        "cands": 13
+      },
+      "window": {
+        "closeBy": ".so-modal__close",
+        "reachedClosed": true,
+        "msToClosedState": 62,
+        "atClosed": {
+          "mounted": true,
+          "state": "closed",
+          "overlayPE": "none",
+          "panelPE": "none",
+          "pnRect": {
+            "x": 470,
+            "y": 393,
+            "w": 380,
+            "h": 74
+          },
+          "dur": "0.24s, 0.24s",
+          "z": "81"
+        },
+        "bgTarget": {
+          "target": "INPUT.",
+          "txt": "",
+          "x": 100,
+          "y": 63,
+          "cands": 13
+        },
+        "elementFromPointInWindow": {
+          "hit": "INPUT.",
+          "inOverlay": false
+        },
+        "hitsInWindow": [
+          {
+            "t": 1571,
+            "type": "pointerdown",
+            "target": "SPAN.composer-advanced-label",
+            "inOverlay": false
+          },
+          {
+            "t": 1616,
+            "type": "click",
+            "target": "SPAN.composer-advanced-label",
+            "inOverlay": false
+          },
+          {
+            "t": 1758,
+            "type": "pointerdown",
+            "target": "DIV.so-drawer-overlay",
+            "inOverlay": true
+          },
+          {
+            "t": 1789,
+            "type": "click",
+            "target": "DIV.so-drawer-overlay",
+            "inOverlay": true
+          },
+          {
+            "t": 1820,
+            "type": "pointerdown",
+            "target": "DIV.so-drawer-overlay",
+            "inOverlay": true
+          },
+          {
+            "t": 1852,
+            "type": "click",
+            "target": "DIV.so-drawer-overlay",
+            "inOverlay": true
+          },
+          {
+            "t": 2085,
+            "type": "pointerdown",
+            "target": "SPAN.composer-advanced-label",
+            "inOverlay": false
+          },
+          {
+            "t": 2130,
+            "type": "click",
+            "target": "SPAN.composer-advanced-label",
+            "inOverlay": false
+          },
+          {
+            "t": 2537,
+            "type": "pointerdown",
+            "target": "SPAN.composer-advanced-label",
+            "inOverlay": false
+          },
+          {
+            "t": 2582,
+            "type": "click",
+            "target": "SPAN.composer-advanced-label",
+            "inOverlay": false
+          },
+          {
+            "t": 7030,
+            "type": "pointerdown",
+            "target": "DIV.so-drawer-overlay",
+            "inOverlay": true
+          },
+          {
+            "t": 7077,
+            "type": "click",
+            "target": "DIV.so-drawer-overlay",
+            "inOverlay": true
+          },
+          {
+            "t": 12815,
+            "type": "pointerdown",
+            "target": "path.[object.SVGAnimatedString]",
+            "inOverlay": true
+          },
+          {
+            "t": 12847,
+            "type": "click",
+            "target": "path.[object.SVGAnimatedString]",
+            "inOverlay": true
+          },
+          {
+            "t": 12877,
+            "type": "pointerdown",
+            "target": "DIV.so-modal-overlay.sf-modal-hit-safe",
+            "inOverlay": true
+          },
+          {
+            "t": 12908,
+            "type": "click",
+            "target": "DIV.so-modal-overlay.sf-modal-hit-safe",
+            "inOverlay": true
+          },
+          {
+            "t": 19379,
+            "type": "pointerdown",
+            "target": "path.[object.SVGAnimatedString]",
+            "inOverlay": true
+          },
+          {
+            "t": 19411,
+            "type": "click",
+            "target": "path.[object.SVGAnimatedString]",
+            "inOverlay": true
+          },
+          {
+            "t": 19442,
+            "type": "pointerdown",
+            "target": "INPUT.",
+            "inOverlay": false
+          },
+          {
+            "t": 19473,
+            "type": "click",
+            "target": "INPUT.",
+            "inOverlay": false
+          }
+        ],
+        "bgClickCount": 2,
+        "unmounted": true,
+        "msClosedToUnmount": 186
+      },
+      "restored": {
+        "rules": 3069,
+        "present": [
+          true,
+          true
+        ]
+      }
+    },
+    "final_rules": {
+      "top": 3069,
+      "present": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "shot": "D:\\code\\github\\soforge-harness\\tmp\\acceptance-1104\\r2-legs2.png",
+    "gen_after": [
+      {
+        "f": "index-BQEklZDc.css",
+        "bytes": 602481,
+        "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+        "mtime": "2026-12-15T01:42:30.458Z"
+      },
+      {
+        "f": "index-VVrmyN4n.js",
+        "bytes": 2373008,
+        "md5": "a652cab7972539c33f1fcba65b8186fc",
+        "mtime": "2026-12-15T01:42:30.459Z"
+      }
+    ]
+  },
+  "errors": [
+    "console.error Uncaught SyntaxError: Unexpected token ';'",
+    "console.error Uncaught SyntaxError: Unexpected token ';'",
+    "console.error Uncaught SyntaxError: Unexpected token ';'"
+  ]
+}

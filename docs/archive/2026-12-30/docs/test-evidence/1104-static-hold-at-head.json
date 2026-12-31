@@ -1,0 +1,43 @@
+{
+ "at": "2026-12-15T02:26:11.816Z",
+ "AC01": {
+  "files": 0,
+  "hits": 0
+ },
+ "AC08": {
+  "uiUniqueInAppCss": 287,
+  "uiOccurrences": 985,
+  "soUniqueInAppCss": 70,
+  "cssFiles": 8
+ },
+ "AC09": {
+  "uiUniqueAcrossAppSrc": 359
+ },
+ "AC22": {
+  "files": 16,
+  "useState": 79,
+  "value": 86,
+  "onChange": 78
+ },
+ "AC25": [
+  "58\t58\tapps/desktop/src/renderer/src/styles/desktop.css",
+  "51\t0\tapps/desktop/src/renderer/src/styles/soforge-patch.css",
+  "0\t27\tapps/desktop/src/renderer/src/styles/theme.css",
+  "126\t208\tapps/desktop/src/renderer/src/styles/ui-kit.css",
+  "26\t26\tapps/desktop/src/renderer/src/styles/website.css",
+  "68\t68\tapps/desktop/src/renderer/src/styles/workspace.css"
+ ],
+ "AC27": {
+  "soModalSites": 10,
+  "hookSites": 10,
+  "patchBytes": 3624,
+  "patchMd5": "7ed1c043017aa3acb50b3582b9b3f607",
+  "selectors": [
+   ".so-drawer-overlay[data-state='closed']",
+   ".so-drawer-overlay[data-state='closed'] > .so-drawer",
+   ".sf-modal-hit-safe[data-state='closed']",
+   ".sf-modal-hit-safe[data-state='closed'] > .so-modal"
+  ],
+  "pkgOverlayInSelectors": false
+ }
+}

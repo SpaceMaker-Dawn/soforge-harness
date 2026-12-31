@@ -275,9 +275,9 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 
 | 项 | 内容 | 出口判据 |
 | --- | --- | --- |
-| 文档归档 | 141 件旧文档归档至 `D:/code/_docs-archive-2026-12-30/`（MANIFEST.tsv/sha256） | 归档清单 141 件、sha256 校验一致 |
+| 文档归档 | 141 件旧文档归档至 `docs/archive/2026-12-30/`（MANIFEST.tsv/sha256） | 归档清单 141 件、sha256 校验一致 |
 | 合订与路线图 | `docs/ULTIMATE.md`、`docs/REFACTOR-ROADMAP.md` | 两文件落盘；索引重建 `docs/README.md` |
-| 清理与指针 | 删除已归档旧 docs；更新 `AGENTS.md`、根 `README.md` 等引用指向新文档 | `npm run check:docs` RC=0；旧路径链接不再指向不存在的仓内文件（归档路径注明仓外） |
+| 清理与指针 | 删除已归档旧 docs；更新 `AGENTS.md`、根 `README.md` 等引用指向新文档 | `npm run check:docs` RC=0；旧路径链接不再指向不存在的仓内文件（归档路径注明仓内 `docs/archive/2026-12-30/`，2026-12-31 已由仓外迁回） |
 | 门禁复算 | `check:docs` 四段、`check:ai`、`check:fsd`、`lint` 现状读数 | 见 ULTIMATE §29.4 回填 |
 
 回滚：从归档根按 MANIFEST 恢复（`git show HEAD:docs/<path>` 亦可）。

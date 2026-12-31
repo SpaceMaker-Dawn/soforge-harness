@@ -892,6 +892,7 @@ if (!singleInstance) {
         agent: appConfig.agent,
         run: appConfig.run,
         tools: appConfig.tools,
+        policy: appConfig.policy,
         broadcastStep: broadcastAgentStep,
         broadcastToken: broadcastAgentToken,
         notifyRunSettled: (snapshot) => {

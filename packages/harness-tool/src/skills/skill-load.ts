@@ -27,6 +27,9 @@ export const SKILL_LOAD_TOOL: ToolDefinition = {
   },
   policy: 'allow',
   riskTier: 'read',
+  errorHints: {
+    TOOL_ARGS_INVALID: 'skill_load 需要非空 name 参数，请检查技能名后重试。',
+  },
   available: true,
 }
 

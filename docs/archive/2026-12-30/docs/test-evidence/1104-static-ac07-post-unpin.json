@@ -1,0 +1,523 @@
+{
+ "at": "2026-12-15T10:28:03.520Z",
+ "script": "docs/test-evidence/1104-static-ac07-post-unpin.cjs",
+ "head": "9a00ad7",
+ "purpose": "1104 收口复验（Q-09 摘钉后）：SF_TOKEN_PINS 19/12 自证 + 两视口三皮肤真机逐枚对账（AC-05 子句①、AC-05/AC-07 子句②）",
+ "sources": {
+  "pinsFile": "apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts",
+  "pinsLine": 26,
+  "pinsEndLine": 61,
+  "expectedPinNamesFile": "apps/desktop/tests/renderer/soforge-theme-dom.test.tsx",
+  "reads": [
+   "docs/test-evidence/1104-read-post-unpin-skins-1320.json",
+   "docs/test-evidence/1104-read-post-unpin-skins-1024.json"
+  ],
+  "outDir": "apps/desktop/out"
+ },
+ "pins": {
+  "ironcore": {
+   "count": 5,
+   "toks": [
+    "--so-color-success",
+    "--so-color-danger",
+    "--so-color-on-overlay",
+    "--so-shadow-card-hover",
+    "--so-shadow-button-hover"
+   ]
+  },
+  "nexus": {
+   "count": 5,
+   "toks": [
+    "--so-color-danger",
+    "--so-color-on-overlay",
+    "--so-shadow-card-hover",
+    "--so-shadow-button",
+    "--so-shadow-button-hover"
+   ]
+  },
+  "daylight": {
+   "count": 9,
+   "toks": [
+    "--so-color-primary",
+    "--so-color-primary-hover",
+    "--so-color-primary-active",
+    "--so-color-focus",
+    "--so-color-success",
+    "--so-color-warning",
+    "--so-color-danger",
+    "--so-color-info",
+    "--so-shadow-button-hover"
+   ]
+  }
+ },
+ "pinsLiterals": {
+  "ironcore": {
+   "--so-color-success": "#27ae60",
+   "--so-color-danger": "#c0392b",
+   "--so-color-on-overlay": "#fff",
+   "--so-shadow-card-hover": "inset 0 2px 8px rgb(0 0 0 / 40%), 0 0 12px rgb(240 160 48 / 15%)",
+   "--so-shadow-button-hover": "0 4px 12px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(255 255 255 / 20%), 0 0 22px rgb(240 160 48 / 30%)"
+  },
+  "nexus": {
+   "--so-color-danger": "#ef4444",
+   "--so-color-on-overlay": "#fff",
+   "--so-shadow-card-hover": "0 0 15px rgb(0 240 255 / 12%)",
+   "--so-shadow-button": "0 0 10px rgb(0 240 255 / 20%)",
+   "--so-shadow-button-hover": "0 0 20px rgb(0 240 255 / 35%), 0 0 40px rgb(0 240 255 / 10%)"
+  },
+  "daylight": {
+   "--so-color-primary": "#0e7490",
+   "--so-color-primary-hover": "#0b5c73",
+   "--so-color-primary-active": "#084c60",
+   "--so-color-focus": "#0e7490",
+   "--so-color-success": "#15803d",
+   "--so-color-warning": "#b45309",
+   "--so-color-danger": "#dc2626",
+   "--so-color-info": "#0e7490",
+   "--so-shadow-button-hover": "0 6px 16px rgb(14 116 144 / 18%)"
+  }
+ },
+ "parseSelfCheck": {
+  "ok": true,
+  "decl": 19,
+  "uniq": 12,
+  "perSkin": {
+   "ironcore": 5,
+   "nexus": 5,
+   "daylight": 9
+  },
+  "expected": "19 条声明 / 12 枚唯一（ironcore 5 / nexus 5 / daylight 9）",
+  "notes": []
+ },
+ "expectedPinNamesCompare": {
+  "parsed": {
+   "ironcore": 5,
+   "nexus": 5,
+   "daylight": 9
+  },
+  "matches": true,
+  "diff": [],
+  "sourceFile": "apps/desktop/tests/renderer/soforge-theme-dom.test.tsx",
+  "sourceLine": 37
+ },
+ "focusRing": {
+  "pinnedDeclarations": 0,
+  "unpinned": true,
+  "live": {
+   "1024": {
+    "ironcore": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030",
+    "nexus": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px color-mix(in srgb, #00f0ff 25%, transparent)",
+    "daylight": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+   },
+   "1320": {
+    "ironcore": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030",
+    "nexus": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px color-mix(in srgb, #00f0ff 25%, transparent)",
+    "daylight": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+   }
+  },
+  "note": "`--so-focus-ring` 已按 Q-09 摘钉（SF_TOKEN_PINS 0 条声明）；真机计算值由包侧主题定义给出，仅记录、不参与等值断言。"
+ },
+ "pkgBuiltinPrimary": {
+  "ironcore": "#f0a030",
+  "nexus": "#00f0ff",
+  "daylight": "#155e75"
+ },
+ "pkgBuiltinPrimaryNote": "包内置主色现读 node_modules/soforge-design/dist/preset-tokens.js（ironcore:dark / nexus:dark / daylight:light）；daylight 档本仓钉 `--so-color-primary`=#0e7490（包内置 #155e75 被钉值覆盖），子句①按钉值判。",
+ "buildGen": {
+  "main": [
+   {
+    "f": "index.js",
+    "bytes": 1109042,
+    "md5": "71a6a8488b873f5d6818ada25ce6d68b",
+    "mtime": "2026-12-15T10:25:59.822Z"
+   }
+  ],
+  "preload": [
+   {
+    "f": "index.js",
+    "bytes": 19573,
+    "md5": "4b5529030216cd110ba2038e56dcb79e",
+    "mtime": "2026-12-15T10:25:59.857Z"
+   }
+  ],
+  "rendererHtml": [
+   {
+    "f": "index.html",
+    "bytes": 9182,
+    "md5": "712de0354f7a5b0ddf818e1afdce21fa",
+    "mtime": "2026-12-15T10:26:04.005Z"
+   }
+  ],
+  "rendererAssets": [
+   {
+    "f": "index-B6CKWOcs.js",
+    "bytes": 2395211,
+    "md5": "facff93430f22c1d5c2c7eac6515232f",
+    "mtime": "2026-12-15T10:26:04.005Z"
+   },
+   {
+    "f": "index-BQEklZDc.css",
+    "bytes": 602481,
+    "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+    "mtime": "2026-12-15T10:26:04.005Z"
+   }
+  ]
+ },
+ "runs": {
+  "1024": {
+   "json": "docs/test-evidence/1104-read-post-unpin-skins-1024.json",
+   "meta": {
+    "startedAt": "2026-12-15T10:27:01.923Z",
+    "finishedAt": "2026-12-15T10:27:11.259Z",
+    "electron": "45.4.1",
+    "appVersion": "45.4.1",
+    "flow": "1104-probe-post-unpin-skins.cjs"
+   },
+   "viewport": {
+    "innerWidth": 1024,
+    "innerHeight": 702,
+    "dpr": 1.5,
+    "outerWidth": 1039,
+    "outerHeight": 709,
+    "vW": 1024,
+    "vH": 702,
+    "reqW": 1039,
+    "reqH": 709
+   },
+   "errors": [],
+   "errorCount": 0,
+   "gen": {
+    "beforeEqAfter": true,
+    "matchesBuildNow": true,
+    "before": [
+     {
+      "f": "index-B6CKWOcs.js",
+      "bytes": 2395211,
+      "md5": "facff93430f22c1d5c2c7eac6515232f",
+      "mtime": "2026-12-15T10:26:04.005Z"
+     },
+     {
+      "f": "index-BQEklZDc.css",
+      "bytes": 602481,
+      "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+      "mtime": "2026-12-15T10:26:04.005Z"
+     }
+    ]
+   },
+   "reset": {
+    "t": "sf-ironcore",
+    "s": "ironcore",
+    "primary": "#f0a030"
+   },
+   "inlineTokensAtLoad": {
+    "total": 71,
+    "so": 5,
+    "brand": 42,
+    "soSample": [
+     "--so-color-success",
+     "--so-color-danger",
+     "--so-color-on-overlay",
+     "--so-shadow-card-hover",
+     "--so-shadow-button-hover"
+    ],
+    "ringInline": ""
+   },
+   "rows": [
+    {
+     "skin": "ironcore",
+     "soTheme": "sf-ironcore",
+     "style": "ironcore",
+     "mode": "dark",
+     "clickSwitched": true,
+     "activeAfterClick": {
+      "isClass": "is-ironcore",
+      "previewCls": "settings-theme-preview is-ironcore",
+      "checked": "true"
+     },
+     "primary": {
+      "live": "#f0a030",
+      "expected": "#f0a030",
+      "expectedSource": "builtin",
+      "ok": true
+     },
+     "pins": 5,
+     "eq": 5,
+     "ne": [],
+     "inlineMatchesPins": true,
+     "inlineSoCount": 5,
+     "inlineHasRing": false,
+     "focusRingLive": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030"
+    },
+    {
+     "skin": "nexus",
+     "soTheme": "sf-nexus",
+     "style": "nexus",
+     "mode": "dark",
+     "clickSwitched": true,
+     "activeAfterClick": {
+      "isClass": "is-nexus",
+      "previewCls": "settings-theme-preview is-nexus",
+      "checked": "true"
+     },
+     "primary": {
+      "live": "#00f0ff",
+      "expected": "#00f0ff",
+      "expectedSource": "builtin",
+      "ok": true
+     },
+     "pins": 5,
+     "eq": 5,
+     "ne": [],
+     "inlineMatchesPins": true,
+     "inlineSoCount": 5,
+     "inlineHasRing": false,
+     "focusRingLive": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px color-mix(in srgb, #00f0ff 25%, transparent)"
+    },
+    {
+     "skin": "daylight",
+     "soTheme": "sf-daylight",
+     "style": "daylight",
+     "mode": "light",
+     "clickSwitched": true,
+     "activeAfterClick": {
+      "isClass": "is-daylight",
+      "previewCls": "settings-theme-preview is-daylight",
+      "checked": "true"
+     },
+     "primary": {
+      "live": "#0e7490",
+      "expected": "#0e7490",
+      "expectedSource": "pin",
+      "ok": true
+     },
+     "pins": 9,
+     "eq": 9,
+     "ne": [],
+     "inlineMatchesPins": true,
+     "inlineSoCount": 9,
+     "inlineHasRing": false,
+     "focusRingLive": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+    }
+   ],
+   "summary": {
+    "skins": 3,
+    "clicksSwitched": 3,
+    "inlineMatchesPins": 3,
+    "clause1": {
+     "ok": 3,
+     "fail": 0,
+     "all": true
+    },
+    "clause2": {
+     "declarations": 19,
+     "eq": 19,
+     "diff": 0,
+     "all": true
+    },
+    "focusRingLive": {
+     "ironcore": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030",
+     "nexus": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px color-mix(in srgb, #00f0ff 25%, transparent)",
+     "daylight": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+    },
+    "focusRingInline": {
+     "ironcore": {
+      "inlineHasRing": false,
+      "inlineSoCount": 5
+     },
+     "nexus": {
+      "inlineHasRing": false,
+      "inlineSoCount": 5
+     },
+     "daylight": {
+      "inlineHasRing": false,
+      "inlineSoCount": 9
+     }
+    },
+    "pass": true
+   }
+  },
+  "1320": {
+   "json": "docs/test-evidence/1104-read-post-unpin-skins-1320.json",
+   "meta": {
+    "startedAt": "2026-12-15T10:26:48.657Z",
+    "finishedAt": "2026-12-15T10:26:58.119Z",
+    "electron": "45.4.1",
+    "appVersion": "45.4.1",
+    "flow": "1104-probe-post-unpin-skins.cjs"
+   },
+   "viewport": {
+    "innerWidth": 1320,
+    "innerHeight": 860,
+    "dpr": 1.5,
+    "outerWidth": 1335,
+    "outerHeight": 868,
+    "vW": 1320,
+    "vH": 860,
+    "reqW": 1335,
+    "reqH": 868
+   },
+   "errors": [],
+   "errorCount": 0,
+   "gen": {
+    "beforeEqAfter": true,
+    "matchesBuildNow": true,
+    "before": [
+     {
+      "f": "index-B6CKWOcs.js",
+      "bytes": 2395211,
+      "md5": "facff93430f22c1d5c2c7eac6515232f",
+      "mtime": "2026-12-15T10:26:04.005Z"
+     },
+     {
+      "f": "index-BQEklZDc.css",
+      "bytes": 602481,
+      "md5": "2f9c3342fee6c92ed8fbec06758759b1",
+      "mtime": "2026-12-15T10:26:04.005Z"
+     }
+    ]
+   },
+   "reset": {
+    "t": "sf-ironcore",
+    "s": "ironcore",
+    "primary": "#f0a030"
+   },
+   "inlineTokensAtLoad": {
+    "total": 71,
+    "so": 5,
+    "brand": 42,
+    "soSample": [
+     "--so-color-success",
+     "--so-color-danger",
+     "--so-color-on-overlay",
+     "--so-shadow-card-hover",
+     "--so-shadow-button-hover"
+    ],
+    "ringInline": ""
+   },
+   "rows": [
+    {
+     "skin": "ironcore",
+     "soTheme": "sf-ironcore",
+     "style": "ironcore",
+     "mode": "dark",
+     "clickSwitched": true,
+     "activeAfterClick": {
+      "isClass": "is-ironcore",
+      "previewCls": "settings-theme-preview is-ironcore",
+      "checked": "true"
+     },
+     "primary": {
+      "live": "#f0a030",
+      "expected": "#f0a030",
+      "expectedSource": "builtin",
+      "ok": true
+     },
+     "pins": 5,
+     "eq": 5,
+     "ne": [],
+     "inlineMatchesPins": true,
+     "inlineSoCount": 5,
+     "inlineHasRing": false,
+     "focusRingLive": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030"
+    },
+    {
+     "skin": "nexus",
+     "soTheme": "sf-nexus",
+     "style": "nexus",
+     "mode": "dark",
+     "clickSwitched": true,
+     "activeAfterClick": {
+      "isClass": "is-nexus",
+      "previewCls": "settings-theme-preview is-nexus",
+      "checked": "true"
+     },
+     "primary": {
+      "live": "#00f0ff",
+      "expected": "#00f0ff",
+      "expectedSource": "builtin",
+      "ok": true
+     },
+     "pins": 5,
+     "eq": 5,
+     "ne": [],
+     "inlineMatchesPins": true,
+     "inlineSoCount": 5,
+     "inlineHasRing": false,
+     "focusRingLive": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px color-mix(in srgb, #00f0ff 25%, transparent)"
+    },
+    {
+     "skin": "daylight",
+     "soTheme": "sf-daylight",
+     "style": "daylight",
+     "mode": "light",
+     "clickSwitched": true,
+     "activeAfterClick": {
+      "isClass": "is-daylight",
+      "previewCls": "settings-theme-preview is-daylight",
+      "checked": "true"
+     },
+     "primary": {
+      "live": "#0e7490",
+      "expected": "#0e7490",
+      "expectedSource": "pin",
+      "ok": true
+     },
+     "pins": 9,
+     "eq": 9,
+     "ne": [],
+     "inlineMatchesPins": true,
+     "inlineSoCount": 9,
+     "inlineHasRing": false,
+     "focusRingLive": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+    }
+   ],
+   "summary": {
+    "skins": 3,
+    "clicksSwitched": 3,
+    "inlineMatchesPins": 3,
+    "clause1": {
+     "ok": 3,
+     "fail": 0,
+     "all": true
+    },
+    "clause2": {
+     "declarations": 19,
+     "eq": 19,
+     "diff": 0,
+     "all": true
+    },
+    "focusRingLive": {
+     "ironcore": "0 0 0 2px #1a1a1a, 0 0 0 4px #f0a030",
+     "nexus": "0 0 0 2px #0a0a14, 0 0 0 4px #00f0ff, 0 0 12px color-mix(in srgb, #00f0ff 25%, transparent)",
+     "daylight": "0 0 0 2px #fff, 0 0 0 4px #0e7490"
+    },
+    "focusRingInline": {
+     "ironcore": {
+      "inlineHasRing": false,
+      "inlineSoCount": 5
+     },
+     "nexus": {
+      "inlineHasRing": false,
+      "inlineSoCount": 5
+     },
+     "daylight": {
+      "inlineHasRing": false,
+      "inlineSoCount": 9
+     }
+    },
+    "pass": true
+   }
+  }
+ },
+ "verdict": {
+  "parseSelfCheck": true,
+  "expectedPinNamesMatch": true,
+  "focusRingUnpinned": true,
+  "focusRingDeclarations": 0,
+  "clause1PrimaryAll": true,
+  "clause2PinsAll": true,
+  "clicksSwitchedAll": true,
+  "generationMatched": true,
+  "overall": "PASS"
+ }
+}

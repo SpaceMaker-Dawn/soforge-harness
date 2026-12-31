@@ -1,0 +1,11 @@
+1106 DISPATCH-P C2 pre-bump whole-database copy (before SCHEMA_VERSION 6 -> 7)
+Source directory: C:\Users\jsong\AppData\Roaming\SoForge Harness
+Copied at: 2026-12-15 (local)
+Files present in source and copied:
+- workspace.db.enc (1,949,729 bytes) sha256 2c10751b0636efb0b17b9bcfec8fc407e1433cbc66fa90fa709bd7395f63c0cb
+Files checked but absent in source (nothing to copy):
+- workspace.db
+- workspace.db-wal
+- workspace.db-shm
+Note: production stores the workspace database as the sealed snapshot workspace.db.enc; no plaintext SQLite file or -wal/-shm sidecars existed at capture time.
+Restore: stop the app, copy workspace.db.enc back to the source directory (keeping the pre-existing key material workspace.key.bin), then restore code by commit/reverse diff.

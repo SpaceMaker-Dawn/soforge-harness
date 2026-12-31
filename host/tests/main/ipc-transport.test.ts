@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { AgentError } from '@soforge/harness-agent'
+import { HARNESS_ERROR_HINTS, UNKNOWN_ERROR_DESCRIBED, describeError } from '@soforge/harness-protocol'
+import { HarnessToolError } from '@soforge/harness-runtime'
 import { WORKSPACE_ESCAPE_CODE, WorkspaceBoundaryError } from '@host/main/workspace-containment'
 
 const mocks = vi.hoisted(() => ({
@@ -42,12 +44,54 @@ afterEach(() => {
 })
 
 describe('IPC 传输不变量', () => {
-  test('保留智能体结构化错误码', async () => {
+  test('保留智能体结构化错误码，并按 1137 投影可操作字段', async () => {
     const cleanup = mount([(handle) => {
       handle('test:error', () => { throw new AgentError('forbidden', '智能体已停用') })
     }])
     const result = await mocks.handlers.get('test:error')!({ sender: sender() })
-    expect(result).toEqual({ ok: false, error: { code: 'forbidden', message: '智能体已停用' } })
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'forbidden', message: '智能体已停用', ...HARNESS_ERROR_HINTS.forbidden },
+    })
+    cleanup()
+  })
+
+  test('1137：结构化错误显式覆盖优先；HarnessToolError 走默认表；未知 structured 码走兜底', async () => {
+    const cleanup = mount([(handle) => {
+      handle('test:override', () => {
+        throw new AgentError('permission_denied', '无权限', undefined, { retryable: true, hint: '显式提示' })
+      })
+      handle('test:tool-error', () => {
+        throw new HarnessToolError('TOOL_APPROVAL_REJECTED', '审批被拒')
+      })
+      handle('test:boundary', () => { throw new WorkspaceBoundaryError('escape-before-write', '已拒绝越界写出') })
+    }])
+    expect(await mocks.handlers.get('test:override')!({ sender: sender() })).toEqual({
+      ok: false,
+      error: { code: 'permission_denied', message: '无权限', retryable: true, hint: '显式提示' },
+    })
+    expect(await mocks.handlers.get('test:tool-error')!({ sender: sender() })).toEqual({
+      ok: false,
+      error: { code: 'TOOL_APPROVAL_REJECTED', message: '审批被拒', ...HARNESS_ERROR_HINTS.TOOL_APPROVAL_REJECTED },
+    })
+    expect(await mocks.handlers.get('test:boundary')!({ sender: sender() })).toEqual({
+      ok: false,
+      error: { code: WORKSPACE_ESCAPE_CODE, message: '已拒绝越界写出', ...UNKNOWN_ERROR_DESCRIBED },
+    })
+    cleanup()
+  })
+
+  test('1137：HarnessToolError 显式 hint 覆盖优先于默认表', async () => {
+    const cleanup = mount([(handle) => {
+      handle('test:tool-hint', () => {
+        throw new HarnessToolError('TOOL_ENVIRONMENT_UNAVAILABLE', '引擎没开', { retryable: false, hint: '先启动引擎再试' })
+      })
+    }])
+    expect(await mocks.handlers.get('test:tool-hint')!({ sender: sender() })).toEqual({
+      ok: false,
+      error: { code: 'TOOL_ENVIRONMENT_UNAVAILABLE', message: '引擎没开', retryable: false, hint: '先启动引擎再试' },
+    })
+    expect(describeError('TOOL_ENVIRONMENT_UNAVAILABLE').retryable).toBe(true)
     cleanup()
   })
 
@@ -62,7 +106,7 @@ describe('IPC 传输不变量', () => {
     }])
     expect(await mocks.handlers.get('test:boundary')!({ sender: sender() })).toEqual({
       ok: false,
-      error: { code: WORKSPACE_ESCAPE_CODE, message: '已拒绝越界写出' },
+      error: { code: WORKSPACE_ESCAPE_CODE, message: '已拒绝越界写出', ...UNKNOWN_ERROR_DESCRIBED },
     })
     expect(await mocks.handlers.get('test:plain')!({ sender: sender() })).toEqual({
       ok: false,
