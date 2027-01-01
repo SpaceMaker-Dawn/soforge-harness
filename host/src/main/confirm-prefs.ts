@@ -1,6 +1,4 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { app } from 'electron'
 import {
   DEFAULT_CONFIRM_PREFS,
   DEFAULT_EXTERNAL_CONFIRM_WAIT,
@@ -52,13 +50,19 @@ interface Slot {
 }
 
 let slot: Slot | null = null
+let prefsFile: string | null = null
+
+/**
+ * 1141 去 Electron 耦：宿主启动时注入偏好文件路径（桌面 = userData/confirm-prefs.json；
+ * Web 宿主 = 数据目录/confirm-prefs.json）；未注入即本次运行内生效、不落盘。
+ */
+export function configureConfirmPrefsFile(file: string | null): void {
+  prefsFile = file
+  slot = null
+}
 
 function userDataFile(): string | null {
-  try {
-    return join(app.getPath('userData'), CONFIRM_PREFS_FILE)
-  } catch {
-    return null
-  }
+  return prefsFile
 }
 
 function readPrefs(file: string): ConfirmPrefs {

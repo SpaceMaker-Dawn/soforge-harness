@@ -21,7 +21,7 @@
     "allowImportingTsExtensions": true,
     "paths": {
       "@desktop/shared/*": [
-        "./src/shared/*"
+        "../../packages/harness-ui/shared/*"
       ],
       "@core/*": [
         "../../core/*"
@@ -32,8 +32,8 @@
     "electron.vite.config.ts",
     "vite.web.config.ts",
     "../../host/src/main/**/*.ts",
+    "../../host/src/web/**/*.ts",
     "../../core/types/**/*.ts",
-    "src/preload/**/*.ts",
-    "src/shared/**/*.ts"
+    "src/preload/**/*.ts"
   ]
 }

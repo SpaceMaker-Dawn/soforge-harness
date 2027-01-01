@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, normalize, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, Menu, nativeImage, net, protocol, safeStorage, screen, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeImage, net, protocol, screen, session, shell } from 'electron'
 import type { MessageBoxSyncOptions } from 'electron'
 import { AuthStore } from './auth-store'
 import { WorkbenchLicenseManager, desktopApiBase } from './workbench-license'
@@ -14,10 +14,13 @@ import { ModelConnectionStore } from './model-connection-store'
 import { createHarnessKernelHost, type HarnessKernelHost } from './harness-kernel-host'
 import { createHarnessPlugins } from './harness-plugins'
 import type { HarnessPluginTable } from '@soforge/harness-core'
-import { broadcastAgentStep, broadcastAgentToken } from './harness-agent-host'
+import { broadcastAgentStep, broadcastAgentToken } from './bindings/agent-broadcast'
 import { createNativeConfirmBinding } from './bindings/confirm-native'
 import { createDevHmrPlugin } from './bindings/dev-hmr'
 import { createIpcTransportPlugin, type IpcModule } from './bindings/ipc/transport'
+import { createElectronKeyProtector, createElectronSecretCodec } from './bindings/electron-secret'
+import { configureConfirmPrefsFile, CONFIRM_PREFS_FILE } from './confirm-prefs'
+import { setWorkspaceOutputFetcher } from './workspace-output'
 import { registerAppIpc } from './bindings/ipc/app-ipc'
 import { registerWindowIpc } from './bindings/ipc/window-ipc'
 import { registerAuthIpc } from './bindings/ipc/auth-ipc'
@@ -746,17 +749,18 @@ if (!singleInstance) {
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
     registerAppProtocol()
 
-    const auth = new AuthStore(app.getPath('userData'))
+    configureConfirmPrefsFile(join(app.getPath('userData'), CONFIRM_PREFS_FILE))
+    setWorkspaceOutputFetcher((input) => net.fetch(input))
+    const secretCodec = createElectronSecretCodec()
+    const auth = new AuthStore(app.getPath('userData'), secretCodec)
     const license = new WorkbenchLicenseManager(
       app.getPath('userData'),
       desktopApiBase(app.isPackaged, appConfig.backend.apiBase),
       () => auth.currentAccessToken(),
+      net.fetch,
+      secretCodec,
     )
-    const workspaceKeyProtector: WorkspaceKeyProtector = {
-      available: () => safeStorage.isEncryptionAvailable(),
-      seal: (value) => safeStorage.encryptString(value).toString('base64'),
-      open: (value) => safeStorage.decryptString(Buffer.from(value, 'base64')),
-    }
+    const workspaceKeyProtector: WorkspaceKeyProtector = createElectronKeyProtector()
     const models = new ModelConnectionService({
       store: new ModelConnectionStore(app.getPath('userData'), workspaceKeyProtector),
       fallback: {

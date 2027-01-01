@@ -47,6 +47,9 @@ vi.mock('electron', () => ({
 
 import { createIpcTransportPlugin } from '@host/main/bindings/ipc/transport'
 import { registerWorkspaceIpc } from '@host/main/bindings/ipc/workspace-ipc'
+import { net as electronNet } from 'electron'
+import { setWorkspaceOutputFetcher } from '@host/main/workspace-output'
+setWorkspaceOutputFetcher((input) => (electronNet.fetch as unknown as (url: string) => Promise<Response>)(input))
 import { IPC } from '@soforge/harness-protocol'
 
 const LEDGER = 'workspace-external-writes.jsonl'

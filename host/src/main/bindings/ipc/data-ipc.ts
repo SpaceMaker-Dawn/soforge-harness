@@ -1,10 +1,9 @@
 import { join } from 'node:path'
-import { app } from 'electron'
 import { tNative } from '../../locale'
 import { SCHEMA_VERSION } from '../../workspace-db'
 import { IPC } from '@soforge/harness-protocol'
 import type { DataExportResult, DataImportResult, DataTidyResult, ThumbnailPutResult } from '@soforge/harness-protocol'
-import { showMessageBox, showOpenDialog, showSaveDialog, activeWindow, createAuthGuards, type IpcHandle, type IpcServices } from './transport'
+import { createAuthGuards, type IpcHandle, type IpcServices } from './contract'
 
 export function registerDataIpc(handle: IpcHandle, services: IpcServices): void {
   const { localSessionUser } = createAuthGuards(services)
@@ -22,9 +21,9 @@ export function registerDataIpc(handle: IpcHandle, services: IpcServices): void 
     localSessionUser()
     const now = new Date()
     const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-    const picked = await showSaveDialog({
+    const picked = await services.ports.dialogs.saveFile({
       title: tNative('dialog.exportArchive'),
-      defaultPath: join(app.getPath('documents'), `workspace-v${SCHEMA_VERSION}-${stamp}.db`),
+      defaultPath: join(services.ports.app.paths().documents, `workspace-v${SCHEMA_VERSION}-${stamp}.db`),
       filters: [{ name: tNative('dialog.archiveFilter'), extensions: ['db'] }],
     })
     if (picked.canceled || !picked.filePath) return { name: '', bytes: 0, canceled: true }
@@ -36,14 +35,14 @@ export function registerDataIpc(handle: IpcHandle, services: IpcServices): void 
   })
   handle<DataImportResult>(IPC.dataImport, async () => {
     localSessionUser()
-    const picked = await showOpenDialog({
+    const picked = await services.ports.dialogs.openFile({
       title: tNative('dialog.importArchive'),
       properties: ['openFile'],
       filters: [{ name: tNative('dialog.archiveFilter'), extensions: ['db'] }],
     })
     const source = picked.filePaths[0]
     if (picked.canceled || !source) return { sessions: 0, bytes: 0, migrated: false, canceled: true }
-    const confirm = await showMessageBox({
+    const confirm = await services.ports.dialogs.messageBox({
       type: 'warning',
       title: tNative('workspace.importConfirmTitle'),
       message: tNative('workspace.importConfirmTitle'),
@@ -56,8 +55,7 @@ export function registerDataIpc(handle: IpcHandle, services: IpcServices): void 
     if (confirm.response !== 0) return { sessions: 0, bytes: 0, migrated: false, canceled: true }
     const result = db.importFrom(source)
     setTimeout(() => {
-      const win = activeWindow()
-      if (win && !win.isDestroyed()) win.webContents.reload()
+      services.ports.app.reload()
     }, 250)
     return result
   })

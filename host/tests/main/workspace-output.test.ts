@@ -67,6 +67,9 @@ vi.mock('electron', () => ({
 
 import { WORKSPACE_OUTPUTS_DIRNAME, isWorkspaceRealContained, workspaceOutputDir, workspaceSegment } from '@host/main/workspace-containment'
 import { saveComfyOutput } from '@host/main/workspace-output'
+import { net as electronNet } from 'electron'
+import { setWorkspaceOutputFetcher } from '@host/main/workspace-output'
+setWorkspaceOutputFetcher((input) => (electronNet.fetch as unknown as (url: string) => Promise<Response>)(input))
 import { tNative } from '@host/main/locale'
 
 const roots: string[] = []

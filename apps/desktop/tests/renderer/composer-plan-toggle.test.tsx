@@ -155,7 +155,7 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
     expect(onSeatPick).toHaveBeenCalledTimes(0)
     // 源码面：锁定分支只渲染 `composer-seat-label`，座位下拉整体在 `seatLocked` 的 else 支里
     const composer = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/WorkspaceComposer.tsx'),
       'utf8',
     )
     expect(composer).toContain('{seatLocked ? (')
@@ -171,7 +171,7 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
     const add = container.querySelectorAll('.composer-add')
     expect(add).toHaveLength(1)
     expect(add[0]?.closest('.composer-tools')).not.toBeNull()
-    const css = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/styles/desktop.css'), 'utf8')
+    const css = readFileSync(join(ROOT, 'packages/harness-ui/src/styles/desktop.css'), 'utf8')
     const rule = /\.composer-add\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
     expect(rule).toMatch(/width:\s*32px/)
     expect(rule).toMatch(/height:\s*32px/)
@@ -223,7 +223,7 @@ describe('1093 I-06 / 1094 Q-03 Composer：档位与形态控件退场，座位/
 
   test('视图侧 enter/exit 读投影相位：planning/review → exit，其余 → enter', () => {
     const view = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/WorkspaceView.tsx'),
       'utf8',
     )
     expect(view).toContain('planPhase={planCard?.phase ?? null}')

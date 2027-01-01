@@ -14,15 +14,17 @@ const coreTests = fileURLToPath(new URL('../../core/tests/**/*.test.ts', import.
  * 两个项目都要各自声明 alias（vitest projects 不继承根级 resolve）。
  */
 const aliases = [
-  { find: /^@\/runtime$/, replacement: `${root}src/renderer/src/runtime/index.ts` },
+  { find: /^@\/runtime$/, replacement: `${root}../../packages/harness-ui/src/runtime/index.ts` },
   { find: '@core', replacement: `${root}../../core` },
-  { find: '@desktop/shared', replacement: `${root}src/shared` },
+  { find: '@desktop/shared', replacement: `${root}../../packages/harness-ui/shared` },
   { find: '@host', replacement: `${root}../../host/src` },
-  { find: '@', replacement: `${root}src/renderer/src` },
+  { find: '@', replacement: `${root}../../packages/harness-ui/src` },
   { find: /^node:sqlite$/, replacement: `${root}../../host/tests/helpers/node-sqlite.ts` },
 ]
 
 export default defineConfig({
+  // 1141：显式钉住 root，不依赖进程 cwd（npm 从仓库根或工作区目录起跑时 setupFiles/别名解析保持一致）
+  root,
   test: {
     projects: [
       {

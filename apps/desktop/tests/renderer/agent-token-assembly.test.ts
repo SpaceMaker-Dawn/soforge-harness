@@ -12,7 +12,7 @@ import { describe, expect, test } from 'vitest'
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const SRC = join(ROOT, 'apps/desktop/src/renderer/src')
+const SRC = join(ROOT, 'packages/harness-ui/src')
 const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8')
 
 const BRIDGE = 'services/agent-run-bridge.ts'

@@ -20,7 +20,7 @@
  * 7. 六层依赖矩阵（1093 I-07）：domain 2 / tool 3 / skill 4 / workflow 5 / agent 6 / runtime 7；mode 已退场；infra（core/protocol/llm）只允许
  *    protocol→domain 的 `import type`；全图 Kahn 环检测；其余包按允许矩阵与秩判定
  *    （rank(from) <= rank(to) 即违规，同秩也算）；
- * 8. 工作流模板隔离（1092 I-08）：apps/desktop/src/renderer 与 core 不得直接导入
+ * 8. 工作流模板隔离（1092 I-08）：packages/harness-ui/src（原 apps/desktop/src/renderer/src）与 core 不得直接导入
  *    qwen-image-2.1 模板 JSON，也不得硬编码其模板 id 字符串。
  *
  * 退出码：0 通过；1 存在违规；2 运行错误。
@@ -32,7 +32,7 @@ const ROOT = process.cwd()
 const PACKAGES_DIR = join(ROOT, 'packages')
 const CORE_DIR = join(ROOT, 'core')
 const HOST_SRC_DIR = join(ROOT, 'host', 'src')
-const RENDERER_DIR = join(ROOT, 'apps', 'desktop', 'src', 'renderer')
+const RENDERER_DIR = join(ROOT, 'packages', 'harness-ui', 'src')
 const SOURCE_EXT = /\.(ts|tsx|js|mjs|cjs)$/
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'coverage', '.vite'])
 

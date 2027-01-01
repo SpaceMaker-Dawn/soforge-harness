@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "node"],
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "moduleDetection": "force",
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@/runtime": ["../../packages/harness-ui/src/runtime/index.ts"],
+      "@/*": ["../../packages/harness-ui/src/*"],
+      "@soforge/harness-ui": ["../../packages/harness-ui/src/main.tsx"],
+      "@soforge/harness-ui/crash": ["../../packages/harness-ui/src/crash.ts"],
+      "@soforge/harness-ui/media": ["../../packages/harness-ui/src/workspace/data/media.ts"],
+      "@core": ["../../core/index.ts"],
+      "@core/*": ["../../core/*"],
+      "@desktop/shared/*": ["../../packages/harness-ui/shared/*"]
+    }
+  },
+  "include": ["src", "server", "vite.config.ts", "../../packages/harness-ui/src/env.d.ts"]
+}

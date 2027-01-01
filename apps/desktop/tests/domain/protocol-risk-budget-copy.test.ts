@@ -49,7 +49,7 @@ const OLD_CANCEL_WORD: Record<(typeof LOCALES)[number], RegExp> = {
 describe('1135 AC-09 · 三语审批与外部确认超时文案', () => {
   test('三语 workspace.json 的 tools.approval.sendNotice 等于实施方案 §3.6 实字面且非空', () => {
     for (const locale of LOCALES) {
-      const json = readJson(`apps/desktop/src/renderer/src/locales/${locale}/workspace.json`)
+      const json = readJson(`packages/harness-ui/src/locales/${locale}/workspace.json`)
       const value = dig(json, 'tools.approval.sendNotice')
       expect(typeof value, `${locale} 缺 tools.approval.sendNotice`).toBe('string')
       expect(value, `${locale}.tools.approval.sendNotice`).toBe(SEND_NOTICE[locale])
@@ -58,7 +58,7 @@ describe('1135 AC-09 · 三语审批与外部确认超时文案', () => {
 
   test('三语 desktop.json 的 externalConfirm.wait5m/wait2m 为「超时」实字面且不再含旧「取消」语义', () => {
     for (const locale of LOCALES) {
-      const json = readJson(`apps/desktop/src/renderer/src/locales/${locale}/desktop.json`)
+      const json = readJson(`packages/harness-ui/src/locales/${locale}/desktop.json`)
       for (const key of ['wait5m', 'wait2m'] as const) {
         const value = dig(json, `externalConfirm.${key}`)
         expect(typeof value, `${locale} 缺 externalConfirm.${key}`).toBe('string')

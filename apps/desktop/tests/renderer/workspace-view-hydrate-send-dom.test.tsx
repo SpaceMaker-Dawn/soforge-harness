@@ -1361,7 +1361,7 @@ test('项 1 反向：用户主动关闭整理（off）的规则卡不上 is-degr
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DESKTOP = resolve(HERE, '../..')
 const BUILD_ASSETS = join(DESKTOP, 'out/renderer/assets')
-const WORKSPACE_CSS = join(DESKTOP, 'src/renderer/src/styles/workspace.css')
+const WORKSPACE_CSS = join(DESKTOP, '../../packages/harness-ui/src/styles/workspace.css')
 /** 两枚同特异性的 label 规则：产物与源码都必须保持 ready 在前、degraded 在后（后者靠换序胜出） */
 const READY_ID_RULE = '.ws-page .msg-draft.is-ready .forge-id span'
 const DEGRADED_ID_RULE = '.ws-page .msg-draft.is-degraded .forge-id span'

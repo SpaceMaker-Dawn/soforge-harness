@@ -1,6 +1,6 @@
 import type { HarnessInvokeArguments } from '@soforge/harness-runtime'
 import { IPC } from '@soforge/harness-protocol'
-import type { IpcHandle, IpcInvokeEvent, IpcServices } from './transport'
+import type { IpcHandle, IpcInvokeEvent, IpcServices } from './contract'
 
 export function registerHarnessIpc(handle: IpcHandle, services: IpcServices): void {
   const harnessContext = (event: IpcInvokeEvent) => ({ client: 'desktop', signal: event.signal })

@@ -8,9 +8,6 @@ const resolve = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin({ exclude: ['@soforge/harness-core', '@soforge/harness-domain', '@soforge/harness-runtime', '@soforge/harness-llm', '@soforge/harness-protocol', '@soforge/harness-skill', '@soforge/harness-tool', '@soforge/harness-workflow'] })],
-    resolve: {
-      alias: [{ find: '@desktop/shared', replacement: resolve('./src/shared') }],
-    },
     build: {
       rollupOptions: {
         // 宿主层源码位于仓库根目录 host/（B9）；desktop 仍是产品装配包。
@@ -31,10 +28,12 @@ export default defineConfig({
     root: resolve('./src/renderer'),
     resolve: {
       alias: [
-        { find: /^@\/runtime$/, replacement: resolve('./src/renderer/src/runtime/index.ts') },
+        { find: /^@\/runtime$/, replacement: resolve('../../packages/harness-ui/src/runtime/index.ts') },
+        { find: /^@soforge\/harness-ui$/, replacement: resolve('../../packages/harness-ui/src/main.tsx') },
+        { find: /^@soforge\/harness-ui\/crash$/, replacement: resolve('../../packages/harness-ui/src/crash.ts') },
         { find: '@core', replacement: resolve('../../core') },
-        { find: '@desktop/shared', replacement: resolve('./src/shared') },
-        { find: '@', replacement: resolve('./src/renderer/src') },
+        { find: '@desktop/shared', replacement: resolve('../../packages/harness-ui/shared') },
+        { find: '@', replacement: resolve('../../packages/harness-ui/src') },
       ],
       dedupe: ['react', 'react-dom'],
     },

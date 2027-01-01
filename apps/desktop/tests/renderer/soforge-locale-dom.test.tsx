@@ -32,7 +32,7 @@ import {
  * `runtime/services/i18n.ts` 的测试负责；真机上三档切换的可见效果归验收棒。
  */
 
-const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src')
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/harness-ui/src')
 const MAIN_TSX = readFileSync(resolve(SRC, 'main.tsx'), 'utf8')
 
 function ModalProbe({ locale }: { locale?: SoLocale }) {

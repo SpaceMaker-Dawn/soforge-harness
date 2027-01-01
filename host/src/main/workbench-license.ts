@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { net, safeStorage } from 'electron'
 import type { WorkbenchLicenseFailureReason, WorkbenchLicenseStatus } from '@soforge/harness-protocol'
+import { UNAVAILABLE_SECRET_CODEC, type SecretCodec } from './secret-codec'
 import {
   accessTokenSessionId,
   createWorkbenchDeviceKey,
@@ -50,12 +50,12 @@ export class WorkbenchLicenseError extends Error {
   }
 }
 
-function readEncrypted<T>(file: string): T | null {
-  if (!safeStorage.isEncryptionAvailable() || !existsSync(file)) return null
+function readEncrypted<T>(codec: SecretCodec, file: string): T | null {
+  if (!codec.available() || !existsSync(file)) return null
   try {
     const raw = readFileSync(file)
     if (raw.byteLength > MAX_LICENSE_BYTES) throw new Error('oversized')
-    return JSON.parse(safeStorage.decryptString(raw)) as T
+    return JSON.parse(codec.decrypt(raw)) as T
   } catch {
     try {
       rmSync(file, { force: true })
@@ -64,10 +64,10 @@ function readEncrypted<T>(file: string): T | null {
   }
 }
 
-function writeEncrypted(file: string, value: unknown): void {
-  if (!safeStorage.isEncryptionAvailable()) return
+function writeEncrypted(codec: SecretCodec, file: string, value: unknown): void {
+  if (!codec.available()) return
   mkdirSync(join(file, '..'), { recursive: true })
-  writeFileSync(file, safeStorage.encryptString(JSON.stringify(value)), { mode: 0o600 })
+  writeFileSync(file, codec.encrypt(JSON.stringify(value)), { mode: 0o600 })
 }
 
 function apiEnvelope<T>(value: unknown): T {
@@ -96,12 +96,17 @@ export class WorkbenchLicenseManager {
   private lastPersistAt = 0
   private readonly touchTimer: NodeJS.Timeout
 
+  private readonly codec: SecretCodec
+
   constructor(
     userDataDir: string,
     private readonly apiBase: string,
     private readonly accessTokenProvider: () => string | null = () => null,
-    private readonly fetcher: typeof net.fetch = net.fetch,
+    private readonly fetcher: (input: string, init?: RequestInit) => Promise<Response> =
+      (input, init) => fetch(input, init),
+    codec: SecretCodec = UNAVAILABLE_SECRET_CODEC,
   ) {
+    this.codec = codec
     this.deviceFile = join(userDataDir, 'workbench-device.bin')
     this.keyFile = join(userDataDir, 'workbench-license-key.bin')
     this.licenseFile = join(userDataDir, 'workbench-license.bin')
@@ -117,7 +122,7 @@ export class WorkbenchLicenseManager {
   private ensureLoaded(): void {
     if (this.loaded) return
     this.loaded = true
-    const storedDevice = readEncrypted<StoredDevice>(this.deviceFile)
+    const storedDevice = readEncrypted<StoredDevice>(this.codec, this.deviceFile)
     if (storedDevice?.privateKeyPem) {
       try {
         this.device = createWorkbenchDeviceKey(storedDevice.privateKeyPem)
@@ -127,10 +132,10 @@ export class WorkbenchLicenseManager {
     }
     if (!this.device) {
       this.device = createWorkbenchDeviceKey()
-      writeEncrypted(this.deviceFile, { privateKeyPem: exportPrivateKeyPem(this.device.privateKey) } satisfies StoredDevice)
+      writeEncrypted(this.codec, this.deviceFile, { privateKeyPem: exportPrivateKeyPem(this.device.privateKey) } satisfies StoredDevice)
     }
-    this.pinnedKey = readEncrypted<StoredLicenseKey>(this.keyFile)
-    this.cached = readEncrypted<StoredLicense>(this.licenseFile)
+    this.pinnedKey = readEncrypted<StoredLicenseKey>(this.codec, this.keyFile)
+    this.cached = readEncrypted<StoredLicense>(this.codec, this.licenseFile)
   }
 
   private getDevice(): WorkbenchLicenseDeviceKey {
@@ -154,7 +159,7 @@ export class WorkbenchLicenseManager {
       throw new Error('工作台验签公钥已变更；请升级客户端或清除许可缓存后重新登录')
     }
     this.pinnedKey = next
-    writeEncrypted(this.keyFile, next)
+    writeEncrypted(this.codec, this.keyFile, next)
     return next
   }
 
@@ -204,7 +209,7 @@ export class WorkbenchLicenseManager {
     this.cached.lastSeenAt = Math.max(this.cached.lastSeenAt, now)
     if (now - this.lastPersistAt > 60_000) {
       this.lastPersistAt = now
-      writeEncrypted(this.licenseFile, this.cached)
+      writeEncrypted(this.codec, this.licenseFile, this.cached)
     }
     return verified
   }
@@ -283,7 +288,7 @@ export class WorkbenchLicenseManager {
         lastSeenAt: now,
       }
       this.lastPersistAt = now
-      writeEncrypted(this.licenseFile, this.cached)
+      writeEncrypted(this.codec, this.licenseFile, this.cached)
       return this.statusOf(verified)
     } catch {
       return this.status(accessToken)
@@ -293,7 +298,7 @@ export class WorkbenchLicenseManager {
   flush(): void {
     if (!this.cached) return
     this.cached.lastSeenAt = Math.max(this.cached.lastSeenAt, Date.now())
-    writeEncrypted(this.licenseFile, this.cached)
+    writeEncrypted(this.codec, this.licenseFile, this.cached)
   }
 
   /** 登出或登录账号变化时丢弃旧许可；设备密钥与公钥钉扎保留。 */

@@ -396,15 +396,15 @@ describe('1089 A1：重放链（卡片「重新生成」）也走归属→智能
 
 describe('1089 O-P：重放落卡的接线（复刻上一轮实际提交的那份、不开 LLM、复用同一张卡）', () => {
   const view = readFileSync(
-    join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'),
+    join(ROOT, 'packages/harness-ui/src/components/WorkspaceView.tsx'),
     'utf8',
   )
   const card = readFileSync(
-    join(ROOT, 'apps/desktop/src/renderer/src/components/workspace/WorkspacePromptDraftCard.tsx'),
+    join(ROOT, 'packages/harness-ui/src/components/workspace/WorkspacePromptDraftCard.tsx'),
     'utf8',
   )
   const thread = readFileSync(
-    join(ROOT, 'apps/desktop/src/renderer/src/components/workspace/WorkspaceThread.tsx'),
+    join(ROOT, 'packages/harness-ui/src/components/workspace/WorkspaceThread.tsx'),
     'utf8',
   )
 
@@ -473,7 +473,7 @@ describe('1089 O-P：重放落卡的接线（复刻上一轮实际提交的那�
 
 describe('1089 O-B：提交路径确实消费这条链', () => {
   const view = readFileSync(
-    join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'),
+    join(ROOT, 'packages/harness-ui/src/components/WorkspaceView.tsx'),
     'utf8',
   )
 
@@ -511,7 +511,7 @@ describe('1089 O-B：提交路径确实消费这条链', () => {
  * 但仍先 `confirmComposerDispatch(chain).mayInvoke` 过门禁，被拦时仍提示并落规则草稿。
  */
 describe('1089 A1：startGeneration 的全部调用点都在链上', () => {
-  const path = join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
+  const path = join(ROOT, 'packages/harness-ui/src/components/WorkspaceView.tsx')
   const rawLines = readFileSync(path, 'utf8').split(/\r?\n/)
 
   /** 剥掉行注释（跳过引号内的 //，如 URL），只按可执行文本判定 */

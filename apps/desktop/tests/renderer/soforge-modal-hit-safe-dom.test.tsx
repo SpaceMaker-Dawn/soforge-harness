@@ -27,7 +27,7 @@ import { describe, expect, test, vi } from 'vitest'
  * 导入序），真浏览器 CSSOM 现读交下一棒；包样式表内部不在本用例射程（不指 `node_modules`）。
  */
 
-const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src')
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/harness-ui/src')
 const COMPONENTS = join(SRC, 'components')
 /**
  * 注入面扫描根：整个渲染层源码目录。

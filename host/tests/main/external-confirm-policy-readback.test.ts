@@ -114,7 +114,7 @@ describe('1106 AUTH-1 I-05：宿主只读读回通道', () => {
     const preload = readFileSync(join(ROOT, 'apps/desktop/src/preload/index.ts'), 'utf8')
     expect(preload).toContain('getExternalConfirmPolicy: () => ipcRenderer.invoke(IPC.externalConfirmPolicyGet)')
     expect(preload).toContain('setExternalConfirmPolicy: (value) => ipcRenderer.invoke(IPC.externalConfirmPolicySet, value)')
-    const service = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/services/desktop.ts'), 'utf8')
+    const service = readFileSync(join(ROOT, 'packages/harness-ui/src/services/desktop.ts'), 'utf8')
     expect(service).toContain('export function getExternalConfirmPolicy(): Promise<ExternalConfirmPolicy> {')
     expect(service).toContain('return callBridge((bridge) => bridge.getExternalConfirmPolicy())')
     expect(service).toContain("import { callBridge, desktopBridge, requireDesktopBridge } from '@/runtime/adapters/electron/bridge'")

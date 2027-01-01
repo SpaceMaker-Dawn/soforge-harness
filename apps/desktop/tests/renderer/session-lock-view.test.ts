@@ -16,7 +16,7 @@ import { describe, expect, test } from 'vitest'
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const VIEW = 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'
+const VIEW = 'packages/harness-ui/src/components/WorkspaceView.tsx'
 const LOCK_MODULE = 'packages/harness-domain/src/session-lock.ts'
 const LOCALES = ['zh-CN', 'en-US', 'ko-KR']
 // 1104：`ui/` 整包已删（原 `@soforge/react-ui`），扫描根随之收口；其余四根不变。
@@ -117,13 +117,13 @@ describe('1093 I-06 渲染层：不再参与会话锁判定', () => {
      * `agent-context-prefs.ts`；任何地方按命名空间直接读写都等于绕过 dedupe／字段合并／清理三条腿。
      */
     const carriers: string[] = []
-    for (const file of sourceFiles(join(ROOT, 'apps/desktop/src/renderer'))) {
+    for (const file of sourceFiles(join(ROOT, 'packages/harness-ui/src'))) {
       if (codeOnly(readFileSync(file, 'utf8')).includes('soforge.agentRunContext')) {
         carriers.push(file.slice(ROOT.length + 1).split(sep).join('/'))
       }
     }
     expect(carriers, '归属命名空间被绕过入口模块直接读写').toEqual([
-      'apps/desktop/src/renderer/src/services/agent-context-prefs.ts',
+      'packages/harness-ui/src/services/agent-context-prefs.ts',
     ])
     /**
      * 反向锁（用户口径「不要静默删」）：帧 11 判死的跨轴函数保留为契约，但生产调用点必须恒为零。
@@ -132,7 +132,7 @@ describe('1093 I-06 渲染层：不再参与会话锁判定', () => {
      * 何时必须变：只有重新拍定「座位改态」这类跨轴设计，才允许在这里放行。
      */
     const callers: string[] = []
-    for (const file of sourceFiles(join(ROOT, 'apps/desktop/src/renderer'))) {
+    for (const file of sourceFiles(join(ROOT, 'packages/harness-ui/src'))) {
       const text = codeOnly(readFileSync(file, 'utf8'))
       if (/planComposerMode\(|agentModeAfterPick\(/.test(text)) {
         callers.push(file.slice(ROOT.length + 1).split(sep).join('/'))
@@ -209,7 +209,7 @@ describe('1090 I-07b 覆盖可见：冲突计数 → 提示 → 列表刷新（A
 
   test('三语 syncConflict 词条同时说明「本机保留」与「对端另存副本」，且只改值不改键名', () => {
     for (const locale of LOCALES) {
-      const path = `apps/desktop/src/renderer/src/locales/${locale}/workspace.json`
+      const path = `packages/harness-ui/src/locales/${locale}/workspace.json`
       const json = JSON.parse(source(path)) as { toasts: Record<string, string> }
       expect(json.toasts, `${path} 缺少 toasts 段`).toBeTruthy()
       const text = json.toasts.syncConflict

@@ -31,8 +31,8 @@ import {
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const REGISTRY = join(ROOT, 'apps/desktop/src/renderer/src/workspace/authTiers.ts')
-const FACADE = join(ROOT, 'apps/desktop/src/renderer/src/workspace/authTier.ts')
+const REGISTRY = join(ROOT, 'packages/harness-ui/src/workspace/authTiers.ts')
+const FACADE = join(ROOT, 'packages/harness-ui/src/workspace/authTier.ts')
 const table = AUTH_TIER_TABLE as AuthTierDescriptor[]
 
 /** 篡改活数组用：记原值，逐条还原（不靠 `resetModules`，避免与 DOM 夹具抢模块实例） */
@@ -178,7 +178,7 @@ describe('1097 L1-2 门面 · 转发清单与注册表一一对应', () => {
       'services/auth-tier-prefs.ts',
     ]
     for (const face of faces) {
-      const code = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src', face), 'utf8')
+      const code = readFileSync(join(ROOT, 'packages/harness-ui/src', face), 'utf8')
       expect(code, `${face} 直连了注册表文件`).not.toContain("from '@/workspace/authTiers'")
     }
   })

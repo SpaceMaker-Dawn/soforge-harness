@@ -32,7 +32,7 @@ describe('1090 I-07b AC-30 ③：冲突提示的出口分配', () => {
     expect(notice.params).toEqual({ count: 3 })
     for (const locale of ['zh-CN', 'en-US', 'ko-KR']) {
       const json = JSON.parse(
-        readFileSync(new URL(`../../src/renderer/src/locales/${locale}/workspace.json`, import.meta.url), 'utf8'),
+        readFileSync(new URL(`../../../../packages/harness-ui/src/locales/${locale}/workspace.json`, import.meta.url), 'utf8'),
       ) as { toasts: Record<string, string> }
       expect(json.toasts.syncConflict, `${locale} 缺词条 ${notice.key}`).toContain('{count}')
     }

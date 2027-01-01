@@ -78,7 +78,7 @@ describe('1128 FE-02：保存结果三态与提示分派', () => {
   test('分派用到的三枚文案键在三语目录里都存在（宿主兜底是 zh-CN）', () => {
     const keys = ['toasts.outputBoundaryRejected', 'toasts.outputSaveFailed', 'toasts.outputExternalSaved']
     for (const locale of ['zh-CN', 'en-US', 'ko-KR']) {
-      const file = fileURLToPath(new URL(`../../src/renderer/src/locales/${locale}/workspace.json`, import.meta.url))
+      const file = fileURLToPath(new URL(`../../../../packages/harness-ui/src/locales/${locale}/workspace.json`, import.meta.url))
       const catalog = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
       for (const key of keys) {
         const [section, name] = key.split('.')

@@ -381,7 +381,7 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
 
   test('1127：内置首枚落在本页（7 枚全 dedicated），页头用「内置首枚」词条且不提「技能管理」', async () => {
     const zh = JSON.parse(
-      readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/locales/zh-CN/desktop.json'), 'utf8'),
+      readFileSync(join(ROOT, 'packages/harness-ui/src/locales/zh-CN/desktop.json'), 'utf8'),
     ) as { settings: { agentPresets: Record<string, string> } }
     const first = PRESETS[0]!
     render(<SettingsAgentPresetsPanel />)
@@ -469,7 +469,7 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     }
     for (const locale of LOCALES) {
       const json = JSON.parse(
-        readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/desktop.json`), 'utf8'),
+        readFileSync(join(ROOT, `packages/harness-ui/src/locales/${locale}/desktop.json`), 'utf8'),
       ) as {
         settings: {
           modes?: unknown
@@ -516,9 +516,9 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
   })
 
   test('1110 WP-CSS：卡片网格的类名在样式表里有规则（防「类名有、规则无」的死形制）', () => {
-    const css = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/styles/desktop.css'), 'utf8')
+    const css = readFileSync(join(ROOT, 'packages/harness-ui/src/styles/desktop.css'), 'utf8')
     const panel = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/settings/SettingsAgentPresetsPanel.tsx'),
       'utf8',
     )
     for (const cls of [
@@ -540,8 +540,8 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
   })
 
   test('1110 标题栏段名：设置段 id 都能解析到 settings.nav 词条（不露原始 key）', () => {
-    const screen = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/SettingsScreen.tsx'), 'utf8')
-    const app = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/App.tsx'), 'utf8')
+    const screen = readFileSync(join(ROOT, 'packages/harness-ui/src/components/SettingsScreen.tsx'), 'utf8')
+    const app = readFileSync(join(ROOT, 'packages/harness-ui/src/App.tsx'), 'utf8')
     const sections = [...new Set([...screen.matchAll(/visibility\('([^']+)'\)/g)].map((m) => m[1]))]
     expect(sections.length, '未从 SettingsScreen 取到段 id').toBeGreaterThan(10)
     const aliasBlock = app.match(/SETTINGS_NAV_KEY_BY_SECTION[^=]*=\s*\{([\s\S]*?)\}/)
@@ -550,7 +550,7 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
     )
     for (const locale of LOCALES) {
       const json = JSON.parse(
-        readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/desktop.json`), 'utf8'),
+        readFileSync(join(ROOT, `packages/harness-ui/src/locales/${locale}/desktop.json`), 'utf8'),
       ) as { settings: { nav: Record<string, unknown> } }
       for (const section of sections) {
         if (section === 'plugins') continue
@@ -569,13 +569,13 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
    * 本文件内出现退场词面只在被读文件里判缺席，故不会自污染。
    */
   test('1127：carrier 字段保留、专项页按 dedicated 取集、技能页改挂目录技能包，零手写清单', () => {
-    const shared = readFileSync(join(ROOT, 'apps/desktop/src/shared/agents.ts'), 'utf8')
+    const shared = readFileSync(join(ROOT, 'packages/harness-ui/shared/agents.ts'), 'utf8')
     const presetsPanel = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/settings/SettingsAgentPresetsPanel.tsx'),
       'utf8',
     )
     const skillsPanel = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsSubagentsPanel.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/settings/SettingsSubagentsPanel.tsx'),
       'utf8',
     )
     expect(shared).toContain('export function dedicatedCarrierEntries')
@@ -602,7 +602,7 @@ describe('1105 Agent 预设设置页（WP-PANEL）', () => {
  */
 const ZH = (() => {
   const json = JSON.parse(
-    readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/locales/zh-CN/desktop.json'), 'utf8'),
+    readFileSync(join(ROOT, 'packages/harness-ui/src/locales/zh-CN/desktop.json'), 'utf8'),
   ) as { settings: { agentPresets: Record<string, string> } }
   return json.settings
 })()

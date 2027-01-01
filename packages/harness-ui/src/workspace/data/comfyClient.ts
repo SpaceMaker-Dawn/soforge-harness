@@ -1,4 +1,5 @@
 import { comfyEndpointValue } from './config'
+import { mediaSchemeUrl } from './media'
 
 export interface ComfyImageRef {
   filename: string
@@ -14,5 +15,5 @@ export function comfyViewUrl(image: ComfyImageRef): string {
     type: image.type ?? 'output',
     endpoint: comfyEndpointValue(),
   })
-  return `sf-media://comfy/view?${params.toString()}`
+  return mediaSchemeUrl('comfy', params)
 }

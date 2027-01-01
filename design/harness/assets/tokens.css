@@ -1,0 +1,542 @@
+/* ============================================================================
+ * SoForge Harness · 桌面端设计令牌（design/harness 设计稿专用）
+ * ----------------------------------------------------------------------------
+ * 用法：
+ *   <link rel="stylesheet" href="assets/tokens.css">          // 设计稿（本文件）
+ *   应用侧：令牌值搬进 apps/desktop/src/renderer/src/styles/theme.css，
+ *           选择器口径与本节保持一致（:root / html[data-theme] / html[data-theme-style]）。
+ *
+ * 三条硬规则（本文件是它们的唯一执行点）：
+ *   1. 组件样式里不得出现裸色值、裸圆角、裸阴影、裸字号——只允许用 var(--sf-*)。
+ *   2. 主题只有三套：ironcore（默认，暗）/ nexus（暗）/ daylight（亮）。
+ *      新增配色前先问：能否用「层级 + 描边 + 字重」解决。
+ *   3. 焦点环必须可见：任何 :focus-visible 都用 var(--sf-focus-ring)，
+ *      不得 outline: none 擦掉它（允许 outline-color: transparent 但必须补 box-shadow 环）。
+ *
+ * 命名分层：
+ *   --sf-color-*  语义色（组件只用语义，不用 --sf-palette-* 这类原始色阶）
+ *   --sf-palette-*  仅在本文件内部被语义色引用，组件层禁止直接消费
+ *   --sf-shadow-* / --sf-glow   阴影与光晕（光晕额度见 DESIGN-TOKENS.md §5）
+ *   --sf-space-* / --sf-radius-* / --sf-fs-* / --sf-dur-* …
+ *   --so-*  公共包 soforge-design 的令牌（末尾对齐块，保证公共组件与新壳不出现两种底色）
+ *
+ * 相对路径说明：CSS 里 url() 相对「本 CSS 文件」解析，不是相对引用它的 HTML。
+ * 本文件位于 design/harness/assets/，所以回到仓库根是 ../../../，
+ * 而不是 index.html 里的 ../../。若 Phase 3 把字体声明内联进 index.html，改回 ../../。
+ * ========================================================================== */
+
+/* ---------- 字体：只随包分发 HarmonyOS Sans SC 三档 ----------
+ * 现有 theme.css 的 --font-display 写 'Orbitron'/'Rajdhani'、--font-mono 写 'Share Tech Mono'，
+ * 这三个字体都没有随桌面包分发（assets/fonts 只有下面 3 个 woff2），实际落到系统意外字体，
+ * 是「不同机器字宽不一致、排版抖动」的根因之一。设计稿一律不再引用未分发字体。 */
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../../../apps/desktop/src/renderer/src/assets/fonts/HarmonyOS_Sans_SC_Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../../../apps/desktop/src/renderer/src/assets/fonts/HarmonyOS_Sans_SC_Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../../../apps/desktop/src/renderer/src/assets/fonts/HarmonyOS_Sans_SC_Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ============================================================================
+ * 1. 与主题无关的令牌（结构、字阶、间距、动效、控件高度）
+ * ========================================================================== */
+:root {
+  /* ---- 字体族 ---- */
+  --sf-font-body: 'HarmonyOS Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  /* display 不再用 Orbitron/Rajdhani：用同族 500/700 + 字距代替，跨机器稳定 */
+  --sf-font-display: 'HarmonyOS Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --sf-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  /* ---- 字号：整数字阶，最小 11px（禁止 7.5/8/9px 的 mono eyebrow）---- */
+  --sf-font-scale: 1; /* 界面字号档位：0.9 小 / 1 中 / 1.1 大（对应现有 90/100/110%） */
+  --sf-fs-11: calc(11px * var(--sf-font-scale)); /* 极小：mono eyebrow、key、时间戳 */
+  --sf-fs-12: calc(12px * var(--sf-font-scale)); /* 辅助：说明、chip、状态词 */
+  --sf-fs-13: calc(13px * var(--sf-font-scale)); /* 控件标签、列表项、表格 */
+  --sf-fs-14: calc(14px * var(--sf-font-scale)); /* 正文默认（消息、输入区） */
+  --sf-fs-16: calc(16px * var(--sf-font-scale)); /* 区块标题、弹窗标题 */
+  --sf-fs-20: calc(20px * var(--sf-font-scale)); /* 页面标题（设置页、弹窗大标题） */
+  --sf-fs-28: calc(28px * var(--sf-font-scale)); /* 空态英雄标题，仅一处 */
+
+  /* ---- 行高（配套上面的字号，写成倍数字面量以便随 font-scale 跟随）---- */
+  --sf-lh-11: 1.45; /* 11 → 16 */
+  --sf-lh-12: 1.45; /* 12 → 17.4 */
+  --sf-lh-13: 1.55; /* 13 → 20 */
+  --sf-lh-14: 1.6;  /* 14 → 22.4 */
+  --sf-lh-16: 1.5;  /* 16 → 24 */
+  --sf-lh-20: 1.4;  /* 20 → 28 */
+  --sf-lh-28: 1.3;  /* 28 → 36.4 */
+
+  /* ---- 字重：只用三档，700 仅用于 20/28 与数字强调 ---- */
+  --sf-fw-regular: 400;
+  --sf-fw-medium: 500;
+  --sf-fw-bold: 700;
+
+  /* ---- 字距：中文一律 0；mono eyebrow 用 0.08em（现有 0.18em 是把字挤散的噪点）---- */
+  --sf-tracking-cjk: 0;
+  --sf-tracking-label: 0.08em;
+  --sf-tracking-tight: -0.01em;
+
+  /* ---- 间距阶梯（4 的倍数；0.5/1.5 是行内微调档）---- */
+  --sf-space-0-5: 2px;
+  --sf-space-1: 4px;
+  --sf-space-1-5: 6px;
+  --sf-space-2: 8px;
+  --sf-space-3: 12px;
+  --sf-space-4: 16px;
+  --sf-space-5: 20px;
+  --sf-space-6: 24px;
+  --sf-space-8: 32px;
+  --sf-space-10: 40px;
+  --sf-space-12: 48px;
+
+  /* ---- 控件高度 ---- */
+  --sf-control-h-sm: 28px; /* chip、小图标按钮 */
+  --sf-control-h-md: 32px; /* 输入框、select、行内按钮 */
+  --sf-control-h-lg: 36px; /* 主按钮、搜索框、菜单行 */
+  --sf-touch-min: 28px;    /* 桌面端最小命中区（不再随处用 22px 高 chip 当按钮） */
+  --sf-icon-16: 16px;
+  --sf-icon-20: 20px;
+
+  /* ---- 描边宽度 ---- */
+  --sf-border-w: 1px;        /* 桌面端统一 1px（现有 ironcore 的 2px 描边在 1024 宽下压死内容） */
+  --sf-border-w-strong: 2px; /* 仅用于「当前选中项」左指示条与「运行中」卡左缘 */
+  --sf-ring-w: 2px;
+  --sf-ring-offset: 2px;
+
+  /* ---- 动效 ---- */
+  --sf-dur-instant: 90ms;
+  --sf-dur-fast: 140ms;
+  --sf-dur-base: 200ms;
+  --sf-dur-slow: 320ms;
+  --sf-ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
+  --sf-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --sf-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --sf-motion-scale: 1; /* prefers-reduced-motion 时置 0 */
+  --sf-dur-1: calc(var(--sf-dur-instant) * var(--sf-motion-scale));
+  --sf-dur-2: calc(var(--sf-dur-fast) * var(--sf-motion-scale));
+  --sf-dur-3: calc(var(--sf-dur-base) * var(--sf-motion-scale));
+
+  /* ---- 层级 ---- */
+  --sf-z-base: 0;
+  --sf-z-sticky: 20;
+  --sf-z-rail: 30;
+  --sf-z-dropdown: 60;
+  --sf-z-modal: 80;
+  --sf-z-message: 100;
+  --sf-z-lightbox: 120;
+
+  /* ---- 布局栅格（详见 DESIGN-TOKENS.md §6）---- */
+  --sf-windowbar-h: 36px;         /* 现 38px */
+  --sf-titlebar-control-w: 44px;
+  --sf-rail-w: 268px;             /* 现默认 292px；窄窗口 232px */
+  --sf-rail-w-min: 232px;
+  --sf-rail-w-max: 400px;         /* 现 460px：再宽只是空底 */
+  --sf-rail-pad-x: 10px;
+  --sf-rail-item-h: 32px;
+  --sf-stage-head-h: 44px;        /* 单行上下文条：取代 crumb(7.5px)+h1(13px) 的双层 40px */
+  --sf-stage-max: 860px;          /* 现 1000px，中文正文一行过长 */
+  --sf-stage-pad-x: 32px;
+  --sf-thread-gap: 24px;          /* 消息/卡片之间的垂直节奏 */
+  --sf-composer-max: 860px;       /* 与舞台等宽，视觉上一条中轴 */
+  --sf-composer-min-h: 66px;      /* 文本域 3 行 */
+  --sf-composer-max-h: 240px;     /* 超过则文本域内部滚动 */
+  --sf-settings-rail-w: 232px;    /* 现 248px / 窄屏 224px，取中一档 */
+  --sf-settings-content-max: 720px;
+  --sf-settings-pad-x: 28px;
+  --sf-settings-card-pad: 16px 20px;
+}
+
+/* ============================================================================
+ * 2. 主题：ironcore（默认 · 暗）—— 延续「工业锻造 / 琥珀金」，去掉装饰噪点
+ * ========================================================================== */
+:root,
+html[data-theme='ironcore'],
+html[data-theme-style='ironcore'],
+[data-sf-theme='ironcore'] {
+  color-scheme: dark;
+
+  /* 原始色阶（只供下面语义色引用） */
+  --sf-palette-ink: #171614;
+  --sf-palette-ink-2: #1f1e1c;
+  --sf-palette-ink-3: #262422;
+  --sf-palette-ink-4: #2d2a27;
+  --sf-palette-amber: #f0a030;
+  --sf-palette-amber-hi: #f5be6a;
+  --sf-palette-amber-lo: #c07820;
+  --sf-palette-steel: #4ecdc4;
+
+  /* 底 / 面 / 浮层（四级明度台阶，差值 ≥ 6 个亮度点才看得出层级） */
+  --sf-color-bg: var(--sf-palette-ink);
+  --sf-color-surface: var(--sf-palette-ink-2);
+  --sf-color-elevated: var(--sf-palette-ink-3);
+  --sf-color-overlay: var(--sf-palette-ink-4);
+  --sf-color-input: #1b1a18;
+  --sf-color-scrim: rgb(8 8 7 / 66%);
+
+  /* 描边 */
+  --sf-color-border: #444040;
+  --sf-color-border-soft: rgb(236 232 222 / 10%);
+  --sf-color-border-strong: #5a544c;
+  --sf-color-border-accent: rgb(240 160 48 / 55%);
+
+  /* 文本（对比度实测：见 DESIGN-TOKENS.md §3 表格） */
+  --sf-color-text: #ece8de;           /* 14.8:1 on bg */
+  --sf-color-text-secondary: #b8b0a1; /* 8.4:1 */
+  --sf-color-text-tertiary: #948c7e;  /* 5.4:1，仅 ≥12px 的元信息 */
+  --sf-color-text-disabled: #6b6459;  /* 3.0:1，禁用态专用，禁止用于正文 */
+  --sf-color-text-placeholder: #948c7e;
+
+  /* 强调（琥珀金：品牌色保留，饱和度不再叠加发光） */
+  --sf-color-accent: var(--sf-palette-amber);
+  --sf-color-accent-hover: var(--sf-palette-amber-hi);
+  --sf-color-accent-press: var(--sf-palette-amber-lo);
+  --sf-color-accent-soft: rgb(240 160 48 / 12%);
+  --sf-color-accent-soft-strong: rgb(240 160 48 / 22%);
+  --sf-color-on-accent: #191204;
+  --sf-color-secondary: var(--sf-palette-steel);
+  --sf-color-on-secondary: #101a19;
+
+  /* 功能色（同一明度带：都 ≥ 6:1，避免「危险色比正文还暗」） */
+  --sf-color-success: #7cc47f;
+  --sf-color-success-soft: rgb(124 196 127 / 14%);
+  --sf-color-warning: #e5a33c;
+  --sf-color-warning-soft: rgb(229 163 60 / 14%);
+  --sf-color-danger: #f2706a;
+  --sf-color-danger-soft: rgb(242 112 106 / 14%);
+  --sf-color-on-danger: #1b0908;
+  --sf-color-info: var(--sf-palette-amber);
+
+  /* 交互覆盖层（hover/active 一律用叠加，不新造颜色） */
+  --sf-color-hover: rgb(236 232 222 / 6%);
+  --sf-color-active: rgb(236 232 222 / 10%);
+  --sf-color-selected: rgb(240 160 48 / 12%);
+
+  /* 焦点 */
+  --sf-color-focus: #f0a030;
+  --sf-color-focus-ring-base: var(--sf-color-bg);
+  --sf-focus-ring: 0 0 0 var(--sf-ring-offset) var(--sf-color-focus-ring-base),
+    0 0 0 calc(var(--sf-ring-offset) + var(--sf-ring-w)) var(--sf-color-focus);
+  /* 强调色填充控件上的焦点环：内侧环换成深色，避免同色相融 */
+  --sf-focus-ring-inset: inset 0 0 0 var(--sf-ring-w) var(--sf-color-on-accent);
+
+  /* 圆角 */
+  --sf-radius-xs: 3px;
+  --sf-radius-sm: 5px;
+  --sf-radius-md: 8px;
+  --sf-radius-lg: 12px;
+  --sf-radius-pill: 999px;
+  --sf-radius-control: var(--sf-radius-sm);
+  --sf-radius-card: var(--sf-radius-md);
+  --sf-radius-panel: var(--sf-radius-lg);
+  --sf-radius-dialog: var(--sf-radius-lg);
+
+  /* 阴影：暗色靠「描边 + 明度台阶」，阴影只给浮层 */
+  --sf-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --sf-shadow-md: 0 4px 14px rgb(0 0 0 / 42%);
+  --sf-shadow-lg: 0 16px 40px rgb(0 0 0 / 52%);
+  --sf-shadow-popover: 0 12px 32px rgb(0 0 0 / 48%);
+
+  /* 光晕：全屏同时存在的发光元素 ≤ 2（焦点环 + 运行中态）。hover 一律不发光 */
+  --sf-glow-running: 0 0 0 1px var(--sf-color-border-accent), 0 0 12px rgb(240 160 48 / 18%);
+  --sf-glow-none: none;
+
+  /* 与公共包对齐（可选）：避免 so-* 组件与新壳出现两种底色与两种描边粗细 */
+  --so-color-primary: #f0a030;
+  --so-color-primary-light: #f5be6a;
+  --so-color-primary-hover: #c07820;
+  --so-color-primary-active: #a66316;
+  --so-color-on-primary: #191204;
+  --so-color-bg-page: #171614;
+  --so-color-bg-surface: #1f1e1c;
+  --so-color-bg-elevated: #262422;
+  --so-color-bg-popover: #2d2a27;
+  --so-color-bg-input: #1b1a18;
+  --so-color-text: #ece8de;
+  --so-color-text-secondary: #b8b0a1;
+  --so-color-text-tertiary: #948c7e;
+  --so-color-border: #444040;
+  --so-color-focus: #f0a030;
+  --so-color-danger: #f2706a;
+  --so-color-success: #7cc47f;
+  --so-color-warning: #e5a33c;
+  --so-border-width-control: 1px;
+  --so-border-width-card: 1px;
+  --so-radius-control: 5px;
+  --so-radius-card: 8px;
+  --so-radius-dialog: 12px;
+  --so-shadow-card: none;
+  --so-shadow-card-hover: 0 1px 2px rgb(0 0 0 / 40%);
+  --so-shadow-button: 0 1px 2px rgb(0 0 0 / 40%);
+  --so-shadow-button-hover: 0 2px 6px rgb(0 0 0 / 45%);
+  --so-focus-ring: var(--sf-focus-ring);
+  --so-font-body: var(--sf-font-body);
+  --so-font-display: var(--sf-font-display);
+  --so-control-height: 32px;
+  --so-control-height-small: 28px;
+  --so-control-height-large: 36px;
+}
+
+/* ============================================================================
+ * 3. 主题：nexus（暗 · 冷青 / 保留赛博气质，但只留「色相」不留装饰）
+ * ========================================================================== */
+html[data-theme='nexus'],
+html[data-theme-style='nexus'],
+[data-sf-theme='nexus'] {
+  color-scheme: dark;
+
+  --sf-palette-ink: #0d0d18;
+  --sf-palette-ink-2: #141422;
+  --sf-palette-ink-3: #1a1a2c;
+  --sf-palette-ink-4: #20203a;
+
+  --sf-color-bg: var(--sf-palette-ink);
+  --sf-color-surface: var(--sf-palette-ink-2);
+  --sf-color-elevated: var(--sf-palette-ink-3);
+  --sf-color-overlay: var(--sf-palette-ink-4);
+  --sf-color-input: #141426;
+  --sf-color-scrim: rgb(4 4 12 / 68%);
+
+  --sf-color-border: #2f2f60;
+  --sf-color-border-soft: rgb(190 190 255 / 12%);
+  --sf-color-border-strong: #414178;
+  --sf-color-border-accent: rgb(0 240 255 / 55%);
+
+  --sf-color-text: #e8e8ff;           /* 16.0:1 */
+  --sf-color-text-secondary: #a9aada; /* 8.7:1 */
+  --sf-color-text-tertiary: #8f8fc6;  /* 6.4:1 */
+  --sf-color-text-disabled: #66669a;
+  --sf-color-text-placeholder: #8f8fc6;
+
+  --sf-color-accent: #00f0ff;
+  --sf-color-accent-hover: #66f7ff;
+  --sf-color-accent-press: #00b8c5;
+  --sf-color-accent-soft: rgb(0 240 255 / 12%);
+  --sf-color-accent-soft-strong: rgb(0 240 255 / 22%);
+  --sf-color-on-accent: #05181a;
+  --sf-color-secondary: #ff4fa3;
+  --sf-color-on-secondary: #1a0410;
+
+  --sf-color-success: #3ddc84;
+  --sf-color-success-soft: rgb(61 220 132 / 14%);
+  --sf-color-warning: #f5b942;
+  --sf-color-warning-soft: rgb(245 185 66 / 14%);
+  --sf-color-danger: #ff7a7a;
+  --sf-color-danger-soft: rgb(255 122 122 / 14%);
+  --sf-color-on-danger: #1b0708;
+  --sf-color-info: #00f0ff;
+
+  --sf-color-hover: rgb(200 200 255 / 7%);
+  --sf-color-active: rgb(200 200 255 / 12%);
+  --sf-color-selected: rgb(0 240 255 / 12%);
+
+  --sf-color-focus: #00f0ff;
+  --sf-color-focus-ring-base: var(--sf-color-bg);
+  --sf-focus-ring: 0 0 0 var(--sf-ring-offset) var(--sf-color-focus-ring-base),
+    0 0 0 calc(var(--sf-ring-offset) + var(--sf-ring-w)) var(--sf-color-focus);
+  --sf-focus-ring-inset: inset 0 0 0 var(--sf-ring-w) var(--sf-color-on-accent);
+
+  --sf-radius-xs: 3px;
+  --sf-radius-sm: 6px;
+  --sf-radius-md: 8px;
+  --sf-radius-lg: 12px;
+  --sf-radius-control: var(--sf-radius-sm);
+  --sf-radius-card: var(--sf-radius-md);
+  --sf-radius-panel: var(--sf-radius-lg);
+  --sf-radius-dialog: var(--sf-radius-lg);
+
+  --sf-shadow-sm: 0 1px 2px rgb(0 0 0 / 45%);
+  --sf-shadow-md: 0 4px 14px rgb(0 0 10 / 48%);
+  --sf-shadow-lg: 0 16px 40px rgb(0 0 10 / 58%);
+  --sf-shadow-popover: 0 12px 32px rgb(0 0 10 / 52%);
+  --sf-glow-running: 0 0 0 1px var(--sf-color-border-accent), 0 0 12px rgb(0 240 255 / 16%);
+  --sf-glow-none: none;
+
+  --so-color-primary: #00f0ff;
+  --so-color-primary-light: #66f7ff;
+  --so-color-primary-hover: #00b8c5;
+  --so-color-primary-active: #00929d;
+  --so-color-on-primary: #05181a;
+  --so-color-bg-page: #0d0d18;
+  --so-color-bg-surface: #141422;
+  --so-color-bg-elevated: #1a1a2c;
+  --so-color-bg-popover: #20203a;
+  --so-color-bg-input: #141426;
+  --so-color-text: #e8e8ff;
+  --so-color-text-secondary: #a9aada;
+  --so-color-text-tertiary: #8f8fc6;
+  --so-color-border: #2f2f60;
+  --so-color-focus: #00f0ff;
+  --so-color-danger: #ff7a7a;
+  --so-color-success: #3ddc84;
+  --so-color-warning: #f5b942;
+  --so-border-width-control: 1px;
+  --so-border-width-card: 1px;
+  --so-radius-control: 6px;
+  --so-radius-card: 8px;
+  --so-radius-dialog: 12px;
+  --so-shadow-card: none;
+  --so-shadow-card-hover: 0 1px 2px rgb(0 0 0 / 45%);
+  --so-shadow-button: 0 1px 2px rgb(0 0 0 / 45%);
+  --so-shadow-button-hover: 0 2px 6px rgb(0 0 0 / 50%);
+  --so-focus-ring: var(--sf-focus-ring);
+  --so-font-body: var(--sf-font-body);
+  --so-font-display: var(--sf-font-display);
+  --so-control-height: 32px;
+  --so-control-height-small: 28px;
+  --so-control-height-large: 36px;
+}
+
+/* ============================================================================
+ * 4. 主题：daylight（亮 · 晨光冷白，强调色沿用公共包的深青，保证 ≥ 6:1）
+ * ========================================================================== */
+html[data-theme='daylight'],
+html[data-theme-style='daylight'],
+[data-sf-theme='daylight'] {
+  color-scheme: light;
+
+  --sf-palette-ink: #f2f5f9;
+  --sf-palette-ink-2: #ffffff;
+  --sf-palette-ink-3: #fdfefe;
+  --sf-palette-ink-4: #ffffff;
+
+  --sf-color-bg: var(--sf-palette-ink);
+  --sf-color-surface: var(--sf-palette-ink-2);
+  --sf-color-elevated: var(--sf-palette-ink-3);
+  --sf-color-overlay: var(--sf-palette-ink-4);
+  --sf-color-input: #ffffff;
+  --sf-color-scrim: rgb(23 32 43 / 40%);
+
+  --sf-color-border: #bfcbd9;
+  --sf-color-border-soft: rgb(23 32 43 / 10%);
+  --sf-color-border-strong: #a3b2c3;
+  --sf-color-border-accent: rgb(21 94 117 / 45%);
+
+  --sf-color-text: #17202b;           /* 15.0:1 */
+  --sf-color-text-secondary: #4d5d71; /* 6.2:1 */
+  --sf-color-text-tertiary: #5f6e82;  /* 4.8:1 */
+  --sf-color-text-disabled: #93a0b0;
+  --sf-color-text-placeholder: #5f6e82;
+
+  --sf-color-accent: #155e75;
+  --sf-color-accent-hover: #114e62;
+  --sf-color-accent-press: #0e4153;
+  --sf-color-accent-soft: rgb(21 94 117 / 10%);
+  --sf-color-accent-soft-strong: rgb(21 94 117 / 18%);
+  --sf-color-on-accent: #ffffff;
+  --sf-color-secondary: #c2186a;
+  --sf-color-on-secondary: #ffffff;
+
+  --sf-color-success: #166534;
+  --sf-color-success-soft: rgb(22 101 52 / 10%);
+  --sf-color-warning: #92400e;
+  --sf-color-warning-soft: rgb(146 64 14 / 10%);
+  --sf-color-danger: #b3261e;
+  --sf-color-danger-soft: rgb(179 38 30 / 10%);
+  --sf-color-on-danger: #ffffff;
+  --sf-color-info: #155e75;
+
+  --sf-color-hover: rgb(23 32 43 / 5%);
+  --sf-color-active: rgb(23 32 43 / 9%);
+  --sf-color-selected: rgb(21 94 117 / 10%);
+
+  --sf-color-focus: #155e75;
+  --sf-color-focus-ring-base: var(--sf-color-surface);
+  --sf-focus-ring: 0 0 0 var(--sf-ring-offset) var(--sf-color-focus-ring-base),
+    0 0 0 calc(var(--sf-ring-offset) + var(--sf-ring-w)) var(--sf-color-focus);
+  --sf-focus-ring-inset: inset 0 0 0 var(--sf-ring-w) var(--sf-color-on-accent);
+
+  --sf-radius-xs: 4px;
+  --sf-radius-sm: 6px;
+  --sf-radius-md: 8px;
+  --sf-radius-lg: 12px;
+  --sf-radius-control: var(--sf-radius-sm);
+  --sf-radius-card: var(--sf-radius-md);
+  --sf-radius-panel: var(--sf-radius-lg);
+  --sf-radius-dialog: var(--sf-radius-lg);
+
+  --sf-shadow-sm: 0 1px 2px rgb(15 23 42 / 6%);
+  --sf-shadow-md: 0 4px 14px rgb(15 23 42 / 8%);
+  --sf-shadow-lg: 0 16px 40px rgb(15 23 42 / 12%);
+  --sf-shadow-popover: 0 12px 30px rgb(15 23 42 / 12%);
+  --sf-glow-running: 0 0 0 1px var(--sf-color-border-accent);
+  --sf-glow-none: none;
+
+  --so-color-primary: #155e75;
+  --so-color-primary-light: #22a6c3;
+  --so-color-primary-hover: #114e62;
+  --so-color-primary-active: #0e4153;
+  --so-color-on-primary: #ffffff;
+  --so-color-bg-page: #f2f5f9;
+  --so-color-bg-surface: #ffffff;
+  --so-color-bg-elevated: #fdfefe;
+  --so-color-bg-popover: #ffffff;
+  --so-color-bg-input: #ffffff;
+  --so-color-text: #17202b;
+  --so-color-text-secondary: #4d5d71;
+  --so-color-text-tertiary: #5f6e82;
+  --so-color-border: #bfcbd9;
+  --so-color-focus: #155e75;
+  --so-color-danger: #b3261e;
+  --so-color-success: #166534;
+  --so-color-warning: #92400e;
+  --so-border-width-control: 1px;
+  --so-border-width-card: 1px;
+  --so-radius-control: 6px;
+  --so-radius-card: 8px;
+  --so-radius-dialog: 12px;
+  --so-shadow-card: 0 1px 2px rgb(15 23 42 / 6%);
+  --so-shadow-card-hover: 0 4px 14px rgb(15 23 42 / 8%);
+  --so-shadow-button: 0 1px 2px rgb(15 23 42 / 8%);
+  --so-shadow-button-hover: 0 4px 14px rgb(15 23 42 / 12%);
+  --so-focus-ring: var(--sf-focus-ring);
+  --so-font-body: var(--sf-font-body);
+  --so-font-display: var(--sf-font-display);
+  --so-control-height: 32px;
+  --so-control-height-small: 28px;
+  --so-control-height-large: 36px;
+}
+
+/* ============================================================================
+ * 5. 验证视口断点（1320×860 与 1024×700 是验收档，两档都必须不溢出）
+ * ========================================================================== */
+@media (max-width: 1180px) {
+  :root {
+    --sf-rail-w: 232px;    /* 窄档固定到下限，把它们让给舞台 */
+    --sf-stage-pad-x: 20px;
+    --sf-settings-content-max: 680px;
+  }
+}
+
+@media (max-height: 760px) {
+  :root {
+    --sf-thread-gap: 16px; /* 矮窗压缩消息间距，而不是压字号 */
+    --sf-composer-min-h: 60px;
+  }
+}
+
+/* ============================================================================
+ * 6. 降低动效偏好：时长归零，但不隐藏任何状态（状态必须仍然可辨）
+ * ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sf-motion-scale: 0;
+    --sf-dur-instant: 1ms;
+    --sf-dur-fast: 1ms;
+    --sf-dur-base: 1ms;
+    --sf-dur-slow: 1ms;
+  }
+}

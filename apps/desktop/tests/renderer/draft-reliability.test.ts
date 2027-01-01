@@ -24,7 +24,7 @@ import { PromptDraftStore } from '@/workspace/promptDraft'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const VIEW = readFileSync(
-  join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'),
+  join(ROOT, 'packages/harness-ui/src/components/WorkspaceView.tsx'),
   'utf8',
 )
 

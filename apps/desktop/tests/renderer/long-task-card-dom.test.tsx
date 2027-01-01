@@ -285,7 +285,7 @@ describe('WorkspaceAgentCard 内联长任务反馈', () => {
 })
 
 describe('长任务词条三语契约', () => {
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src/locales')
+  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/harness-ui/src/locales')
   const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 
   function flatten(value: unknown, prefix = ''): string[] {

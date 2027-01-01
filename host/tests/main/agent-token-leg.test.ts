@@ -28,7 +28,8 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { broadcastAgentToken, createAgentGateway } from '@host/main/harness-agent-host'
+import { createAgentGateway } from '@host/main/harness-agent-host'
+import { broadcastAgentToken } from '@host/main/bindings/agent-broadcast'
 import { AgentError } from '@soforge/harness-agent'
 import { IPC } from '@desktop/shared/ipc'
 
@@ -170,7 +171,7 @@ describe('1114 I-07：增量广播是纯呈现腿', () => {
   })
 
   it('通道名三点一致：协议声明 → 宿主发送 → 预加载订阅（漏一处渲染层就永远收不到增量）', () => {
-    // IPC 表的唯一定义源在 harness-protocol，`apps/desktop/src/shared/ipc.ts` 只是整表 re-export，
+    // IPC 表的唯一定义源在 harness-protocol，`packages/harness-ui/shared/ipc.ts` 只是整表 re-export，
     // 去桌面兼容文件里找键字面会得到一枚恒假断言。
     const protocolSource = readFileSync(
       new URL('../../../packages/harness-protocol/src/desktop-ipc.ts', import.meta.url),

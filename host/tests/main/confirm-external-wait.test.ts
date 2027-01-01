@@ -39,6 +39,8 @@ const roots: string[] = []
 async function load() {
   vi.resetModules()
   const prefs = await import('@host/main/confirm-prefs')
+  // 1141：偏好文件路径改为显式注入（confirm-prefs 不再 import electron app）
+  prefs.configureConfirmPrefsFile(join(fake.state.dir, 'confirm-prefs.json'))
   const native = await import('@host/main/bindings/confirm-native')
   const toolIpc = await import('@host/main/bindings/ipc/tool-ipc')
   return {

@@ -1,7 +1,7 @@
 import type { PromptOrganizeInput } from '@soforge/harness-protocol'
 import { IPC } from '@soforge/harness-protocol'
 import { organizePrompt } from '../../prompt-organize'
-import type { IpcHandle, IpcServices } from './transport'
+import type { IpcHandle, IpcServices } from './contract'
 
 export function registerPromptIpc(handle: IpcHandle, services: IpcServices): void {
   handle(IPC.llmPromptOrganize, (event, input) =>

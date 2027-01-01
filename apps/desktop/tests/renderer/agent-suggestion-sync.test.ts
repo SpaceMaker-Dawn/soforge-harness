@@ -22,9 +22,9 @@ import { PromptDraftStore } from '@/workspace/promptDraft'
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const CARD = 'apps/desktop/src/renderer/src/workspace/agentCard.ts'
-const VIEW = 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'
-const DRAFT = 'apps/desktop/src/renderer/src/workspace/promptDraft.ts'
+const CARD = 'packages/harness-ui/src/workspace/agentCard.ts'
+const VIEW = 'packages/harness-ui/src/components/WorkspaceView.tsx'
+const DRAFT = 'packages/harness-ui/src/workspace/promptDraft.ts'
 
 function readSource(rel: string): string {
   const text = readFileSync(join(ROOT, rel), 'utf8')
@@ -151,7 +151,7 @@ describe('1131 E：卡片／草稿侧死面形状', () => {
 
 describe('1131 E：幸存链未被误伤（生图契约靠这条链，删错即违约）', () => {
   test('composer→AI 整理→建议卡回填的两侧接点都在', () => {
-    expect(readSource('apps/desktop/src/renderer/src/services/desktop.ts')).toContain(
+    expect(readSource('packages/harness-ui/src/services/desktop.ts')).toContain(
       'export async function organizePromptDraft',
     )
     const src = readSource(VIEW)
@@ -160,11 +160,11 @@ describe('1131 E：幸存链未被误伤（生图契约靠这条链，删错即�
   })
 
   test('草稿卡整理中态的界面与三语词条齐备', () => {
-    const card = readSource('apps/desktop/src/renderer/src/components/workspace/WorkspacePromptDraftCard.tsx')
+    const card = readSource('packages/harness-ui/src/components/workspace/WorkspacePromptDraftCard.tsx')
     expect(card).toContain("t('workspace.draft.organizing')")
     expect(card).toContain("t('workspace.draft.organizingHint')")
     for (const locale of ['zh-CN', 'en-US', 'ko-KR']) {
-      const src = readSource(`apps/desktop/src/renderer/src/locales/${locale}/workspace.json`)
+      const src = readSource(`packages/harness-ui/src/locales/${locale}/workspace.json`)
       for (const key of ['"organizing"', '"organizingHint"', '"organizingBlocked"']) {
         expect(src, `${locale} 缺整理中词条 ${key}`).toContain(key)
       }

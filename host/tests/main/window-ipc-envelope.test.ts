@@ -110,7 +110,7 @@ describe('无可用窗口时三枚控件正面失败（R-07／D-07）', () => {
 
   test('未新增错误码枚举：该码不在渲染层 KNOWN_CODES 内，按既有回落得到 bridge-failed', () => {
     const bridge = readFileSync(
-      resolve(here, '../../../apps/desktop/src/renderer/src/runtime/adapters/electron/bridge.ts'),
+      resolve(here, '../../../packages/harness-ui/src/runtime/adapters/electron/bridge.ts'),
       'utf8',
     )
     const block = bridge.slice(bridge.indexOf('const KNOWN_CODES'))

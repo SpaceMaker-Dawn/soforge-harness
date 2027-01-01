@@ -44,7 +44,7 @@ vi.mock('@/i18n', () => ({
 
 const here = dirname(fileURLToPath(import.meta.url))
 const appLayoutSource = readFileSync(
-  resolve(here, '../../src/renderer/src/layouts/AppLayout.tsx'),
+  resolve(here, '../../../../packages/harness-ui/src/layouts/AppLayout.tsx'),
   'utf8',
 )
 

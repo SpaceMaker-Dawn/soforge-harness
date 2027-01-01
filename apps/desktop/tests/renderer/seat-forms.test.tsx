@@ -26,7 +26,7 @@ vi.mock('@/services/agents', async (importOriginal) => {
 })
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const VIEW = join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
+const VIEW = join(ROOT, 'packages/harness-ui/src/components/WorkspaceView.tsx')
 
 const contextUsage = { percent: 0, usedTokens: 0, windowTokens: 0, model: null, estimated: false }
 const environment: ComposerEnvironment = { name: null, path: null, branch: null }

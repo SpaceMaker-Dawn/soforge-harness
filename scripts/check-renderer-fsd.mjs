@@ -3,7 +3,7 @@
  * 渲染层 FSD 边界判据（docs/monorepo/03-边界判据与门禁接入.md 的 R-FSD-01..09）。
  *
  * 与 scripts/check-package-boundaries.mjs 并列、扫描面不重叠：本脚本只扫
- * apps/desktop/src/renderer/src/，管渲染层内部的 FSD 六层；跨包/宿主隔离归前者。
+ * packages/harness-ui/src/，管渲染层内部的 FSD 六层；跨包/宿主隔离归前者。
  *
  * 规则：
  *   R-FSD-01 层级方向：跨层导入必须 rank(from) > rank(to)（app 6 / pages 5 / widgets 4 / features 3 / entities 2 / shared 1）
@@ -25,7 +25,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
 const ROOT = process.cwd()
-const RENDERER_SRC = join(ROOT, 'apps', 'desktop', 'src', 'renderer', 'src')
+const RENDERER_SRC = join(ROOT, 'packages', 'harness-ui', 'src')
 const BASELINE_PATH = join(ROOT, 'scripts', 'renderer-fsd-baseline.json')
 const LAYERS = ['app', 'pages', 'widgets', 'features', 'entities', 'shared']
 const RANK = { app: 6, pages: 5, widgets: 4, features: 3, entities: 2, shared: 1 }
@@ -213,7 +213,7 @@ function checkCss(abs) {
 }
 
 if (!existsSync(RENDERER_SRC)) {
-  console.error('未找到渲染层目录：apps/desktop/src/renderer/src')
+  console.error('未找到渲染层目录：packages/harness-ui/src')
   process.exit(2)
 }
 

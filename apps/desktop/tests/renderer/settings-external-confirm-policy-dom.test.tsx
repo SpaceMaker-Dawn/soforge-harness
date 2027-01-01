@@ -17,12 +17,12 @@ import { ExternalConfirmPolicyBadge } from '@/components/settings/ExternalConfir
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 const POLICY_KEYS = ['policyTitle', 'policyAsk', 'policyAllow', 'policyMismatch', 'policyUnknown'] as const
-const PANEL = join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsGeneralPanel.tsx')
-const BADGE = join(ROOT, 'apps/desktop/src/renderer/src/components/settings/ExternalConfirmPolicyBadge.tsx')
+const PANEL = join(ROOT, 'packages/harness-ui/src/components/settings/SettingsGeneralPanel.tsx')
+const BADGE = join(ROOT, 'packages/harness-ui/src/components/settings/ExternalConfirmPolicyBadge.tsx')
 
 function desktopJson(locale: string): Record<string, unknown> {
   return JSON.parse(
-    readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/desktop.json`), 'utf8'),
+    readFileSync(join(ROOT, `packages/harness-ui/src/locales/${locale}/desktop.json`), 'utf8'),
   ) as Record<string, unknown>
 }
 

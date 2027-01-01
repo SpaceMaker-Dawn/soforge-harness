@@ -26,15 +26,15 @@
 | N1 | 垂类 Super Agent 的 AI Harness 软件，不是通用 Agent 平台。领域能力：小说→剧本→分镜→原画，以及角色／场景／怪物／武器／载具／电商／餐饮／家具视觉；内核与插件架构独立于领域 | 已实现：7 枚 dedicated 预设 + 8 枚角色 Skill + 3 枚内置图像技能，内核零领域词 |
 | N2 | **所有预设 Agent 支持 Agent Long Task Spec** | 7 枚预设全部声明 `longTask`、全部走 `runAgentLoop`（1126 起并链，1127 后 7/7）；`report_unit`／`read_workspace`／预算／确认门／台账／投影／摘要齐备 |
 | N3 | 只有 **Agent 预设**可称 Agent；其他能力一律作为 **Skill** | 7 枚 dedicated 预设（`AGENT_IDENTITY_RECORDS` 唯一声明点）；3 枚内置图像技能 + 8 枚角色 Skill 包（`kind: skill`）；无子智能体 / `dispatch_agent` 维度 |
-| N4 | 桌面端是当前唯一**已全面落地并可验证**的产品形态；移动端 `apps/phone` 自 2026-12-19 经用户授权**正式在册**（在册＝路线地位，不等于已验收，验收欠账见 NX-05…NX-07 与 1130 验收） | `apps/desktop`（Electron + React）已落地；`apps/phone`（Android / Compose，单模块 `:app`）在仓在册、部分验收 |
+| N4 | 桌面端是当前唯一**已全面落地并可验证**的产品形态；移动端 `apps/phone` 自 2026-12-19 经用户授权**正式在册**；Web 端 `apps/web` 自 2027-01-02 在册（本机单用户形态，已落码、部分验收，见 1141）（在册＝路线地位，不等于已验收，验收欠账见 NX-05…NX-07 与 1130 验收） | `apps/desktop`（Electron + React）已落地；`apps/phone`（Android / Compose，单模块 `:app`）在仓在册、部分验收 |
 | N5 | 目标态架构成立：可查询的插件描述符、统一目录包服务、长任务服务化、可管理目录预设 | 已实现：`ctx.plugins`、`ctx.packages`、`ctx.runs`、`ctx.checkpoints`、6 条 `preset:*` 通道与设置页管理 |
 
 **唯一 Agent 类目口径**（不可违背）：只有 Agent 预设拥有独立座位、独立运行、自己的 `longTask` 策略与可用能力面；其余能力（含原 8 枚"资产角色"）一律是 Skill（声明式能力包，由 `skill_load` 装载正文，不拥有独立运行）。预设与技能正文不得出现"调起另一个 Agent"的声明或指令；跨角色协同只有两种合法形态：**技能装载**与**工作区文件接力**。词表由 `scripts/check-agent-keywords.mjs`（C-09a–e，7 条规则）机检。
 
 ## 2. 路线范围与在册客户端
 
-- **在册客户端两枚**：桌面 `apps/desktop`、移动端 `apps/phone`。
-- **Web / CLI 不在本版本路线内**；`design/*` 旧设计稿已归档出仓（`git ls-files design` = 0），**`apps/phone` 不属该批归档结果**（`git ls-files apps/phone` 非空），自 2026-12-19 经用户授权正式在册（登记见旧 `VERSION-NEXT-BACKLOG.md` 的 `NX-08`，已合订入本文 §28）。
+- **在册客户端三枚**：桌面 `apps/desktop`、移动端 `apps/phone`、Web `apps/web`（`soforge-web`，2027-01-02 用户要求落地的本机单用户形态，1141 已落码、部分验收）。
+- **CLI 不在本版本路线内**；Web 端与服务端宿主在册（`host/src/web` 本机单用户 Node 宿主 + `apps/web` 浏览器桥接 + 共用界面 `packages/harness-ui`）；`design/*` 旧设计稿已归档出仓（`git ls-files design` = 0），**`apps/phone` 不属该批归档结果**（`git ls-files apps/phone` 非空），自 2026-12-19 经用户授权正式在册（登记见旧 `VERSION-NEXT-BACKLOG.md` 的 `NX-08`，已合订入本文 §28）。
 - **在册 ≠ 已验收**：手机侧真机臂与单元层本轮未执行（`apps/phone/app/src` 只有 `main` 一个源集，无 `test`/`androidTest`）；在册只改变路线地位。
 - **判据边界**：`scripts/check-package-boundaries.mjs` 的扫描面只有 TS 侧（`packages/*`／`core/`／`host/`／渲染层），不含 `apps/phone`；手机面约束落在工程内（依赖面收在 AndroidX/Compose、无测试源集、真机臂未执行），手机改动须自带编译臂（`./gradlew --offline --no-build-cache --rerun-tasks`）与盘上判据。
 - **手机工程特殊约束**：单模块 `:app`，namespace `com.soforge.mobile`，源目录 `src/main/kotlin`；依赖只取 AndroidX/Compose/Material3/Datastore/Navigation/coroutines，**明确不引入** Hilt/KSP/Retrofit/OkHttp/Room/Coil/kotlinx-serialization（`app/build.gradle.kts` 尾注是裁定，不是能力缺口）；`local.properties`（只写 `sdk.dir`）属机器本地文件，被 `apps/phone/.gitignore` 排除；该目录没有 `package.json`，不经 npm 装配。手机是核心执行体的**第二具宿主投影**：不复用 TS `core/`，长任务四键/台账/确认门/运行归档在 Kotlin 侧按同口径独立实现；两侧形制不一致时登记偏差、不擅自单边对齐（偏差见 1130 实施方案 §8）；MCP 面与桌面 IPC 契约不因手机扩键。
@@ -573,7 +573,8 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 | NX-05 | 手机真机全臂 12 条未执行 | 本批只有编译臂（AC-14）+ 盘上静态判据 | 冷启动恢复、产物优先臂、门卡三态实点、收尾门数=0、跨运行接档、两端预设计数、Key 两态、发起页提示、现场臂等逐条取证 |
 | NX-06 | 手机工程无测试源集 | `apps/phone/app/src/` 只有 `main`；`app/build.gradle.kts` 无 `test`/`androidTest` 依赖 | 建 `test` 源集后先锁四条纯函数：归档未知键/版本不符整份拒收、`reconcileArchive` 三硬口径计数、`phoneSessionId` 命名空间稳定、`visibleInContext` 过滤归属 |
 | NX-07 | 手机侧界面词条未三语化 | `res/values/strings.xml` 25 枚 chrome 串；对账行/门卡/恢复指引正文为屏内中文常量 | 与桌面同口径收敛到三语资源；判据是"每语现文是否仍为真"，不把内部 id 投进文案 |
-| NX-08 | `apps/phone` 在册性与仓规表述冲突 | **已拍板收口（2026-12-19）**：用户授权「正式将移动端注册」；`AGENTS.md` 在册面已翻正（在册客户端两枚） | 已关闭；在册≠已验收 |
+| NX-08 | `apps/phone` 在册性与仓规表述冲突 | **已拍板收口（2026-12-19）**：用户授权「正式将移动端注册」；`AGENTS.md` 在册面已翻正（在册客户端两枚；2027-01-02 起为三枚含 Web） | 已关闭；在册≠已验收 |
+| NX-09 | Web 端已登录核心链路与真模型臂未执行 | 1141 已落码 `apps/web`（本机单用户）并在未登录态完成浏览器实点；已登录链路需平台账号/许可服务，真模型端到端无端点 | 在有平台服务与模型端点的机器上补已登录核心链路实点（登录→工作区→会话→Agent 运行）与真模型臂；不把传输/装配级用例写成实点 |
 
 ### 28.3 既有残留（不阻塞当前版本，合订自旧 VERSION-NEXT-BACKLOG §3）
 

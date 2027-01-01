@@ -1,16 +1,16 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import type { IpcRendererEvent } from 'electron'
-import { IPC } from '../shared/ipc'
-import { normalizePublicAppConfig, type PublicAppConfig } from '../shared/config'
+import { IPC, normalizePublicAppConfig } from '@soforge/harness-protocol'
 import type {
   AgentTokenDelta,
   AppCommand,
   AuthSession,
   ComfyEngineStatus,
   DesktopBridge,
+  PublicAppConfig,
   ToolApprovalRequest,
   WindowState,
-} from '../shared/ipc'
+} from '@soforge/harness-protocol'
 
 const bridge: DesktopBridge = {
   info: () => ipcRenderer.invoke(IPC.appInfo),

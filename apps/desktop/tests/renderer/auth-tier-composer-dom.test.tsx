@@ -71,7 +71,7 @@ import {
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const RENDERER = join(ROOT, 'apps/desktop/src/renderer/src')
+const RENDERER = join(ROOT, 'packages/harness-ui/src')
 const table = AUTH_TIER_TABLE as AuthTierDescriptor[]
 const contextUsage = { percent: 0, usedTokens: 0, windowTokens: 0, model: null, estimated: false }
 const environment: ComposerEnvironment = { name: null, path: null, branch: null }

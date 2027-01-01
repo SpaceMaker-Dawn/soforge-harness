@@ -2,392 +2,392 @@
   "version": 1,
   "entries": [
     {
-      "file": "apps/desktop/src/renderer/src/assets",
+      "file": "packages/harness-ui/src/assets",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：assets/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/LoginRequiredModal.tsx",
+      "file": "packages/harness-ui/src/components/LoginRequiredModal.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/MembershipNoticeModal.tsx",
+      "file": "packages/harness-ui/src/components/MembershipNoticeModal.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/PresetPackagesSection.tsx",
+      "file": "packages/harness-ui/src/components/settings/PresetPackagesSection.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsAgentsPanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsAgentsPanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsAppearancePanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsAppearancePanel.tsx",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsAppearancePanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsAppearancePanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsAuthTierSection.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsAuthTierSection.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsConnectionPanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsConnectionPanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsGeneralPanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsGeneralPanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsModelPanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsModelPanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsPromptPresetsPanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsPromptPresetsPanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsSkillsPanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsSkillsPanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SettingsWorkflowsPanel.tsx",
+      "file": "packages/harness-ui/src/components/settings/SettingsWorkflowsPanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SkillPackagesSection.tsx",
+      "file": "packages/harness-ui/src/components/settings/SkillPackagesSection.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/SkillStageControls.tsx",
+      "file": "packages/harness-ui/src/components/settings/SkillStageControls.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/skillStageDraft.ts",
+      "file": "packages/harness-ui/src/components/settings/skillStageDraft.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/SignInScreen.tsx",
+      "file": "packages/harness-ui/src/components/SignInScreen.tsx",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/auth"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/SignInScreen.tsx",
+      "file": "packages/harness-ui/src/components/SignInScreen.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/workspace/AgentLockModal.tsx",
+      "file": "packages/harness-ui/src/components/workspace/AgentLockModal.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/workspace/ArchiveUploadModal.tsx",
+      "file": "packages/harness-ui/src/components/workspace/ArchiveUploadModal.tsx",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/website"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/workspace/ArchiveUploadModal.tsx",
+      "file": "packages/harness-ui/src/components/workspace/ArchiveUploadModal.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/workspace/DeleteSessionModal.tsx",
+      "file": "packages/harness-ui/src/components/workspace/DeleteSessionModal.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/workspace/PlanReviewModal.tsx",
+      "file": "packages/harness-ui/src/components/workspace/PlanReviewModal.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/workspace/SessionPlanCard.tsx",
+      "file": "packages/harness-ui/src/components/workspace/SessionPlanCard.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/workspace/ToolApprovalDialog.tsx",
+      "file": "packages/harness-ui/src/components/workspace/ToolApprovalDialog.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/workspace/WorkspaceEditModal.tsx",
+      "file": "packages/harness-ui/src/components/workspace/WorkspaceEditModal.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx",
+      "file": "packages/harness-ui/src/components/WorkspaceComposer.tsx",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx",
+      "file": "packages/harness-ui/src/components/WorkspaceComposer.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/WorkspaceView.tsx",
+      "file": "packages/harness-ui/src/components/WorkspaceView.tsx",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/request"
     },
     {
-      "file": "apps/desktop/src/renderer/src/components",
+      "file": "packages/harness-ui/src/components",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：components/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/hooks/useQrcodeLogin.ts",
+      "file": "packages/harness-ui/src/hooks/useQrcodeLogin.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/identity"
     },
     {
-      "file": "apps/desktop/src/renderer/src/hooks",
+      "file": "packages/harness-ui/src/hooks",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：hooks/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/i18n/index.ts",
+      "file": "packages/harness-ui/src/i18n/index.ts",
       "rule": "R-FSD-09",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：slice/层根 index.ts 只做 re-export，不写定义：export function"
     },
     {
-      "file": "apps/desktop/src/renderer/src/i18n",
+      "file": "packages/harness-ui/src/i18n",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：i18n/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/layouts",
+      "file": "packages/harness-ui/src/layouts",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：layouts/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/locales",
+      "file": "packages/harness-ui/src/locales",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：locales/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/main.tsx",
+      "file": "packages/harness-ui/src/main.tsx",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/media"
     },
     {
-      "file": "apps/desktop/src/renderer/src/main.tsx",
+      "file": "packages/harness-ui/src/main.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/account.ts",
+      "file": "packages/harness-ui/src/runtime/account.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/adapters/electron/auth-store.ts",
+      "file": "packages/harness-ui/src/runtime/adapters/electron/auth-store.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/adapters/electron/bridge.ts",
+      "file": "packages/harness-ui/src/runtime/adapters/electron/bridge.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/adapters/electron/workspace.ts",
+      "file": "packages/harness-ui/src/runtime/adapters/electron/workspace.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/adapters/storage/local-storage.ts",
+      "file": "packages/harness-ui/src/runtime/adapters/storage/local-storage.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/adapters/system.ts",
+      "file": "packages/harness-ui/src/runtime/adapters/system.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/index.ts",
+      "file": "packages/harness-ui/src/runtime/index.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/index.ts",
+      "file": "packages/harness-ui/src/runtime/index.ts",
       "rule": "R-FSD-09",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：slice/层根 index.ts 只做 re-export，不写定义：export const"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/api.ts",
+      "file": "packages/harness-ui/src/runtime/services/api.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/request"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/auth.ts",
+      "file": "packages/harness-ui/src/runtime/services/auth.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/request"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/commands.ts",
+      "file": "packages/harness-ui/src/runtime/services/commands.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/files.ts",
+      "file": "packages/harness-ui/src/runtime/services/files.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/font-size.ts",
+      "file": "packages/harness-ui/src/runtime/services/font-size.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/i18n.ts",
+      "file": "packages/harness-ui/src/runtime/services/i18n.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/notify.ts",
+      "file": "packages/harness-ui/src/runtime/services/notify.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/platform.ts",
+      "file": "packages/harness-ui/src/runtime/services/platform.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/plugins.ts",
+      "file": "packages/harness-ui/src/runtime/services/plugins.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/prefs.ts",
+      "file": "packages/harness-ui/src/runtime/services/prefs.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/shells.ts",
+      "file": "packages/harness-ui/src/runtime/services/shells.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/slots.ts",
+      "file": "packages/harness-ui/src/runtime/services/slots.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/soforge-locale.ts",
+      "file": "packages/harness-ui/src/runtime/services/soforge-locale.ts",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/theme-definitions.ts",
+      "file": "packages/harness-ui/src/runtime/services/theme-definitions.ts",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/theme.ts",
+      "file": "packages/harness-ui/src/runtime/services/theme.ts",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/services/ui-scale.ts",
+      "file": "packages/harness-ui/src/runtime/services/ui-scale.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime",
+      "file": "packages/harness-ui/src/runtime",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：runtime/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/services/avatar-url.ts",
+      "file": "packages/harness-ui/src/services/avatar-url.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/media"
     },
     {
-      "file": "apps/desktop/src/renderer/src/services/avatar.ts",
+      "file": "packages/harness-ui/src/services/avatar.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/api/media"
     },
     {
-      "file": "apps/desktop/src/renderer/src/services/prompt-presets.ts",
+      "file": "packages/harness-ui/src/services/prompt-presets.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/services/skills.ts",
+      "file": "packages/harness-ui/src/services/skills.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/services",
+      "file": "packages/harness-ui/src/services",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：services/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/styles",
+      "file": "packages/harness-ui/src/styles",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：styles/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/ui/PluginsPanel.tsx",
+      "file": "packages/harness-ui/src/ui/PluginsPanel.tsx",
       "rule": "R-FSD-08",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：soforge-design 只允许 shared/ui 与 app 导入：soforge-design"
     },
     {
-      "file": "apps/desktop/src/renderer/src/ui",
+      "file": "packages/harness-ui/src/ui",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：ui/"
     },
     {
-      "file": "apps/desktop/src/renderer/src/workspace/data/config.ts",
+      "file": "packages/harness-ui/src/workspace/data/config.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/workspace/data/outputGuard.ts",
+      "file": "packages/harness-ui/src/workspace/data/outputGuard.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/workspace/data/skillWorkflow.ts",
+      "file": "packages/harness-ui/src/workspace/data/skillWorkflow.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/workspace/promptDraft.ts",
+      "file": "packages/harness-ui/src/workspace/promptDraft.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core"
     },
     {
-      "file": "apps/desktop/src/renderer/src/workspace/syncNotice.ts",
+      "file": "packages/harness-ui/src/workspace/syncNotice.ts",
       "rule": "R-FSD-06",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：@core 只允许在 shared/api 或 slice 的 api/ 段导入：@core/workspace/data/workspaceSync"
     },
     {
-      "file": "apps/desktop/src/renderer/src/workspace",
+      "file": "packages/harness-ui/src/workspace",
       "rule": "R-FSD-04",
       "reason": "迁移前存量（P1 基线，随 P2/P3 收敛）：渲染层顶层目录不在六层闭集（app/pages/widgets/features/entities/shared）：workspace/"
     }

@@ -1,5 +1,4 @@
 import { basename, join } from 'node:path'
-import { app, shell } from 'electron'
 import { tNative } from '../../locale'
 import { IPC } from '@soforge/harness-protocol'
 import type { WorkspaceDoc, WorkspacePatch, WorkspaceRecord } from '@soforge/harness-domain'
@@ -7,14 +6,7 @@ import { saveComfyOutput, saveComfyOutputOutside } from '../../workspace-output'
 import { workspaceSegment } from '../../workspace-containment'
 import { workspaceEnvOf } from '../../workspace-env'
 import type { SaveWorkspaceOutputArgs, WorkspaceExternalSaveResult } from '@soforge/harness-protocol'
-import {
-  showMessageBox,
-  showOpenDialog,
-  showSaveDialog,
-  createAuthGuards,
-  type IpcHandle,
-  type IpcServices,
-} from './transport'
+import { createAuthGuards, type IpcHandle, type IpcServices } from './contract'
 
 export function registerWorkspaceIpc(handle: IpcHandle, services: IpcServices): void {
   const { workspaceUser, currentWorkspaceUser } = createAuthGuards(services)
@@ -32,7 +24,7 @@ export function registerWorkspaceIpc(handle: IpcHandle, services: IpcServices): 
   })
   handle(IPC.workspaceAdd, async (_event, userId) => {
     const owner = workspaceUser(userId)
-    const picked = await showOpenDialog({
+    const picked = await services.ports.dialogs.openDirectory({
       title: tNative('dialog.chooseWorkspace'),
       buttonLabel: tNative('dialog.selectFolder'),
       properties: ['openDirectory', 'createDirectory'],
@@ -70,7 +62,7 @@ export function registerWorkspaceIpc(handle: IpcHandle, services: IpcServices): 
   })
   handle(IPC.workspaceOpenFolder, async (_event, userId, id) => {
     const record = ownedWorkspace(userId, id)
-    const failure = await shell.openPath(record.path)
+    const failure = await services.ports.shell.openPath(record.path)
     if (failure) throw new Error(failure)
     return null
   })
@@ -95,14 +87,14 @@ export function registerWorkspaceIpc(handle: IpcHandle, services: IpcServices): 
   handle<WorkspaceExternalSaveResult>(IPC.workspaceSaveExternal, async (_event, args) => {
     const owner = currentWorkspaceUser()
     const request = args as SaveWorkspaceOutputArgs
-    const picked = await showSaveDialog({
+    const picked = await services.ports.dialogs.saveFile({
       title: tNative('dialog.saveImage'),
-      defaultPath: join(app.getPath('downloads'), workspaceSegment(request?.name, 'image')),
+      defaultPath: join(services.ports.app.paths().downloads, workspaceSegment(request?.name, 'image')),
       filters: [{ name: tNative('dialog.imageFilter'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
     })
     const destination = picked.filePath
     if (picked.canceled || !destination) return { saved: false, canceled: true }
-    const confirm = await showMessageBox({
+    const confirm = await services.ports.dialogs.messageBox({
       type: 'warning',
       title: tNative('workspace.externalConfirmTitle'),
       message: tNative('workspace.externalConfirmTitle'),
@@ -113,6 +105,6 @@ export function registerWorkspaceIpc(handle: IpcHandle, services: IpcServices): 
       noLink: true,
     })
     if (confirm.response !== 0) return { saved: false, canceled: true }
-    return saveComfyOutputOutside(db, owner, request, destination, app.getPath('userData'))
+    return saveComfyOutputOutside(db, owner, request, destination, services.ports.app.paths().userData)
   })
 }

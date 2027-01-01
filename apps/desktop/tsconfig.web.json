@@ -16,11 +16,13 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "paths": {
-      "@/runtime": ["./src/renderer/src/runtime/index.ts"],
-      "@/*": ["./src/renderer/src/*"],
+      "@/runtime": ["../../packages/harness-ui/src/runtime/index.ts"],
+      "@/*": ["../../packages/harness-ui/src/*"],
+      "@soforge/harness-ui": ["../../packages/harness-ui/src/main.tsx"],
+      "@soforge/harness-ui/crash": ["../../packages/harness-ui/src/crash.ts"],
       "@core": ["../../core/index.ts"],
       "@core/*": ["../../core/*"],
-      "@desktop/shared/*": ["./src/shared/*"]
+      "@desktop/shared/*": ["../../packages/harness-ui/shared/*"]
     }
   },
   "include": [
@@ -28,7 +30,10 @@
     "src/renderer/src/**/*.tsx",
     "src/renderer/src/**/*.d.ts",
     "src/preload/**/*.d.ts",
-    "src/shared/**/*.ts",
+    "../../packages/harness-ui/src/**/*.ts",
+    "../../packages/harness-ui/src/**/*.tsx",
+    "../../packages/harness-ui/src/**/*.d.ts",
+    "../../packages/harness-ui/shared/**/*.ts",
     "../../core/**/*.ts"
   ]
 }

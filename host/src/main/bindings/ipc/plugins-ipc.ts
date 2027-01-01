@@ -1,16 +1,15 @@
 import { mkdirSync } from 'node:fs'
-import { app, shell } from 'electron'
 import { IPC } from '@soforge/harness-protocol'
 import type { PluginDescriptor } from '@soforge/harness-protocol'
 import { pluginsRoot, scanPlugins } from '../../extensions'
-import type { IpcHandle } from './transport'
+import type { IpcHandle, IpcServices } from './contract'
 
-export function registerPluginsIpc(handle: IpcHandle): void {
-  handle<PluginDescriptor[]>(IPC.pluginsList, () => scanPlugins(app.getPath('userData')))
+export function registerPluginsIpc(handle: IpcHandle, services: IpcServices): void {
+  handle<PluginDescriptor[]>(IPC.pluginsList, () => scanPlugins(services.ports.app.paths().userData))
   handle(IPC.pluginsOpenFolder, async () => {
-    const root = pluginsRoot(app.getPath('userData'))
+    const root = pluginsRoot(services.ports.app.paths().userData)
     mkdirSync(root, { recursive: true })
-    const failure = await shell.openPath(root)
+    const failure = await services.ports.shell.openPath(root)
     if (failure) throw new Error(failure)
     return null
   })

@@ -1,0 +1,30 @@
+{
+  "name": "soforge-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "SoForge Harness Web 客户端与本地服务端宿主（本机单用户形态）",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run typecheck && vite build",
+    "build:server": "vite build --ssr server/main.ts --outDir dist-server",
+    "build:all": "npm run build && npm run build:server",
+    "start": "node dist-server/main.js",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@soforge/harness-protocol": "*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "oxlint": "^1.98.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
+  }
+}

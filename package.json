@@ -9,6 +9,9 @@
   "scripts": {
     "dev:desktop": "npm run dev --workspace=@soforge/desktop --",
     "dev:desktop:web": "npm run dev:web --workspace=@soforge/desktop --",
+    "dev:web": "npm run dev --workspace=soforge-web --",
+    "build:web": "npm run build:all --workspace=soforge-web --",
+    "start:web": "npm run start --workspace=soforge-web --",
     "build": "npm run build --workspaces --if-present --",
     "test": "npm test --workspaces --if-present --",
     "typecheck": "npm run typecheck --workspaces --if-present --",
@@ -23,7 +26,7 @@
     "check:fsd": "node scripts/check-renderer-fsd.mjs",
     "check:root": "node scripts/check-root-hygiene.mjs",
     "lint": "oxlint",
-    "lint:renderer": "oxlint apps/desktop/src/renderer/src",
+    "lint:renderer": "oxlint packages/harness-ui/src",
     "check:docs": "node scripts/check-five-piece.mjs && node scripts/check-doc-refs.mjs && node scripts/check-package-boundaries.mjs && node scripts/check-agent-keywords.mjs"
   },
   "engines": {

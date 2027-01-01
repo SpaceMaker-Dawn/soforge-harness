@@ -1,7 +1,10 @@
-import { app, clipboard, shell } from 'electron'
 import { setAppLocale } from '../../locale'
-import { defaultTrayPrefs } from '../../tray'
-import { IPC, isAppLocale } from '@soforge/harness-protocol'
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  DEFAULT_TRAY_PREFS,
+  IPC,
+  isAppLocale,
+} from '@soforge/harness-protocol'
 import type {
   ConfirmPrefs,
   NotificationCapabilities,
@@ -10,44 +13,32 @@ import type {
   SystemNotificationPayload,
   TrayPrefs,
 } from '@soforge/harness-protocol'
-import { defaultNotificationPrefs, isSystemNotificationCategory } from '../../notifications'
+import { isSystemNotificationCategory } from '../../notification-prefs'
 // 1097 第 14 轮：外部确认等待形态偏好（落 `confirm-prefs.json`，与通知/托盘偏好同族、各自一份文件）
 import { confirmPrefsSnapshot, setConfirmPrefs } from '../../confirm-prefs'; import { externalConfirmPolicySnapshot, setExternalConfirmPolicy } from '../../external-confirm-policy'
-import type { IpcHandle, IpcServices } from './transport'
-
-const SAFE_MODE = process.argv.includes('--safe-mode')
+import type { IpcHandle, IpcServices } from './contract'
 
 export function registerAppIpc(handle: IpcHandle, services: IpcServices): void {
-  handle(IPC.appInfo, () => ({
-    name: app.getName(),
-    version: app.getVersion(),
-    platform: process.platform,
-    arch: process.arch,
-    isPackaged: app.isPackaged,
-    electron: process.versions.electron ?? '',
-    chrome: process.versions.chrome ?? '',
-    node: process.versions.node ?? '',
-    safeMode: SAFE_MODE,
-  }))
+  handle(IPC.appInfo, () => services.ports.app.info())
   handle(IPC.appSetLocale, (_event, locale) => {
     if (!isAppLocale(locale)) throw new Error('unsupported locale')
     setAppLocale(locale)
     services.tray()?.refresh()
     return null
   })
-  handle<TrayPrefs>(IPC.trayPrefs, () => services.tray()?.snapshot() ?? defaultTrayPrefs())
+  handle<TrayPrefs>(IPC.trayPrefs, () => services.tray()?.snapshot() ?? { ...DEFAULT_TRAY_PREFS })
   handle<TrayPrefs>(IPC.traySetPrefs, (_event, patch) => {
     const candidate = patch as Partial<TrayPrefs> | null
     if (!candidate || typeof candidate !== 'object') throw new Error('托盘偏好不合法')
-    return services.tray()?.setPrefs(candidate) ?? defaultTrayPrefs()
+    return services.tray()?.setPrefs(candidate) ?? { ...DEFAULT_TRAY_PREFS }
   })
   handle<NotificationPrefs>(IPC.notificationPrefs, () =>
-    services.notifications()?.snapshot() ?? defaultNotificationPrefs(),
+    services.notifications()?.snapshot() ?? { ...DEFAULT_NOTIFICATION_PREFS },
   )
   handle<NotificationPrefs>(IPC.notificationSetPrefs, (_event, patch) => {
     const candidate = patch as Partial<NotificationPrefs> | null
     if (!candidate || typeof candidate !== 'object') throw new Error('通知偏好不合法')
-    return services.notifications()?.setPrefs(candidate) ?? defaultNotificationPrefs()
+    return services.notifications()?.setPrefs(candidate) ?? { ...DEFAULT_NOTIFICATION_PREFS }
   })
   handle<NotificationCapabilities>(IPC.notificationCapabilities, () =>
     services.notifications()?.capabilities() ?? { supported: false, systemSettings: false },
@@ -75,7 +66,7 @@ export function registerAppIpc(handle: IpcHandle, services: IpcServices): void {
   handle(IPC.appQuit, async () => {
     const tray = services.tray()
     if (tray) await tray.requestQuit()
-    else app.quit()
+    else await services.ports.app.quit()
     return null
   })
   handle(IPC.appQuitReady, () => {
@@ -93,22 +84,19 @@ export function registerAppIpc(handle: IpcHandle, services: IpcServices): void {
     if (candidate?.safeMode !== undefined && typeof candidate.safeMode !== 'boolean') {
       throw new Error('safeMode 必须为布尔值')
     }
-    const args = process.argv.slice(1).filter((arg) => arg !== '--safe-mode')
-    if (candidate?.safeMode) args.push('--safe-mode')
-    app.relaunch({ args })
-    app.exit(0)
+    services.ports.app.relaunch(candidate ?? {})
     return null
   })
   handle(IPC.clipboardWriteText, (_event, text) => {
     if (typeof text !== 'string' || text.length > 200_000) throw new Error('文本不合法')
-    clipboard.writeText(text)
+    services.ports.clipboard.writeText(text)
     return { written: true }
   })
   handle(IPC.externalOpen, async (_event, raw) => {
     if (typeof raw !== 'string') throw new Error('链接不合法')
     const url = new URL(raw)
     if (url.protocol !== 'https:') throw new Error('只允许打开 https 链接')
-    await shell.openExternal(url.toString())
+    await services.ports.shell.openExternal(url.toString())
     return null
   })
   // 1097 第 14 轮：外部确认的等待形态（`never` / `5m` / `2m`）。「读当前值 + 写一档」两枚通道，

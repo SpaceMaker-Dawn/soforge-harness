@@ -25,12 +25,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const RETIRED = ['zh-TW', 'ja-JP', 'de-DE'] as const
 const KEPT = ['zh-CN', 'en-US', 'ko-KR'] as const
 
-const CODE_ROOTS = ['apps/desktop/src', 'host/src', 'core', 'scripts']
+const CODE_ROOTS = ['apps/desktop/src', 'packages/harness-ui/src', 'host/src', 'core', 'scripts']
 /** 协议三值闭集定义源：1127 后同样不得再出现退场档 */
 const CONTRACT_FILE = 'packages/harness-protocol/src/desktop-ipc.ts'
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'coverage', '.vite'])
 
-const LOCALE_DIR = 'apps/desktop/src/renderer/src/locales'
+const LOCALE_DIR = 'packages/harness-ui/src/locales'
 
 const KEY_FORM = new RegExp(`(?:${RETIRED.join('|')})'\\s*:`, '')
 const QUOTED = RETIRED.map((code) => new RegExp(`['"\`]${code}['"\`]`))

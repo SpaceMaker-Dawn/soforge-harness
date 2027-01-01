@@ -19,7 +19,7 @@ const LOCALES = ['zh-CN', 'en-US', 'ko-KR']
 
 function readDesktop(locale: string): { settings?: { modes?: unknown } } {
   return JSON.parse(
-    readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/desktop.json`), 'utf8'),
+    readFileSync(join(ROOT, `packages/harness-ui/src/locales/${locale}/desktop.json`), 'utf8'),
   ) as { settings?: { modes?: unknown } }
 }
 
@@ -60,12 +60,12 @@ describe('1093 I-06 设置页：模式管理导航与面板退场', () => {
 
   test('SettingsScreen 不再引用 SettingsModesPanel；文件已删除', () => {
     const screenSource = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/SettingsScreen.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/SettingsScreen.tsx'),
       'utf8',
     )
     expect(screenSource).not.toContain('SettingsModesPanel')
     expect(screenSource).not.toMatch(/id:\s*'modes'/)
-    expect(existsSync(join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsModesPanel.tsx'))).toBe(false)
+    expect(existsSync(join(ROOT, 'packages/harness-ui/src/components/settings/SettingsModesPanel.tsx'))).toBe(false)
   })
 })
 
@@ -81,28 +81,28 @@ describe('1093 I-06 设置页：模式管理导航与面板退场', () => {
 describe('1105 Agent 预设页在场（原锁→新锁对照）', () => {
   test('SettingsScreen 挂载 SettingsAgentPresetsPanel 且含 agent-presets 导航项', () => {
     const screenSource = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/SettingsScreen.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/SettingsScreen.tsx'),
       'utf8',
     )
     expect(screenSource).toContain('SettingsAgentPresetsPanel')
     expect(screenSource).toMatch(/id:\s*'agent-presets'/)
-    expect(existsSync(join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsAgentPresetsPanel.tsx'))).toBe(
+    expect(existsSync(join(ROOT, 'packages/harness-ui/src/components/settings/SettingsAgentPresetsPanel.tsx'))).toBe(
       true,
     )
   })
 
   test('更名批：上一代名在装配面与盘面上都已退场', () => {
     const screenSource = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/SettingsScreen.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/SettingsScreen.tsx'),
       'utf8',
     )
     expect(screenSource).not.toContain('SettingsSessionModesPanel')
     expect(screenSource).not.toMatch(/id:\s*'session-modes'/)
     expect(screenSource).not.toContain('settings.nav.sessionModes')
-    expect(existsSync(join(ROOT, 'apps/desktop/src/renderer/src/components/settings/SettingsSessionModesPanel.tsx'))).toBe(
+    expect(existsSync(join(ROOT, 'packages/harness-ui/src/components/settings/SettingsSessionModesPanel.tsx'))).toBe(
       false,
     )
-    expect(existsSync(join(ROOT, 'apps/desktop/src/shared/sessionModes.ts'))).toBe(false)
+    expect(existsSync(join(ROOT, 'packages/harness-ui/shared/sessionModes.ts'))).toBe(false)
   })
 
   test('设置导航出现「Agent 预设」项，且旧「模式管理」项仍不在', () => {

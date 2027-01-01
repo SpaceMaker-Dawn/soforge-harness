@@ -50,7 +50,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const IDENTITY_SRC = join(ROOT, 'packages/harness-agent/src/identity.ts')
 const PROTOCOL_SRC = join(ROOT, 'packages/harness-protocol/src/index.ts')
-const ROUTING_SRC = join(ROOT, 'apps/desktop/src/renderer/src/workspace/agentRouting.ts')
+const ROUTING_SRC = join(ROOT, 'packages/harness-ui/src/workspace/agentRouting.ts')
 const MANIFEST_SRC = join(ROOT, 'packages/harness-agent/src/presets/index.ts')
 const FIXTURE_SRC = join(ROOT, 'packages/harness-agent/test/fixtures/agent-routing.json')
 const AGENT_DOC_DIR = join(ROOT, 'packages/harness-agent/agents')

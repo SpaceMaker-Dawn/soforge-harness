@@ -25,7 +25,7 @@ import { describe, expect, test, vi } from 'vitest'
  * 因此「补丁压过包内规则」的**层叠名次**只能由下一棒在真浏览器 CSSOM 现读（`AC-17`／`AC-26`）。
  */
 
-const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src')
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/harness-ui/src')
 const PATCH_CSS = readFileSync(join(SRC, 'styles/soforge-patch.css'), 'utf8')
 const MAIN_TSX = readFileSync(join(SRC, 'main.tsx'), 'utf8')
 

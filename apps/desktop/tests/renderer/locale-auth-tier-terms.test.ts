@@ -29,7 +29,7 @@ import {
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const LOCALE_DIR = join(ROOT, 'apps/desktop/src/renderer/src/locales')
+const LOCALE_DIR = join(ROOT, 'packages/harness-ui/src/locales')
 const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 const table = AUTH_TIER_TABLE as AuthTierDescriptor[]
 

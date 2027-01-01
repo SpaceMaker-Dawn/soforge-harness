@@ -24,8 +24,8 @@ import { describe, expect, test } from 'vitest'
 
 const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const localeDir = (locale: string) => join(ROOT, 'apps/desktop/src/renderer/src/locales', locale)
-const SRC = join(ROOT, 'apps/desktop/src/renderer/src')
+const localeDir = (locale: string) => join(ROOT, 'packages/harness-ui/src/locales', locale)
+const SRC = join(ROOT, 'packages/harness-ui/src')
 
 function readJson(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
@@ -48,11 +48,11 @@ function dig(value: Record<string, unknown>, path: string): unknown {
 /** 只收可执行文本里的词条引用（注释与字符串体之外的东西不参与判定） */
 function sourceTexts(): Array<[string, string]> {
   const files = [
-    'apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx',
-    'apps/desktop/src/renderer/src/components/WorkspaceView.tsx',
-    'apps/desktop/src/renderer/src/components/workspace/WorkspacePromptDraftCard.tsx',
-    'apps/desktop/src/renderer/src/workspace/agentRouting.ts',
-    'apps/desktop/src/renderer/src/services/agent-context-prefs.ts',
+    'packages/harness-ui/src/components/WorkspaceComposer.tsx',
+    'packages/harness-ui/src/components/WorkspaceView.tsx',
+    'packages/harness-ui/src/components/workspace/WorkspacePromptDraftCard.tsx',
+    'packages/harness-ui/src/workspace/agentRouting.ts',
+    'packages/harness-ui/src/services/agent-context-prefs.ts',
   ]
   return files.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')] as [string, string])
 }
@@ -191,7 +191,7 @@ describe('1089 O-A/O-E/O-M/O-I：草稿词条三语齐备且键集合一致', ()
 
   test('卡片改用词条，硬编码英文标题已退出源码', () => {
     const card = readFileSync(
-      join(ROOT, 'apps/desktop/src/renderer/src/components/workspace/WorkspacePromptDraftCard.tsx'),
+      join(ROOT, 'packages/harness-ui/src/components/workspace/WorkspacePromptDraftCard.tsx'),
       'utf8',
     )
     expect(card).toContain("t('workspace.draft.title')")
@@ -246,8 +246,8 @@ describe('1094 座位/「+」菜单词条三语齐备且与源码对账', () => 
     LOCALES.map((locale) => [locale, readJson(join(localeDir(locale), 'workspace.json'))]),
   )
   const code = [
-    readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx'), 'utf8'),
-    readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'packages/harness-ui/src/components/WorkspaceComposer.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'packages/harness-ui/src/components/WorkspaceView.tsx'), 'utf8'),
   ].join('\n')
   // 源码里出现过的两组键（带引号词条与拼接两种写法都收）
   const used = new Set<string>(

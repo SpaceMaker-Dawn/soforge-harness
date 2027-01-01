@@ -6,7 +6,7 @@ import {
   type PresetRootSource,
 } from '@soforge/harness-protocol'
 import type { PackageDescriptor, PackageRootInfo } from '@soforge/harness-skill'
-import { createAuthGuards, type IpcHandle, type IpcServices } from './transport'
+import { createAuthGuards, type IpcHandle, type IpcServices } from './contract'
 
 /**
  * 1127（1119 B2-T7）：目录预设管理 IPC。

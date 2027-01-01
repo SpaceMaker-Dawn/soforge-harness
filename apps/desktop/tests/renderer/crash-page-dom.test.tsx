@@ -24,9 +24,10 @@ import { resetErrorSurfaceForTests } from '@/runtime/services/error-surface'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const rendererRoot = resolve(here, '../../src/renderer')
+const uiRoot = resolve(here, '../../../../packages/harness-ui')
 const crashHtml = readFileSync(resolve(rendererRoot, 'crash.html'), 'utf8')
-const crashTs = readFileSync(resolve(rendererRoot, 'src/crash.ts'), 'utf8')
-const stylesDir = resolve(rendererRoot, 'src/styles')
+const crashTs = readFileSync(resolve(uiRoot, 'src/crash.ts'), 'utf8')
+const stylesDir = resolve(uiRoot, 'src/styles')
 /** 形制锁吃的是去掉注释与脚本后的裸标记：注释里会解释「为什么不写 `<link>`」，不能当成现场 */
 const bareMarkup = crashHtml.replace(/<!--[\s\S]*?-->/g, '').replace(/<script\b[\s\S]*?<\/script>/g, '')
 const bodyMarkup = /<body[^>]*>([\s\S]*)<\/body>/.exec(bareMarkup)?.[1]!
@@ -281,7 +282,7 @@ describe('后备页与正常态同源（K-4：兜底面不得自带一套皮）'
       (m) => m[1]!,
     )
     expect(order).toEqual(sheets)
-    const fromMain = [...readFileSync(resolve(rendererRoot, 'src/main.tsx'), 'utf8').matchAll(/import '\.\/styles\/([a-z-]+\.css)'/g)]
+    const fromMain = [...readFileSync(resolve(uiRoot, 'src/main.tsx'), 'utf8').matchAll(/import '\.\/styles\/([a-z-]+\.css)'/g)]
       .map((m) => m[1]!)
       .filter((name) => name !== 'soforge-patch.css')
       .slice(0, 5)
@@ -346,8 +347,8 @@ describe('后备页的产物层样式读数（R-05／D-10：样式真的进了�
 describe('后备页的依赖面锁（T-07／V-2：回退件不得把兜底带进故障半径）', () => {
   const pieces: Array<[string, string]> = [
     ['src/crash.ts', crashTs],
-    ['src/runtime/services/skeleton-labels.ts', readFileSync(resolve(rendererRoot, 'src/runtime/services/skeleton-labels.ts'), 'utf8')],
-    ['src/runtime/services/window-actions.ts', readFileSync(resolve(rendererRoot, 'src/runtime/services/window-actions.ts'), 'utf8')],
+    ['src/runtime/services/skeleton-labels.ts', readFileSync(resolve(uiRoot, 'src/runtime/services/skeleton-labels.ts'), 'utf8')],
+    ['src/runtime/services/window-actions.ts', readFileSync(resolve(uiRoot, 'src/runtime/services/window-actions.ts'), 'utf8')],
   ]
 
   it('回退件的 import 面只有相对路径，且样式入口唯一（说明文字不算）', () => {
@@ -377,7 +378,7 @@ describe('后备页的依赖面锁（T-07／V-2：回退件不得把兜底带进
   })
 
   it('档位三枚与 theme.ts 的 themeStyles 同源（第二份拷贝的一致性锁）', () => {
-    const themeSource = readFileSync(resolve(rendererRoot, 'src/runtime/services/theme.ts'), 'utf8')
+    const themeSource = readFileSync(resolve(uiRoot, 'src/runtime/services/theme.ts'), 'utf8')
     const block = themeSource.slice(themeSource.indexOf('export const themeStyles'))
     const ids = [...block.slice(0, block.indexOf('\n]')).matchAll(/\n    id: '([^']+)'/g)].map((m) => m[1]!)
     expect(ids.length).toBeGreaterThan(1)
@@ -385,12 +386,12 @@ describe('后备页的依赖面锁（T-07／V-2：回退件不得把兜底带进
   })
 
   it('读写键与既有实现同字面（theme-style / locale）', () => {
-    const themeSource = readFileSync(resolve(rendererRoot, 'src/runtime/services/theme.ts'), 'utf8')
+    const themeSource = readFileSync(resolve(uiRoot, 'src/runtime/services/theme.ts'), 'utf8')
     expect(themeSource).toMatch(/localStorage\.getItem\('theme-style'\)/)
     expect(themeSource).toMatch(/localStorage\.setItem\('theme-style'/)
     expect(crashTs).toMatch(/const PERSISTED_THEME_STYLE_KEY = 'theme-style'/)
     expect(desktopLocaleStorageKey).toBe('locale')
-    expect(readFileSync(resolve(rendererRoot, 'src/runtime/services/skeleton-labels.ts'), 'utf8')).toMatch(
+    expect(readFileSync(resolve(uiRoot, 'src/runtime/services/skeleton-labels.ts'), 'utf8')).toMatch(
       /const PERSISTED_LOCALE_KEY = 'locale'/,
     )
   })

@@ -13,7 +13,7 @@ import { ruleOrganizeDraft } from '@/workspace/ruleOrganize'
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const SOURCE_PATH = join(ROOT, 'apps/desktop/src/renderer/src/workspace/ruleOrganize.ts')
+const SOURCE_PATH = join(ROOT, 'packages/harness-ui/src/workspace/ruleOrganize.ts')
 /**
  * 判据对象是**代码**，不是文档：本模块的头注释里就写着「不得 import `host/`」「不 import i18n」，
  * 直接扫原文会让红线说明本身命中（写这条锁的人第一次跑就撞）。故先剥块注释与行注释再扫。

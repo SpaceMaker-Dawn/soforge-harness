@@ -23,7 +23,7 @@ const FACES: Array<{ rel: string; sibling: string }> = [
   { rel: 'packages/harness-agent/src/run-scheduler.ts', sibling: 'cancel(userId: string, agentRunId: string): Promise<AgentRunSnapshot>' },
   { rel: 'host/src/main/bindings/ipc/agent-ipc.ts', sibling: 'IPC.agentsRunCancel' },
   { rel: 'apps/desktop/src/preload/index.ts', sibling: 'agentsRunCancel:' },
-  { rel: 'apps/desktop/src/renderer/src/services/agents.ts', sibling: 'b.agentsRunCancel(agentRunId)' },
+  { rel: 'packages/harness-ui/src/services/agents.ts', sibling: 'b.agentsRunCancel(agentRunId)' },
   { rel: 'packages/harness-protocol/src/desktop-ipc.ts', sibling: "agentsRunCancel: 'agents:run-cancel'" },
 ]
 

@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type {
   IpcMainInvokeEvent,
   MessageBoxOptions,
@@ -8,89 +8,24 @@ import type {
   SaveDialogOptions,
   SaveDialogReturnValue,
 } from 'electron'
-import { describeError } from '@soforge/harness-protocol'
 import type { AuthService, HarnessContext } from '@soforge/harness-core'
 import type { AgentExecutor, RunSchedulerService } from '@soforge/harness-agent'
-import { AgentError } from '@soforge/harness-agent'
-import { HarnessToolError, type HarnessComfyGateway, type HarnessRuntime } from '@soforge/harness-runtime'
+import type { HarnessComfyGateway, HarnessRuntime } from '@soforge/harness-runtime'
 import type { HarnessPackagesService } from '@soforge/harness-skill'
-import { LlmError, type LlmService } from '@soforge/harness-llm'
-import type { AuthStore } from '../../auth-store'
+import type { LlmService } from '@soforge/harness-llm'
 import type { HarnessEngineService } from '../../harness-plugins'
 import type { ModelConnectionService } from '../../model-connection-service'
-import type { TrayController } from '../../tray'
-import type { NotificationController } from '../../notifications'
-import type { WorkbenchLicenseManager } from '../../workbench-license'
-import type { WorkspaceDb, WorkspaceStartupNotice } from '../../workspace-db'
-import { localWorkspaceUser, requireLocalWorkspaceSession } from '../../workspace-access'
-import { WorkspaceBoundaryError } from '../../workspace-containment'
+import {
+  toIpcFailure,
+  type IpcHandle,
+  type IpcHostBindings,
+  type IpcHostPorts,
+  type IpcInvokeEvent,
+  type IpcModule,
+  type IpcServices,
+} from './contract'
 
-export type IpcInvokeEvent = IpcMainInvokeEvent & { signal: AbortSignal }
-
-export type IpcHandle = <T>(
-  channel: string,
-  fn: (event: IpcInvokeEvent, ...args: unknown[]) => T | Promise<T>,
-) => void
-
-export type IpcModule = (handle: IpcHandle, services: IpcServices) => void
-
-/** 本进程注册的 handler；重复 channel 必须报错，不能静默覆盖其他传输插件。 */
-const registeredHandlers = new Map<string, unknown>()
-
-export interface IpcHostBindings {
-  authStore: AuthStore
-  license: WorkbenchLicenseManager
-  db: WorkspaceDb
-  tray(): TrayController | null
-  notifications(): NotificationController | null
-  /**
-   * 1093 IX-09：本轮启动的存档告知暂存（`app:startup-notice` 的取数口）。
-   *
-   * 可选：装配点未注入即视为「本轮无告知」，通道返回 `null`，不影响其余 app 面。
-   */
-  startupNotice?(): WorkspaceStartupNotice | null
-  /**
-   * 1070：请求期解析内核服务（内核根上下文）。
-   *
-   * B0–B9 起的惰性访问器走插件作用域 ctx，请求期访问其他插件的服务会被 cordis
-   * 以 without inject 拒绝（llmTest/engine/agents 全部同病）；统一改经内核宿主
-   * getService 解析，保留「调用期解析 + 未就绪可读错误」语义。
-   */
-  kernelService<T>(name: string): T | undefined
-}
-
-/**
- * IPC 投影层的服务面。
- *
- * 宿主绑定（authStore/license/db/tray）是宿主自有能力：内核失败时仍然可用，
- * 对应「关键插件失败、应用继续走既有路径」的宿主语义。内核服务在调用期解析，
- * 未就绪时给出可读错误（与原 getService 用法一致）。
- */
-export interface IpcServices extends IpcHostBindings {
-  auth(): AuthService
-  harness(): HarnessRuntime
-  llm(): LlmService
-  comfy(): HarnessComfyGateway
-  engine(): HarnessEngineService
-  /** 1070：智能体执行器（内核服务，调用期解析） */
-  agents(): AgentExecutor
-  /** 1127（1119 B2-T1）：运行调度服务（内核服务，调用期解析） */
-  runs(): RunSchedulerService
-  /** 1076：模型连接（内核服务，调用期解析） */
-  models(): ModelConnectionService
-  /** 1127（1119 B1）：统一目录包服务（内核服务，调用期解析） */
-  packages(): HarnessPackagesService
-}
-
-/** workspace/session/skill/data 的归属与许可门禁（与原 index.ts 语义逐字一致）。 */
-export function createAuthGuards(services: IpcServices) {
-  const workspaceUser = (userId: unknown): string =>
-    localWorkspaceUser(() => services.authStore.currentUserId(), userId)
-  const localSessionUser = (): string =>
-    requireLocalWorkspaceSession(() => services.authStore.currentUserId())
-  const currentWorkspaceUser = (): string => services.license.requireAccess().userId
-  return { workspaceUser, localSessionUser, currentWorkspaceUser }
-}
+export * from './contract'
 
 /** 当前活跃窗口：窗口重建后 handler 无需重注册。 */
 export function activeWindow(): BrowserWindow | undefined {
@@ -112,6 +47,64 @@ export async function showMessageBox(options: MessageBoxOptions): Promise<Messag
   return win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)
 }
 
+/** 桌面端口的 Electron 实现（1141 I-03）：Web 传输在 `host/src/web/ports.ts` 提供同形实现。 */
+export function createElectronIpcPorts(): IpcHostPorts {
+  return {
+    dialogs: {
+      openDirectory: (options) => showOpenDialog(options as OpenDialogOptions),
+      openFile: (options) => showOpenDialog(options as OpenDialogOptions),
+      saveFile: (options) => showSaveDialog(options as SaveDialogOptions),
+      messageBox: (options) => showMessageBox(options as MessageBoxOptions),
+    },
+    shell: {
+      openPath: (path) => shell.openPath(path),
+      openExternal: async (url) => {
+        await shell.openExternal(url)
+      },
+    },
+    clipboard: {
+      writeText: (text) => clipboard.writeText(text),
+    },
+    app: {
+      info: () => ({
+        name: app.getName(),
+        version: app.getVersion(),
+        platform: process.platform,
+        arch: process.arch,
+        isPackaged: app.isPackaged,
+        electron: process.versions.electron ?? '',
+        chrome: process.versions.chrome ?? '',
+        node: process.versions.node ?? '',
+        safeMode: process.argv.includes('--safe-mode'),
+      }),
+      quit: () => {
+        app.quit()
+      },
+      relaunch: (options) => {
+        const args = process.argv.slice(1).filter((arg) => arg !== '--safe-mode')
+        if (options.safeMode) args.push('--safe-mode')
+        app.relaunch({ args })
+        app.exit(0)
+      },
+      reload: () => {
+        const win = activeWindow()
+        if (win && !win.isDestroyed()) win.webContents.reload()
+      },
+      paths: () => ({
+        userData: app.getPath('userData'),
+        downloads: app.getPath('downloads'),
+        documents: app.getPath('documents'),
+      }),
+    },
+    window: {
+      active: () => activeWindow() ?? null,
+    },
+  }
+}
+
+/** 本进程注册的 handler；重复 channel 必须报错，不能静默覆盖其他传输插件。 */
+const registeredHandlers = new Map<string, unknown>()
+
 /**
  * transport-ipc 插件（ARC-08 宿主投影；B5 收口）。
  *
@@ -132,6 +125,7 @@ export function createIpcTransportPlugin(bindings: IpcHostBindings, modules: rea
         }
         const services: IpcServices = {
           ...bindings,
+          ports: bindings.ports ?? createElectronIpcPorts(),
           auth: () => requireService<AuthService>('auth', '认证服务'),
           harness: () => requireService<HarnessRuntime>('harness', 'Harness 运行时'),
           llm: () => requireService<LlmService>('llm', '模型服务'),
@@ -152,44 +146,14 @@ export function createIpcTransportPlugin(bindings: IpcHostBindings, modules: rea
           const handler = async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
             const controller = new AbortController()
             const onDestroyed = () => controller.abort()
-            const invokeEvent = event as IpcInvokeEvent
+            const invokeEvent = event as unknown as IpcInvokeEvent
             invokeEvent.signal = controller.signal
             if (event.sender.isDestroyed()) controller.abort()
             else event.sender.once('destroyed', onDestroyed)
             try {
               return { ok: true, data: await fn(invokeEvent, ...args) }
             } catch (error) {
-              const rawCode = error != null && typeof error === 'object' && 'code' in error
-                ? (error as { code?: unknown }).code
-                : undefined
-              // 1128：边界拒绝必须与三类内核错误同列，否则 code 会被压成 desktop_error、渲染层分派恒不生效。
-              const structured =
-                error instanceof HarnessToolError ||
-                error instanceof AgentError ||
-                error instanceof LlmError ||
-                error instanceof WorkspaceBoundaryError
-              if (!structured) {
-                return {
-                  ok: false,
-                  error: { code: 'desktop_error', message: error instanceof Error ? error.message : '桌面操作失败' },
-                }
-              }
-              // 1137：结构化错误信封只增可操作字段（错误自身覆盖优先，缺省走协议全码映射表）。
-              const code = rawCode as string
-              const record = error as { retryable?: unknown; hint?: unknown }
-              const described = describeError(code, {
-                ...(typeof record.retryable === 'boolean' ? { retryable: record.retryable } : {}),
-                ...(typeof record.hint === 'string' && record.hint.trim() ? { hint: record.hint } : {}),
-              })
-              return {
-                ok: false,
-                error: {
-                  code,
-                  message: error instanceof Error ? error.message : '桌面操作失败',
-                  retryable: described.retryable,
-                  hint: described.hint,
-                },
-              }
+              return toIpcFailure(error)
             } finally {
               event.sender.removeListener('destroyed', onDestroyed)
             }

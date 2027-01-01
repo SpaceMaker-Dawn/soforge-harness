@@ -1,5 +1,5 @@
 import { IPC } from '@soforge/harness-protocol'
-import type { IpcHandle, IpcServices } from './transport'
+import type { IpcHandle, IpcServices } from './contract'
 
 export function registerComfyIpc(handle: IpcHandle, services: IpcServices): void {
   // 网关接口签名收窄为 string；合法性仍由网关内 normalizeEndpoint 校验，与原 IPC 行为一致

@@ -5,7 +5,7 @@ import {
   type PackageDescriptor,
   type PackageRootInfo,
 } from '@soforge/harness-skill'
-import { createAuthGuards, showOpenDialog, type IpcHandle, type IpcServices } from './transport'
+import { createAuthGuards, type IpcHandle, type IpcServices } from './contract'
 
 /** B1 边界：统一服务视图多出 kind/version/unavailableReason；`skill:*` 既有 12／5 键 DTO 不扩面。 */
 function skillPackageDto(view: PackageDescriptor): SkillPackageDescriptor {
@@ -135,7 +135,7 @@ export function registerSkillIpc(handle: IpcHandle, services: IpcServices): void
   })
   handle(IPC.skillPickRoot, async (_event, userId) => {
     workspaceUser(userId)
-    const result = await showOpenDialog({
+    const result = await services.ports.dialogs.openDirectory({
       title: '选择技能根目录',
       properties: ['openDirectory', 'createDirectory'],
     })

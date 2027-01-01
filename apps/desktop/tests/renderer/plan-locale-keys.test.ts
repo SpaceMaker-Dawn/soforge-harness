@@ -15,7 +15,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
 function workspaceOf(locale: string): Record<string, unknown> {
   return JSON.parse(
-    readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/locales', locale, 'workspace.json'), 'utf8'),
+    readFileSync(join(ROOT, 'packages/harness-ui/src/locales', locale, 'workspace.json'), 'utf8'),
   ) as Record<string, unknown>
 }
 

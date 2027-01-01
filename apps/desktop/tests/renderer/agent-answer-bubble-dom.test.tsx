@@ -30,8 +30,8 @@ import {
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const COMPONENT = join(ROOT, 'apps/desktop/src/renderer/src/components/workspace/WorkspaceAgentCard.tsx')
-const CSS = join(ROOT, 'apps/desktop/src/renderer/src/styles/workspace.css')
+const COMPONENT = join(ROOT, 'packages/harness-ui/src/components/workspace/WorkspaceAgentCard.tsx')
+const CSS = join(ROOT, 'packages/harness-ui/src/styles/workspace.css')
 
 function message(
   runId: string,

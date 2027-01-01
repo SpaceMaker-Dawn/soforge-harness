@@ -1,6 +1,6 @@
 import type { AgentRunInput, AgentRunPolicy } from '@soforge/harness-protocol'
 import { IPC } from '@soforge/harness-protocol'
-import { createAuthGuards, type IpcHandle, type IpcServices } from './transport'
+import { createAuthGuards, type IpcHandle, type IpcServices } from './contract'
 
 export function registerAgentIpc(handle: IpcHandle, services: IpcServices): void {
   const { workspaceUser } = createAuthGuards(services)

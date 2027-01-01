@@ -39,6 +39,9 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 import { saveComfyOutputOutside } from '@host/main/workspace-output'
+import { net as electronNet } from 'electron'
+import { setWorkspaceOutputFetcher } from '@host/main/workspace-output'
+setWorkspaceOutputFetcher((input) => (electronNet.fetch as unknown as (url: string) => Promise<Response>)(input))
 
 const LEDGER = 'workspace-external-writes.jsonl'
 const roots: string[] = []

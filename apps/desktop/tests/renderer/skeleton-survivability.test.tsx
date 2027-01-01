@@ -25,7 +25,7 @@ import type { AppLocale } from '@desktop/shared/ipc'
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const rendererRoot = resolve(here, '../../src/renderer')
+const uiRoot = resolve(here, '../../../../packages/harness-ui')
 const LOCALES = ['zh-CN', 'en-US', 'ko-KR'] as const
 
 function Boom({ label }: { label?: string }) {
@@ -280,8 +280,8 @@ describe('裸壳控件行的控件面（R-03／R-07）', () => {
 })
 
 describe('回退面文案的键集与解析（R-12／I-13）', () => {
-  const localeDirs = readdirSync(resolve(rendererRoot, 'src/locales')).filter((name) =>
-    readFileSync(resolve(rendererRoot, `src/locales/${name}/desktop.json`), 'utf8').length > 0,
+  const localeDirs = readdirSync(resolve(uiRoot, 'src/locales')).filter((name) =>
+    readFileSync(resolve(uiRoot, `src/locales/${name}/desktop.json`), 'utf8').length > 0,
   )
 
   it('内置第二份拷贝的三语键集 == locales 目录名', () => {
@@ -319,12 +319,12 @@ describe('回退面文案的键集与解析（R-12／I-13）', () => {
     ]
     const keys = new Set<string>()
     for (const piece of pieces) {
-      const source = readFileSync(resolve(rendererRoot, piece), 'utf8')
+      const source = readFileSync(resolve(uiRoot, piece), 'utf8')
       for (const match of source.matchAll(/translate\('([^']+)'/g)) keys.add(match[1]!)
     }
     expect(keys.size).toBeGreaterThan(0)
     for (const locale of LOCALES) {
-      const table = JSON.parse(readFileSync(resolve(rendererRoot, `src/locales/${locale}/desktop.json`), 'utf8')) as {
+      const table = JSON.parse(readFileSync(resolve(uiRoot, `src/locales/${locale}/desktop.json`), 'utf8')) as {
         errorSurface: Record<string, string>
       }
       for (const key of keys) {
@@ -337,7 +337,7 @@ describe('回退面文案的键集与解析（R-12／I-13）', () => {
 
   it('词条键形制不带命名空间前缀（translate 只走点号路径）', () => {
     for (const piece of ['src/components/RenderFailureCard.tsx', 'src/components/WindowBarFallback.tsx', 'src/main.tsx', 'src/runtime/services/error-surface.ts']) {
-      expect(readFileSync(resolve(rendererRoot, piece), 'utf8'), piece).not.toMatch(/translate\('[a-z]+:/)
+      expect(readFileSync(resolve(uiRoot, piece), 'utf8'), piece).not.toMatch(/translate\('[a-z]+:/)
     }
     expect(translate('errorSurface.title')).toBe('这一块界面出了点问题')
     expect(translate('desktop:errorSurface.title')).toBe('desktop:errorSurface.title')
@@ -353,7 +353,7 @@ describe('回退面文案的键集与解析（R-12／I-13）', () => {
  * 因此本节的靶是入口件本身：写错顺序（先 render 后装异常面）、漏掉包裹、把根边界摘掉，都要在这里转红。
  */
 describe('入口接线锁（R-09／I-05：挂载前的失败也要有人接）', () => {
-  const entrySource = readFileSync(resolve(rendererRoot, 'src/main.tsx'), 'utf8')
+  const entrySource = readFileSync(resolve(uiRoot, 'src/main.tsx'), 'utf8')
   const renderAt = entrySource.indexOf('createRoot(container).render(')
 
   it('全局异常面在 render 之前装，且走 boot step 包裹而非裸调', () => {

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="ironcore">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoForge Harness · 桌面端设计稿（Phase 3 交互评审台）</title>
+<!-- 令牌：字体 url() 相对 tokens.css 解析（../../../apps/...），此处只 link，不再内联字体声明 -->
+<link rel="stylesheet" href="assets/tokens.css" />
+<link rel="stylesheet" href="assets/app.css" />
+</head>
+<body>
+  <!-- 评审台外壳（不属于产品界面）：场景 / 主题 / 视口 / 缩放 / 演示态 -->
+  <header class="bench" id="bench" role="toolbar" aria-label="设计稿评审台"></header>
+
+  <div class="bench-main">
+    <div class="bench-canvas">
+      <div class="frame-host" id="frame-host"></div>
+    </div>
+    <aside class="bench-panel" id="bench-panel" aria-label="演示态"></aside>
+  </div>
+
+  <script src="assets/demo-data.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

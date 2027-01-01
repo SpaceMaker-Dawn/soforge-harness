@@ -36,7 +36,7 @@ const protocolSource = protocolFiles.map((file) => readFileSync(file, 'utf8')).j
 const indexSource = readFileSync(join(PROTOCOL_DIR, 'index.ts'), 'utf8')
 /** zh-CN 母本的档名（词条读源码，测试里不手抄文案） */
 const labels = JSON.parse(
-  readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/locales/zh-CN/workspace.json'), 'utf8'),
+  readFileSync(join(ROOT, 'packages/harness-ui/src/locales/zh-CN/workspace.json'), 'utf8'),
 ) as { authTier: Record<string, { label?: string }> }
 
 describe('1097 L2-② · 协议包零档位词表', () => {

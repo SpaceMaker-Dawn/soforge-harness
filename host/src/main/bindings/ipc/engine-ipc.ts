@@ -1,6 +1,6 @@
 import { tNative } from '../../locale'
 import { IPC, type ComfyEngineConfig, type ComfyEnginePickKind } from '@soforge/harness-protocol'
-import { showOpenDialog, type IpcHandle, type IpcServices } from './transport'
+import type { IpcHandle, IpcServices } from './contract'
 
 export function registerEngineIpc(handle: IpcHandle, services: IpcServices): void {
   const engine = () => services.engine()
@@ -14,14 +14,14 @@ export function registerEngineIpc(handle: IpcHandle, services: IpcServices): voi
   handle<string | null>(IPC.enginePickPath, async (_event, kind) => {
     const value = kind as ComfyEnginePickKind
     if (value === 'directory') {
-      const picked = await showOpenDialog({
+      const picked = await services.ports.dialogs.openDirectory({
         title: tNative('dialog.selectFolder'),
         properties: ['openDirectory', 'createDirectory'],
       })
       return picked.canceled ? null : picked.filePaths[0] ?? null
     }
     if (value === 'python') {
-      const picked = await showOpenDialog({
+      const picked = await services.ports.dialogs.openFile({
         title: tNative('dialog.pickPython'),
         properties: ['openFile'],
         filters: [
@@ -32,7 +32,7 @@ export function registerEngineIpc(handle: IpcHandle, services: IpcServices): voi
       return picked.canceled ? null : picked.filePaths[0] ?? null
     }
     if (value === 'main') {
-      const picked = await showOpenDialog({
+      const picked = await services.ports.dialogs.openFile({
         title: tNative('dialog.pickMainPy'),
         properties: ['openFile'],
         filters: [{ name: 'Python', extensions: ['py'] }],

@@ -71,7 +71,7 @@ function importFace(src: string): string {
 
 function copy(locale: string): Record<string, string> {
   const json = JSON.parse(
-    read(join('apps/desktop/src/renderer/src/locales', locale, 'desktop.json')),
+    read(join('packages/harness-ui/src/locales', locale, 'desktop.json')),
   ) as { externalConfirm?: Record<string, string> }
   expect(json.externalConfirm, `${locale} 缺 externalConfirm 组`).toBeDefined()
   return json.externalConfirm ?? {}
@@ -82,12 +82,12 @@ const GROUPS = Object.fromEntries(LOCALES.map((locale) => [locale, copy(locale)]
   Record<string, string>
 >
 
-const PANEL = read('apps/desktop/src/renderer/src/components/settings/SettingsGeneralPanel.tsx')
+const PANEL = read('packages/harness-ui/src/components/settings/SettingsGeneralPanel.tsx')
 const PROTOCOL = read('packages/harness-protocol/src/desktop-ipc.ts')
 const APP_IPC = read('host/src/main/bindings/ipc/app-ipc.ts')
 const PRELOAD = read('apps/desktop/src/preload/index.ts')
-const PLATFORM = read('apps/desktop/src/renderer/src/runtime/services/platform.ts')
-const DESKTOP_SVC = read('apps/desktop/src/renderer/src/services/desktop.ts')
+const PLATFORM = read('packages/harness-ui/src/runtime/services/platform.ts')
+const DESKTOP_SVC = read('packages/harness-ui/src/services/desktop.ts')
 const PREFS = read('host/src/main/confirm-prefs.ts')
 const NATIVE = read('host/src/main/bindings/confirm-native.ts')
 
@@ -169,8 +169,10 @@ describe('1097 第 14 轮 · 接线链源码锁（少一环就是「改了不生
     expect(PREFS).toContain('isExternalConfirmWait(wait) ? wait : DEFAULT_EXTERNAL_CONFIRM_WAIT')
     expect(isExternalConfirmWait('10m')).toBe(false)
     expect(isExternalConfirmWait('never')).toBe(true)
-    // 落盘面走 `app.getPath('userData')`，import 面不含会话库 ⇒ 本轮不抬 schema、不跑迁移
-    expect(PREFS).toContain("join(app.getPath('userData'), CONFIRM_PREFS_FILE)")
+    // 落盘面走 `app.getPath('userData')`（1141 起由桌面主进程注入路径），import 面不含会话库 ⇒ 本轮不抬 schema、不跑迁移
+    expect(read('host/src/main/index.ts')).toContain(
+      "configureConfirmPrefsFile(join(app.getPath('userData'), CONFIRM_PREFS_FILE))",
+    )
     expect(importFace(PREFS)).not.toContain('workspace-db')
     expect(importFace(PREFS)).not.toContain('harness-core')
   })
@@ -236,9 +238,9 @@ describe('1097 第 14 轮 · 红线未被触碰', () => {
       'host/src/main/workspace-db.ts',
       'host/src/main/bindings/ipc/data-ipc.ts',
       'packages/harness-runtime/src/tool-pipeline.ts',
-      'apps/desktop/src/renderer/src/components/WorkspaceView.tsx',
-      'apps/desktop/src/renderer/src/services/agents.ts',
-      'apps/desktop/src/renderer/src/services/auth-tier-prefs.ts',
+      'packages/harness-ui/src/components/WorkspaceView.tsx',
+      'packages/harness-ui/src/services/agents.ts',
+      'packages/harness-ui/src/services/auth-tier-prefs.ts',
     ]) {
       expect(read(rel), `${rel} 出现了 externalConfirmWait`).not.toContain('externalConfirmWait')
       expect(read(rel), `${rel} 出现了 confirm-prefs`).not.toContain('confirm-prefs')

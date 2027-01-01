@@ -44,7 +44,7 @@ import {
  * 编辑按落库值打开、保存载荷带该位，老行（无 `kind`）仍按预设表派生。
  */
 
-const RENDERER = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src')
+const RENDERER = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/harness-ui/src')
 const DESKTOP_CSS = join(RENDERER, 'styles/desktop.css')
 const WEBSITE_CSS = join(RENDERER, 'styles/website.css')
 
@@ -719,7 +719,7 @@ describe('模型设置面板（行内三枚 icon / 无 kind 行按地址反推�
     expect(within(row).queryByRole('button', { name: '激活' })).toBeNull()
     expect(row.textContent).not.toContain('使用中')
     // 新增 sprite 符号的锁：三枚都得是面板既有 sprite 里已存在的符号（本批不新增 <symbol>）
-    const sprite = readFileSync(join(dirname(RENDERER), 'index.html'), 'utf8')
+    const sprite = readFileSync(resolve(dirname(RENDERER), '../../apps/desktop/src/renderer/index.html'), 'utf8')
     for (const [, symbol] of ROW_ICONS) {
       expect(sprite, `sprite 里没有 ${symbol}`).toContain(`id="${symbol.slice(1)}"`)
     }

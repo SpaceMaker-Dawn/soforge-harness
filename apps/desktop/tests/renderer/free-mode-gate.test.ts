@@ -139,7 +139,7 @@ const NON_RENDERER_TREES = [
   'packages',
   'host/src',
   'core',
-  'apps/desktop/src/shared',
+  'packages/harness-ui/shared',
   'apps/desktop/src/preload',
 ]
 
@@ -169,13 +169,13 @@ describe('1099 D-09：minimal 只存在于渲染层运行上下文（非渲染�
   })
 
   test('渲染层发往 agents:run 的服务面与卡片映射不带旧极简值', () => {
-    expect(source('apps/desktop/src/renderer/src/services/agents.ts')).not.toMatch(/\bminimal\b/)
-    expect(source('apps/desktop/src/renderer/src/workspace/agentCard.ts')).not.toMatch(/\bminimal\b/)
+    expect(source('packages/harness-ui/src/services/agents.ts')).not.toMatch(/\bminimal\b/)
+    expect(source('packages/harness-ui/src/workspace/agentCard.ts')).not.toMatch(/\bminimal\b/)
   })
 })
 
 describe('1089 Q-06：自由模式直调链未确认不得发起生成调用', () => {
-  const view = source('apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
+  const view = source('packages/harness-ui/src/components/WorkspaceView.tsx')
 
   test('composer 提交只开草稿，不直接起生成', () => {
     const body = functionBody(view, 'handleSubmit')
@@ -247,15 +247,15 @@ describe('1089 Q-06：自由模式直调链未确认不得发起生成调用', (
     expect(runner).not.toContain('chapterText')
     expect(runner, '提交面又按归属分叉载荷').not.toMatch(/ownership === '/)
     expect(composerRunPayload('一段正文')).toEqual({ instruction: '一段正文' })
-    expect(source('apps/desktop/src/renderer/src/services/agents.ts')).not.toMatch(/secret/i)
+    expect(source('packages/harness-ui/src/services/agents.ts')).not.toMatch(/secret/i)
   })
 })
 
 describe('1094 Q-03：hero 行座位取代形态芯片（工具位与来源徽章随行为修正批退场）', () => {
-  const composer = source('apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx')
+  const composer = source('packages/harness-ui/src/components/WorkspaceComposer.tsx')
   const css = [
-    source('apps/desktop/src/renderer/src/styles/workspace.css'),
-    source('apps/desktop/src/renderer/src/styles/desktop.css'),
+    source('packages/harness-ui/src/styles/workspace.css'),
+    source('packages/harness-ui/src/styles/desktop.css'),
   ].join('\n')
 
   test('旧形态芯片与并排胶囊彻底退场，座位改用同一枚 SoSelect', () => {
@@ -431,8 +431,8 @@ describe('1094 Q-03：hero 行座位取代形态芯片（工具位与来源徽�
 })
 
 describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () => {
-  const composer = source('apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx')
-  const view = source('apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
+  const composer = source('packages/harness-ui/src/components/WorkspaceComposer.tsx')
+  const view = source('packages/harness-ui/src/components/WorkspaceView.tsx')
 
   /**
    * 行为修正批（用户 2026-12-16 拍板「退场下拉，附件驱动参考图轮」）：座位右端的工具位下拉整枚退场——
@@ -449,7 +449,7 @@ describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () =>
     expect(composer).toContain("mode: roundEdit ? 'edit' : mode")
     // 闭集只在归属门面一处定义（1114 D-01：`composerMode.ts` 更名归位为 `composerOwnership.ts`），
     // 视图侧夹取按它判定（界面不再重复列举）
-    expect(source('apps/desktop/src/renderer/src/workspace/composerOwnership.ts')).toContain(
+    expect(source('packages/harness-ui/src/workspace/composerOwnership.ts')).toContain(
       "FREE_SKILL_IDS = ['t2i', 'edit']",
     )
     expect(view).toContain('!isFreeSkillId(id)')
@@ -515,8 +515,8 @@ describe('1099 D-18：自由模式直调链工具面收敛到 t2i / edit', () =>
 })
 
 describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管座位', () => {
-  const view = source('apps/desktop/src/renderer/src/components/WorkspaceView.tsx')
-  const composer = source('apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx')
+  const view = source('packages/harness-ui/src/components/WorkspaceView.tsx')
+  const composer = source('packages/harness-ui/src/components/WorkspaceComposer.tsx')
 
   test('两段式落形态的状态与回调整条退出源码', () => {
     for (const dead of [
@@ -626,7 +626,7 @@ describe('1094 帧 4/8 + Q-08：`/` 面板取消链退场，来源记账接管�
     expect(pick).not.toContain('clearAgentContext(')
     expect(view, '解除归属后来源无处回到 auto').toContain("setSeatSource('auto')")
     // 水合面：历史记录缺 source 读成 manual，无记录才是 auto
-    expect(source('apps/desktop/src/renderer/src/services/agent-context-prefs.ts')).toContain(
+    expect(source('packages/harness-ui/src/services/agent-context-prefs.ts')).toContain(
       'return entry ? seatSourceOf(entry) : \'auto\'',
     )
   })
@@ -678,7 +678,7 @@ describe('1114 D-01 · T1 形态轴死名锁', () => {
 
   test('生产源码零被删符号（含渲染层；协议元组与注册表整面归零）', () => {
     const hits: string[] = []
-    const trees = [...NON_RENDERER_TREES, 'apps/desktop/src/renderer']
+    const trees = [...NON_RENDERER_TREES, 'packages/harness-ui/src']
     for (const dir of trees) {
       for (const file of tsFiles(join(ROOT, dir))) {
         const rel = file.slice(ROOT.length + 1).split(sep).join('/')
@@ -726,7 +726,7 @@ describe('1114 D-01 · T1 形态轴死名锁', () => {
     const DEAD_COPY = ['分析模式', '创作模式', '输入形态', '会话态注册表']
     for (const locale of LOCALE_DIRS) {
       for (const file of ['desktop.json', 'workspace.json']) {
-        const text = source(`apps/desktop/src/renderer/src/locales/${locale}/${file}`)
+        const text = source(`packages/harness-ui/src/locales/${locale}/${file}`)
         for (const key of DEAD_KEYS) {
           expect(text, `${locale}/${file} 仍有形态轴键 ${key}`).not.toContain(key)
         }
@@ -737,7 +737,7 @@ describe('1114 D-01 · T1 形态轴死名锁', () => {
     }
     // 下限：本锁真扫到内容（三语两份共 6 份、每份非空），空读会让上面两组断言真空通过
     expect(LOCALE_DIRS.length * 2).toBe(6)
-    expect(source('apps/desktop/src/renderer/src/locales/zh-CN/desktop.json').length).toBeGreaterThan(1000)
+    expect(source('packages/harness-ui/src/locales/zh-CN/desktop.json').length).toBeGreaterThan(1000)
   })
 
   test('卡片文档类型不再声明形态字段位，历史键只作零消费残留', () => {
@@ -766,8 +766,8 @@ describe('1114 D-01 · T2 归属轴值域自检', () => {
     expect(isDirectDispatchOwnership('free')).toBe(true)
     expect(isDirectDispatchOwnership('agent')).toBe(false)
     // 退场的注册表门面不再有任何一处生产代码引用（模块文件本身已删）
-    expect(() => source('apps/desktop/src/renderer/src/workspace/composerModes.ts')).toThrow()
-    expect(() => source('apps/desktop/src/renderer/src/workspace/composerMode.ts')).toThrow()
+    expect(() => source('packages/harness-ui/src/workspace/composerModes.ts')).toThrow()
+    expect(() => source('packages/harness-ui/src/workspace/composerMode.ts')).toThrow()
   })
 
   test('描述符与内置清单都不带 forms 字段（15 枚逐条复算）', () => {

@@ -2,7 +2,7 @@ import type { AgentRunDocument } from '@soforge/harness-protocol'
 
 /**
  * 1133：随一次运行提交的文档附件归一化。
- * 上限与渲染层 `apps/desktop/src/renderer/src/workspace/textDecoding.ts` 保持一致：
+ * 上限与渲染层 `packages/harness-ui/src/workspace/textDecoding.ts` 保持一致：
  * 最多 8 份、单份名称 ≤200 字符、单份正文 ≤2,000,000 字符。非法条目静默丢弃（fail closed）。
  */
 export const RUN_DOCUMENTS_MAX_COUNT = 8

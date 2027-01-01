@@ -274,8 +274,8 @@ describe('ToolApprovalOverlay（1097 第 11 轮 P1-A：遮罩提到 App 顶层�
   })
 
   test('装配守卫：遮罩挂在 App 顶层无条件位，工作台子树不再渲染它', () => {
-    const app = readFileSync(join(rendererRoot, 'src/renderer/src/App.tsx'), 'utf8')
-    const workspaceView = readFileSync(join(rendererRoot, 'src/renderer/src/components/WorkspaceView.tsx'), 'utf8')
+    const app = readFileSync(join(rendererRoot, '../../packages/harness-ui/src/App.tsx'), 'utf8')
+    const workspaceView = readFileSync(join(rendererRoot, '../../packages/harness-ui/src/components/WorkspaceView.tsx'), 'utf8')
     // 前提仍在：工作台确实受 `visible` 闸控（闸控被拆掉 ⇒ 本用例前提消失，须一并复核）
     expect(app).toContain("visible={view === 'workspace'}")
     // 无条件、6 空格缩进（= AppLayout children 层级），且落在 `<WorkspaceView … />` 之后

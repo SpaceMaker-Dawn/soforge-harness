@@ -1,7 +1,7 @@
 import { IPC, type SessionPlanSetInput } from '@soforge/harness-protocol'
 import type { WorkspaceSessionDoc } from '@soforge/harness-domain'
 import { applySessionPlanAction } from '../../session-plan'
-import { createAuthGuards, type IpcHandle, type IpcServices } from './transport'
+import { createAuthGuards, type IpcHandle, type IpcServices } from './contract'
 
 export function registerSessionIpc(handle: IpcHandle, services: IpcServices): void {
   const { workspaceUser } = createAuthGuards(services)

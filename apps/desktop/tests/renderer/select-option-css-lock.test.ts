@@ -20,9 +20,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
-const CSS = join(ROOT, 'apps/desktop/src/renderer/src/styles/desktop.css')
-const THEME_CSS = join(ROOT, 'apps/desktop/src/renderer/src/styles/theme.css')
-const MAIN_TSX = join(ROOT, 'apps/desktop/src/renderer/src/main.tsx')
+const CSS = join(ROOT, 'packages/harness-ui/src/styles/desktop.css')
+const THEME_CSS = join(ROOT, 'packages/harness-ui/src/styles/theme.css')
+const MAIN_TSX = join(ROOT, 'packages/harness-ui/src/main.tsx')
 
 function css(): string {
   return readFileSync(CSS, 'utf8')

@@ -1,16 +1,17 @@
 # SoForge Harness
 
 SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepSeek Harness（DSH）架构范式），
-所有预设 Agent 都支持 Agent Long Task Spec。**在册客户端两枚：桌面端 `apps/desktop`（唯一已全面落地并可验证的形态）与移动端 `apps/phone`（2026-12-19 经用户授权在册，真机臂与单元层未执行）**：
-桌面形态＝一个 Cordis 内核＋可插拔能力包＋宿主层＋瘦客户端；手机形态＝同一 Agent Long Task Spec 口径下的独立 Kotlin/Compose 实现（不复用 TS `core/`，见 `apps/phone/README.md`）；Web／CLI 不在本版本路线内
+所有预设 Agent 都支持 Agent Long Task Spec。**在册客户端三枚：桌面端 `apps/desktop`（唯一已全面落地并可验证的形态）、移动端 `apps/phone`（2026-12-19 经用户授权在册，真机臂与单元层未执行）与 Web 端 `apps/web`（`soforge-web`，2027-01-02 落地的本机单用户形态；已落码、部分验收）**：
+桌面形态＝一个 Cordis 内核＋可插拔能力包＋宿主层＋瘦客户端；手机形态＝同一 Agent Long Task Spec 口径下的独立 Kotlin/Compose 实现（不复用 TS `core/`，见 `apps/phone/README.md`）；Web 形态＝本机单用户服务端（`host/src/web`）＋浏览器桥接（`apps/web`）＋与桌面共用的公共界面包（`packages/harness-ui`），口径见 `docs/02-需求/1141-Web客户端与本地服务端/`；CLI 不在本版本路线内
 （`design/*` 旧移动端设计稿与旧桌面设计稿已归档，归档登记见 [docs/ULTIMATE.md](docs/ULTIMATE.md) §29；`apps/phone` 不属该批，判定收口见同文件 §28.2 的 `NX-08`）。
 
 ## 架构总览
 
 ```
-┌─────────────────────── 形态层：在册客户端两枚（桌面＋移动） ───────────────────────┐
+┌─────────────────────── 形态层：在册客户端三枚（桌面＋移动＋Web） ──────────────────┐
 │  apps/desktop    Electron UI（renderer/preload/shared）+ 产品装配与打包            │
 │  apps/phone     Android UI（Kotlin/Compose）＋工作区现场持久化（在册／验收未收口） │
+│  apps/web       Web UI（复用 packages/harness-ui）＋浏览器桥接＋本机 Node 服务端   │
 │  soforge-design（npm）  展示组件库（So* 组件 + 多主题），只被形态层引用             │
 ├───────────────────────── 客户端核心（形态无关）────────────────────────────────────┤
 │  core/   领域（domain）/ 端口（ports）/ 应用服务（application）/                    │
@@ -29,6 +30,7 @@ SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepS
 │  packages/harness-protocol  契约唯一定义源（线上契约 + 桌面 IPC DTO）               │
 │  packages/harness-runtime   执行引擎、技能注册表与 MCP 传输                         │
 │  packages/harness-llm       模型网关与 OpenAI 兼容适配器                            │
+│  packages/harness-ui        共享渲染层：桌面与 Web 共用的 UI 源码（1141 抽出）       │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -52,11 +54,12 @@ SoForge Harness 是一套垂类 Super Agent 的 AI Harness 软件（参照 DeepS
 | 面 | 现状 |
 | --- | --- |
 | 桌面端 | `apps/desktop`（Electron 45.8.3 + React 19 + electron-vite）；三语 zh-CN／en-US／ko-KR |
+| Web 端 | `apps/web`（`soforge-web`）：本机单用户 Web 版本＝`host/src/web` Node 服务端（HTTP RPC + SSE）＋`apps/web` 浏览器桥接＋共用界面 `packages/harness-ui`；`npm run dev:web` / `build:web` / `start:web`；已落码、部分验收（已登录核心链路/真模型臂未执行） |
 | Agent 预设 | 7 枚 dedicated 预设（`agent-artist`、`agent-novelist` 等）；全部声明 `longTask` 并走 `runAgentLoop` |
 | Skill | 3 枚内置图像技能（`t2i`／`edit`／`archive`）＋ 8 枚角色 Skill（character／scene／monster／weapon／vehicle／ecommerce／food／furniture） |
 | 长任务 | `ctx.runs` 调度、`ctx.checkpoints` 台账、逐单元 `conclusion` 与终态摘要、启动前预算提示、`read_workspace` 白名单、单元边界确认门 |
 | 插件与目录包 | `ctx.plugins` 描述符目录（29 id／24 实现／5 空槽）；`ctx.packages` 统一技能＋预设目录包；`preset:*` 六条管理通道 |
-| 不在本版本 | Web／CLI 形态、跨端同步通道与桌面侧现场镜像（手机侧现场已落码，桌面腿只登记）、B4a 策略空槽、B4b 第三方可执行插件、B5 遥测与真机全臂（含手机真机臂，见 [docs/ULTIMATE.md](docs/ULTIMATE.md) §28） |
+| 不在本版本 | CLI 形态、跨端同步通道与桌面侧现场镜像（手机侧现场已落码，桌面腿只登记）、B4a 策略空槽、B4b 第三方可执行插件、B5 遥测与真机全臂（含手机真机臂，见 [docs/ULTIMATE.md](docs/ULTIMATE.md) §28） |
 
 ## 工程命令
 
@@ -65,6 +68,9 @@ npm run typecheck            # 全 workspace 类型检查
 npm test                     # 桌面套件（含 host/tests 与 core/tests）+ 各 workspace 测试
 npm run build                # 各 workspace 构建（桌面含 electron-vite）
 npm run smoke:desktop        # 桌面冒烟：装配/窗口/退出顺序 + 插件数断言
+npm run dev:web              # Web 版开发（Vite + 同进程 Web 宿主，端口 5181）
+npm run build:web            # Web 客户端与 SSR 服务端构建（apps/web/dist 与 dist-server）
+npm run start:web            # 启动 Web 生产服务端（127.0.0.1:5180；SOFORGE_WEB_DATA_DIR 指定数据目录）
 npm run check:docs           # 四段文档与边界门禁
 npm run check:ai             # AGENT.md/SKILL.md 与预设长任务声明门禁
 npm run check:eval           # 离线评测集（黄金/对抗/长程）与基线快照回归门禁（1140）

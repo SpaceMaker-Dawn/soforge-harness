@@ -87,7 +87,7 @@ describe('1093 I-06 档位轴退场：生产代码零命中', () => {
   test('三语词条不再有 productModes 段', () => {
     for (const locale of ['zh-CN', 'en-US', 'ko-KR']) {
       const desktop = JSON.parse(
-        readFileSync(join(ROOT, `apps/desktop/src/renderer/src/locales/${locale}/desktop.json`), 'utf8'),
+        readFileSync(join(ROOT, `packages/harness-ui/src/locales/${locale}/desktop.json`), 'utf8'),
       ) as Record<string, unknown>
       expect(desktop.productModes, `${locale} 仍有 productModes`).toBeUndefined()
     }

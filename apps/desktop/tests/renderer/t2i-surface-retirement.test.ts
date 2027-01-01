@@ -18,12 +18,12 @@ function source(relativePath: string): string {
   return readFileSync(join(ROOT, relativePath), 'utf8')
 }
 
-const COMPOSER = 'apps/desktop/src/renderer/src/components/WorkspaceComposer.tsx'
-const DRAWER = 'apps/desktop/src/renderer/src/components/workspace/ComposerAdvancedDrawer.tsx'
-const SKILLS_PANEL = 'apps/desktop/src/renderer/src/components/settings/SettingsSkillsPanel.tsx'
-const PRESET_PANEL = 'apps/desktop/src/renderer/src/components/settings/SettingsPromptPresetsPanel.tsx'
+const COMPOSER = 'packages/harness-ui/src/components/WorkspaceComposer.tsx'
+const DRAWER = 'packages/harness-ui/src/components/workspace/ComposerAdvancedDrawer.tsx'
+const SKILLS_PANEL = 'packages/harness-ui/src/components/settings/SettingsSkillsPanel.tsx'
+const PRESET_PANEL = 'packages/harness-ui/src/components/settings/SettingsPromptPresetsPanel.tsx'
 const RUNTIME_SKILLS = 'packages/harness-runtime/src/skills.ts'
-const STYLE = 'apps/desktop/src/renderer/src/styles/workspace.css'
+const STYLE = 'packages/harness-ui/src/styles/workspace.css'
 const LOCALE_DIRS = ['zh-CN', 'en-US', 'ko-KR'] as const
 
 describe('1108 I-05：高级设置按钮与抽屉整体退场', () => {
@@ -49,14 +49,14 @@ describe('1108 I-05：高级设置按钮与抽屉整体退场', () => {
       'composer.customParams.title',
       'composer.stagePrompts.title',
     ]
-    for (const file of [COMPOSER, SKILLS_PANEL, 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx']) {
+    for (const file of [COMPOSER, SKILLS_PANEL, 'packages/harness-ui/src/components/WorkspaceView.tsx']) {
       const text = source(file)
       for (const key of retired) {
         expect(text, `${file} 仍在引用已退场词条 ${key}`).not.toContain(`t('${key}')`)
       }
     }
     for (const locale of LOCALE_DIRS) {
-      const words = JSON.parse(source(`apps/desktop/src/renderer/src/locales/${locale}/workspace.json`)) as object
+      const words = JSON.parse(source(`packages/harness-ui/src/locales/${locale}/workspace.json`)) as object
       for (const key of retired) {
         const path = key.split('.')
         let node: unknown = words

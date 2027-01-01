@@ -1,7 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
-import { net } from 'electron'
 import type {
   ComfyImageRef,
   SaveWorkspaceOutputArgs,
@@ -20,6 +19,17 @@ import {
   workspaceOutputRelDir,
   workspaceSegment,
 } from './workspace-containment'
+
+/**
+ * 1141 去 Electron 耦：取 ComfyUI 产出字节用的网络实现由宿主注入。
+ * 桌面主进程注入 Electron `net.fetch`（`host/src/main/index.ts`）；Web 宿主使用全局 `fetch`（缺省即全局）。
+ */
+type WorkspaceOutputFetch = (input: string) => Promise<Response>
+let outputFetchImpl: WorkspaceOutputFetch = (input) => fetch(input)
+
+export function setWorkspaceOutputFetcher(impl: WorkspaceOutputFetch): void {
+  outputFetchImpl = impl
+}
 
 /**
  * ComfyUI 产出的落盘腿（1128 收口）。
@@ -114,7 +124,7 @@ async function fetchComfyBytes(endpoint: string, image: ComfyImageRef): Promise<
     subfolder: image.subfolder ?? '',
     type: image.type ?? 'output',
   })
-  const response = await net.fetch(`${assertEndpoint(endpoint)}/view?${params.toString()}`)
+  const response = await outputFetchImpl(`${assertEndpoint(endpoint)}/view?${params.toString()}`)
   if (!response.ok) throw new Error(`读取 ComfyUI 产出失败（HTTP ${response.status}）`)
   return Buffer.from(await response.arrayBuffer())
 }

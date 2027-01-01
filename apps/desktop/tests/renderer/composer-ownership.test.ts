@@ -131,7 +131,7 @@ describe('1114 D-01 归属门面：派生自座位、工具面与草稿组装', 
 describe('1106 AUTH-2：提交前读描述符 payloadRequired（同源字段、不写角色名单）', () => {
   const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
   const sourceOf = (name: string) =>
-    readFileSync(resolve(ROOT, `src/renderer/src/components/${name}`), 'utf8')
+    readFileSync(resolve(ROOT, `../../packages/harness-ui/src/components/${name}`), 'utf8')
 
   test('WorkspaceComposer 智能体分支与 WorkspaceView.startAgentFromComposer 均读 payloadRequired 并入空值判据', () => {
     const composer = sourceOf('WorkspaceComposer.tsx')

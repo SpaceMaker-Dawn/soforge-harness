@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { safeStorage } from 'electron'
 import type { AuthLoadResult, AuthSession, AuthUser } from '@soforge/harness-protocol'
+import { UNAVAILABLE_SECRET_CODEC, type SecretCodec } from './secret-codec'
 
 function text(value: unknown, limit: number): string {
   return typeof value === 'string' ? value.slice(0, limit) : ''
@@ -51,19 +51,21 @@ export class AuthStore {
   private session: AuthSession | null = null
   private persisted = false
   private readonly file: string
+  private readonly codec: SecretCodec
 
-  constructor(userDataDir: string) {
+  constructor(userDataDir: string, codec: SecretCodec = UNAVAILABLE_SECRET_CODEC) {
     this.file = `${userDataDir}/auth.bin`
+    this.codec = codec
   }
 
   load(): AuthLoadResult {
     if (this.session) return { session: this.session, persisted: this.persisted }
-    if (!existsSync(this.file) || !safeStorage.isEncryptionAvailable()) {
+    if (!existsSync(this.file) || !this.codec.available()) {
       return { session: null, persisted: false }
     }
     try {
       const encrypted = readFileSync(this.file)
-      const session = normalizeSession(JSON.parse(safeStorage.decryptString(encrypted)))
+      const session = normalizeSession(JSON.parse(this.codec.decrypt(encrypted)))
       this.session = session
       this.persisted = Boolean(session)
       if (!session) this.clear()
@@ -91,7 +93,7 @@ export class AuthStore {
       this.persisted = false
       return false
     }
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!this.codec.available()) {
       this.session = session
       this.persisted = false
       return false
@@ -99,7 +101,7 @@ export class AuthStore {
     mkdirSync(dirname(this.file), { recursive: true })
     const temp = `${this.file}.tmp`
     try {
-      writeFileSync(temp, safeStorage.encryptString(JSON.stringify(session)), { mode: 0o600 })
+      writeFileSync(temp, this.codec.encrypt(JSON.stringify(session)), { mode: 0o600 })
       renameSync(temp, this.file)
     } catch (error) {
       try {

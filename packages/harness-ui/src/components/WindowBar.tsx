@@ -8,7 +8,7 @@ import {
   toggleMaximizeWindow,
 } from '@/services/desktop'
 import { reportFailure } from '@/runtime/services/error-surface'
-import forgeIcon from '../../../../resources/icon.png'
+import forgeIcon from '../../../../apps/desktop/resources/icon.png'
 
 interface WindowBarProps {
   crumb: string

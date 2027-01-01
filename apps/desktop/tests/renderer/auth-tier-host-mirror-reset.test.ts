@@ -22,7 +22,7 @@ import { authTierPolicyOverride, BUILTIN_DEFAULT_TIER, type AuthTierId } from '@
 
 /**
  * 1097 第 23b 轮（P1-1 渲染层三条腿）：宿主位是进程级单值，渲染层内存自第 33 轮起虽已落盘（`auth-tier-storage.test.ts` 钉的那一层），
- * 但**载盘只在复位那条腿发生**（`apps/desktop/src/renderer/src/services/auth-tier-prefs.ts` 的 `resetAuthTierMemory()` → `hydrateAuthTierMemory()`）
+ * 但**载盘只在复位那条腿发生**（`packages/harness-ui/src/services/auth-tier-prefs.ts` 的 `resetAuthTierMemory()` → `hydrateAuthTierMemory()`）
  * ⇒ 刷新/重载、登出、删会话三处都会留下「界面显示默认档、外部技能链照旧免应答」的错位。
  * 本轮把三处接上：挂载同步 + 登出复位（`App.tsx`）+ 会话收敛（`WorkspaceView.tsx` 的 `pruneSessionTiers()`），
  * 并把 `pruneSessionTiers()` 改成「删掉的会话正是当前镜像那一档时重推生效链默认层」。
@@ -41,8 +41,8 @@ import { authTierPolicyOverride, BUILTIN_DEFAULT_TIER, type AuthTierId } from '@
 // tests/renderer → apps/desktop → apps → 仓根：四跳（上跳数同 `tests/renderer/external-confirm-wait.test.ts`、`tests/renderer/auth-tier-registry.test.ts` 的 ROOT）
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/).filter((line) => !line.trimStart().startsWith('//')).join('\n') // 第 36 轮 N-4：本件五枚源码锁（锁①②③④⑤）的 `toContain` 与全文本计数一律改走「代码面」——把 `App.tsx:501` 或 `WorkspaceView.tsx` 的 `storeSignature` effect 那处复位整行加 `// ` 前缀，旧口径下文本仍在：计数不掉、同形串仍命中 ⇒ 接线被注释掉也全绿。口径同 `auth-tier-storage.test.ts`：只剔 trimStart 后以 // 开头的整行，不剥「// 到行尾」
-const APP = 'apps/desktop/src/renderer/src/App.tsx'
-const WORKSPACE = 'apps/desktop/src/renderer/src/components/WorkspaceView.tsx'
+const APP = 'packages/harness-ui/src/App.tsx'
+const WORKSPACE = 'packages/harness-ui/src/components/WorkspaceView.tsx'
 
 function pushes(): unknown[] {
   return mocks.setExternalConfirmPolicy.mock.calls.map((call) => call[0])

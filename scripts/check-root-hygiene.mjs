@@ -26,6 +26,7 @@ const TRACKED_ALLOW = new Set([
   'config',
   'core',
   'docs',
+  'design', // 仅 design/harness/ 桌面端设计稿（2027-01-01 用户指定输出位，见 AGENTS.md §3）
   'gates',
   'host',
   'packages',

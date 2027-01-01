@@ -30,7 +30,7 @@ import type { ModelsSnapshot } from '@/services/models'
  * 焦点陷阱（Tab 轮转）与真实键盘事件路径不在本文件射程。
  */
 
-const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src')
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/harness-ui/src')
 const COMPONENTS = join(SRC, 'components')
 
 const fakes = vi.hoisted(() => ({

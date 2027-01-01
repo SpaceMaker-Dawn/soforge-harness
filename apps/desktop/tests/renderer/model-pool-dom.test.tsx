@@ -60,7 +60,7 @@ const SESSION = 'sess-7'
  * 的 V5-05 三枚锁）。草稿层的接线点没有可跑的入口——`WorkspaceView` 要登录门与整套宿主替身，
  * 服务层单测只能证被包装体自身，证不了「挂上了」，故按 AGENTS.md 的透传红线改走源码面。
  */
-const RENDERER = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/renderer/src')
+const RENDERER = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/harness-ui/src')
 
 function codeFace(relPath: string): string {
   return readFileSync(join(RENDERER, relPath), 'utf8')

@@ -1,4 +1,3 @@
-import { BrowserWindow } from 'electron'
 import type { HarnessContext, HarnessPluginTable } from '@soforge/harness-core'
 import type { ModelSlot } from '@soforge/harness-agent'
 import {
@@ -27,7 +26,6 @@ import { AGENT_PRESET_MANIFEST } from '@soforge/harness-agent/presets'
 import { builtinSkillSpecOf, skillIdOfTool } from '@soforge/harness-skill'
 import { SKILL_LOAD_TOOL_ID, WORKSPACE_READ_TOOL_ID, WORKSPACE_WRITE_TOOL_ID } from '@soforge/harness-tool'
 import {
-  IPC,
   type AgentTokenDelta,
   type AppRunConfig,
   type HarnessInvokeArguments,
@@ -977,15 +975,3 @@ export function createAgentHostPlugins(deps: AgentHostDeps): HarnessPluginTable 
   return table
 }
 
-export function broadcastAgentStep(payload: { agentRunId: string; step: unknown }): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send(IPC.agentStepEvent, payload)
-  }
-}
-
-/** 1114 D-04：增量广播与步骤广播同骨架，只是载荷扁平且**从不进持久化**。 */
-export function broadcastAgentToken(payload: AgentTokenDelta): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send(IPC.agentTokenEvent, payload)
-  }
-}

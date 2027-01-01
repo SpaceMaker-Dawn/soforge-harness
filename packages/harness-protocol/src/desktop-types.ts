@@ -1,7 +1,7 @@
 /**
  * 客户端-宿主信封与工作台数据词表（B12 自包含化）。
  *
- * 这些类型是形态无关的客户端词表：桌面 IPC 投影（apps/desktop/src/shared/ipc.ts）
+ * 这些类型是形态无关的客户端词表：桌面 IPC 投影（packages/harness-ui/shared/ipc.ts）
  * 从这里 re-export，未来 Web/CLI/移动客户端直接复用本文件。
  * 协议级类型（HarnessInvokeArguments/ComfyImageRef 等）在 @soforge/harness-protocol。
  */

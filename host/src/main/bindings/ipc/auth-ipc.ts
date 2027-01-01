@@ -1,5 +1,5 @@
 import { IPC } from '@soforge/harness-protocol'
-import type { IpcHandle, IpcServices } from './transport'
+import type { IpcHandle, IpcServices } from './contract'
 
 export function registerAuthIpc(handle: IpcHandle, services: IpcServices): void {
   const { authStore, license } = services

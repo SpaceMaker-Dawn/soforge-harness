@@ -26,6 +26,13 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 import { AuthStore } from '@host/main/auth-store'
+import type { SecretCodec } from '@host/main/secret-codec'
+
+const testCodec: SecretCodec = {
+  available: () => mocks.encryptionAvailable,
+  encrypt: (plain) => Buffer.from(Buffer.from(`encrypted:${plain}`).toString('base64')),
+  decrypt: (data) => Buffer.from(data.toString('utf8'), 'base64').toString().replace(/^encrypted:/, ''),
+}
 
 const roots: string[] = []
 
@@ -65,51 +72,51 @@ afterEach(() => {
 describe('AuthStore 持久化', () => {
   test('保持登录的密文可由新实例恢复', () => {
     const root = tempRoot()
-    const store = new AuthStore(root)
+    const store = new AuthStore(root, testCodec)
     expect(store.save(session(), true)).toBe(true)
     expect(readFileSync(join(root, 'auth.bin'), 'utf8')).not.toContain('test-access-token')
 
-    const reopened = new AuthStore(root)
+    const reopened = new AuthStore(root, testCodec)
     expect(reopened.load()).toEqual({ session: session(), persisted: true })
     expect(reopened.currentUserId()).toBe('user-a')
   })
 
   test('仅内存会话不会因为系统支持加密而被标为已持久化', () => {
-    const store = new AuthStore(tempRoot())
+    const store = new AuthStore(tempRoot(), testCodec)
     expect(store.save(session(), false)).toBe(false)
     expect(store.load()).toEqual({ session: session(), persisted: false })
   })
 
   test('不保持登录会删除旧磁盘凭证', () => {
     const root = tempRoot()
-    const store = new AuthStore(root)
+    const store = new AuthStore(root, testCodec)
     store.save(session('user-old'), true)
     expect(store.save(session('user-new'), false)).toBe(false)
     expect(existsSync(join(root, 'auth.bin'))).toBe(false)
-    expect(new AuthStore(root).load()).toEqual({ session: null, persisted: false })
+    expect(new AuthStore(root, testCodec).load()).toEqual({ session: null, persisted: false })
     expect(store.currentUserId()).toBe('user-new')
   })
 
   test('安全存储不可用时只保留内存会话', () => {
     const root = tempRoot()
     mocks.encryptionAvailable = false
-    const store = new AuthStore(root)
+    const store = new AuthStore(root, testCodec)
     expect(store.save(session(), true)).toBe(false)
     expect(store.currentAccessToken()).toBe('test-access-token')
     expect(existsSync(join(root, 'auth.bin'))).toBe(false)
-    expect(new AuthStore(root).load()).toEqual({ session: null, persisted: false })
+    expect(new AuthStore(root, testCodec).load()).toEqual({ session: null, persisted: false })
   })
 
   test('损坏凭证被清理并回到未登录态', () => {
     const root = tempRoot()
     writeFileSync(join(root, 'auth.bin'), 'not-encrypted-json')
-    expect(new AuthStore(root).load()).toEqual({ session: null, persisted: false })
+    expect(new AuthStore(root, testCodec).load()).toEqual({ session: null, persisted: false })
     expect(existsSync(join(root, 'auth.bin'))).toBe(false)
   })
 
   test('原子替换失败保留旧凭证并清理临时文件', () => {
     const root = tempRoot()
-    const store = new AuthStore(root)
+    const store = new AuthStore(root, testCodec)
     store.save(session('user-old'), true)
     const before = readFileSync(join(root, 'auth.bin'))
 

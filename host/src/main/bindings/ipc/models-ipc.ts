@@ -4,7 +4,7 @@ import type {
   ModelProbeRequest,
   ModelRemoteListRequest,
 } from '@soforge/harness-protocol'
-import type { IpcHandle, IpcServices } from './transport'
+import type { IpcHandle, IpcServices } from './contract'
 
 export function registerModelsIpc(handle: IpcHandle, services: IpcServices): void {
   const models = () => services.models()

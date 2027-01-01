@@ -10,14 +10,16 @@ export default defineConfig({
     alias: [
       {
         find: /^@\/runtime$/,
-        replacement: fileURLToPath(new URL('./src/renderer/src/runtime/index.ts', import.meta.url)),
+        replacement: fileURLToPath(new URL('../../packages/harness-ui/src/runtime/index.ts', import.meta.url)),
       },
+      { find: /^@soforge\/harness-ui$/, replacement: fileURLToPath(new URL('../../packages/harness-ui/src/main.tsx', import.meta.url)) },
+      { find: /^@soforge\/harness-ui\/crash$/, replacement: fileURLToPath(new URL('../../packages/harness-ui/src/crash.ts', import.meta.url)) },
       {
         find: '@core',
         replacement: fileURLToPath(new URL('../../core', import.meta.url)),
       },
-      { find: '@desktop/shared', replacement: fileURLToPath(new URL('./src/shared', import.meta.url)) },
-      { find: '@', replacement: fileURLToPath(new URL('./src/renderer/src', import.meta.url)) },
+      { find: '@desktop/shared', replacement: fileURLToPath(new URL('../../packages/harness-ui/shared', import.meta.url)) },
+      { find: '@', replacement: fileURLToPath(new URL('../../packages/harness-ui/src', import.meta.url)) },
     ],
     dedupe: ['react', 'react-dom'],
   },

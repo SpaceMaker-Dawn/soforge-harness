@@ -8,6 +8,7 @@ node_modules/
 # Build, package and test output
 dist/
 dist-playground/
+dist-server/
 build/
 out/
 coverage/
