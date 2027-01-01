@@ -2,8 +2,8 @@
 
 | 项 | 值 |
 | --- | --- |
-| 定位 | 把 `docs/new-version/` 目标态落到本仓代码的**增量落地方案**（怎么做、改哪里、怎么测、怎么分批），不是第二份路线图 |
-| 上游依据 | [REFACTOR-ROADMAP.md](../REFACTOR-ROADMAP.md)（差距 G-A…G-Q、ADR-01…14、W1.1…W4.5、AC-01…15）；[new-version/README.md](../new-version/README.md)（41 前缀 348 条 REQ、16 条红线、39–42 手册）；[ULTIMATE.md](../ULTIMATE.md)；[README.md](../README.md) |
+| 定位 | 把 `docs/spec/` 目标态落到本仓代码的**增量落地方案**（怎么做、改哪里、怎么测、怎么分批），不是第二份路线图 |
+| 上游依据 | [REFACTOR-ROADMAP.md](../REFACTOR-ROADMAP.md)（差距 G-A…G-Q、ADR-01…14、W1.1…W4.5、AC-01…15）；[spec/README.md](../spec/README.md)（41 前缀 348 条 REQ、16 条红线、39–42 手册）；[ULTIMATE.md](../ULTIMATE.md)；[README.md](../README.md) |
 | 基线 | 2026-12-30 读盘：`HEAD=2efdd65`、工作树干净、`docs/` 54 件 `.md`、`docs/02-需求/` 为空。`REFACTOR-ROADMAP.md`/`ULTIMATE.md` 表头自述 `781b21c＋1133 工作树` 是陈旧表头（登记为 P-12 文档债；不影响代码事实口径） |
 | 状态 | **规划文档 + 1134 五件套已建**（`docs/02-需求/1134-M0治理底座/`，5 份）；1134 代码按用户 2026-12-30 指令去兼容硬切已落码（方案验收通过，工作树未提交未推送），实测结果只写进 1134 方案验收，不写进本集【方案】。需真机/联网/授权/全量门禁的臂一律标【未执行】 |
 
@@ -13,7 +13,7 @@
 
 | 文档 | 回答 | 不回答 |
 | --- | --- | --- |
-| `new-version/` | 目标态「应该怎样」（REQ/红线/手册） | 本仓改哪 |
+| `spec/` | 目标态「应该怎样」（REQ/红线/手册） | 本仓改哪 |
 | [REFACTOR-ROADMAP.md](../REFACTOR-ROADMAP.md) | 差距与方向（G-*、ADR、波次 W*、AC 矩阵、待拍板 Q/P-Q） | 具体符号、接口、测试配方 |
 | **`soforge/`（本集）** | **落点**：改哪些文件与符号、新增哪些类型/事件/配置、兼容与回滚、测试与验收配方、批次清单 | 重新定义目标态（编号一律引用上游） |
 
@@ -32,6 +32,7 @@
 | [05-批次排期与实施清单.md](05-批次排期与实施清单.md) | 建议需求号 1134 起、依赖图、每批范围/影响面/门禁/回滚、共享文件写者、开工与收口检查单 | 项目经理/每批负责人 |
 | [06-验收矩阵与风险待拍板.md](06-验收矩阵与风险待拍板.md) | AC-01…15 复算配方、16 条红线自检、风险登记、`Q/P-Q/D` 待拍板与建议默认 |
 | [07-第二轮全面重构指令与方案修订.md](07-第二轮全面重构指令与方案修订.md) | 用户 2026-12-30 去兼容硬切授权；D-20…D-26 修订决策、预期计数、对 03/05 的偏差登记；1134 五件套入口见 [docs/README.md](../README.md) §7.1 | 评审/验收 |
+| [08-项目进度与变更记录.md](08-项目进度与变更记录.md) | **进度与变更的唯一登记面**（2027-01-01 起）：§3 进度总表、§4 变更详述；2027-01-01 前的历史进度已回填 | 所有人（每批收口先在此追加） |
 
 ---
 
@@ -74,3 +75,4 @@
 3. 每批开工前现读：`git rev-parse --short HEAD`、`git status --porcelain`、`docs/02-需求/` 最大号、`packages/harness-core/src/assembly.ts` 的 `HARNESS_PLUGIN_IDS`/`PROFILE_BUNDLES`、`packages/harness-domain/src/session-projection.ts` 的 `SESSION_EVENT_KINDS`、`packages/harness-protocol/src/index.ts` 的 `AgentRunSnapshot`/`HarnessErrorCode`、`host/src/main/harness-bundles.ts` 的 `HARNESS_BUNDLES`——本文所有计数都是快照，不是不变量。
 4. 按 [03](03-M0治理底座落地方案.md)/[04](04-M1-M3能力与记忆观测落地方案.md) 的设计与测试配方落码；收口按 [05 §5](05-批次排期与实施清单.md) 的 DoD 与 [06](06-验收矩阵与风险待拍板.md) 的 AC 配方复算。
 5. 遇到与本文冲突的代码事实：**以代码为准**，在五件套的「方案评估」里点名本文哪条错了并改真，不静默绕过。
+6. 每批收口在同一批内：复跑门禁、更新受影响计数与索引，并在 [08-项目进度与变更记录.md](08-项目进度与变更记录.md) 追加本批进度与变更记录（2027-01-01 用户要求：**后续的项目进度和变更记录全部归纳到 `docs/soforge/`**，不另建记录文件或目录）。

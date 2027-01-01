@@ -96,7 +96,7 @@ npm run dist:desktop             # 只出 desktop 轨（NSIS 安装包）
 - [docs/README.md](docs/README.md) — 现行文档索引（只列现存文档；旧文档归档与恢复见其 §5）
 - [docs/ULTIMATE.md](docs/ULTIMATE.md) — 终极合订版（2026-12-30 前全部仓内文档合订：需求、架构事实、长任务/预设/AI 约束/UI 规范、待办、归档、取证）
 - [docs/REFACTOR-ROADMAP.md](docs/REFACTOR-ROADMAP.md) — 架构演进与重构路线图（现状基线、差距矩阵、ADR、M0–M3 波次、验收矩阵）
-- [docs/new-version/README.md](docs/new-version/README.md) — 垂类 AI Harness 目标态文档集（00 总览 + 01–42）
+- [docs/spec/README.md](docs/spec/README.md) — 垂类 AI Harness 目标态文档集（00 总览 + 01–42）
 - [docs/monorepo/README.md](docs/monorepo/README.md) — monorepo 与渲染层 FSD 规范（P0–P3 迁移路线）
 - [.agents/skills/release-packaging/SKILL.md](.agents/skills/release-packaging/SKILL.md) — 本仓发布包口径（在册档位、实测读数、未执行臂与偏离表）；descriptor 在 `config/packaging.yml`，命名骨架与闭合表固化在 `scripts/release-pack.cjs`
 - [apps/phone/README.md](apps/phone/README.md) — 手机形态工程现状、构建臂与未执行臂登记

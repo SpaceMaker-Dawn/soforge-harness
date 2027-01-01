@@ -21,6 +21,7 @@
     "check:constraints": "node scripts/check-hard-constraints.mjs",
     "check:eval": "node scripts/check-eval.mjs",
     "check:fsd": "node scripts/check-renderer-fsd.mjs",
+    "check:root": "node scripts/check-root-hygiene.mjs",
     "lint": "oxlint",
     "lint:renderer": "oxlint apps/desktop/src/renderer/src",
     "check:docs": "node scripts/check-five-piece.mjs && node scripts/check-doc-refs.mjs && node scripts/check-package-boundaries.mjs && node scripts/check-agent-keywords.mjs"

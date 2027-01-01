@@ -1,8 +1,8 @@
 # SoForge Harness 架构演进与重构路线图（2026-12-30）
 
-> **依据**：① 当前仓库代码事实（2026-12-30 盘面，HEAD `781b21c`＋1133 收口工作树，合订见 [ULTIMATE.md](ULTIMATE.md)）；② 目标态参照 [new-version/](new-version/README.md)（垂类 AI Harness 文档集 00 + 01–42：`REQ-*` 348 条、16 条红线、M0–M3、AC-01…AC-15）与 [monorepo/](monorepo/README.md)（monorepo 与渲染层 FSD 规范 P0–P3）。
+> **依据**：① 当前仓库代码事实（2026-12-30 盘面，HEAD `781b21c`＋1133 收口工作树，合订见 [ULTIMATE.md](ULTIMATE.md)）；② 目标态参照 [spec/](spec/README.md)（垂类 AI Harness 文档集 00 + 01–42：`REQ-*` 348 条、16 条红线、M0–M3、AC-01…AC-15）与 [monorepo/](monorepo/README.md)（monorepo 与渲染层 FSD 规范 P0–P3）。
 > **立场**：**演进而非重写**。现有 Cordis 装配、单一工具管道、长任务四键/台账/事件投影/预设-技能归类是已经过验证的资产，路线图只做"增补治理面、补齐缺口、按切片演进"，不建第二个装配根、不换内核、不做大爆炸重构。
-> **纪律**：治理先于能力 · 每片可独立验证 · 默认关闭、失败关闭 · 开关只控新增 · 先度量后优化（new-version 09 五条原则）。每波＝一个可独立交付/回滚的批次（新需求取号走五件套，自 1134 起顺延；或经拍板的登记批）；未执行臂实名登记、不计入通过；契约红线变更须点名授权（字段只增不删、枚举只增不改义）。
+> **纪律**：治理先于能力 · 每片可独立验证 · 默认关闭、失败关闭 · 开关只控新增 · 先度量后优化（spec 09 五条原则）。每波＝一个可独立交付/回滚的批次（新需求取号走五件套，自 1134 起顺延；或经拍板的登记批）；未执行臂实名登记、不计入通过；契约红线变更须点名授权（字段只增不删、枚举只增不改义）。
 
 ---
 
@@ -32,7 +32,7 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 
 ### 1.1 已满足（可直接依赖，不要重做）
 
-| 能力 | 事实 | 对应目标态 REQ（new-version 05） |
+| 能力 | 事实 | 对应目标态 REQ（spec 05） |
 | --- | --- | --- |
 | 装配与插件化 | Cordis 4.0.0-rc.16；29 编译期插件 id（24 实现＋5 空槽）；7 字段描述符；`resolveAssembly` 校验；8 bundle / 3 profile（desktop 23 / dev 24 / mcp-only 13）；`ctx.effect`/`ctx.on` 撤销 | REQ-ASM-01…05 已满足；REQ-GOV-06（生产 profile 无 dev-hmr）已满足 |
 | 根服务与接缝 | 17 根服务（含 `ctx.plugins`/`ctx.packages`/`ctx.runs`/`ctx.checkpoints`） | 服务槽位齐全，仅缺 `policy`/`telemetry`/`memory` |
@@ -46,7 +46,7 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 | 附件（1133） | `AgentRunInput.documents`；编码感知解码；`read_document` 分页 | 领域能力已满足 |
 | 文档与门禁 | `check:docs` 四段 RC=0；`check:ai`；`check:fsd`（P1 判据＋基线 78）；`contract-snapshot`；三语 | 工程底座可用；FSD P2/P3 未执行 |
 
-### 1.2 缺口（按 new-version 05 附录 A 对照，五处集中缺口＋若干分项）
+### 1.2 缺口（按 spec 05 附录 A 对照，五处集中缺口＋若干分项）
 
 | # | 缺口 | 现状（代码事实） | 目标态要求（REQ） | 归属 |
 | --- | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 
 ---
 
-## 2. 目标态架构（new-version 04/05/06–09 的合订要点）
+## 2. 目标态架构（spec 04/05/06–09 的合订要点）
 
 ### 2.1 目标四层（在 Cordis 之上）
 
@@ -129,7 +129,7 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 
 ### 3.1 需求域 × 现状 × 目标 × 归口
 
-| 需求域（new-version 05） | 现状 | 目标要点 | 缺口编号 | 归口 |
+| 需求域（spec 05） | 现状 | 目标要点 | 缺口编号 | 归口 |
 | --- | --- | --- | --- | --- |
 | REQ-LOOP-01 状态机 | 回合循环，无显式 `VERIFYING` 态与迁移事件 | 显式状态机，迁移只由 Harness 写；事件可重建状态序列 | G-K | P1-W1.2 |
 | REQ-LOOP-02 终止可验证 | 模型不调工具即完成；无 `terminationReason` | 终止四类之一；`verified` 必带 `verifierId` + 证据；禁止仅凭模型声明 | G-A | P1-W1.1/W1.2 |
@@ -172,7 +172,7 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 ### 3.3 明确不做（Non-goals）
 
 - 不重写为第二套装配根/第二套循环；不换 Cordis 内核；不恢复形态轴（`forms`/`mode`/`AGENT_RUN_MODES`）、子智能体/`dispatch_agent`、四身份、六语。
-- 不把治理开关做成可关的 `deny` 规则、必须写的审计或审批段（new-version 09 原则 4）。
+- 不把治理开关做成可关的 `deny` 规则、必须写的审计或审批段（spec 09 原则 4）。
 - 不新增 Web/CLI 客户端；不在 `apps/phone` 复用 TS `core/`；不在未经授权时加载第三方可执行插件或引入新依赖/新数据库引擎。
 - 不改 MCP 四工具形状、不扩 `skill:*` DTO 键面（未经点名授权）；新能力只走桌面 IPC。
 - 不做大爆炸重构；每波独立提交、独立回滚（开关回落或版本回退，无数据迁移）。
@@ -185,13 +185,13 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 
 ### ADR-01 演进而非重写：保留 Cordis 装配与四层分层
 - **Status**：Accepted
-- **Context**：现行装配（29 插件 id、17 根服务、8 bundle/3 profile、描述符目录、`ctx.packages`/`ctx.runs`/`ctx.checkpoints`）已通过验收；new-version 04 要求的"治理 bundle 先加载、Loop 工厂注册"可在同骨架内增量达成。
+- **Context**：现行装配（29 插件 id、17 根服务、8 bundle/3 profile、描述符目录、`ctx.packages`/`ctx.runs`/`ctx.checkpoints`）已通过验收；spec 04 要求的"治理 bundle 先加载、Loop 工厂注册"可在同骨架内增量达成。
 - **Decision**：不新建内核或装配根；治理能力以新插件/新 bundle 加入；Loop 在 `packages/harness-agent` 内分层（状态机 + 验证器端口），`runAgentLoop` 演进为实现而非被替换；不保留旧别名（1127 先例）。
 - **Consequences**：改动分散在小批次、可回滚；代价是 `harness-agent` 需引入内部状态机边界，测试面增加状态迁移用例。
 
 ### ADR-02 治理底座先行并不可覆盖
 - **Status**：Accepted
-- **Context**：new-version 05 §6.4/REQ-ASM-03/06 要求治理 bundle 先于业务加载、服务键不可被业务覆盖、启动巡检缺任一枚治理插件即拒绝启动；09 原则 1"治理先于能力"。
+- **Context**：spec 05 §6.4/REQ-ASM-03/06 要求治理 bundle 先于业务加载、服务键不可被业务覆盖、启动巡检缺任一枚治理插件即拒绝启动；09 原则 1"治理先于能力"。
 - **Decision**：新增治理 bundle（承载终止验证器、`ctx.policy`、四区压缩、审计 sink）；`resolveAssembly` 增加治理键保护（业务声明同键即启动失败并点名）；启动自检检查治理插件均 ACTIVE；新治理面默认关闭但开启后 fail-closed；开关只控新增，不控 deny/审计/审批。
 - **Consequences**：profile 计数与 `AGENTS.md` 计数需同批更新；业务插件错误覆盖治理键从"静默覆盖"变为"启动失败"（破坏性但有明确报错）；测试需加"注入覆盖治理键→启动失败"用例。
 
@@ -240,7 +240,7 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 ### ADR-10 观测与审计：审计是事实、指标是读数
 - **Status**：Accepted（`ctx.telemetry` 落码时间归 P4-W4.1/B5）
 - **Context**：`ctx.audit` 已有 JSONL 行但缺关联 id 全链与轮转；`ctx.telemetry` 未落码（GAP-03/B5）。
-- **Decision**：`ctx.audit` 升级为统一 append-only sink：只增关联字段（`sessionId`/`runId`/`toolCallId`/`agentId`）、必须写类写失败拒绝执行、保留期轮转可配；`ctx.telemetry` 独立落地（no-op 默认、属性清洗去凭据/绝对路径、span 生命周期），指标字典对齐 new-version 42；脱敏规则与保留期归属治理插件（REQ-GOV-07/NFR-05）。
+- **Decision**：`ctx.audit` 升级为统一 append-only sink：只增关联字段（`sessionId`/`runId`/`toolCallId`/`agentId`）、必须写类写失败拒绝执行、保留期轮转可配；`ctx.telemetry` 独立落地（no-op 默认、属性清洗去凭据/绝对路径、span 生命周期），指标字典对齐 spec 42；脱敏规则与保留期归属治理插件（REQ-GOV-07/NFR-05）。
 - **Consequences**：审计写入面性能与磁盘轮转需要预算；两服务职责分离（审计不可关、指标可降级）；新服务需授权。
 
 ### ADR-11 评测与回归门禁：三类集、回放与快照
@@ -275,9 +275,9 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 
 | 项 | 内容 | 出口判据 |
 | --- | --- | --- |
-| 文档归档 | 141 件旧文档归档至 `docs/archive/2026-12-30/`（MANIFEST.tsv/sha256） | 归档清单 141 件、sha256 校验一致 |
+| 文档归档 | 141 件旧文档原归档至 `docs/archive/2026-12-30/`（MANIFEST.tsv/sha256）；**2027-01-01 按用户要求整目录清空** | 归档清单 141 件、sha256 校验一致（2026-12-31 历史读数） |
 | 合订与路线图 | `docs/ULTIMATE.md`、`docs/REFACTOR-ROADMAP.md` | 两文件落盘；索引重建 `docs/README.md` |
-| 清理与指针 | 删除已归档旧 docs；更新 `AGENTS.md`、根 `README.md` 等引用指向新文档 | `npm run check:docs` RC=0；旧路径链接不再指向不存在的仓内文件（归档路径注明仓内 `docs/archive/2026-12-30/`，2026-12-31 已由仓外迁回） |
+| 清理与指针 | 删除已归档旧 docs；更新 `AGENTS.md`、根 `README.md` 等引用指向新文档 | `npm run check:docs` RC=0；旧路径链接不再指向不存在的仓内文件（归档路径注明仓内 `docs/archive/2026-12-30/`，2026-12-31 已由仓外迁回；2027-01-01 该归档已清空） |
 | 门禁复算 | `check:docs` 四段、`check:ai`、`check:fsd`、`lint` 现状读数 | 见 ULTIMATE §29.4 回填 |
 
 回滚：从归档根按 MANIFEST 恢复（`git show HEAD:docs/<path>` 亦可）。
@@ -355,7 +355,7 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 
 ---
 
-## 7. 验收矩阵（new-version 05 §11 的 AC-01…AC-15 → 本项目落地）
+## 7. 验收矩阵（spec 05 §11 的 AC-01…AC-15 → 本项目落地）
 
 | AC | 场景 | 判据 | 对应 REQ | 归口波次 | 本项目复算方式（建议） |
 | --- | --- | --- | --- | --- | --- |
@@ -381,7 +381,7 @@ P0 基线收口         →  P1 = M0 治理底座       →  P2 = M1 垂类能�
 
 ## 8. 风险、开放问题与待拍板
 
-### 8.1 来自 new-version 05 §12 的开放问题（沿用编号）
+### 8.1 来自 spec 05 §12 的开放问题（沿用编号）
 
 | 编号 | 问题 | 归属 | 建议默认（未拍板前按此假设设计，记录在案） |
 | --- | --- | --- | --- |

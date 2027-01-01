@@ -1,9 +1,9 @@
 # SoForge Harness 终极文档（2026-12-30 合订版）
 
-> **本文是什么**：把 2026-12-30 之前产生的全部仓内文档（10 份根级专项、4 份 design-preview、11 个需求目录 × 5 份五件套、72 件 test-evidence，共 **141 件**）合订为一份自洽的现行事实与规范文本。旧稿原件已归档至仓内 `docs/archive/2026-12-30/`（清单 `MANIFEST.tsv` / `MANIFEST.sha256`，恢复方式见该目录 `README.md`），`docs/` 根级不再保留旧稿副本。
-> **不纳入本文的文档**：`docs/new-version/`（垂类 AI Harness 目标态文档集，00 + 01–42，2026-12-30 落盘）、`docs/monorepo/`（monorepo 与渲染层 FSD 规范，2026-12-30 落盘）——它们不属于"今天以前"，原样保留在仓，是本合订版的对照系与演进目标来源；`docs/REFACTOR-ROADMAP.md` 是依据本文事实与 new-version 目标态制定的架构演进与重构路线图。
+> **本文是什么**：把 2026-12-30 之前产生的全部仓内文档（10 份根级专项、4 份 design-preview、11 个需求目录 × 5 份五件套、72 件 test-evidence，共 **141 件**）合订为一份自洽的现行事实与规范文本。旧稿原件曾归档至仓内 `docs/archive/2026-12-30/`（清单 `MANIFEST.tsv` / `MANIFEST.sha256` / `README.md`），该归档目录已于 2027-01-01 按用户要求整目录清空（本文即其唯一合订面；已跟踪件可经 git 历史回溯），`docs/` 根级与归档面均不再保留旧稿副本。
+> **不纳入本文的文档**：`docs/spec/`（垂类 AI Harness 目标态文档集，00 + 01–42，2026-12-30 落盘）、`docs/monorepo/`（monorepo 与渲染层 FSD 规范，2026-12-30 落盘）——它们不属于"今天以前"，原样保留在仓，是本合订版的对照系与演进目标来源；`docs/REFACTOR-ROADMAP.md` 是依据本文事实与 spec 目标态制定的架构演进与重构路线图。
 > **事实基准**：`git HEAD = 781b21c`（branch `main`）＋工作树内 1133 收口批的未提交改动（`git status --porcelain` 可复算）。文档与代码冲突时**以代码为准**；本文每条可复算事实尽量给出文件路径或命令，**旧稿中已退场的口径（如六语、形态轴、四身份、`awaiting-confirmation`）一律以"已退场"标注，不得当作现态引用**。
-> **状态词表**（全文统一）：**已实现**＝代码在仓且单测/门禁复算为绿；**已落码**＝代码在仓、未完成独立验收；**部分验收**＝有明名未执行臂；**未执行**＝本机无环境/端点/授权，不计通过；**计划**＝仅登记在 `docs/REFACTOR-ROADMAP.md` 或 `docs/new-version/`，代码未动。
+> **状态词表**（全文统一）：**已实现**＝代码在仓且单测/门禁复算为绿；**已落码**＝代码在仓、未完成独立验收；**部分验收**＝有明名未执行臂；**未执行**＝本机无环境/端点/授权，不计通过；**计划**＝仅登记在 `docs/REFACTOR-ROADMAP.md` 或 `docs/spec/`，代码未动。
 
 ## 目录
 
@@ -60,7 +60,7 @@
 
 **两套编号并存，互不混用**：
 - `REQ-<域>-NN`（旧 `docs/REQUIREMENTS.md` 的需求台账编号，域＝`A` 架构/装配、`G` 长任务与治理、`H` 宿主与契约、`D` 数据、`P` 安全、`L` 配置/启动、`U` 界面/前端），在本文 §3 与 §28 中保留为稳定引用；不新增。
-- `docs/new-version/` 的目标态编号 `REQ-LOOP/TOOL/SKILL/CTX/MEM/GOV/NFR/ASM/ORCH-…`（41 个文件前缀共 348 条），由 `docs/REFACTOR-ROADMAP.md` 承接，与旧 REQ 不映射合并、按差距逐条对齐。
+- `docs/spec/` 的目标态编号 `REQ-LOOP/TOOL/SKILL/CTX/MEM/GOV/NFR/ASM/ORCH-…`（41 个文件前缀共 348 条），由 `docs/REFACTOR-ROADMAP.md` 承接，与旧 REQ 不映射合并、按差距逐条对齐。
 - **轮次需求号**：4 位年份式编号（1114、1115、…、1133），每个有效需求在 `docs/02-需求/<需求号>-<名称>/` 下固定 5 份（需求清单 / 方案评估 / 实施方案 / 方案验收 / 前端对接文档）；编号闭环（`R-/D-/I-/AC-/FE-/E-` 引用必须在本目录有定义处，引用他需求写成 `10xx D-01`）与互链由 `check-five-piece` 复算。`docs/02-需求/` 于 2026-12-30 整批归档后仓内暂空，规则保留，新需求开工时按原形制建目录（门禁对空集放行）。
 - **唯一 Agent 类目词表规则**：C-09a–e 见 §24。
 
@@ -68,7 +68,7 @@
 
 ## 5. 历史轮次台账（1114–1133）
 
-合订自 `docs/02-需求/` 11 个目录（55 件）与旧 `docs/REQUIREMENTS.md` §2 尾注。所有轮次五件套原件在归档 `docs/archive/2026-12-30/docs/02-需求/`。
+合订自 `docs/02-需求/` 11 个目录（55 件）与旧 `docs/REQUIREMENTS.md` §2 尾注。所有轮次五件套原件原在归档 `docs/archive/2026-12-30/docs/02-需求/`（该归档目录已于 2027-01-01 清空）。
 
 | 轮次 | 主题 | 要点与归口 | 归档态 |
 | --- | --- | --- | --- |
@@ -517,7 +517,7 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 | 1131 不兼容面退场 | `progressMode` `'step'` 退场（R-05）；`awaiting-confirmation` 退场（R-02/R-06）；`sessionShape` 退场（R-06）；台账读腿（R-01） | 已入库 `3b058bc`；PASS with named gaps |
 | 1132 手机遥控立项 | 只交文档：手机作遥控、桌面作执行体、走既有云端中转 | 归口 NX-01…NX-04；不动码 |
 | 1133 附件与拆解 | 编码感知解码、`AgentRunInput.documents`、`read_document`、附件卡、`agent-script` 拆解分析 | 已落码并验收通过 |
-| 2026-12-30 文档治理（本批） | 141 件旧文档归档（原至仓外，2026-12-31 迁回 `docs/archive/2026-12-30/`）；合订为本文；新建 `docs/REFACTOR-ROADMAP.md`；重建 `docs/README.md` | 2026-12-31 复核：仓外副本已清除，旧稿仅存于仓内 `docs/archive/2026-12-30/` |
+| 2026-12-30 文档治理（本批） | 141 件旧文档归档（原至仓外，2026-12-31 迁回 `docs/archive/2026-12-30/`）；合订为本文；新建 `docs/REFACTOR-ROADMAP.md`；重建 `docs/README.md` | 2026-12-31 复核：仓外副本已清除，旧稿仅存于仓内 `docs/archive/2026-12-30/`；2027-01-01 按用户要求该归档目录亦整目录清空（已跟踪件仅 git 历史可回溯） |
 
 ## 27. 1119 目标态蓝图合订（design-preview，已归档）
 
@@ -533,7 +533,7 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 | D-06 | 契约红线变更与授权点 | 字段只增不删、枚举只增不改义；点名授权（形态轴退场、三语收窄、`conclusion`/`parentRunId` 等）才可改红线；豁免点名式、不延伸 |
 | D-07 | `ctx.*` 服务接缝增删 | 1119 时点现读 14 枚可选服务；目标新增 `plugins`/`packages`/`runs`/`checkpoints`（B1–B3 已落码，现 17 根服务），后续 B4a/B5 条件新增 `policy`/`telemetry`（以及按需立项的 `workflows`/`modelAdapters`） |
 
-**差距（G-01…G-16）**：16 条差距覆盖插件描述符缺失、目录包双轨、调度未服务化、台账未服务化、结论契约缺失、预算提示缺失、确认门挂起态、父运行字段残留、形态轴残留、六语残留、手机端与预设目录化等；逐条原文见归档 `docs/archive/2026-12-30/docs/design-preview/1119-*.md`。
+**差距（G-01…G-16）**：16 条差距覆盖插件描述符缺失、目录包双轨、调度未服务化、台账未服务化、结论契约缺失、预算提示缺失、确认门挂起态、父运行字段残留、形态轴残留、六语残留、手机端与预设目录化等；逐条原文原在归档 `docs/archive/2026-12-30/docs/design-preview/1119-*.md`（归档已于 2027-01-01 清空）。
 
 **批次（B0–B6）**：B0 基线与取数；B1 描述符目录 + `ctx.packages`；B2 `ctx.runs`/`ctx.checkpoints`/`conclusion`/预算提示/`preset:*` 通道与设置页；B3 三语收窄 + schema 8 + 父运行退场；B4a 空槽补齐与 `ctx.policy`（未执行，见 §28）；B4b 第三方可执行插件（未授权）；B5 `ctx.telemetry` 与真机/真模型/在线出图（未执行）；B6 跨端工作区（1130 手机侧落码、桌面侧登记）。
 
@@ -577,7 +577,7 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 
 ### 28.3 既有残留（不阻塞当前版本，合订自旧 VERSION-NEXT-BACKLOG §3）
 
-打包态 `resources/presets` 缺映射、`dist/` 残件、句柄锁、个别子智能体词形残留、时区脆弱测试 F-9、测试台账与部分行锚历史化等；完整逐条原文见归档 `docs/archive/2026-12-30/docs/VERSION-NEXT-BACKLOG.md` §3。
+打包态 `resources/presets` 缺映射、`dist/` 残件、句柄锁、个别子智能体词形残留、时区脆弱测试 F-9、测试台账与部分行锚历史化等；完整逐条原文原在归档 `docs/archive/2026-12-30/docs/VERSION-NEXT-BACKLOG.md` §3（归档已于 2027-01-01 清空）。
 
 ### 28.4 执行约束
 
@@ -585,20 +585,22 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 
 ## 29. 归档登记
 
+> **2027-01-01 状态**：仓内归档面已按用户要求清空——`docs/archive/` 整目录删除（`docs/brand/` 亦于同日删除）。以下为历史登记，归档路径不再存在于工作树；已跟踪件可经清空前的 git 提交回溯（`git show HEAD:docs/archive/2026-12-30/docs/<relpath>`，提交清空后改用清空提交的父提交），未跟踪件（1132/1133 需求目录与部分取证 PNG）已无副本。
+
 ### 29.1 2026-12-18 批（旧稿清理，此前已完成）
 
-- 归档根 `D:/code/_docs-archive-2026-12-18/`（**历史外置路径**，按仓内相对路径镜像；该目录本机已不存在，本仓现存归档只有 `docs/archive/2026-12-30/`），`MANIFEST.tsv`（relpath/reason/bytes/sha256/md5/last commit）、`MANIFEST.sha256`、`MANIFEST.md`；源为 HEAD `bd1ab89` 工作树（含 4 处未提交 design 修改）。
+- 归档根 `D:/code/_docs-archive-2026-12-18/`（**历史外置路径**，按仓内相对路径镜像；该目录本机已不存在，本仓归档面亦已于 2027-01-01 清空），`MANIFEST.tsv`（relpath/reason/bytes/sha256/md5/last commit）、`MANIFEST.sha256`、`MANIFEST.md`；源为 HEAD `bd1ab89` 工作树（含 4 处未提交 design 修改）。
 - 规模：**310 个已跟踪文件 / 19,305,880 B**（310/310 sha256/md5/字节数复验一致）。分组：旧 design-preview 11 份；对外稿层 `docs/news/**` 10 份；旧五件套 13 目录 × 5 = 65 份；移动端 `apps/phone`（180 已跟踪）与 `design/mobile*`（22）—**更正**：`apps/phone` 实际未随批删除、2026-12-19 起正式在册（见 §29.3 更正条）；旧桌面设计稿 `design/desktop/**` 17 份；旧根级 4 份（`UI-UPSTREAM-BACKLOG.md`、`DESIGN-AGENTS-SKILLS.md`、`ARCHITECTURE.drawio`、旧 `README.md`）；退场门禁 `scripts/check-news-copy.mjs` 1 份。
 - 未归档删除面：`design/mobile/screenshots/` 66 个未跟踪截图；`apps/phone` 下被忽略的构建产物（约 1796 文件，可重建）。
 - 门禁调整：`check:docs` 去掉 `check-news-copy`（4 段）；`check-doc-refs` 的 `FLAT_DIRS = []`；`check-agent-keywords` 注释出处改指向现行文档；`check-five-piece` 的 `EXTERNAL_IDS = []`；1115/1126 方案验收补两处 `<!-- doc-ref:ignore -->` 以维持弱断言占比闸门。
 
 ### 29.2 2026-12-30 批（本批：旧文档全量归档）
 
-- **归档根**：`docs/archive/2026-12-30/`（**仓内**，镜像 `docs/` 相对路径），清单 `MANIFEST.tsv`（列：relpath / group / reason / bytes / sha256 / git_tracked / last_commit）、校验 `MANIFEST.sha256`、摘要 `README.md`。（2026-12-31 修正：本批初版曾落在仓外 `D:/code/_docs-archive-2026-12-30/`，已整目录迁回此处并清掉仓外产物，旧路径不再使用。）
+- **归档根**：`docs/archive/2026-12-30/`（**仓内**，镜像 `docs/` 相对路径；**2027-01-01 按用户要求整目录清空**），清单 `MANIFEST.tsv`（列：relpath / group / reason / bytes / sha256 / git_tracked / last_commit）、校验 `MANIFEST.sha256`、摘要 `README.md`。（2026-12-31 修正：本批初版曾落在仓外 `D:/code/_docs-archive-2026-12-30/`，已整目录迁回此处并清掉仓外产物，旧路径不再使用。）
 - **规模：141 件**——root-docs 10（372,323 B：`README.md`、`ARCHITECTURE.md`、`AI-CONSTRAINTS.md`、`ARCHIVE-REGISTER.md`、`CONTRACTS.md`、`DESIGN-LONG-TASK-SPEC.md`、`DESIGN-PRESET-SPEC.md`、`DESIGN.md`、`REQUIREMENTS.md`、`VERSION-NEXT-BACKLOG.md`）；design-preview 4（314,212 B：`1076b-…md` + `1119-…` 三份）；02-需求 11 目录 × 5 = 55（1,563,399 B：1114、1115、1117、1118、1126、1127、1128、1130、1131、1132、1133）；test-evidence 72（3,347,511 B：1098×2、1101a×2、1104×65、1106-pre-bump×1）。
-- **未跟踪件**：1132、1133 两份需求目录与部分取证 PNG 为工作树未跟踪内容，仓内归档 `docs/archive/2026-12-30/` 是唯一副本（git 历史不可回溯）。
-- **保留在仓**：`docs/new-version/`、`docs/monorepo/`（均 2026-12-30 落盘）、`docs/ULTIMATE.md`、`docs/REFACTOR-ROADMAP.md`、重建的 `docs/README.md`；旧稿原件在 `docs/archive/2026-12-30/docs/`（不入门禁扫描面：`check-doc-refs` 只扫 `docs/REQUIREMENTS.md` 与 `docs/02-需求/**`）。
-- **恢复**：按镜像路径从 `docs/archive/2026-12-30/docs/<relpath>` 拷回 `docs/<relpath>`；或用 `git show 2efdd65^:docs/<path>`（已跟踪件，在 2026-12-30 归档提交之前）；校验以 `docs/archive/2026-12-30/MANIFEST.sha256` 为准（在该目录下 `sha256sum -c MANIFEST.sha256`）。
+- **未跟踪件**：1132、1133 两份需求目录与部分取证 PNG 为工作树未跟踪内容，原仓内归档 `docs/archive/2026-12-30/` 是唯一副本（git 历史不可回溯）；该归档已于 2027-01-01 清空，未跟踪件不再有任何副本（其内容已在本文吸收）。
+- **保留在仓**：`docs/spec/`、`docs/monorepo/`（均 2026-12-30 落盘）、`docs/ULTIMATE.md`、`docs/REFACTOR-ROADMAP.md`、重建的 `docs/README.md`；旧稿原件原在 `docs/archive/2026-12-30/docs/`（2027-01-01 已清空；不入门禁扫描面：`check-doc-refs` 只扫 `docs/REQUIREMENTS.md` 与 `docs/02-需求/**`）。
+- **恢复**：归档目录已于 2027-01-01 删除。已跟踪件可经 git 历史回溯：`git show HEAD:docs/archive/2026-12-30/docs/<relpath>`（清空提交落地前）；提交清空后改用清空提交的父提交或更早版本（如 `git show 2efdd65^:docs/<path>`，在 2026-12-30 归档提交之前）。未跟踪件已无副本。
 - **清理后门禁读数**：见 §29.4。
 
 ### 29.3 归档更正登记
@@ -615,15 +617,15 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
   - `check-agent-keywords`：通过（C-09a 身份记录 7 条 / 预设目录包 7 枚；一级词条槽 42；夹具正确命中 2、误派 0；投影快照 == 身份记录）。
 - **`npm run check:ai` → RC=0**：3 个包内检查入口通过（7 份 `AGENT.md` + 11 份内置技能 + 分辨率词表 + `AGENT_PRESET_MANIFEST` 7 条）。
 - **`npm run check:fsd` → RC=0**：扫描 147 个源文件 + 渲染层 css，新增违规 0，基线豁免 104 项（基线条目 78 条，只缩不增）。
-- **文档计数**（2026-12-31 复算，含 1134–1140 批次落盘后的 `soforge/` 与 `02-需求/`）：`find docs -name '*.md' -not -path 'docs/archive/*' | wc -l` = **97**＝根级 3（`README.md`、`ULTIMATE.md`、`REFACTOR-ROADMAP.md`）+ `new-version/` 44（README + 00–42）+ `monorepo/` 7（README + 01–06）+ `soforge/` 8（README + 01–07）+ `02-需求/` 35（1134–1140 七目录 × 5）。`docs/` 顶层现为 `README.md`、`ULTIMATE.md`、`REFACTOR-ROADMAP.md`、`archive/`、`02-需求/`、`monorepo/`、`new-version/`、`soforge/`。归档内另有 md 71 份（归档 141 件 = md 71 + 取证 png/tsv/脚本等 70），故 `find docs -name '*.md' | wc -l` = 169。
-- **归档校验**：`find docs/archive/2026-12-30/docs -type f | wc -l` = **141**；`cd docs/archive/2026-12-30 && sha256sum -c MANIFEST.sha256` RC=0（141/141 一致）。
-- **仓外产物清理（2026-12-31）**：原仓外 `D:/code/_docs-archive-2026-12-30/` 整目录迁入 `docs/archive/2026-12-30/` 后删除（含 3 个一次性改写脚本，未随迁）；本会话在 `/tmp` 写的 4 个门禁日志同步删除。经用户明确要求：**未经同意不再向仓库工作区外写入任何文件**；本次已复核仓内文档不再引用该仓外路径。
+- **文档计数**（2026-12-31 复算，含 1134–1140 批次落盘后的 `soforge/` 与 `02-需求/`）：`find docs -name '*.md' -not -path 'docs/archive/*' | wc -l` = **97**＝根级 3（`README.md`、`ULTIMATE.md`、`REFACTOR-ROADMAP.md`）+ `spec/` 44（README + 00–42）+ `monorepo/` 7（README + 01–06）+ `soforge/` 8（README + 01–07）+ `02-需求/` 35（1134–1140 七目录 × 5）。（2027-01-01 注：`new-version/` 更名 `spec/`；`docs/archive/` 与 `docs/brand/` 已于同日整目录删除，归档内 71 份 md 与 70 件取证/脚本不在盘，故 `find docs -name '*.md' | wc -l` 同为 97；`docs/` 顶层现为 `README.md`、`ULTIMATE.md`、`REFACTOR-ROADMAP.md`、`02-需求/`、`monorepo/`、`spec/`、`soforge/`，以 `docs/README.md` §6 为准。）
+- **归档校验**（2026-12-31 历史读数；2027-01-01 归档已清空，命令不可复算）：`find docs/archive/2026-12-30/docs -type f | wc -l` = **141**；`cd docs/archive/2026-12-30 && sha256sum -c MANIFEST.sha256` RC=0（141/141 一致）。
+- **仓外产物清理（2026-12-31）**：原仓外 `D:/code/_docs-archive-2026-12-30/` 整目录迁入 `docs/archive/2026-12-30/` 后删除（含 3 个一次性改写脚本，未随迁）；本会话在 `/tmp` 写的 4 个门禁日志同步删除。经用户明确要求：**未经同意不再向仓库工作区外写入任何文件**；本次已复核仓内文档不再引用该仓外路径。（2027-01-01 仓内 `docs/archive/` 亦按用户要求整目录清空。）
 - **同批指针更新**（旧文档路径 → 新文档/归档）：`AGENTS.md`（正文、验收注释、§5 指针表、§6 交接条）、根 `README.md`（文档列表与范围表述）、`.agents/skills/five-piece-writing-standard/SKILL.md`、`.agents/skills/new-requirement-five-piece/SKILL.md`、`.agents/skills/harness-agent-architecture/SKILL.md`（含服务数 14→17 这处过时事实的订正）、`.agents/skills/dependency-version-governance/SKILL.md`、`apps/phone/README.md`。
 - **保留未改的引用**：源码与测试注释、`packages/harness-agent/agents/*/AGENT.md`、`packages/harness-domain/RESOLUTION.md`、`scripts/*.mjs` 注释中仍可能提到旧文档名（如 `docs/CONTRACTS.md`、`docs/DESIGN-LONG-TASK-SPEC.md`）——它们不是链接目标、不入门禁扫描面（`check-doc-refs` 只扫 `REQUIREMENTS.md` + `02-需求/**`），本轮未逐条改写；如需清理可另开机械替换批（改前须复跑 `check:ai`/`check:agent-keywords` 与相关单测）。
 
 ## 30. 取证结论与未执行面合订
 
-- **仓内取证面已清空**：自 2026-12-14 起逐轮取证台账不进仓；2026-12-30 本批把剩余 `docs/test-evidence/` 72 件（1098×2、1101a×2 张 1024×700/1320×860 实点截图、1104×65、1106-pre-bump×1）全部移至仓内归档 `docs/archive/2026-12-30/docs/test-evidence/`（原位于 `docs/test-evidence/`）；完整清单见归档 `MANIFEST.tsv`。这些件**不入门禁**（`check-doc-refs` 不扫 test-evidence）。
+- **仓内取证面已清空**：自 2026-12-14 起逐轮取证台账不进仓；2026-12-30 本批把剩余 `docs/test-evidence/` 72 件（1098×2、1101a×2 张 1024×700/1320×860 实点截图、1104×65、1106-pre-bump×1）全部移至仓内归档 `docs/archive/2026-12-30/docs/test-evidence/`（原位于 `docs/test-evidence/`）；完整清单原见归档 `MANIFEST.tsv`（归档已于 2027-01-01 清空）。这些件**不入门禁**（`check-doc-refs` 不扫 test-evidence）。
 - **1104 取证类别**（soforge-design 适配批，65 件）：静态审计（locale census / strict locale、pkgdist fullscan、pipe audit、report table audit、restore proof、focus-ring selfref、pinpair、post-unpin、hold-at-head）；真机读数（skins 1024/1320、locale tiers、rm overlays/thumb、backdrop/tab route、legs2/legs5）；闸门 rc 表（`1104-gate-rc.tsv`、`1104-closure-gate-rc.tsv`）；CTL arms 与探针脚本。
 - **已取真证据（合订结论）**：目录级 `junction` 符号链接臂（1128）；宿主+渲染层单测臂与 DOM 用例（`long-task-card-dom`、`composer-budget-hint-dom`、`preset-packages-dom`、`settings-agent-presets-dom`、`auth-tier-storage`、`workspace-db-schema` 3 例 + `workspace-db-rebuild` 17 例 + parent 3 例等）；三语词条退场锁；FSD 基线与探针 RC 1 带规则号；契约快照零差异。
 - **未执行面总表（不计入通过）**：
@@ -644,7 +646,7 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 
 ## 附录 A 旧文档 → 本文映射表
 
-| 旧文档（已归档至 `docs/archive/2026-12-30/docs/`） | 合订位置 |
+| 旧文档（原归档于 `docs/archive/2026-12-30/docs/`，2027-01-01 已清空） | 合订位置 |
 | --- | --- |
 | `README.md`（旧索引、阅读顺序、计数约定） | 卷首、§29 |
 | `REQUIREMENTS.md`（v7.9；N1–N5、REQ-A/G/H/D/P/L/U、GAP-01…07、验收基线） | §1–§7、§28 |
@@ -688,8 +690,8 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 | 文档门禁 | `npm run check:docs`（四段） |
 | AI 约束 | `npm run check:ai` |
 | FSD 判据 | `npm run check:fsd`；基线 `scripts/renderer-fsd-baseline.json`（78 条） |
-| 归档校验 | `cd docs/archive/2026-12-30 && sha256sum -c MANIFEST.sha256`（按清单形制核对） |
-| 归档计数 | `find docs/archive/2026-12-30/docs -type f \| wc -l`（141） |
+| 归档校验（历史；2027-01-01 归档已清空，不可复算） | `cd docs/archive/2026-12-30 && sha256sum -c MANIFEST.sha256`（按清单形制核对） |
+| 归档计数（历史；2027-01-01 归档已清空） | `find docs/archive/2026-12-30/docs -type f \| wc -l`（141） |
 
 ## 附录 C 术语表
 
@@ -720,7 +722,7 @@ policy（allow | ask | deny） → approval（闭集） → guard（参数/能�
 | `soforge-design` | 渲染层唯一公共组件包（三主题、受控组件、焦点环） |
 | FSD | 渲染层六层架构（app/pages/widgets/features/entities/shared）；P1 判据落码、P2/P3 未执行 |
 | `ULTIMATE.md` / `REFACTOR-ROADMAP.md` | 本文（旧文档合订）与架构演进路线图 |
-| `new-version/` | 垂类 AI Harness 目标态文档集（00 + 01–42；REQ-* 348 条、16 条红线、M0–M3、AC-01…15） |
+| `spec/` | 垂类 AI Harness 目标态文档集（00 + 01–42；REQ-* 348 条、16 条红线、M0–M3、AC-01…15） |
 | `monorepo/` | monorepo 与渲染层 FSD 规范（P0–P3 迁移路线） |
 | AC-xx / REQ-xx / GAP-xx / NX-xx | 验收项 / 需求编号 / 缺口 / vNext 待办编号（见本文 §4、§6、§28） |
 

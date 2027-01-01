@@ -22,9 +22,9 @@ UI 交互层不影响工程执行——
 桌面形态：`apps/desktop`（Electron 45.8.3 + React 19 + electron-vite，产品名 `SoForge Harness`，
 主进程入口 `out/main/index.js`，electron-vite 主进程入口指向 `../../host/src/main/index.ts`）；
 `scripts/`（开发代理与门禁）；现行 UI 规范见 `docs/ULTIMATE.md` §25，旧静态设计稿已归档；
-`docs/`（现行文档集：根级 3 件 `ULTIMATE.md` / `REFACTOR-ROADMAP.md` / `README.md` + `new-version/` 目标态文档集（00 + 01–42）+ `monorepo/` 工程规范；2026-12-30 之前的 141 件旧文档已归档至仓内 `docs/archive/2026-12-30/` 并合订入 `ULTIMATE.md`；`02-需求/` 现含 1134–1140 七个需求目录，新需求开工按五件套建目录）；
+`docs/`（现行文档集：根级 3 件 `ULTIMATE.md` / `REFACTOR-ROADMAP.md` / `README.md` + `spec/` 目标态文档集（00 + 01–42）+ `monorepo/` 工程规范 + `soforge/` 落地方案（含 2027-01-01 起唯一的进度与变更记录 `08-项目进度与变更记录.md`）；2026-12-30 之前的 141 件旧文档已合订入 `ULTIMATE.md`（原仓内归档 `docs/archive/2026-12-30/` 已于 2027-01-01 按用户要求整目录清空，仅已跟踪件可经 git 历史回溯）；`02-需求/` 现含 1134–1140 七个需求目录，新需求开工按五件套建目录）；
 **逐枚清单、分层归属与在场性只以 [docs/README.md](docs/README.md) 为准**，本处不写枚数以免下次漂移。
-历史五件套在 git 历史里；自 2026-12-14 起逐轮取证台账一律不进仓，只留当批验收报告；归档一律落仓内 `docs/archive/<日期>/`（**未经用户同意不得向仓库工作区外写入任何文件**，2026-12-31 用户明令））。
+历史五件套在 git 历史里；自 2026-12-14 起逐轮取证台账一律不进仓，只留当批验收报告；**2027-01-01 起仓内不再保留归档面**（`docs/archive/` 已清空，`docs/brand/` 亦已删除），过期物直接删除不留副本，也不得向仓库工作区外写入任何文件（2026-12-31 用户明令））。
 手机形态：`apps/phone`（Android / Kotlin / Jetpack Compose，单模块 `:app`，namespace `com.soforge.mobile`，
 源目录 `src/main/kotlin`；`app/src` 现盘只有 `main` 一枚源集——**无 `test`/`androidTest`，故手机侧没有单元层**，
 判定靠编译臂与盘上判据）；依赖只取 AndroidX/Compose/Material3/Datastore/Navigation/coroutines，
@@ -93,6 +93,8 @@ electron 构建/打包/资源图标 + 桌面 UI（renderer/preload/shared）。�
 - **MCP 契约**：`skills.list`、`skills.invoke`、`runs.get`、`runs.cancel` 四工具的语义与 `skillId` 行为保持，逐次确认自 1097 第 18a 轮起随授权档位（取 `full-access` 时由宿主在工具管道之前免应答并记审计行，缺省与冷启动仍逐次确认；第 18b 轮起外部链进入判定核的 `client` 由宿主加 `EXTERNAL_CLIENT_PREFIX`（值为 `mcp:`）前缀，技能包装载的档位覆盖在运行时侧 `loadSkill` 透传、应用链在 `host/src/main/harness-agent-host.ts` 的 `policyOverride` 同形透传（第 18b 轮只落了内核侧，第 20 轮才补上应用链），生效边界与残余（含传输层审计行仍记自报 `client`）见 `docs/ULTIMATE.md` §12「授权档位」）；当前形状不变、冻结已解除（1093 D-09 第九轮：**不留兼容投影、不做过渡期双读**，新能力只走桌面 IPC）；新增字段只增不改；`text` 默认不可见；不在 MCP 上加智能体级工具（也不把 `report_unit`/`read_workspace`/`agents.*` 暴露给 MCP）。改契约必须同批更新协议、桌面类型与 `docs/ULTIMATE.md` §19，并跑契约快照；基线重算 `--write` 须单独授权。**包装器 / 透传类改动必须回查唯一生产调用点并配装配锁**：只测被包装体自身会令「写了但没挂上」全绿通过——1097 第 18b/20 轮实例：档位两枚在内核 `packages/harness-runtime/src/runtime.ts` 的 `policyOverride` 早已就位，而应用链 `loadSkill` 唯一生产调用点 `host/src/main/harness-agent-host.ts` 直到第 20 轮才在同一入参对象里补上 `policyOverride`；此前用例全绿却不证挂载，成因有两种（直接调内核的 `runtime.loadSkill` 用例，或走应用链但调用 token 不带动位两枚的用例），两种写法都测不到挂载点。同一条轴上的**回收面**自第 23a/23b/25/29 轮起是已落码事实：外部免应答位是宿主**进程级单值**（`host/src/main/external-confirm-policy.ts` 的 `slot`，缺省形态由 `packages/harness-protocol/src/desktop-ipc.ts` 的 `DEFAULT_EXTERNAL_CONFIRM_POLICY` 给 `ask`），回收腿包括 `host/src/main/harness-plugins.ts` 的 `setExternalConfirmPolicy(null)`（切账号）、`apps/desktop/src/renderer/src/App.tsx` 的 `resetAuthTierMemory()`（挂载同步/登出/令牌过期）、`apps/desktop/src/renderer/src/components/WorkspaceView.tsx` 里 `storeSignature` effect 中的 `resetAuthTierMemory()`（**同机换账号不登出**；宿主 `host/src/main/bindings/ipc/auth-ipc.ts` 的 `notifyAccountChange` 不需要登出即广播，而渲染层自身没有自发的整页重载——宿主侧唯一一处在 `host/src/main/bindings/ipc/data-ipc.ts` 的归档导入处理尾段（`IPC.dataImport` handler 内的 `webContents.reload()`），换账号路径没有它），以及 `apps/desktop/src/renderer/src/services/auth-tier-prefs.ts` 的 `pruneSessionTiers()`（会话收敛重镜像：镜像源 `pushedTier` 只在桥面推送**成功**分支记账，删完仍有存活会话持同档时不重镜像）；上述回收腿（含 `pruneSessionTiers()`）都把它打回缺省 `ask`。抬档与回收的作用域都是整进程，不得按会话读；推送落空的方向：抬档落空＝多问一次（保守），回收（推 `ask`）落空＝少问一次的 fail-open——协议面只开写侧通道、无重试无读回，只能靠下一次成功推送纠正。逐轮真机读数与残余未执行项**不进仓规**（属过程台账，纪律见 `docs/README.md` §4 第 1 条），当前口径只以 `docs/ULTIMATE.md` §12「授权档位」与 §6／§12 的 REQ-P 域为准。
 - **存储**：桌面工作台结构版本只增（当前 **v8**，见 `host/src/main/workspace-db.ts` 的 `SCHEMA_VERSION`；10 张表；2026-12-18 随 1127（1119 Q-08b）由 v7 单向抬到 v8：去 `agent_runs.parent_run_id` 列与 `idx_agent_runs_parent` 索引，表数量仍 10；此前 2026-12-15 随 1106 DISPATCH-P 由 v6 抬到 v7，2026-12-07 随 1093 由 v5 抬到 v6。旧库不逐级迁移、命中即隔离重建；`parent_run_id` 读写腿与父字段随 1127 I-10 退场，与 v8 抬版同窗落码）。`skill_settings` 与 `custom_skills` 自 1093 起不再作为技能**定义**的权威载体：内置技能声明留在 `harness-skill` 的编译期词表，`project`/`custom`/`user` 目录能力包承载目录来源（见「技能包与预设包信任确认」条）；两表随整库重建不迁移旧行、不与目录包双写，`skill_settings` 仍承载内置技能的启停与默认参数，`custom_skills` 只服务 legacy 自定义技能编辑器；工作台快照的既有列不改写。长任务进度事件只在既有 `session_events`（`unit`/`progress`），进度台账是**工作区文件** `.soforge/long-task/<sessionHash>/<runHash>.json`（`.soforge/` 下 JSON，不入库、不进 DB、不改 schema；版本 1、形制与上限见规范 §7.1 与 `workspace-long-task.ts`）；台账按 `ctx.checkpoints` 注入同一实例。删除、改名、改义类变更须先备份并取得当次授权；迁移脚本不入库。
 - **插件与依赖**：不加载第三方可执行插件；**受控例外是技能目录包（W-18）与预设目录包（`preset-fs.ts`）**——声明式内容可直接装载，含可执行内容须一次显式信任确认并记审计，未确认即拒装；预设目录包缺省三根均不启用、仅内置预设启用，启用/信任按内容哈希校验、坏包整包无效并带 `unavailableReason`，根不得取 `process.cwd()`；不因迁移保留旧字段别名或恢复已退场维度。Patch 只改已知插件配置；HMR 只在开发构建启用；引入 `cordis` 或其他新运行时依赖必须先说明理由、锁定版本并评估打包影响，不得静默添加。
+- **根目录纪律（铁律）**：仓库根目录条目是闭集，**不允许随意散落文件与目录在根目录**——临时脚本、导出物、截图、素材、品牌/设计源文件、草稿文档、解包产物一律不得直接落在根目录。顶层只允许两类：① 入库白名单 `apps/` `core/` `docs/` `gates/` `host/` `packages/` `scripts/` `config/` `.agents/` 与根级文件 `package.json` `package-lock.json` `README.md` `AGENTS.md` `.gitignore` `.oxlintrc.json`；② 本机忽略目录 `node_modules/` `dist/` `build/` `out/` `tmp/` `coverage/` `logs/` `.workbuddy/` `.workbuddy-ai/`（必须在 `.gitignore` 列明，不入库）。新增顶层条目须先改本条与本脚本 `scripts/check-root-hygiene.mjs` 的白名单并写明归属，不得先落盘再补登记。去处固定：临时文件进 `tmp/`（已忽略）；要入库的资产按归属落包/客户端/文档目录（桌面资源 `apps/desktop/resources/`、文档 `docs/`）；过期物直接删除（2027-01-01 起 `docs/archive/` 已清空、仓内不再保留归档面）；不得在根目录新建 `brand/`、`design/`、`assets/` 这类未登记顶层目录，也不得留会话标题命名/非 ASCII 的随手文件。判据：`node scripts/check-root-hygiene.mjs`（`npm run check:root`）只读复算，根级白名单外条目报红；存量违规按「移位归属、归档或删除」清理，不得以「先放根目录」结案。
+- **进度与变更记录归口（2027-01-01 用户要求）**：自 2027-01-01 起，项目进度与变更记录**一律归入 `docs/soforge/`**，唯一登记面是 [docs/soforge/08-项目进度与变更记录.md](docs/soforge/08-项目进度与变更记录.md)（按批次/日期追加，不删旧条，订正写「更正」）；不得在 `docs/` 或根目录另建进度/变更记录类目录或文件（如 `CHANGELOG.md`、`progress/`、`变更记录*`）。五件套、`ULTIMATE.md`、`REFACTOR-ROADMAP.md`、`docs/README.md` 仍是规范/事实/索引面；每批收口同批在 `08` 追加一条进度与变更记录（日期、编号、类型、状态、结果、证据/门禁读数）。
 - **提交**：未经明确要求不提交、不推送；提交按职责拆分且各自可编译；`node_modules/`、`dist/`、`out/`、`logs/`、`*.db`、`.env*` 不入库（见 `.gitignore`）。
 - **范围**：只改被要求的部分；不顺手重构、不引入新中间件而不说明理由；需求未覆盖的改动先登记（如 [docs/ULTIMATE.md](docs/ULTIMATE.md) §28），不静默扩大范围；1127 已按用户授权完成资产 8 枚→Skill、`parent_run_id`/父字段退场、schema 8 与协议三语收口，后续不重复做；B4a/B4b/B5 与已签样设计重写未获当次授权前不顺手做。
 - **文档纪律**：不把计划写成实测；五件套的「实际结果」没有证据就写未执行；长任务规范与 backlog 只作口径归口，不替代 `docs/02-需求/` 五件套；不引用本 checkout 不存在的文档（如 `docs/90-支撑/`、`docs/01-流程`、`docs/03-功能`、`docs/04-架构全景/ARC-*`、`STD-*`），需要时先确认它们是否真的存在。确需引用已清理的历史规划（`ARC-06`–`ARC-08`、1068 五件套）时写成纯文字溯源并给复算命令（如 `git show ceb3edb:"docs/04-架构全景/ARC-07-Harness技能与智能体架构.md"`），不要留成可读到的路径引用——`npm run check:docs` 会复算这一条。
@@ -106,6 +108,7 @@ npm run build                     # 各 workspace 构建（桌面含 electron-vi
 npm test --workspaces --if-present
 # 以下门禁脚本每批必跑
 node scripts/check-package-boundaries.mjs   # packages/* 的 electron 引用必须为 0；core 自包含、host 不引用客户端层、包间无深路径
+node scripts/check-root-hygiene.mjs         # 根目录条目闭集：白名单外的文件/目录报红（临时文件进 tmp/、资产按归属落目录；只读）
 npm run check:ai                            # 聚合 packages/harness-{agent,skill,domain}/scripts/check.mjs：AGENT.md/SKILL.md 与代码一致，含 longTask 四键声明判据 12
 npm run check:eval                          # 离线评测集（黄金/对抗/长程）期望/阈值/基线快照比对（只读；基线重算用 --write 且须单独授权）
 node scripts/contract-snapshot.mjs --check  # MCP 四工具快照比对：缺省即与基线比对（只读）；基线重算用 --write 且须单独授权
@@ -137,8 +140,10 @@ npx vitest run --config apps/desktop/vitest.config.ts host/tests/main/agent-work
 | --- | --- |
 | 怎么跑、依赖与脚本 | `package.json`、`apps/desktop/package.json`、根 [README.md](README.md) |
 | 文档入口与阅读顺序 | [docs/README.md](docs/README.md)（现行文档唯一入口与阅读顺序） |
+| 落地方案（增量落点、批次排期、验收矩阵、进度与变更记录） | [docs/soforge/README.md](docs/soforge/README.md) |
+| **项目进度与变更记录（2027-01-01 起唯一登记面）** | [docs/soforge/08-项目进度与变更记录.md](docs/soforge/08-项目进度与变更记录.md) |
 | 架构演进与重构路线图（差距矩阵、ADR、M0–M3 波次、验收矩阵、待拍板） | [docs/REFACTOR-ROADMAP.md](docs/REFACTOR-ROADMAP.md) |
-| 垂类 AI Harness 目标态文档集（00 总览 + 01–42；REQ-* 348 条、红线、M0–M3、AC-01…15） | [docs/new-version/README.md](docs/new-version/README.md) |
+| 垂类 AI Harness 目标态文档集（00 总览 + 01–42；REQ-* 348 条、红线、M0–M3、AC-01…15） | [docs/spec/README.md](docs/spec/README.md) |
 | 现行架构（分层、插件清单、宿主投影、客户端核心） | [docs/ULTIMATE.md](docs/ULTIMATE.md) §8–§21 |
 | 契约事实源（MCP 四工具、错误分类、IPC 投影） | [docs/ULTIMATE.md](docs/ULTIMATE.md) §19（代码事实源 `packages/harness-protocol`） |
 | 当前完整项目需求（终极需求、分层归属、`REQ-*`、`GAP-*`/`OPEN-*`、验收基线） | [docs/ULTIMATE.md](docs/ULTIMATE.md) §1–§7 |
@@ -150,13 +155,14 @@ npx vitest run --config apps/desktop/vitest.config.ts host/tests/main/agent-work
 | UI 设计规范要点 | [docs/ULTIMATE.md](docs/ULTIMATE.md) §25 |
 | 渲染层工程结构（Monorepo / FSD 六层 / 判据规格；规范+已落码判据，目录迁移未执行） | [docs/monorepo/README.md](docs/monorepo/README.md) |
 | 前端工程规范技能件（Monorepo / 渲染层 FSD / 依赖版本治理） | `.agents/skills/frontend-monorepo-standards/`、`.agents/skills/renderer-fsd-standards/`、`.agents/skills/dependency-version-governance/` |
-| 归档登记（两批归档根、清单与恢复） | 2026-12-30 批在仓内 `docs/archive/2026-12-30/`（141 件，2026-12-31 由仓外迁回）；2026-12-18 批为历史外置路径，本机已不存在；`apps/phone` 未随 2026-12-18 批出仓，且自 2026-12-19 起正式在册（`NX-08` 已收口，验收欠账见 `NX-05`／`NX-06`／`NX-07`）；见 [docs/ULTIMATE.md](docs/ULTIMATE.md) §29 与 [docs/README.md](docs/README.md) §5 |
+| 归档登记（两批归档根、清单与恢复） | 两批归档目录均**不再在场**：2026-12-30 批（141 件）原在仓内 `docs/archive/2026-12-30/`，2027-01-01 按用户要求整目录清空（内容已合订进 `docs/ULTIMATE.md`；已跟踪件仅 git 历史可回溯，未跟踪件无副本）；2026-12-18 批为历史外置路径，本机已不存在；`apps/phone` 未随 2026-12-18 批出仓，且自 2026-12-19 起正式在册（`NX-08` 已收口，验收欠账见 `NX-05`／`NX-06`／`NX-07`）；见 [docs/ULTIMATE.md](docs/ULTIMATE.md) §29 与 [docs/README.md](docs/README.md) §5 |
 | 新需求五件套工作流 | [新需求五件套交付](.agents/skills/new-requirement-five-piece/SKILL.md) |
 | 智能体项目架构行为标准（DSH 范式、能力 seam 三件套、判定表） | [Harness 智能体架构标准](.agents/skills/harness-agent-architecture/SKILL.md) |
 | 五件套逐文档写作规范 | [五件套文档行文规范](.agents/skills/five-piece-writing-standard/SKILL.md) |
 | 五件套形式复算 | `scripts/check-five-piece.mjs`（`npm run check:docs` 第一段） |
 | 文档引用与符号名对齐 + 书写路径存在性复算 + 路径不得只写 basename（`docs/REQUIREMENTS.md` + `docs/02-需求/**` 现存需求目录；归档后为空集，空集放行） | `scripts/check-doc-refs.mjs`（`npm run check:docs` 第二段） |
 | 包边界、core 自包含、host 不引用客户端层、六层依赖矩阵、渲染层硬编码 | `scripts/check-package-boundaries.mjs`（`npm run check:docs` 第三段） |
+| 根目录条目闭集复算（白名单外文件/目录报红，铁律「根目录纪律」） | `scripts/check-root-hygiene.mjs`（`npm run check:root`） |
 | 智能体/技能约束文档门禁（`AGENT.md`/`SKILL.md`、清单与目录配对、`longTask` 声明判据 12） | `scripts/check-ai-constraints.mjs` 聚合 `packages/harness-{agent,skill,domain}/scripts/check.mjs`（`npm run check:ai`） |
 | 智能体分派词表复算 | `scripts/check-agent-keywords.mjs`（`npm run check:docs` 第四段） |
 | 目录包统一、插件描述符与目录预设管理 | `packages/harness-core/src/plugin-descriptor.ts`、`packages/harness-skill/src/package-descriptor.ts`、`host/src/main/bindings/ipc/preset-ipc.ts`、`apps/desktop/src/renderer/src/components/settings/PresetPackagesSection.tsx` |
@@ -171,7 +177,7 @@ npx vitest run --config apps/desktop/vitest.config.ts host/tests/main/agent-work
 
 本会话用户已于 2026-12-18 关闭逐项审批并明确授权 1127 目标态重塑（含 1119 推荐默认、文档清理与桌面端 B1–B3 落地）。以下事项按此执行：
 
-1. **破坏性／不可逆操作**：默认先归档、留痕、写清回滚边界，再在已授权范围内执行；本批点名的 schema 8、父字段退场、`AppLocale` 三语、资产→Skill 均已在 1127 授权范围内且已落码；逐项验收读数以 [docs/ULTIMATE.md](docs/ULTIMATE.md) §5／§30 与仓内归档 `docs/archive/2026-12-30/docs/02-需求/1127-*` 的验收件现读为准，未执行项按实登记、不在本规里写成已验。未点名的删除、历史重写、旧库迁移或运行时移除不擅改，先登记 backlog。
+1. **破坏性／不可逆操作**：默认先归档、留痕、写清回滚边界，再在已授权范围内执行；本批点名的 schema 8、父字段退场、`AppLocale` 三语、资产→Skill 均已在 1127 授权范围内且已落码；逐项验收读数以 [docs/ULTIMATE.md](docs/ULTIMATE.md) §5／§30 与 1127 验收件现读为准（1127 五件套原在 `docs/archive/2026-12-30/docs/02-需求/1127-*`，该归档已于 2027-01-01 清空，需回溯走 git 历史），未执行项按实登记、不在本规里写成已验。未点名的删除、历史重写、旧库迁移或运行时移除不擅改，先登记 backlog。
 2. **对外契约数字／形状**：本批只增或已授权删减以 [docs/ULTIMATE.md](docs/ULTIMATE.md) §19／§6 与 1127 五件套为准；B4a／B4b／B5 与其它未授权扩展先登记 backlog，不静默扩围。
 3. **新需求与编号**：按五件套规则取下一个空闲号并登记索引；不把 backlog 待办当顺手改。
 4. **新依赖／新运行时／包边界变更**：先说明理由、锁定版本、评估打包影响；未获授权不静默添加，不恢复旧运行时或第二装配根。

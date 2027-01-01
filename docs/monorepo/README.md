@@ -1,6 +1,6 @@
 # Monorepo 与前端 React 工程实施规范（本仓优化结论）
 
-> **来源**：2026-12-30 分享讨论《前端 React 工程实施规范（Turborepo + FSD）》（同源讨论集已落盘在 [../new-version/README.md](../new-version/README.md)）。
+> **来源**：2026-12-30 分享讨论《前端 React 工程实施规范（Turborepo + FSD）》（同源讨论集已落盘在 [../spec/README.md](../spec/README.md)）。
 > **本目录定位**：该讨论原案是**通用仓库**的 pnpm + Turborepo + ESLint 方案；本目录是它**对照 SoForge Harness 现盘逐项裁定后的落地结论**（2026-12-30 落盘，同日落码可机检面）。
 > **只集成工程规范，不绑定具体库**：lint 载体选 oxlint（不引入 ESLint 生态）；架构边界判据是零依赖 Node 脚本。规范本身不依赖任何 lint 库。
 > **落码状态**：`scripts/check-renderer-fsd.mjs`（R-FSD-01…09）+ 基线 `scripts/renderer-fsd-baseline.json` + `.oxlintrc.json` + 根脚本 `lint`/`lint:renderer`/`check:fsd` 已落码；**目录迁移（P2/P3）未执行**，存量违规进基线（78 条，只缩不增），详见 [04-迁移路线与验收.md](04-迁移路线与验收.md) §3。
@@ -36,7 +36,7 @@
 
 - **不是第二份仓规**：[../../AGENTS.md](../../AGENTS.md) 仍是仓规唯一承载；本目录是「渲染层工程结构 + npm workspace + 依赖治理」专题的规范承载。
 - **不替代既有判据**：跨层/跨包/宿主隔离/六层依赖矩阵仍由 `scripts/check-package-boundaries.mjs` 复算（`npm run check:docs` 第三段）；`scripts/check-renderer-fsd.mjs` 只管**渲染层内部**，扫描面不重叠。
-- **与 `new-version/` 的分工**：`new-version/` 是「不绑定任何具体实现」的通用讨论集；本目录是「绑定本仓现盘」的结论，二者冲突时以本目录 + 代码为准。
+- **与 `spec/` 的分工**：`spec/` 是「不绑定任何具体实现」的通用讨论集；本目录是「绑定本仓现盘」的结论，二者冲突时以本目录 + 代码为准。
 - **skill 入口**：规范已整理成 `.agents/skills/` 下 3 个技能件（`frontend-monorepo-standards`、`renderer-fsd-standards`、`dependency-version-governance`），AI 代理按触发词加载；skill 只给判定顺序与命令，条文以本目录为准。
 
 ## 4. 复算命令（现读）
